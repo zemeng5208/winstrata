@@ -187,34 +187,43 @@ pub(super) use linux::prepare as prepare_linux;
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::OsStr;
+    use std::ffi::{OsStr, c_void};
     use std::fs::File;
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::MetadataExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::ptr::{null, null_mut};
+    use std::sync::{Mutex, MutexGuard};
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        CloseHandle, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HANDLE, HANDLE_FLAG_INHERIT,
+        INVALID_HANDLE_VALUE, LocalFree, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Security::Authorization::{
-        EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE,
-        SE_FILE_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID,
-        TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
+        EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, GetSecurityInfo,
+        NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SE_FILE_OBJECT, SetEntriesInAclW,
+        SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
     };
     use windows_sys::Win32::Security::Isolation::{
         CreateAppContainerProfile, DeleteAppContainerProfile,
     };
     use windows_sys::Win32::Security::{
-        CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, FreeSid, GetSecurityDescriptorControl,
-        OBJECT_INHERIT_ACE, PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PROTECTED,
-        SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, TOKEN_DUPLICATE, TOKEN_QUERY,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
+        FreeSid, GetAce, GetSecurityDescriptorControl, GetSidIdentifierAuthority,
+        GetSidSubAuthority, GetSidSubAuthorityCount, INHERIT_ONLY_ACE,
+        InitializeSecurityDescriptor, NO_PROPAGATE_INHERIT_ACE, OBJECT_INHERIT_ACE,
+        PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_AUTO_INHERIT_REQ,
+        SE_DACL_AUTO_INHERITED, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+        SECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_CONTROL, SetKernelObjectSecurity,
+        SetSecurityDescriptorControl, SetSecurityDescriptorDacl, TOKEN_DUPLICATE, TOKEN_QUERY,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_ALL_ACCESS, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_EXECUTE,
-        FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_ALWAYS,
+        CreateFileW, FILE_ALL_ACCESS, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE,
+        FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_ALWAYS, OPEN_EXISTING, READ_CONTROL, WRITE_DAC,
     };
     use windows_sys::Win32::System::Environment::{
         CreateEnvironmentBlock, DestroyEnvironmentBlock,
@@ -225,6 +234,9 @@ mod windows {
         JobObjectExtendedLimitInformation, SetInformationJobObject,
     };
     use windows_sys::Win32::System::Pipes::CreatePipe;
+    use windows_sys::Win32::System::SystemServices::{
+        ACCESS_ALLOWED_ACE_TYPE, SECURITY_DESCRIPTOR_REVISION,
+    };
     use windows_sys::Win32::System::Threading::{
         CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
         DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
@@ -238,12 +250,28 @@ mod windows {
     use super::super::PluginError;
     use super::super::process::{Live, Reap};
 
+    // 串行化共享运行时前缀的读改写 DACL 操作，防止并发测试或多插件启停相互覆盖。
+    static ACL_LOCK: Mutex<()> = Mutex::new(());
+
+    fn acl_lock() -> MutexGuard<'static, ()> {
+        ACL_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(super) struct GrantRecord {
+        path: PathBuf,
+        protected: bool,
+        propagate: bool,
+    }
+
     struct Guard {
         process: OwnedHandle,
         thread: OwnedHandle,
         job: OwnedHandle,
         profile: Vec<u16>,
         sid: PSID,
+        granted: Vec<GrantRecord>,
         pid: u32,
     }
 
@@ -254,6 +282,10 @@ mod windows {
             let _ = raw_handle(&self.thread);
             unsafe {
                 TerminateProcess(self.as_raw_process(), 1);
+                WaitForSingleObject(self.as_raw_process(), 1_000);
+            }
+            revoke_all(&self.granted, self.sid);
+            unsafe {
                 DeleteAppContainerProfile(self.profile.as_ptr());
                 FreeSid(self.sid);
             }
@@ -308,11 +340,13 @@ mod windows {
     struct Profile {
         name: Vec<u16>,
         sid: PSID,
+        granted: Vec<GrantRecord>,
     }
 
     impl Drop for Profile {
         fn drop(&mut self) {
             if !self.sid.is_null() {
+                revoke_all(&self.granted, self.sid);
                 unsafe {
                     DeleteAppContainerProfile(self.name.as_ptr());
                     FreeSid(self.sid);
@@ -323,25 +357,44 @@ mod windows {
     }
 
     impl Profile {
-        fn into_parts(mut self) -> (Vec<u16>, PSID) {
+        fn into_parts(mut self) -> (Vec<u16>, PSID, Vec<GrantRecord>) {
             let sid = self.sid;
             self.sid = null_mut();
-            (std::mem::take(&mut self.name), sid)
+            (
+                std::mem::take(&mut self.name),
+                sid,
+                std::mem::take(&mut self.granted),
+            )
         }
     }
 
     pub fn spawn_windows(
         command: &Command,
         state: &Path,
+        python_prefix: Option<&Path>,
+        node_prefix: Option<&Path>,
         read: &[impl AsRef<Path>],
         version: PluginVersion,
     ) -> Result<Live, PluginError> {
         let (name, sid) = container_profile()?;
-        let profile = Profile { name, sid };
-        for path in read {
-            grant_tree(path.as_ref(), profile.sid, false)?;
+        let mut profile = Profile {
+            name,
+            sid,
+            granted: Vec::new(),
+        };
+        {
+            let _acl_guard = acl_lock();
+            if let Some(prefix) = python_prefix {
+                grant_python_prefix(prefix, profile.sid, &mut profile.granted)?;
+            }
+            if let Some(prefix) = node_prefix {
+                grant_node_prefix(prefix, profile.sid, &mut profile.granted)?;
+            }
+            for path in read {
+                grant_tree(path.as_ref(), profile.sid, false, &mut profile.granted)?;
+            }
+            grant_tree(state, profile.sid, true, &mut profile.granted)?;
         }
-        grant_tree(state, profile.sid, true)?;
         let job = job()?;
         let (stdin, stdout, child_in, child_out, child_err) = pipes(state)?;
         let mut startup = STARTUPINFOEXW::default();
@@ -445,13 +498,14 @@ mod windows {
             unsafe { TerminateProcess(process.as_raw_handle(), 1) };
             return Err(io_error("resume"));
         }
-        let (profile, sid) = profile.into_parts();
+        let (profile, sid, granted) = profile.into_parts();
         let guard = Guard {
             process,
             thread,
             job,
             profile,
             sid,
+            granted,
             pid: info.dwProcessId,
         };
         Live::from_pipes(Box::new(guard), stdin, stdout, version)
@@ -514,7 +568,29 @@ mod windows {
         })
     }
 
-    fn grant_tree(root: &Path, sid: PSID, write: bool) -> Result<(), PluginError> {
+    fn is_reparse_or_symlink(metadata: &std::fs::Metadata) -> bool {
+        metadata.file_type().is_symlink()
+            || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+
+    fn skip_python_lib_dir(name: &str) -> bool {
+        // site-packages 含有宿主第三方包必须隔离；其余为测试集或 GUI/建环境组件，零能力单进程沙箱既不使用也不应批量改写其 ACL。
+        name.eq_ignore_ascii_case("site-packages")
+            || name.eq_ignore_ascii_case("test")
+            || name.eq_ignore_ascii_case("tests")
+            || name.eq_ignore_ascii_case("idlelib")
+            || name.eq_ignore_ascii_case("tkinter")
+            || name.eq_ignore_ascii_case("turtledemo")
+            || name.eq_ignore_ascii_case("ensurepip")
+            || name.eq_ignore_ascii_case("venv")
+    }
+
+    fn grant_tree(
+        root: &Path,
+        sid: PSID,
+        write: bool,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
         let root = std::fs::canonicalize(root).map_err(|error| {
             PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
         })?;
@@ -525,9 +601,94 @@ mod windows {
             ));
         }
         let mut visited = 0u32;
-        grant_one(&root, sid, write)?;
+        grant_one(&root, sid, write, true, granted)?;
         if root.is_dir() {
-            walk_grant(&root, &root, sid, write, &mut visited)?;
+            walk_grant(&root, &root, sid, write, &mut visited, granted)?;
+        }
+        Ok(())
+    }
+
+    /// 只对前缀根目录及其顶层文件做非继承单句柄授权，不触发子树重传播，也不暴露宿主扩展目录。
+    fn grant_prefix_files(
+        prefix: &Path,
+        sid: PSID,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<PathBuf, PluginError> {
+        let prefix = std::fs::canonicalize(prefix).map_err(|error| {
+            PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+        })?;
+        if is_volume_root(&prefix) {
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                "sandbox grant would cover a volume root",
+            ));
+        }
+        grant_one(&prefix, sid, false, false, granted)?;
+        for entry in std::fs::read_dir(&prefix).map_err(|error| {
+            PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+        })? {
+            let entry = entry.map_err(|error| {
+                PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+            })?;
+            let path = entry.path();
+            let metadata = std::fs::symlink_metadata(&path).map_err(|error| {
+                PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+            })?;
+            if is_reparse_or_symlink(&metadata) || metadata.is_dir() {
+                continue;
+            }
+            grant_one(&path, sid, false, false, granted)?;
+        }
+        Ok(prefix)
+    }
+
+    fn grant_node_prefix(
+        prefix: &Path,
+        sid: PSID,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
+        grant_prefix_files(prefix, sid, granted).map(|_| ())
+    }
+
+    fn grant_python_prefix(
+        prefix: &Path,
+        sid: PSID,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
+        let prefix = grant_prefix_files(prefix, sid, granted)?;
+        let dlls = prefix.join("DLLs");
+        if dlls.is_dir() {
+            grant_tree(&dlls, sid, false, granted)?;
+        }
+        let lib = prefix.join("Lib");
+        if lib.is_dir() {
+            grant_one(&lib, sid, false, false, granted)?;
+            for entry in std::fs::read_dir(&lib).map_err(|error| {
+                PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+            })? {
+                let entry = entry.map_err(|error| {
+                    PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+                })?;
+                let path = entry.path();
+                let metadata = std::fs::symlink_metadata(&path).map_err(|error| {
+                    PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
+                })?;
+                if is_reparse_or_symlink(&metadata) {
+                    continue;
+                }
+                if metadata.is_dir() {
+                    let name = path
+                        .file_name()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("");
+                    if skip_python_lib_dir(name) {
+                        continue;
+                    }
+                    grant_tree(&path, sid, false, granted)?;
+                } else {
+                    grant_one(&path, sid, false, false, granted)?;
+                }
+            }
         }
         Ok(())
     }
@@ -538,6 +699,7 @@ mod windows {
         sid: PSID,
         write: bool,
         visited: &mut u32,
+        granted: &mut Vec<GrantRecord>,
     ) -> Result<(), PluginError> {
         for entry in std::fs::read_dir(dir).map_err(|error| {
             PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
@@ -549,14 +711,16 @@ mod windows {
             let metadata = std::fs::symlink_metadata(&path).map_err(|error| {
                 PluginError::new("isolation_unavailable", format!("sandbox path: {error}"))
             })?;
-            if metadata.file_type().is_symlink() {
+            if is_reparse_or_symlink(&metadata) {
                 continue;
             }
-            let Ok(canonical) = std::fs::canonicalize(&path) else {
-                continue;
-            };
-            if !canonical.starts_with(root) {
-                continue;
+            if metadata.is_dir() {
+                let Ok(canonical) = std::fs::canonicalize(&path) else {
+                    continue;
+                };
+                if !canonical.starts_with(root) {
+                    continue;
+                }
             }
             *visited += 1;
             if *visited > 20_000 {
@@ -565,19 +729,332 @@ mod windows {
                     "sandbox grant exceeded the file limit",
                 ));
             }
-            grant_one(&path, sid, write)?;
+            // 未受保护的后代通过根目录的 OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE 自动继承，仅补授受保护节点。
+            if is_dacl_protected(&path)? {
+                grant_one(&path, sid, write, metadata.is_dir(), granted)?;
+            }
             if metadata.is_dir() {
-                walk_grant(&path, root, sid, write, visited)?;
+                walk_grant(&path, root, sid, write, visited, granted)?;
             }
         }
         Ok(())
     }
 
-    fn grant_one(path: &Path, sid: PSID, write: bool) -> Result<(), PluginError> {
-        let directory = path.is_dir();
-        let name = wide(path.as_os_str());
+    fn is_dacl_protected(path: &Path) -> Result<bool, PluginError> {
+        let handle = open_dac_handle(path, READ_CONTROL).map_err(|status| {
+            PluginError::new(
+                "isolation_unavailable",
+                format!("security descriptor was not read: {status}"),
+            )
+        })?;
         let mut descriptor = null_mut();
         let mut old_acl = null_mut();
+        let status = unsafe {
+            GetSecurityInfo(
+                raw_handle(&handle),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut old_acl,
+                null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                format!("security descriptor was not read: {status}"),
+            ));
+        }
+        let mut control = 0;
+        let mut revision = 0;
+        let protected = unsafe {
+            GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) != 0
+                && control & SE_DACL_PROTECTED != 0
+        };
+        unsafe { LocalFree(descriptor) };
+        Ok(protected)
+    }
+
+    fn effective_file_rx(mask: u32) -> u32 {
+        let mut rx = mask & (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+        if mask & GENERIC_ALL != 0 {
+            rx |= FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        }
+        if mask & GENERIC_READ != 0 {
+            rx |= FILE_GENERIC_READ;
+        }
+        if mask & GENERIC_EXECUTE != 0 {
+            rx |= FILE_GENERIC_EXECUTE;
+        }
+        rx
+    }
+
+    fn all_application_packages_sid(sid: PSID) -> bool {
+        if sid.is_null() {
+            return false;
+        }
+        // S-1-15-2-1 为 ALL APPLICATION PACKAGES，已在所有零能力 AppContainer 令牌中默认启用。
+        unsafe {
+            let authority = GetSidIdentifierAuthority(sid);
+            if authority.is_null() || (*authority).Value != [0, 0, 0, 0, 0, 15] {
+                return false;
+            }
+            let count = GetSidSubAuthorityCount(sid);
+            if count.is_null() || *count != 2 {
+                return false;
+            }
+            let first = GetSidSubAuthority(sid, 0);
+            let second = GetSidSubAuthority(sid, 1);
+            !first.is_null() && !second.is_null() && *first == 2 && *second == 1
+        }
+    }
+
+    /// 检查 DACL 是否已通过 S-1-15-2-1 授予只读执行权限；遇到任何非允许 ACE 立即保守返回 false。
+    fn has_all_app_packages_read(acl: *const ACL, inheritable_dir: bool) -> bool {
+        if acl.is_null() {
+            return false;
+        }
+        let needed = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        let mut self_rx = 0u32;
+        let mut obj_rx = 0u32;
+        let mut cont_rx = 0u32;
+        unsafe {
+            let count = (*acl).AceCount;
+            for index in 0..count {
+                let mut raw = null_mut();
+                if GetAce(acl, u32::from(index), &mut raw) == 0 || raw.is_null() {
+                    return false;
+                }
+                let header = &*raw.cast::<ACE_HEADER>();
+                if u32::from(header.AceType) != ACCESS_ALLOWED_ACE_TYPE {
+                    return false;
+                }
+                let ace = &*raw.cast::<ACCESS_ALLOWED_ACE>();
+                let sid: PSID = std::ptr::addr_of!(ace.SidStart).cast_mut().cast();
+                if !all_application_packages_sid(sid) {
+                    continue;
+                }
+                let flags = u32::from(header.AceFlags);
+                let rx = effective_file_rx(ace.Mask);
+                if flags & INHERIT_ONLY_ACE == 0 {
+                    self_rx |= rx;
+                }
+                if flags & NO_PROPAGATE_INHERIT_ACE == 0 {
+                    if flags & OBJECT_INHERIT_ACE != 0 {
+                        obj_rx |= rx;
+                    }
+                    if flags & CONTAINER_INHERIT_ACE != 0 {
+                        cont_rx |= rx;
+                    }
+                }
+            }
+        }
+        self_rx == needed && (!inheritable_dir || (obj_rx == needed && cont_rx == needed))
+    }
+
+    fn last_win32_error() -> u32 {
+        std::io::Error::last_os_error().raw_os_error().unwrap_or(1) as u32
+    }
+
+    fn open_dac_handle(path: &Path, desired_access: u32) -> Result<OwnedHandle, u32> {
+        let name = wide(path.as_os_str());
+        // 同时打开重解析点本身与目录句柄，不跟随符号链接或挂载点。
+        let raw = unsafe {
+            CreateFileW(
+                name.as_ptr(),
+                desired_access,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        if raw.is_null() || raw == INVALID_HANDLE_VALUE {
+            return Err(last_win32_error());
+        }
+        Ok(unsafe { OwnedHandle::from_raw_handle(raw) })
+    }
+
+    /// 仅更新单个内核句柄自身的 DACL，保留自动继承与受保护控制位，不触发 ntmarta 子树遍历重传播。
+    fn write_handle_dacl(
+        handle: HANDLE,
+        old_control: SECURITY_DESCRIPTOR_CONTROL,
+        new_acl: *const ACL,
+    ) -> Result<(), u32> {
+        let mut sd: SECURITY_DESCRIPTOR = unsafe { std::mem::zeroed() };
+        let sd_ptr: *mut c_void = (&mut sd as *mut SECURITY_DESCRIPTOR).cast();
+        if unsafe { InitializeSecurityDescriptor(sd_ptr, SECURITY_DESCRIPTOR_REVISION) } == 0 {
+            return Err(last_win32_error());
+        }
+        if unsafe { SetSecurityDescriptorDacl(sd_ptr, 1, new_acl, 0) } == 0 {
+            return Err(last_win32_error());
+        }
+        let mut set_bits: SECURITY_DESCRIPTOR_CONTROL = 0;
+        if old_control & SE_DACL_PROTECTED != 0 {
+            set_bits |= SE_DACL_PROTECTED;
+        }
+        if old_control & SE_DACL_AUTO_INHERITED != 0 {
+            set_bits |= SE_DACL_AUTO_INHERIT_REQ | SE_DACL_AUTO_INHERITED;
+        }
+        if set_bits != 0
+            && unsafe {
+                SetSecurityDescriptorControl(
+                    sd_ptr,
+                    SE_DACL_PROTECTED | SE_DACL_AUTO_INHERIT_REQ | SE_DACL_AUTO_INHERITED,
+                    set_bits,
+                )
+            } == 0
+        {
+            return Err(last_win32_error());
+        }
+        if unsafe { SetKernelObjectSecurity(handle, DACL_SECURITY_INFORMATION, sd_ptr) } == 0 {
+            return Err(last_win32_error());
+        }
+        Ok(())
+    }
+
+    fn grant_one(
+        path: &Path,
+        sid: PSID,
+        write: bool,
+        inheritable: bool,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
+        if inheritable && path.is_dir() {
+            grant_propagating(path, sid, write, granted)
+        } else {
+            grant_single(path, sid, write, granted)
+        }
+    }
+
+    fn grant_single(
+        path: &Path,
+        sid: PSID,
+        write: bool,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
+        let handle = match open_dac_handle(path, READ_CONTROL | WRITE_DAC) {
+            Ok(handle) => handle,
+            Err(write_err) => {
+                if !write && let Ok(read_handle) = open_dac_handle(path, READ_CONTROL) {
+                    let mut descriptor = null_mut();
+                    let mut old_acl: *mut ACL = null_mut();
+                    let status = unsafe {
+                        GetSecurityInfo(
+                            raw_handle(&read_handle),
+                            SE_FILE_OBJECT,
+                            DACL_SECURITY_INFORMATION,
+                            null_mut(),
+                            null_mut(),
+                            &mut old_acl,
+                            null_mut(),
+                            &mut descriptor,
+                        )
+                    };
+                    if status == 0 {
+                        let already = has_all_app_packages_read(old_acl, false);
+                        unsafe { LocalFree(descriptor) };
+                        if already {
+                            return Ok(());
+                        }
+                    }
+                }
+                return Err(PluginError::new(
+                    "isolation_unavailable",
+                    format!("sandbox grant was rejected: {write_err}"),
+                ));
+            }
+        };
+        let mut descriptor = null_mut();
+        let mut old_acl: *mut ACL = null_mut();
+        let status = unsafe {
+            GetSecurityInfo(
+                raw_handle(&handle),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut old_acl,
+                null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                format!("security descriptor was not read: {status}"),
+            ));
+        }
+        if !write && has_all_app_packages_read(old_acl, false) {
+            unsafe { LocalFree(descriptor) };
+            return Ok(());
+        }
+        let mut old_control: SECURITY_DESCRIPTOR_CONTROL = 0;
+        let mut revision = 0;
+        if unsafe { GetSecurityDescriptorControl(descriptor, &mut old_control, &mut revision) } == 0
+        {
+            let err = last_win32_error();
+            unsafe { LocalFree(descriptor) };
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                format!("security descriptor control was not read: {err}"),
+            ));
+        }
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: if write {
+                FILE_ALL_ACCESS
+            } else {
+                FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
+            },
+            grfAccessMode: GRANT_ACCESS,
+            grfInheritance: 0,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_UNKNOWN,
+                ptstrName: sid.cast(),
+            },
+        };
+        let mut new_acl: *mut ACL = null_mut();
+        let merged = unsafe { SetEntriesInAclW(1, &entry, old_acl, &mut new_acl) };
+        unsafe { LocalFree(descriptor) };
+        if merged != 0 {
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                format!("sandbox grant was not merged: {merged}"),
+            ));
+        }
+        let written = write_handle_dacl(raw_handle(&handle), old_control, new_acl);
+        unsafe { LocalFree(new_acl.cast()) };
+        match written {
+            Ok(()) => {
+                granted.push(GrantRecord {
+                    path: path.to_path_buf(),
+                    protected: old_control & SE_DACL_PROTECTED != 0,
+                    propagate: false,
+                });
+                Ok(())
+            }
+            Err(err) => Err(PluginError::new(
+                "isolation_unavailable",
+                format!("sandbox grant was rejected: {err}"),
+            )),
+        }
+    }
+
+    fn grant_propagating(
+        path: &Path,
+        sid: PSID,
+        write: bool,
+        granted: &mut Vec<GrantRecord>,
+    ) -> Result<(), PluginError> {
+        let name = wide(path.as_os_str());
+        let mut descriptor = null_mut();
+        let mut old_acl: *mut ACL = null_mut();
         let status = unsafe {
             GetNamedSecurityInfoW(
                 name.as_ptr(),
@@ -596,6 +1073,10 @@ mod windows {
                 format!("security descriptor was not read: {status}"),
             ));
         }
+        if !write && has_all_app_packages_read(old_acl, true) {
+            unsafe { LocalFree(descriptor) };
+            return Ok(());
+        }
         let entry = EXPLICIT_ACCESS_W {
             grfAccessPermissions: if write {
                 FILE_ALL_ACCESS
@@ -603,11 +1084,7 @@ mod windows {
                 FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
             },
             grfAccessMode: GRANT_ACCESS,
-            grfInheritance: if directory {
-                OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
-            } else {
-                0
-            },
+            grfInheritance: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
             Trustee: TRUSTEE_W {
                 pMultipleTrustee: null_mut(),
                 MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
@@ -616,7 +1093,7 @@ mod windows {
                 ptstrName: sid.cast(),
             },
         };
-        let mut new_acl = null_mut();
+        let mut new_acl: *mut ACL = null_mut();
         let merged = unsafe { SetEntriesInAclW(1, &entry, old_acl, &mut new_acl) };
         let mut control = 0;
         let mut revision = 0;
@@ -624,7 +1101,7 @@ mod windows {
             GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) != 0
                 && control & SE_DACL_PROTECTED != 0
         };
-        unsafe { LocalFree(descriptor.cast()) };
+        unsafe { LocalFree(descriptor) };
         if merged != 0 {
             return Err(PluginError::new(
                 "isolation_unavailable",
@@ -649,12 +1126,139 @@ mod windows {
         };
         unsafe { LocalFree(new_acl.cast()) };
         if written == 0 {
+            granted.push(GrantRecord {
+                path: path.to_path_buf(),
+                protected,
+                propagate: true,
+            });
             Ok(())
         } else {
             Err(PluginError::new(
                 "isolation_unavailable",
                 format!("sandbox grant was rejected: {written}"),
             ))
+        }
+    }
+
+    fn revoke_all(granted: &[GrantRecord], sid: PSID) {
+        if sid.is_null() || granted.is_empty() {
+            return;
+        }
+        let _acl_guard = acl_lock();
+        for record in granted.iter().rev() {
+            if !record.path.exists() {
+                continue;
+            }
+            if record.propagate {
+                revoke_propagating(&record.path, record.protected, sid);
+            } else {
+                revoke_single(&record.path, sid);
+            }
+        }
+    }
+
+    fn revoke_single(path: &Path, sid: PSID) {
+        let Ok(handle) = open_dac_handle(path, READ_CONTROL | WRITE_DAC) else {
+            return;
+        };
+        let mut descriptor = null_mut();
+        let mut old_acl: *mut ACL = null_mut();
+        let status = unsafe {
+            GetSecurityInfo(
+                raw_handle(&handle),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut old_acl,
+                null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return;
+        }
+        let mut old_control: SECURITY_DESCRIPTOR_CONTROL = 0;
+        let mut revision = 0;
+        if unsafe { GetSecurityDescriptorControl(descriptor, &mut old_control, &mut revision) } == 0
+        {
+            unsafe { LocalFree(descriptor) };
+            return;
+        }
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: 0,
+            grfAccessMode: REVOKE_ACCESS,
+            grfInheritance: 0,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_UNKNOWN,
+                ptstrName: sid.cast(),
+            },
+        };
+        let mut new_acl: *mut ACL = null_mut();
+        let merged = unsafe { SetEntriesInAclW(1, &entry, old_acl, &mut new_acl) };
+        unsafe { LocalFree(descriptor) };
+        if merged != 0 {
+            return;
+        }
+        let _ = write_handle_dacl(raw_handle(&handle), old_control, new_acl);
+        unsafe { LocalFree(new_acl.cast()) };
+    }
+
+    fn revoke_propagating(path: &Path, protected: bool, sid: PSID) {
+        let name = wide(path.as_os_str());
+        let mut descriptor = null_mut();
+        let mut old_acl: *mut ACL = null_mut();
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut old_acl,
+                null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != 0 {
+            return;
+        }
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: 0,
+            grfAccessMode: REVOKE_ACCESS,
+            grfInheritance: 0,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_UNKNOWN,
+                ptstrName: sid.cast(),
+            },
+        };
+        let mut new_acl: *mut ACL = null_mut();
+        let merged = unsafe { SetEntriesInAclW(1, &entry, old_acl, &mut new_acl) };
+        unsafe { LocalFree(descriptor) };
+        if merged != 0 {
+            return;
+        }
+        let mut information = DACL_SECURITY_INFORMATION;
+        if protected {
+            information |= PROTECTED_DACL_SECURITY_INFORMATION;
+        }
+        unsafe {
+            SetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                information,
+                null_mut(),
+                null_mut(),
+                new_acl,
+                null(),
+            );
+            LocalFree(new_acl.cast());
         }
     }
 
@@ -748,6 +1352,232 @@ mod windows {
             "isolation_unavailable",
             format!("{step}: {}", std::io::Error::last_os_error()),
         )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::fs;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        use super::*;
+        use crate::platform::path_security;
+
+        fn scratch_dir() -> PathBuf {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "winstrata-sandbox-acl-{}-{}-{}",
+                std::process::id(),
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            let _ = Command::new("icacls.exe")
+                .arg(&dir)
+                .arg("/inheritance:d")
+                .output()
+                .unwrap();
+            let _ = Command::new("icacls.exe")
+                .arg(&dir)
+                .args(["/remove", "*S-1-15-2-1"])
+                .output()
+                .unwrap();
+            dir
+        }
+
+        fn sddl_of(path: &Path) -> String {
+            path_security(path)
+                .unwrap_or_else(|err| panic!("path_security {}: {err}", path.display()))
+                .sddl
+                .unwrap_or_else(|| panic!("missing sddl for {}", path.display()))
+        }
+
+        #[test]
+        fn python_prefix_grants_bytecode_skips_site_packages_and_preserves_auto_inheritance() {
+            let root = scratch_dir();
+            let prefix = root.join("Python312");
+            fs::create_dir_all(prefix.join("DLLs")).unwrap();
+            fs::create_dir_all(prefix.join("Lib/__pycache__")).unwrap();
+            fs::create_dir_all(prefix.join("Lib/encodings")).unwrap();
+            fs::create_dir_all(prefix.join("Lib/site-packages")).unwrap();
+            fs::create_dir_all(prefix.join("Lib/test")).unwrap();
+            fs::create_dir_all(prefix.join("Lib/idlelib")).unwrap();
+
+            let py_exe = prefix.join("python.exe");
+            let socket_pyd = prefix.join("DLLs/_socket.pyd");
+            let socket_py = prefix.join("Lib/socket.py");
+            let socket_pyc = prefix.join("Lib/__pycache__/socket.cpython-312.pyc");
+            let enc_init = prefix.join("Lib/encodings/__init__.py");
+            let host_pkg = prefix.join("Lib/site-packages/host_only.py");
+            let stdlib_test = prefix.join("Lib/test/regrtest_fixture.py");
+            let idle_file = prefix.join("Lib/idlelib/idle.py");
+
+            for file in [
+                &py_exe,
+                &socket_pyd,
+                &socket_py,
+                &socket_pyc,
+                &enc_init,
+                &host_pkg,
+                &stdlib_test,
+                &idle_file,
+            ] {
+                fs::write(file, b"stub").unwrap();
+            }
+
+            let before_prefix = sddl_of(&prefix);
+            let before_lib = sddl_of(&prefix.join("Lib"));
+            let before_site = sddl_of(&prefix.join("Lib/site-packages"));
+            assert!(
+                before_prefix.contains("ID") && !before_prefix.contains("D:P"),
+                "expected auto-inherited unprotected prefix SDDL, got: {before_prefix}"
+            );
+
+            let (name, sid) = container_profile().unwrap();
+            let mut profile = Profile {
+                name,
+                sid,
+                granted: Vec::new(),
+            };
+            grant_python_prefix(&prefix, profile.sid, &mut profile.granted).unwrap();
+
+            // 顶层目录与顶层文件应获得单对象非继承 AppContainer ACE，且保留原有自动继承标记 ID、不置 D:P。
+            for single in [&prefix, &py_exe, &prefix.join("Lib"), &socket_py] {
+                let sddl = sddl_of(single);
+                assert!(
+                    sddl.contains("S-1-15-2-"),
+                    "missing AppContainer ACE on {}: {sddl}",
+                    single.display()
+                );
+                assert!(
+                    sddl.contains("ID") && !sddl.contains("D:P"),
+                    "auto-inheritance stripped on {}: {sddl}",
+                    single.display()
+                );
+            }
+
+            // DLLs、Lib\__pycache__ 与运行时标准库子目录必须可读可执行。
+            for allowed in [&socket_pyd, &socket_pyc, &enc_init] {
+                let sddl = sddl_of(allowed);
+                assert!(
+                    sddl.contains("S-1-15-2-"),
+                    "missing inherited AppContainer ACE on {}: {sddl}",
+                    allowed.display()
+                );
+            }
+
+            // site-packages 及非运行时膨胀目录不得获得任何 AppContainer ACE，也不得被子树重传播触碰。
+            for excluded in [
+                &prefix.join("Lib/site-packages"),
+                &host_pkg,
+                &prefix.join("Lib/test"),
+                &stdlib_test,
+                &prefix.join("Lib/idlelib"),
+                &idle_file,
+            ] {
+                let sddl = sddl_of(excluded);
+                assert!(
+                    !sddl.contains("S-1-15-2-") && !sddl.contains(";AC)"),
+                    "unexpected AppContainer ACE leaked onto {}: {sddl}",
+                    excluded.display()
+                );
+            }
+            assert_eq!(sddl_of(&prefix.join("Lib/site-packages")), before_site);
+
+            // Profile 析构后必须撤回全部临时 ACE 并恢复原有继承形态。
+            drop(profile);
+            for cleaned in [
+                &prefix,
+                &py_exe,
+                &prefix.join("Lib"),
+                &socket_py,
+                &socket_pyd,
+                &socket_pyc,
+                &enc_init,
+            ] {
+                let sddl = sddl_of(cleaned);
+                assert!(
+                    !sddl.contains("S-1-15-2-"),
+                    "AppContainer ACE residue remained on {}: {sddl}",
+                    cleaned.display()
+                );
+            }
+            assert!(sddl_of(&prefix).contains("ID") && !sddl_of(&prefix).contains("D:P"));
+            assert!(
+                sddl_of(&prefix.join("Lib")).contains("ID")
+                    && !sddl_of(&prefix.join("Lib")).contains("D:P")
+            );
+            let _ = (&before_lib, fs::remove_dir_all(root));
+        }
+
+        #[test]
+        fn existing_all_application_packages_acl_skips_redundant_dacl_writes() {
+            let root = scratch_dir();
+            let direct_dir = root.join("direct");
+            fs::create_dir_all(&direct_dir).unwrap();
+            let direct_file = direct_dir.join("runtime.dll");
+            fs::write(&direct_file, b"pe").unwrap();
+            let out = Command::new("icacls.exe")
+                .arg(&direct_dir)
+                .args(["/grant", "*S-1-15-2-1:(OI)(CI)(RX)"])
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+
+            // 同时模拟 Program Files 拆分为自身 (RX) 与子项 (OI)(CI)(IO)(GR,GE) 两条 ACE 的布局。
+            let split_dir = root.join("program_files_style");
+            fs::create_dir_all(&split_dir).unwrap();
+            let out1 = Command::new("icacls.exe")
+                .arg(&split_dir)
+                .args(["/grant", "*S-1-15-2-1:(RX)"])
+                .output()
+                .unwrap();
+            let out2 = Command::new("icacls.exe")
+                .arg(&split_dir)
+                .args(["/grant", "*S-1-15-2-1:(OI)(CI)(IO)(GR,GE)"])
+                .output()
+                .unwrap();
+            assert!(out1.status.success() && out2.status.success());
+            let split_file = split_dir.join("python.exe");
+            fs::write(&split_file, b"pe").unwrap();
+
+            let (name, sid) = container_profile().unwrap();
+            let mut profile = Profile {
+                name,
+                sid,
+                granted: Vec::new(),
+            };
+            grant_one(&direct_dir, profile.sid, false, true, &mut profile.granted).unwrap();
+            grant_one(
+                &direct_file,
+                profile.sid,
+                false,
+                false,
+                &mut profile.granted,
+            )
+            .unwrap();
+            grant_one(&split_dir, profile.sid, false, true, &mut profile.granted).unwrap();
+            grant_one(&split_file, profile.sid, false, false, &mut profile.granted).unwrap();
+
+            assert!(
+                profile.granted.is_empty(),
+                "expected S-1-15-2-1 coverage to skip redundant DACL writes, got {} records",
+                profile.granted.len()
+            );
+            for path in [&direct_dir, &direct_file, &split_dir, &split_file] {
+                let sddl = sddl_of(path);
+                assert!(
+                    !sddl.contains("S-1-15-2-"),
+                    "unexpected per-profile SID written to {}: {sddl}",
+                    path.display()
+                );
+            }
+            drop(profile);
+            let _ = fs::remove_dir_all(root);
+        }
     }
 }
 

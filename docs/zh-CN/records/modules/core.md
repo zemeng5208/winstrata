@@ -149,3 +149,51 @@
 - 修复计划: 打开锚点前去掉规范化路径上的 `\\?\` 盘符前缀。目录形状检查保留。脉冲观测测试保留。
 - 重测结果: 在 `c827132aa9d072a0239594d12729e53c2ec81eff` 上，Windows Server 2022 的 `cargo test --locked --workspace` 通过，包括 `counters_history_and_unsupported_readings_survive_pause_and_disable`。[Windows 作业](https://github.com/zemeng5208/winstrata/actions/runs/46068088739/job/140738171555)。该头的 Linux 工作区检查和 Workspace 检查也通过。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/46068088739/job/140738171180) · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/46068088739/job/140738791133)。该头已发布的 `winstrata/merge-policy` 状态失败，说明是 “Plan 022 must merge before plan 024”。[策略运行](https://github.com/zemeng5208/winstrata/actions/runs/46068086984)。该顺序结果是预期的，不是这项缺陷。这份较晚的记录只是写下该重测，所以它自己的四项门禁不是那些结果。
 - 当前状态: 已解决
+
+<a id="err-026"></a>
+
+## ERR-026
+
+- Error ID: ERR-026
+- 发现时间: 2026-11-28，在 main `4f257ae` 之后的 Windows 11 本机实测期间
+- 关联 PR: 计划 054，分支 `pr/054-windows11-remediation`（来源行为源自计划 015）
+- 环境: Windows 11 家庭中文版 x64（10.0.26200，内部版本 26200，普通未提权用户），`PATH` 上带项目 venv 启动器的 Python 3.12，Node.js 24.22.3
+- 复现方法: `. .\.winstrata\env.ps1; cargo test --locked -p winstrata-runtime --test languages_windows`
+- 证据: `windows_language_plugins_enforce_the_container_boundary` 在 Windows AppContainer 启动阶段先因递归遍历宿主运行时目录（宿主 `site-packages` 超过 20,000 项）报 `isolation_unavailable: sandbox grant exceeded the file limit`；收窄运行时授权后，Python 启动时在 `stderr.log` 报 `No pyvenv.cfg file`。此外，对象析构时未撤回已授出的 AppContainer SID ACE，会在共享运行时目录残留权限项。
+- 根因: (1) `grant_tree` 对 Python/Node 安装前缀做全量递归遍历，触发 20,000 文件上限并暴露宿主 `site-packages`；(2) `cfg!(windows)` 下直接启动 `.winstrata/venv/Scripts/python.exe` 会运行 venv 重定向启动器，在仅允许 1 个活动进程的作业对象及无法访问外层 `.winstrata/venv/pyvenv.cfg` 的 AppContainer 内失败；(3) `Profile`/`Guard` 析构时未调用撤权，且 `walk_grant` 未仅针对 `SE_DACL_PROTECTED` 后代节点补授。
+- 影响: 在存在完整宿主扩展树或项目 venv 在 `PATH` 靠前位置的 Windows 11 主机上，Python 语言插件无法在 AppContainer 中启动，且失败测试会在运行时目录残留 AppContainer SID ACE。
+- 修复计划: 在 `core/src/plugins/sandbox.rs` 和 `core/src/plugins/language.rs` 中，于 `Toolchain::bind` 在 `cfg!(windows)` 下解析 `sys._base_executable`；用非继承的顶层/标准库前缀授权替代全量目录树遍历（`grant_python_prefix` 跳过 `site-packages` 和 `__pycache__`，`grant_node_prefix` 跳过 `node_modules` 等子目录）；`walk_grant` 仅对 `SE_DACL_PROTECTED` 节点单独补授；并在析构时调用 `revoke_all` 撤回全部已授出 ACE。已在分支 `pr/054-windows11-remediation`（`78126971cc4b18ef08f9285dc10d04842becd598`）实现；其中跳过 `Lib\__pycache__`、遍历非运行时标准库目录以及对非继承前缀/标准库目录调用会触发子树重传播的 `SetNamedSecurityInfoW` 所引入的 Windows Server 2022 CI 超时回归已另行登记并在 [ERR-029](#err-029) 修复。
+- 重测结果: 在 Windows 11（`78126971cc4b18ef08f9285dc10d04842becd598`）及 `RUSTFLAGS="-Dwarnings"` 下 `cargo test --locked -p winstrata-runtime --test languages_windows` 通过 2/2 项测试（`windows_language_plugins_enforce_the_container_boundary` 与 `declared_windows_node_and_python_match_project_pins`），验证了本地与目录模块加载、宿主文件读取拒绝、TCP 拒绝、HKCU 注册表访问拒绝、`cmd.exe` 子进程拒绝、私有文件保留、`tasklist` 确认退出以及 `icacls` 确认无 `S-1-15-2-*` 残留。在 Windows Server 2022 CI（`78126971cc4b18ef08f9285dc10d04842becd598`）上 `languages_windows.rs:208` 发生超时，后续修复与 Server 2022 复测见 [ERR-029](#err-029)。
+- 当前状态: 已在分支 `pr/054-windows11-remediation` 解决（Server 2022 回归跟踪见 [ERR-029](#err-029)）
+
+<a id="err-028"></a>
+
+## ERR-028
+
+- Error ID: ERR-028
+- 发现时间: 2026-11-28，计划 054 扩展 `languages_windows.rs` 期间
+- 关联 PR: 计划 054，分支 `pr/054-windows11-remediation`（来源行为源自计划 015）
+- 环境: Windows 11 家庭中文版 x64（10.0.26200，内部版本 26200，普通未提权用户），线程位于 `WinSta0\exebox-*` 桌面（`(A;;CCDTCRRC;;;AC)`），零能力 AppContainer，Node.js 24.22.3（`win-x64`）
+- 复现方法: 通过 `spawn_windows` 在零能力 AppContainer（`S-1-15-2-*`）内启动 JavaScript/TypeScript 插件（`node.exe` 24.22.3），或在同一容器内执行独立 `node.exe -e "process.exit(42)"` 探针
+- 证据: `host.enable("fixture.jswin")` 在首次 IPC 帧读取失败，报错 `unavailable: failed to fill whole buffer`，`stderr.log` 为 0 字节。独立 PowerShell/C AppContainer 探针显示 `node.exe`、`user32`、`ole32`、`shell32` 均返回退出码 `0xC0000142`（`STATUS_DLL_INIT_FAILED`），而 `kernel32`、`crypt32`、`winmm`、`dbghelp` 正常返回 `42`。`dumpbin /dependents` 确认 `node.exe` 静态导入 `USER32.dll`、`SHELL32.dll` 与 `ole32.dll`，而 `python.exe` / `python312.dll` 仅导入 `KERNEL32.dll`、`ADVAPI32.dll`、`WS2_32.dll`、`bcrypt.dll` 与 `VERSION.dll`。线程桌面 SDDL 显示 `ALL APPLICATION PACKAGES`（`AC`）仅获 `CCDTCRRC`。
+- 根因: `node.exe` 静态链接了 `USER32.dll` / `SHELL32.dll` / `ole32.dll`，当继承的 Window Station / Desktop DACL 未授予 `AC` 所需的桌面创建/写入权限时（在受限执行桌面及非交互式 Session 0 服务桌面均适用），这些 DLL 的初始化会在零能力 AppContainer 内以 `STATUS_DLL_INIT_FAILED`（`0xC0000142`）失败。
+- 影响: 在继承桌面 DACL 未授予 `AC` 完整 `USER32.dll` 初始化权限的 Windows 主机或会话下，JavaScript 和 TypeScript 语言插件无法完成进程初始化。Python 语言插件不受影响并正常通过。
+- 修复计划: 未指派的后续设计事项（需在不削弱隔离、不篡改宿主桌面 ACL 的前提下，研究合规的桌面/窗口站或 Node 运行时隔离方案）。关联 [OI-062](../OPEN_ITEMS.md#oi-062)。
+- 重测结果: 待确定批准方案后测试
+- 当前状态: 未解决
+
+<a id="err-029"></a>
+
+## ERR-029
+
+- Error ID: ERR-029
+- 发现时间: 2026-11-28T14:26:37Z
+- 关联 PR: GitHub PR #41，计划 054，分支 `pr/054-windows11-remediation`，头 `78126971cc4b18ef08f9285dc10d04842becd598`（与 `main` `27585604b198e663ee8fd542dac3db0cf7036e26` 的合并提交 `eed0a6d36633d8ba540e163fb912ba350e488e20`）
+- 环境: GitHub Actions `windows-2022`（`Windows Server 2022 Datacenter 10.0.20348`，运行器镜像 `20261123.376.1`，双核虚拟机，Python 3.12 位于 `C:\hostedtoolcache\windows\Python\3.12.x\x64`）
+- 复现方法: `cargo test --locked --workspace` 执行至 `runtimes/tests/languages_windows.rs:208` 的 `windows_language_plugins_enforce_the_container_boundary`（`host.call("fixture.pywin", "probe.pywin", "net x").unwrap()`）
+- 证据: [Windows 作业 141008171830](https://github.com/zemeng5208/winstrata/actions/runs/46154540382/job/141008171830) 在同一测试已完成 `declared_windows_node_and_python_match_project_pins`、`host.enable("fixture.pywin")`（`ping`）、`module localmod`、`module sharedmod` 与 `read <secret>` 后，在 `runtimes\tests\languages_windows.rs:208:14` 因 `PluginError { code: "unhealthy", detail: "plugin timed out" }`（`core/src/plugins/process.rs:29` 的 `EXCHANGE_WAIT = 3s`）panic。[Linux 作业 141008171643](https://github.com/zemeng5208/winstrata/actions/runs/46154540382/job/141008171643) 通过；[Workspace 作业 141008609927](https://github.com/zemeng5208/winstrata/actions/runs/46154540382/job/141008609927) 因 Windows 失败而失败；`winstrata/merge-policy`（[运行 46154540324](https://github.com/zemeng5208/winstrata/actions/runs/46154540324)）报告预期的所有者策略确认要求。48 分钟前在同一运行器镜像 `20261123.376.1` 的 `main` `27585604b198e663ee8fd542dac3db0cf7036e26`（[Windows 作业 140995841213](https://github.com/zemeng5208/winstrata/actions/runs/46150489623/job/140995841213)）及此前连续 25 次以上的 `windows-2022` 运行中，`languages_windows.rs` 均在 `9.8s–13.3s` 内通过。
+- 根因: 由 [ERR-026](#err-026) 在 `core/src/plugins/sandbox.rs` 中的沙箱权限修改引入确认回归，并在 `windows-2022` 双核虚拟机的 `C:\hostedtoolcache` ACL、WFP 环回过滤及 I/O/Defender 争用下暴露：(1) `grant_python_prefix` 跳过了 `Lib\__pycache__`；不同于 `C:\Program Files`，`C:\hostedtoolcache\windows\Python\3.12.x\x64` 默认不带 `ALL APPLICATION PACKAGES`（`S-1-15-2-1`）访问控制项，导致零能力 AppContainer 内的 Python 对顶层标准库预编译 `.pyc`（`socket.cpython-312.pyc`、`selectors.cpython-312.pyc`、`enum.cpython-312.pyc` 等）全部遭遇 `ERROR_ACCESS_DENIED` 并退回运行时读取与实时编译 `.py` 源码；(2) `grant_one` 与 `revoke_all` 对 `prefix` 和 `Lib` 的非继承目录授权（`grfInheritance = 0`）仍调用 `SetNamedSecurityInfoW`，触发 Win32 `ntmarta` 遍历整棵目录树并向全部后代（含 `Lib\site-packages`）重传播既有 `(OI)(CI)` ACE，同时 `grant_python_prefix` 还对 `Lib\test`、`idlelib`、`tkinter`、`turtledemo`、`ensurepip`、`venv` 约 5,600 个非运行时文件执行 `grant_tree`，在 `CreateProcessW` 前夕批量改写数万条 NTFS 安全描述符并使 `WdFilter.sys`（`MsMpEng.exe`）扫描缓存失效；(3) 零能力 AppContainer 下 Windows WFP（`FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4` 的 `AppContainerLoopback`）对环回 `connect(("127.0.0.1", 9))` 静默丢包而不发 TCP RST，必然耗满 `sock.settimeout(1)` 的整 `1.0s`，叠加惰性 `import socket`（首次加载 `_socket.pyd`、`select.pyd`、`mswsock.dll` 的同步 Defender `SEC_IMAGE` 扫描及无 `.pyc` 源码编译）在双核 `windows-2022` 虚拟机上突破 `EXCHANGE_WAIT = 3.0s` 上限；而 Windows 11 家庭版（`10.0.26200`）本机凭借物理 NVMe 磁盘、热扫描缓存与充足算力将额外开销掩盖在数十毫秒内。
+- 影响: `windows_language_plugins_enforce_the_container_boundary` 在 Windows Server 2022 CI 的 `runtimes/tests/languages_windows.rs:208` 超时失败，导致 `Windows workspace checks` 与 `Workspace checks` 失败并阻断 PR #41（`PR 054`）。
+- 修复计划: 保持 `EXCHANGE_WAIT = 3s`、`sock.settimeout(1)`、零 AppContainer 能力、单活动进程作业对象、宿主 `site-packages` 隔离、私有 DACL 校验及既有测试断言全部不变。在 `core/src/plugins/sandbox.rs` 中：(1) 当 `inheritable && path.is_dir()` 为假时，改用 `CreateFileW`（`FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT`）+ `GetSecurityInfo` + `SetEntriesInAclW` + `SetKernelObjectSecurity`（保留 `SE_DACL_PROTECTED` 与 `SE_DACL_AUTO_INHERITED`）仅更新单对象 DACL，杜绝 `prefix` 与 `Lib` 触发 `ntmarta` 递归子树重传播；(2) 恢复对 `Lib\__pycache__` 的只读执行授权使预编译标准库 `.pyc` 在 `python -s -B -E` 下直接加载，同时继续排除 `site-packages` 并跳过非运行时标准库目录（`test`、`tests`、`idlelib`、`tkinter`、`turtledemo`、`ensurepip`、`venv`）；(3) 当 `ALL APPLICATION PACKAGES`（`S-1-15-2-1`）已覆盖 `FILE_GENERIC_READ | FILE_GENERIC_EXECUTE`（含 `Program Files` 拆分 ACE 布局）时跳过冗余只读 DACL 写入；(4) 通过 `ACL_LOCK` 串行化前缀 DACL 读改写，并在 `core/src/plugins/sandbox.rs` 增加 Windows SDDL 单元测试，在 `runtimes/tests/languages_windows.rs` 增加真实 AppContainer 回归测试 `windows_python_appcontainer_reads_stdlib_bytecode_and_denies_sockets`。
+- 重测结果: 在头 `7263b0f99d4a63b6490d03c7c3c3e0ce2bef5fec`（运行 `46178533505`）上，`windows-2022` 的 `Windows workspace checks` 于 `2026-11-28T18:58:21Z` 成功（[Windows 作业 141082630472](https://github.com/zemeng5208/winstrata/actions/runs/46178533505/job/141082630472)）：`winstrata-core` 中的 `plugins::sandbox::windows::tests::python_prefix_grants_bytecode_skips_site_packages_and_preserves_auto_inheritance` 与 `plugins::sandbox::windows::tests::existing_all_application_packages_acl_skips_redundant_dacl_writes` 通过，`runtimes/tests/languages_windows.rs` 全部 3/3 项测试（`declared_windows_node_and_python_match_project_pins`、`windows_language_plugins_enforce_the_container_boundary` 与 `windows_python_appcontainer_reads_stdlib_bytecode_and_denies_sockets`）在 `3.55s` 内通过。同一头的 `Linux workspace checks`（[作业 141082630282](https://github.com/zemeng5208/winstrata/actions/runs/46178533505/job/141082630282)）与 `Workspace checks`（[作业 141083102888](https://github.com/zemeng5208/winstrata/actions/runs/46178533505/job/141083102888)）同样成功；`winstrata/merge-policy`（[运行 46178531135](https://github.com/zemeng5208/winstrata/actions/runs/46178531135)）仅报告预期的所有者策略确认要求。
+- 当前状态: 已在分支 `pr/054-windows11-remediation` 解决（已在 `windows-2022` 头 `7263b0f99d4a63b6490d03c7c3c3e0ce2bef5fec` 实测通过）
