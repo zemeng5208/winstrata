@@ -262,3 +262,187 @@ fn declared_windows_node_and_python_match_project_pins() {
         "unexpected python version: {py_ver:?}"
     );
 }
+
+const PYTHON_REGRESSION_PROBE: &str = r#"
+def invoke(capability, payload):
+    operation, _, payload = payload.partition(" ")
+    if operation == "pyc":
+        import importlib.util
+        import socket
+        cache = importlib.util.cache_from_source(socket.__file__)
+        try:
+            with open(cache, "rb") as handle:
+                magic = handle.read(4)
+            return "pyc:ok" if len(magic) == 4 else "pyc:short"
+        except OSError as exc:
+            return f"pyc:denied:{exc.winerror or exc.errno}"
+    if operation == "listdir":
+        import os
+        try:
+            os.listdir(payload)
+            return "opened"
+        except OSError as exc:
+            return f"denied:{exc.winerror or exc.errno}"
+    if operation == "net_ext":
+        import socket
+        try:
+            sock = socket.socket()
+            sock.settimeout(1)
+            sock.connect(("192.0.2.1", 9))
+            return "opened"
+        except OSError as exc:
+            return f"denied:{exc.winerror or exc.errno}"
+    if operation == "net_loop":
+        import socket
+        try:
+            sock = socket.socket()
+            sock.settimeout(1)
+            sock.connect(("127.0.0.1", 9))
+            return "opened"
+        except OSError as exc:
+            return f"denied:{exc.winerror or exc.errno}"
+    return payload
+"#;
+
+#[test]
+fn windows_python_appcontainer_reads_stdlib_bytecode_and_denies_sockets() {
+    let py_bin = on_path(&["python.exe", "python3.exe"]);
+    let inspect_out = Command::new(&py_bin)
+        .args([
+            "-c",
+            "import importlib.util, json, os, socket, sys; \
+             base = os.path.dirname(getattr(sys, '_base_executable', sys.executable)); \
+             cache = importlib.util.cache_from_source(socket.__file__); \
+             print(json.dumps({\
+               'has_pyc': os.path.isfile(cache), \
+               'site': os.path.join(base, 'Lib', 'site-packages'), \
+               'test': os.path.join(base, 'Lib', 'test')\
+             }))",
+        ])
+        .output()
+        .unwrap();
+    assert!(inspect_out.status.success());
+    let host_py: serde_json::Value = serde_json::from_slice(&inspect_out.stdout).unwrap();
+    let has_host_pyc = host_py["has_pyc"].as_bool().unwrap_or(false);
+    let site_dir = PathBuf::from(host_py["site"].as_str().unwrap());
+    let test_dir = PathBuf::from(host_py["test"].as_str().unwrap());
+
+    let root = scratch();
+    let has_builtin_ac = |dir: &Path, tag: &str| -> bool {
+        if !dir.is_dir() {
+            return true;
+        }
+        let acl_file = root.join(format!("{tag}.acl"));
+        let status = Command::new("icacls.exe")
+            .arg(dir)
+            .arg("/save")
+            .arg(&acl_file)
+            .arg("/q")
+            .output()
+            .unwrap();
+        if !status.status.success() {
+            return true;
+        }
+        let bytes = fs::read(&acl_file).unwrap_or_default();
+        let wide: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        let sddl = String::from_utf16_lossy(&wide);
+        sddl.contains(";AC)") || sddl.contains("S-1-15-2-1)")
+    };
+    let check_site_denied = site_dir.is_dir() && !has_builtin_ac(&site_dir, "site");
+    let check_test_denied = test_dir.is_dir() && !has_builtin_ac(&test_dir, "test");
+
+    let locator = root.join("locator");
+    let data = root.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    let plugins = data.join(core.current_user()).join("plugins");
+    let mut host = core
+        .open_plugins(Path::new(env!("CARGO_BIN_EXE_winstrata-runtime")))
+        .unwrap();
+    host.attach_bus(EventBus::new(Limits::standard()).unwrap());
+    host.bind_languages(
+        &py_bin,
+        &on_path(&["node.exe"]),
+        &workspace().join("sdk"),
+        &requirement(),
+    )
+    .unwrap_or_else(|error| panic!("bind toolchain: {error}"));
+
+    let package = root.join("pyreg");
+    fs::create_dir(&package).unwrap();
+    fs::write(
+        package.join("manifest.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "version": {"major": 1, "minor": 0},
+            "id": "fixture.pyreg",
+            "name": "fixture.pyreg",
+            "plugin_version": {"major": 1, "minor": 0, "patch": 0},
+            "kind": "third_party",
+            "runtime": "python",
+            "capabilities": ["probe.pyreg"],
+            "permissions": ["storage.private"],
+            "dependencies": [],
+            "events": [],
+            "rescue": false
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(package.join("plugin.py"), PYTHON_REGRESSION_PROBE).unwrap();
+    host.install(&package).unwrap();
+    if let Err(error) = host.enable("fixture.pyreg") {
+        let log =
+            fs::read_to_string(plugins.join("state/fixture.pyreg/stderr.log")).unwrap_or_default();
+        panic!("{error}\n{log}");
+    }
+
+    if has_host_pyc {
+        assert_eq!(
+            host.call("fixture.pyreg", "probe.pyreg", "pyc x").unwrap(),
+            "pyc:ok"
+        );
+    }
+
+    for (should_check, ungranted) in [
+        (check_site_denied, &site_dir),
+        (check_test_denied, &test_dir),
+    ] {
+        if should_check {
+            assert_eq!(
+                host.call(
+                    "fixture.pyreg",
+                    "probe.pyreg",
+                    &format!("listdir {}", ungranted.display())
+                )
+                .unwrap(),
+                "denied:5"
+            );
+        }
+    }
+
+    assert!(
+        host.call("fixture.pyreg", "probe.pyreg", "net_ext x")
+            .unwrap()
+            .starts_with("denied:")
+    );
+    assert!(
+        host.call("fixture.pyreg", "probe.pyreg", "net_loop x")
+            .unwrap()
+            .starts_with("denied:")
+    );
+
+    let pid = host.report("fixture.pyreg").unwrap().pid.unwrap();
+    host.disable("fixture.pyreg").unwrap();
+    assert!(host.report("fixture.pyreg").unwrap().pid.is_none());
+    let listed = Command::new("tasklist.exe")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .output()
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains(&pid.to_string()));
+    let _ = fs::remove_dir_all(root);
+}

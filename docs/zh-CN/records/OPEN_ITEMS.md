@@ -333,8 +333,8 @@
 
 - 关联需求: 计划 004 的隔离证据和 [REQ-21.02](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 计划 004 与 015；已在计划 054 于 Windows 11 更新。
-- 当前状态: 已在 Windows 11 部分实测（Python 通过；JS/TS 受 [ERR-028](modules/core.md#err-028) 阻断）
-- 未完成原因: Linux 上的计划 015 对真实 Python 和 Node 进程拒绝了套接字、新程序、规则集之外的文件和继承的描述符。在 Windows 11 家庭中文版 x64（10.0.26200）上，计划 054 修复 [ERR-026](modules/core.md#err-026) 后，`winstrata-runtime --test languages_windows` 已通过 Python AppContainer 隔离实测（`fixture.pywin`：本地/目录模块、拒绝宿主读取、拒绝 TCP、拒绝 HKCU、拒绝 `cmd.exe` 子进程、`SE_DACL_PROTECTED` 私有目录与禁用退出）。而零能力 AppContainer 启动 `node.exe`（`JavaScript`/`TypeScript`）在受限桌面 DACL 下于 `USER32.dll` 初始化报 `0xC0000142`（`STATUS_DLL_INIT_FAILED`），见 [ERR-028](modules/core.md#err-028) / [OI-062](#oi-062)。
+- 当前状态: 已在 Windows 11 部分实测（`7812697` 上 Python 通过；Server 2022 回归跟踪见 [ERR-029](modules/core.md#err-029)；JS/TS 受 [ERR-028](modules/core.md#err-028) 阻断）
+- 未完成原因: Linux 上的计划 015 对真实 Python 和 Node 进程拒绝了套接字、新程序、规则集之外的文件和继承的描述符。在 Windows 11 家庭中文版 x64（10.0.26200）的头 `78126971cc4b18ef08f9285dc10d04842becd598` 上，计划 054 修复 [ERR-026](modules/core.md#err-026) 后，`winstrata-runtime --test languages_windows` 已通过 Python AppContainer 隔离实测（`fixture.pywin`：本地/目录模块、拒绝宿主读取、拒绝 TCP、拒绝 HKCU、拒绝 `cmd.exe` 子进程、`SE_DACL_PROTECTED` 私有目录与禁用退出）；而在 Windows Server 2022 CI（`78126971cc4b18ef08f9285dc10d04842becd598`）上 `languages_windows.rs:208` 触发 [ERR-029](modules/core.md#err-029) 超时，已在 `pr/054-windows11-remediation` 修复（Windows 10/11 客户端全量回归见 [OI-001](#oi-001)）。零能力 AppContainer 启动 `node.exe`（`JavaScript`/`TypeScript`）在受限桌面 DACL 下于 `USER32.dll` 初始化报 `0xC0000142`（`STATUS_DLL_INIT_FAILED`），见 [ERR-028](modules/core.md#err-028) / [OI-062](#oi-062)。
 - 负责 PR: 015，以及 [OI-062](#oi-062)
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: Windows AppContainer（交互桌面 `WinSta0\Default` 与受限/Session 0 桌面）
