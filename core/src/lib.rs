@@ -61,6 +61,12 @@ pub use storage::Settings;
 pub use vault::Protection;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureExportReport {
+    pub packets: usize,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunState {
     Stopped,
     Live,
@@ -540,6 +546,22 @@ impl Core {
         store.commit(batch)
     }
 
+    /// 列出已提交到混合存储抓包分段中的全部风险抓包编号。
+    pub fn capture_ids(&mut self) -> io::Result<Vec<winstrata_protocols::Id>> {
+        self.open_hybrid()?.capture_ids()
+    }
+
+    /// 将已提交的风险抓包导出为受私有权限保护的标准 `.pcapng` 文件。
+    pub fn export_pcapng(
+        &mut self,
+        ids: &[winstrata_protocols::Id],
+        destination: &Path,
+    ) -> io::Result<CaptureExportReport> {
+        let (dir, _) = self.ready_dir()?;
+        let store = self.open_hybrid()?;
+        export_pcapng_with(&dir, &store, ids, destination)
+    }
+
     // 用户明确选择新的空工作区，原卷离线时仍能开始工作；此操作不代表已迁移历史。
     pub fn select_empty_directory(&mut self, root: &Path) -> io::Result<()> {
         self.refresh_location()?;
@@ -780,6 +802,72 @@ impl Core {
             },
         })
     }
+}
+
+pub(crate) fn commit_plugin_capture(state: &Path, capture: CaptureWrite) -> io::Result<u64> {
+    let user = plugin_workspace(state)?;
+    if vault::exists(&user)? {
+        return Err(vault::locked_error());
+    }
+    let mut store = Hybrid::open(&user)?;
+    let mut batch = Batch::new();
+    batch.append_capture(capture)?;
+    store.commit(batch)
+}
+
+pub(crate) fn export_plugin_pcapng(
+    state: &Path,
+    ids: &[winstrata_protocols::Id],
+    destination: &Path,
+) -> io::Result<CaptureExportReport> {
+    let user = plugin_workspace(state)?;
+    if vault::exists(&user)? {
+        return Err(vault::locked_error());
+    }
+    let store = Hybrid::open(&user)?;
+    export_pcapng_with(&user, &store, ids, destination)
+}
+
+fn export_pcapng_with(
+    user: &Anchor,
+    store: &Hybrid,
+    ids: &[winstrata_protocols::Id],
+    destination: &Path,
+) -> io::Result<CaptureExportReport> {
+    use std::io::Write;
+    validate_path(destination)?;
+    let Some(ext) = destination.extension().and_then(|value| value.to_str()) else {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "export destination must end with .pcapng",
+        ));
+    };
+    if !ext.eq_ignore_ascii_case("pcapng") {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "export destination must end with .pcapng",
+        ));
+    }
+    let Some(parent) = destination.parent() else {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "export destination must have a parent directory",
+        ));
+    };
+    require_disjoint(destination, user.io_path(), user)?;
+    let (packets, bytes) = store.export_pcapng_bytes(ids)?;
+    std::fs::create_dir_all(parent)?;
+    require_disjoint(destination, user.io_path(), user)?;
+    let mut file = files::create_private(destination)?;
+    if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(destination);
+        return Err(error);
+    }
+    Ok(CaptureExportReport {
+        packets,
+        bytes: bytes.len() as u64,
+    })
 }
 
 fn plugin_workspace(state: &Path) -> io::Result<Anchor> {

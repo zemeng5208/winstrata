@@ -49,6 +49,8 @@ Plan 028 keeps its module register at [Filter plugin](modules/strata-filter.md).
 
 Plan 023 keeps its module register at [Startup plugin](modules/strata-startup.md). That file records no error yet. [OI-049](OPEN_ITEMS.md#oi-049) is the Windows startup gap and is not an error id.
 
+Plan 031 keeps its module register at [Network plugin](modules/strata-net.md). That file records no error yet. [OI-017](OPEN_ITEMS.md#oi-017), [OI-025](OPEN_ITEMS.md#oi-025), [OI-034](OPEN_ITEMS.md#oi-034), and [E2E-04](OPEN_ITEMS.md#e2e-04) track remaining network verification and design decisions rather than defect ids.
+
 ERR-005 is the Windows process-exit failure on main `a2471d5fc13f0a307ee39d2629c454aea4537809`. ERR-013 names the same defect. Plan 052 is the designated fix and is merged as `004974215e239f96160b47d3eef40a84c316e802`. Windows workspace checks on that commit passed. Plan 051 does not implement the fix.
 
 <a id="err-000"></a>

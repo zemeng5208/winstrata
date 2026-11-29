@@ -36,7 +36,7 @@ fn finish_block(block_type: u32, body: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(crate) fn preamble(link_type: u16) -> Vec<u8> {
+fn section_header_block() -> Vec<u8> {
     let mut section = Vec::new();
     put_u32(&mut section, ORDER);
     put_u16(&mut section, 1);
@@ -44,8 +44,10 @@ pub(crate) fn preamble(link_type: u16) -> Vec<u8> {
     section.extend_from_slice(&u64::MAX.to_le_bytes());
     put_u16(&mut section, 0);
     put_u16(&mut section, 0);
-    let mut out = finish_block(SHB, &section);
+    finish_block(SHB, &section)
+}
 
+fn interface_description_block(link_type: u16) -> Vec<u8> {
     let mut interface = Vec::new();
     put_u16(&mut interface, link_type);
     put_u16(&mut interface, 0);
@@ -56,11 +58,25 @@ pub(crate) fn preamble(link_type: u16) -> Vec<u8> {
     interface.extend_from_slice(&[0, 0, 0]);
     put_u16(&mut interface, 0);
     put_u16(&mut interface, 0);
-    out.extend(finish_block(IDB, &interface));
+    finish_block(IDB, &interface)
+}
+
+pub(crate) fn preamble(link_type: u16) -> Vec<u8> {
+    let mut out = section_header_block();
+    out.extend(interface_description_block(link_type));
     out
 }
 
 pub(crate) fn packet(timestamp_ns: u64, data: &[u8], comment: &str) -> io::Result<Vec<u8>> {
+    packet_for_interface(0, timestamp_ns, data, comment)
+}
+
+fn packet_for_interface(
+    interface_id: u32,
+    timestamp_ns: u64,
+    data: &[u8],
+    comment: &str,
+) -> io::Result<Vec<u8>> {
     if data.is_empty() || data.len() > SNAPLEN as usize {
         return Err(input("packet length is outside the capture limit"));
     }
@@ -68,7 +84,7 @@ pub(crate) fn packet(timestamp_ns: u64, data: &[u8], comment: &str) -> io::Resul
         return Err(input("capture comment exceeds the PCAPNG option limit"));
     }
     let mut body = Vec::new();
-    put_u32(&mut body, 0);
+    put_u32(&mut body, interface_id);
     put_u32(&mut body, (timestamp_ns >> 32) as u32);
     put_u32(&mut body, timestamp_ns as u32);
     put_u32(&mut body, data.len() as u32);
@@ -82,6 +98,42 @@ pub(crate) fn packet(timestamp_ns: u64, data: &[u8], comment: &str) -> io::Resul
     put_u16(&mut body, 0);
     put_u16(&mut body, 0);
     Ok(finish_block(EPB, &body))
+}
+
+/// 将已提交的风险抓包导出为包含单节头与多链路接口描述的标准 PCAPNG 字节流。
+pub(crate) fn export_pcapng(captures: &[super::StoredCapture]) -> io::Result<Vec<u8>> {
+    if captures.is_empty() {
+        return Err(input("no captures to export"));
+    }
+    let mut out = section_header_block();
+    let mut link_types: Vec<u16> = Vec::new();
+    for capture in captures {
+        if !link_types.contains(&capture.link_type) {
+            link_types.push(capture.link_type);
+            out.extend(interface_description_block(capture.link_type));
+        }
+    }
+    for capture in captures {
+        let interface_id = link_types
+            .iter()
+            .position(|kind| *kind == capture.link_type)
+            .expect("interface registered") as u32;
+        let comment = serde_json::json!({
+            "id": capture.id.as_str(),
+            "source": capture.tag.source.as_str(),
+            "reason": capture.tag.reason.as_str(),
+            "tagged_unix_ns": capture.tag.unix_ns,
+            "confidence": capture.tag.confidence.as_str(),
+        })
+        .to_string();
+        out.extend(packet_for_interface(
+            interface_id,
+            capture.timestamp_ns,
+            &capture.bytes,
+            &comment,
+        )?);
+    }
+    Ok(out)
 }
 
 pub(crate) fn link_type(prefix: &[u8]) -> io::Result<u16> {

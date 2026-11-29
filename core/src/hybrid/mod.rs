@@ -842,6 +842,35 @@ impl Hybrid {
         Ok(points)
     }
 
+    pub fn capture_ids(&self) -> io::Result<Vec<Id>> {
+        self.user_gate()?;
+        self.index.captures.keys().map(|id| stored_id(id)).collect()
+    }
+
+    pub(crate) fn export_pcapng_bytes(&self, ids: &[Id]) -> io::Result<(usize, Vec<u8>)> {
+        self.user_gate()?;
+        let selected = if ids.is_empty() {
+            self.capture_ids()?
+        } else {
+            ids.to_vec()
+        };
+        if selected.is_empty() {
+            return Err(input("no risk-tagged captures to export"));
+        }
+        let mut captures = Vec::with_capacity(selected.len());
+        for id in &selected {
+            let Some(capture) = self.capture(id)? else {
+                return Err(io::Error::new(
+                    ErrorKind::NotFound,
+                    "capture identifier is not stored",
+                ));
+            };
+            captures.push(capture);
+        }
+        let bytes = pcap::export_pcapng(&captures)?;
+        Ok((captures.len(), bytes))
+    }
+
     pub fn capture(&self, id: &Id) -> io::Result<Option<StoredCapture>> {
         self.user_gate()?;
         let Some(loc) = self.index.captures.get(id.as_str()) else {

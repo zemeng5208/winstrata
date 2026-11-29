@@ -48,7 +48,7 @@ A flow whose direction basis is `observed` uses observed attribution. A basis of
 
 `DiskPolicy::TaggedOnly` writes one named packet. The checks run in this order: unknown id, memory-only policy, missing tag, rejected tag, then empty, truncated or already released bytes. Only the last step opens the path with `create_new`, writes the retained bytes and syncs them. A failed authorized write removes its own partial file. There is no persist-all operation.
 
-A qualifying tag has `reason`, `source` and `confidence`, each 1 to 128 bytes, with no surrounding whitespace and no control characters. `time_unix_ns` is stored with the tag and is not a product risk score. Product tagging is plan 029 in [Tag plugin](TAG.md). Topology, discovery, and PCAPNG export remain plan 031. The default memory cap is 256 KiB. When a new packet does not fit, the oldest retained bytes are released. Persisting a released or truncated id returns `unavailable`.
+A qualifying tag has `reason`, `source` and `confidence`, each 1 to 128 bytes, with no surrounding whitespace and no control characters. `time_unix_ns` is stored with the tag and is not a product risk score. Product tagging is plan 029 in [Tag plugin](TAG.md). Plan 031 implements `strata.net` topology, default-off local discovery, and PCAPNG export in [Network plugin](NET.md). The default memory cap is 256 KiB. When a new packet does not fit, the oldest retained bytes are released. Persisting a released or truncated id returns `unavailable`.
 
 This plan also does not persist untagged connection metadata. That retention choice remains the open owner decision in [Network and data](DATA.md#section-7).
 
@@ -56,6 +56,6 @@ This plan also does not persist untagged connection metadata. That retention cho
 
 Core depends on the kernel crate because plan 009 runs file and registry collection there. The kernel crate does not depend on Core. No new crate version is added. Linux uses the already approved `libc` 0.2.191. Windows uses the already approved `windows-sys` 0.61.2 and enables the IpHelper, Ndis and WinSock features those APIs require.
 
-File, registry, process, thread and module collection remain plans 009 and 010. Shared storage is 012. Encryption at rest is implemented by plan 013. Plugin contracts are 014. Topology, discovery, PCAPNG export and the product risk-tag experience remain plan 031. REQ-09.02, REQ-10.02 and REQ-10.03 are not this plan. E2E-04 is not complete.
+File, registry, process, thread and module collection remain plans 009 and 010. Shared storage is 012. Encryption at rest is implemented by plan 013. Plugin contracts are 014. [Plan 031](NET.md) delivers `strata.net` user-mode topology, authorized discovery, and PCAPNG export while keeping zero untagged metadata on disk ([OI-025](../records/OPEN_ITEMS.md#oi-025)). Signed `strata-net.sys` ([OI-007](../records/OPEN_ITEMS.md#oi-007)), GUI `/network` ([PR 042](../roadmap/PLAN.md#pr-042)), and full [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) stay open.
 
 Commands, counts and the checks that were not run are in the [engineering record](../records/STATUS.md).

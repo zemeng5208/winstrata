@@ -100,6 +100,9 @@ pub struct InterfaceFact {
 struct Staged {
     id: u64,
     class: PacketClass,
+    link_type: u16,
+    timestamp_ns: i64,
+    protocol: String,
     bytes: Vec<u8>,
     original_len: usize,
     released: bool,
@@ -128,6 +131,21 @@ impl PacketLedger {
         Self::new(DiskPolicy::MemoryOnly, DEFAULT_PACKET_CAP)
     }
 
+    pub fn policy(&self) -> DiskPolicy {
+        self.policy
+    }
+
+    pub fn cap_bytes(&self) -> usize {
+        self.cap_bytes
+    }
+
+    pub fn staged_count(&self) -> usize {
+        self.packets
+            .iter()
+            .filter(|packet| !packet.released && !packet.bytes.is_empty())
+            .count()
+    }
+
     pub fn discarded(&self) -> u64 {
         self.discarded
     }
@@ -137,6 +155,24 @@ impl PacketLedger {
     }
 
     pub fn stage(&mut self, class: PacketClass, bytes: Vec<u8>) -> u64 {
+        let link_type = if cfg!(windows) { 101 } else { 1 };
+        let timestamp_ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX))
+            .unwrap_or(0)
+            .max(1);
+        self.stage_with_meta(class, link_type, timestamp_ns, "raw", bytes)
+    }
+
+    /// 暂存带链路类型、时间戳和协议标记的原始报文；超出内存上限时仅淘汰未提交旧报文。
+    pub fn stage_with_meta(
+        &mut self,
+        class: PacketClass,
+        link_type: u16,
+        timestamp_ns: i64,
+        protocol: &str,
+        bytes: Vec<u8>,
+    ) -> u64 {
         let original_len = bytes.len();
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
@@ -149,6 +185,9 @@ impl PacketLedger {
         self.packets.push_back(Staged {
             id,
             class,
+            link_type,
+            timestamp_ns: timestamp_ns.max(0),
+            protocol: protocol.to_owned(),
             bytes: stored,
             original_len,
             released,
@@ -182,13 +221,11 @@ impl PacketLedger {
         true
     }
 
-    /// 只有显式的按标记策略会创建目标文件。失败的已授权写入会删掉自己的半截文件。
-    pub fn persist(
-        &self,
+    fn authorize_staged<'a>(
+        &'a self,
         id: u64,
         tag: Option<&RiskTag>,
-        path: &Path,
-    ) -> Result<(), PersistFailure> {
+    ) -> Result<&'a Staged, PersistFailure> {
         let Some(packet) = self.packets.iter().find(|packet| packet.id == id) else {
             return Err(PersistFailure::UnknownPacket);
         };
@@ -204,6 +241,32 @@ impl PacketLedger {
         if packet.released || packet.bytes.is_empty() || packet.bytes.len() != packet.original_len {
             return Err(PersistFailure::Unavailable);
         }
+        Ok(packet)
+    }
+
+    /// 校验风险标记与内存留存状态，供宿主把选定报文提交到混合存储抓包分段。
+    pub fn authorize_capture(
+        &self,
+        id: u64,
+        tag: Option<&RiskTag>,
+    ) -> Result<(u16, i64, String, Vec<u8>), PersistFailure> {
+        let packet = self.authorize_staged(id, tag)?;
+        Ok((
+            packet.link_type,
+            packet.timestamp_ns,
+            packet.protocol.clone(),
+            packet.bytes.clone(),
+        ))
+    }
+
+    /// 只有显式的按标记策略会创建目标文件。失败的已授权写入会删掉自己的半截文件。
+    pub fn persist(
+        &self,
+        id: u64,
+        tag: Option<&RiskTag>,
+        path: &Path,
+    ) -> Result<(), PersistFailure> {
+        let packet = self.authorize_staged(id, tag)?;
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)

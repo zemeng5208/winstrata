@@ -49,6 +49,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 
 计划 023 的模块登记在[启动插件](modules/strata-startup.md)。该文件还没有错误。[OI-049](OPEN_ITEMS.md#oi-049) 是 Windows 启动项缺口，不是错误编号。
 
+计划 031 的模块登记在[网络插件](modules/strata-net.md)。该文件还没有错误。[OI-017](OPEN_ITEMS.md#oi-017)、[OI-025](OPEN_ITEMS.md#oi-025)、[OI-034](OPEN_ITEMS.md#oi-034) 与 [E2E-04](OPEN_ITEMS.md#e2e-04) 记录未完成验证与设计待决事项，不是错误编号。
+
 ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进程退出失败。ERR-013 是同一次缺陷。计划 052 是指定的修复，已合并为 `004974215e239f96160b47d3eef40a84c316e802`。该提交的 Windows 工作区检查通过。计划 051 不实现这项修复。
 
 <a id="err-000"></a>

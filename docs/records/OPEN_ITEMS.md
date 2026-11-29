@@ -28,7 +28,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-014](#oi-014) | Deferred locally (no SCM service registration allowed) | 008 follow-up |
 | [OI-015](#oi-015) | Known limitation | 018, 022 |
 | [OI-016](#oi-016) | Closed | 021 |
-| [OI-017](#oi-017) | Untested | 031 |
+| [OI-017](#oi-017) | Partially verified (`strata.net` user-mode collection, topology, discovery, PCAPNG); driver `OI-007` & GUI open | 031 |
 | [OI-018](#oi-018) | Closed | 021 |
 | [OI-019](#oi-019) | Partially tested on Windows 11 (Python passed; JS/TS hits [ERR-028](modules/core.md#err-028)) | 015, [OI-062](#oi-062) |
 | [OI-020](#oi-020) | Untested | 015, 048 |
@@ -45,7 +45,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-031](#oi-031) | Recorded constraint | 038, 042 for REQ-14.03 |
 | [OI-032](#oi-032) | Evidence gap | Next records update |
 | [OI-033](#oi-033) | Open process item | Owner closes GitHub PR #11 |
-| [OI-034](#oi-034) | Known limitation | 031 |
+| [OI-034](#oi-034) | Partially verified (`capture_inaccessible` / header TLS classifier verified; elevated live non-loopback capture stays open) | 031 |
 | [OI-035](#oi-035) | Known limitation | 016 |
 | [OI-036](#oi-036) | Register matches this commit; E2E-19 still open | 016, without a new predecessor |
 | [OI-037](#oi-037) | Unimplemented | No roadmap row |
@@ -60,7 +60,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
 | [OI-049](#oi-049) | Server 2022 probe recorded on `01f26d1`; Windows 10/11 stay [OI-001](#oi-001) | 023 |
 | [OI-050](#oi-050) | Untested on the authoring host | 026 |
-| [OI-051](#oi-051) | Unimplemented | 030, 031, 032, 016, 042 |
+| [OI-051](#oi-051) | Partially implemented (network budget pause/loss done in 031; disk, storage, GUI refresh open) | 030, 032, 016, 042 |
 | [OI-052](#oi-052) | Closed on Windows Server 2022 for head `bc009ea` | 028 |
 | [OI-053](#oi-053) | Partially tested on Windows 11 (idle page verified) | 028 |
 | [OI-054](#oi-054) | Closed on Windows 11 (`10.0.26200` `/tags` idle check) | 029 |
@@ -305,13 +305,13 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: plan 011 acceptance and [E2E-04](#e2e-04)
 - Source PR: plan 011. Signed `strata-net.sys` load, topology, discovery, and PCAPNG export were not run. Untagged connection metadata is not persisted. `CatalogHost` still returns `image_absent`.
-- Current state: untested
-- Reason it is incomplete: user-mode observation ran. The product network experience did not.
-- Responsible PR: 031. Persistence of untagged metadata also waits on [OI-025](#oi-025).
+- Current state: partially verified in plan 031 (`strata.net` user-mode topology, discovery, zero untagged disk writes, and Wireshark 4.6.10 PCAPNG export pass; signed `strata-net.sys` remains [OI-007](#oi-007))
+- Reason it is incomplete: Plan 031 implements `strata.net` out-of-process user-mode observation, process attribution, wire-header protocol classification, topology (`observed` vs `inferred` links + visibility gaps), default-off bounded local discovery, `stats.json` aggregate-only state, and multi-packet PCAPNG export verified with `tshark`/`editcap` 4.6.10. However, signed `strata-net.sys` (`OI-007`, `CatalogHost` still returns `image_absent`), GUI `/network` interaction ([PR 042](../roadmap/PLAN.md#pr-042)), and live elevated non-loopback TLS capture ([OI-034](#oi-034)) remain open.
+- Responsible PR: 031 for user-mode `strata.net`; [OI-007](#oi-007) for signed driver; 042 for GUI `/network`
 - Handoff owner: repository owner zemeng5208
-- Verification environment: Windows, for the product capture path plan 031 owns
-- Acceptance criteria: the plan 031 scenarios that replace these gaps are run, and a signed driver is not claimed unless [OI-007](#oi-007) is closed
-- Close conditions: those results are recorded
+- Verification environment: Windows (with authorized network capture or signed driver under [OI-007](#oi-007)) and Linux workspace checks
+- Acceptance criteria: `strata.net` scenarios are recorded honestly with real visibility gaps, and a signed driver is never claimed unless [OI-007](#oi-007) is closed
+- Close conditions: [OI-007](#oi-007) and [E2E-04](#e2e-04) evidence are recorded
 
 <a id="oi-018"></a>
 
@@ -416,14 +416,14 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-025
 
 - Related requirement: [AS-003](STATUS.md) and [REQ-10.02](../roadmap/REQUIREMENTS.md)
-- Source PR: plan 011 does not persist untagged connection metadata. Untagged raw packets remain memory-only.
+- Source PR: plan 011 and plan 031 do not persist untagged connection metadata. Untagged raw packets remain memory-only.
 - Current state: pending decision
-- Reason it is incomplete: whether to persist untagged connection metadata is undecided
-- Responsible PR: the owner decides before plan 031 persists any of it
+- Reason it is incomplete: whether to persist lightweight untagged connection metadata is undecided. Plan 031 stores only aggregate counts and policy settings in `stats.json` and writes zero untagged IP/domain/process/topology/discovery records to disk.
+- Responsible PR: the owner decides before any later PR persists untagged connection metadata
 - Handoff owner: repository owner zemeng5208
-- Verification environment: not a runtime until the decision exists
+- Verification environment: not a runtime persistence path until the decision exists
 - Acceptance criteria: the decision is written into the roadmap
-- Close conditions: that decision is recorded. Plan 011's refusal to persist it does not choose the long-term policy.
+- Close conditions: that decision is recorded. Plans 011 and 031 keeping untagged metadata in memory do not choose the long-term policy.
 
 <a id="oi-026"></a>
 
@@ -541,15 +541,15 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## OI-034
 
-- Related requirement: plan 011 capture evidence
-- Source PR: plan 011. The unprivileged live test records `capture_inaccessible` because `AF_PACKET` returns `EPERM`. A local root run of the committed test passed in 0.42 s. That root result is not CI. The Windows loopback exchange was not claimed as encryption evidence.
-- Current state: known limitation
-- Reason it is incomplete: CI did not have permission to capture, and the root run was local
-- Responsible PR: 031
+- Related requirement: plan 011 and plan 031 capture evidence
+- Source PR: plan 011 (`AF_PACKET` `EPERM` when unprivileged) and plan 031 (`strata.net` user-mode capture and header classification).
+- Current state: known limitation (wire-header TLS classification verified via staged/unit packets and unprivileged `capture_inaccessible` / `driver_image_absent` gaps recorded on Windows 11; elevated live non-loopback capture stays open in authorized lab/CI)
+- Reason it is incomplete: unprivileged runs on Linux and ordinary-user Windows 11 do not have raw-socket / WFP driver capture rights on live non-loopback NICs, so live raw sockets report `capture_inaccessible` while protocol classification and selective TLS packet persistence are exercised on controlled frames and live loopback TCP exchanges
+- Responsible PR: 031 (records ordinary-user visibility gaps accurately); authorized elevated/driver verification remains open until [OI-007](#oi-007) or an authorized elevated lab run is recorded
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized capture environment, named as CI or as an approved lab
-- Acceptance criteria: the record states the privilege actually used and whether a TLS header was classified
-- Close conditions: that record exists and does not cite the local root run as CI
+- Acceptance criteria: the record states the privilege actually used and whether live or controlled TLS headers were classified
+- Close conditions: authorized live elevated/driver capture evidence is recorded and never conflates unprivileged or local-root runs with CI
 
 <a id="oi-035"></a>
 
@@ -612,14 +612,14 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## E2E-04
 
 - Related requirement: [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04)
-- Source PR: plan 011
-- Current state: not done
-- Reason it is incomplete: plan 029 tagged one real flow and proved the untagged packet gate. Topology, discovery, and PCAPNG export were not run
-- Responsible PR: 031
+- Source PR: plan 011, plan 029, and plan 031
+- Current state: not done (plugin-level observation, topology, default-off discovery, zero untagged disk writes, risk-tagged capture, and Wireshark 4.6.10 PCAPNG export verified in `winstrata-strata-net`; GUI `/network` flow and full end-to-end run remain open)
+- Reason it is incomplete: Plan 031 verifies live loopback connection attribution, collection scope filtering, topology graph (`observed` vs `inferred` links + visibility gaps), authorized discovery guardrails, zero untagged disk writes, storage integration, and multi-packet `.pcapng` export via external `tshark`/`editcap` 4.6.10. GUI `/network` interaction ([PR 042](../roadmap/PLAN.md#pr-042)), elevated/driver capture ([OI-007](#oi-007), [OI-034](#oi-034)), and full interactive end-to-end validation were not run yet
+- Responsible PR: 031 (core + `strata.net` engine), 042 (GUI presentation)
 - Handoff owner: repository owner zemeng5208
-- Verification environment: an authorized Windows network
+- Verification environment: an authorized Windows network with the official desktop GUI running
 - Acceptance criteria: the scenario text
-- Close conditions: that run is recorded
+- Close conditions: that end-to-end run is recorded
 
 <a id="e2e-05"></a>
 
@@ -934,14 +934,14 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-051
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
-- Source PR: plan 026, `plugins/strata-budget`
-- Current state: unimplemented
-- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog. It pauses, resumes, and marks loss for those readings. It does not implement disk I/O, network, storage, or GUI refresh budgets, and it does not invent zero readings for them.
-- Responsible PR: 031 for network, 032 for disk I/O, 030 for storage, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This plan does not edit `PLAN.md` and does not add those IDs to plan 026.
+- Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`)
+- Current state: partially implemented (CPU/memory/attached-queue in 026 and network budget pause/loss accounting in 031; disk I/O, storage, and GUI refresh budgets remain open)
+- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, and plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`). Disk I/O, storage, and GUI refresh budgets remain unimplemented without fabricated zero readings.
+- Responsible PR: 032 for disk I/O, 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that budget
-- Acceptance criteria: that plan records the budget from its own source, or the owner narrows PL-15
-- Close conditions: those records exist. Not closed by the CPU, memory, and queue test in plan 026. Not an exemption.
+- Acceptance criteria: each remaining plan records the budget from its own source, or the owner narrows PL-15
+- Close conditions: those records exist. Not closed by CPU, memory, queue, or network budget accounting alone. Not an exemption.
 
 <a id="oi-052"></a>
 
