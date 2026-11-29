@@ -48,7 +48,7 @@ Windows 可以打开 `IPPROTO_IP` 的 `SOCK_RAW`，并且不设置 `SIO_RCVALL`�
 
 `DiskPolicy::TaggedOnly` 只写入被点名的一个报文。检查顺序是：未知编号、仅内存策略、缺少标记、标记不合格，然后是空字节、已截断或已被释放。只有最后一步才用 `create_new` 打开路径、写入保留字节并同步。已授权写入如果失败，会删除自己的半截文件。没有全部落盘操作。
 
-合格标记的 `reason`、`source` 和 `confidence` 各为 1 到 128 字节，没有首尾空白，也没有控制字符。`time_unix_ns` 与标记一起保存，它不是产品风险分。产品标记是计划 029，见[标记插件](TAG.md)。拓扑、发现和 PCAPNG 导出仍属于计划 031。默认内存上限是 256 KiB。新报文放不下时释放最旧的已保留字节。对已释放或已截断的编号执行 `persist` 会返回 `unavailable`。
+合格标记的 `reason`、`source` 和 `confidence` 各为 1 到 128 字节，没有首尾空白，也没有控制字符。`time_unix_ns` 与标记一起保存，它不是产品风险分。产品标记是计划 029，见[标记插件](TAG.md)。计划 031 在[网络插件](NET.md)实现 `strata.net` 拓扑、默认关闭的局域网发现与 PCAPNG 导出。默认内存上限是 256 KiB。新报文放不下时释放最旧的已保留字节。对已释放或已截断的编号执行 `persist` 会返回 `unavailable`。
 
 本计划也不把未标记的连接元数据写入磁盘。这项留存选择仍是[网络与数据](DATA.md#section-7)中的待决事项。
 
@@ -56,6 +56,6 @@ Windows 可以打开 `IPPROTO_IP` 的 `SOCK_RAW`，并且不设置 `SIO_RCVALL`�
 
 Core 依赖 kernel crate，因为计划 009 的文件和注册表采集在那里运行。kernel crate 不依赖 Core。没有新增 crate 版本。Linux 使用已经批准的 `libc` 0.2.191。Windows 使用已经批准的 `windows-sys` 0.61.2，并启用这些 API 所需的 IpHelper、Ndis 和 WinSock 特性。
 
-文件、注册表、进程、线程和模块采集仍属于计划 009 和 010。共享存储是 012。静态加密由计划 013 实现。插件契约是 014。拓扑、发现、PCAPNG 导出和产品风险标记体验仍属于计划 031。REQ-09.02、REQ-10.02 和 REQ-10.03 不属于本计划。E2E-04 未完成。
+文件、注册表、进程、线程和模块采集仍属于计划 009 和 010。共享存储是 012。静态加密由计划 013 实现。插件契约是 014。[计划 031](NET.md) 在保持未标记元数据零落盘（[OI-025](../records/OPEN_ITEMS.md#oi-025)）的同时交付 `strata.net` 用户态拓扑、授权发现与 PCAPNG 导出；已签名 `strata-net.sys`（[OI-007](../records/OPEN_ITEMS.md#oi-007)）、界面 `/network`（[PR 042](../roadmap/PLAN.md#pr-042)）与完整 [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) 保持开放。
 
 命令、计数和尚未执行的检查见[工程记录](../records/STATUS.md)。

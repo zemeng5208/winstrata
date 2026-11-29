@@ -25,6 +25,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Health diagnostics](architecture/HEALTH.md)
 - [Resource budgets](architecture/BUDGET.md)
 - [Network sources, interfaces and attribution](architecture/NETWORK-SOURCES.md)
+- [Network plugin](architecture/NET.md)
 - [Extensions, MCP and rescue](architecture/EXTENSIONS.md)
 - [Native plugin contracts and lifecycle](architecture/PLUGINS.md)
 - [Python, TypeScript, and JavaScript runtimes](architecture/RUNTIMES.md)

@@ -222,6 +222,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "winstrata-strata-net"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "windows-sys",
+ "winstrata-core",
+ "winstrata-kernel",
+ "winstrata-protocols",
+]
+
+[[package]]
 name = "winstrata-strata-process"
 version = "0.1.0"
 dependencies = [

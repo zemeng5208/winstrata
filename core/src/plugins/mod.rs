@@ -16,6 +16,7 @@ mod env;
 mod filter;
 mod health;
 mod language;
+mod net;
 mod process;
 mod registry;
 mod sandbox;
@@ -44,6 +45,7 @@ use crate::files;
 use crate::network::{DEFAULT_PACKET_CAP, PacketLedger};
 use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
+use crate::scope::CollectionScope;
 
 pub use language::LanguageRequirement;
 use language::{Toolchain, entry_name, language_runtime, shim_beside, supported_runtime};
@@ -408,6 +410,7 @@ pub struct PluginHost {
     epoch: String,
     packets: PacketLedger,
     packet_cap: usize,
+    collection_scope: CollectionScope,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -474,6 +477,7 @@ impl PluginHost {
             epoch,
             packets: PacketLedger::memory_only(),
             packet_cap: DEFAULT_PACKET_CAP,
+            collection_scope: CollectionScope::default(),
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -515,7 +519,47 @@ impl PluginHost {
         host.seed_budget_collector()?;
         host.seed_tag_collector()?;
         host.seed_storage_collector()?;
+        host.seed_net_collector()?;
         Ok(host)
+    }
+
+    /// 更新网络与采集接口范围配置，仅在内存生效。
+    pub fn set_collection_scope(&mut self, scope: CollectionScope) -> Result<(), PluginError> {
+        scope.validate()?;
+        self.collection_scope = scope;
+        Ok(())
+    }
+
+    /// 把原始报文与链路元数据暂存在宿主的内存账本中，不写入磁盘。
+    pub fn stage_net_packet(
+        &mut self,
+        link_type: u16,
+        protocol: &str,
+        bytes: Vec<u8>,
+    ) -> Result<u64, PluginError> {
+        if bytes.is_empty() || bytes.len() > 65_536 || protocol.trim().is_empty() {
+            return Err(PluginError::new(
+                "invalid_input",
+                "packet bytes or protocol token are invalid",
+            ));
+        }
+        let class = net::packet_class(protocol);
+        Ok(self
+            .packets
+            .stage_with_meta(class, link_type, unix_ns(), protocol, bytes))
+    }
+
+    /// 返回当前网络抓包账本的落盘策略、容量上限、已占字节、可标记报文数及淘汰计数。
+    pub fn net_ledger_stats(
+        &self,
+    ) -> (crate::network::DiskPolicy, usize, usize, usize, u64) {
+        (
+            self.packets.policy(),
+            self.packets.cap_bytes(),
+            self.packets.retained_bytes(),
+            self.packets.staged_count(),
+            self.packets.discarded(),
+        )
     }
 
     /// 把原始字节留在内存。这不会创建文件。
@@ -993,6 +1037,9 @@ impl PluginHost {
         if provider == tag::PLUGIN && capability == "tag.policy" {
             let (actor, actor_id) = tag::actor_for(id, &self.user);
             return self.tag_policy(actor, &actor_id, payload);
+        }
+        if provider == net::PLUGIN {
+            return self.net_call(capability, payload);
         }
         let mut frame = PluginFrame::request("invoke");
         frame.capability = Some(capability.to_owned());
@@ -1475,6 +1522,13 @@ impl PluginHost {
                     PluginError::new(
                         "runtime_missing",
                         "storage program is not beside the plugin runtime",
+                    )
+                })?
+            } else if manifest.id.as_str() == net::PLUGIN {
+                net::beside(&self.runtime).ok_or_else(|| {
+                    PluginError::new(
+                        "runtime_missing",
+                        "net program is not beside the plugin runtime",
                     )
                 })?
             } else {
@@ -2317,6 +2371,207 @@ impl PluginHost {
         )
     }
 
+    fn seed_net_collector(&mut self) -> Result<(), PluginError> {
+        self.seed_builtin(
+            net::PLUGIN,
+            net::MANIFEST,
+            "winstrata-strata-net",
+            "net manifest is not the official plugin",
+        )
+    }
+
+    fn net_call(&mut self, capability: &str, payload: &str) -> Result<String, PluginError> {
+        match capability {
+            "net.observe" => {
+                let forwarded = net::build_observe_payload(
+                    payload,
+                    std::process::id(),
+                    &self.collection_scope.interfaces,
+                    self.budget_paused,
+                    self.packets.policy(),
+                    self.packets.cap_bytes(),
+                    self.packets.staged_count(),
+                    self.packets.retained_bytes(),
+                    self.packets.discarded(),
+                )?;
+                let detail = self.invoke_raw(net::PLUGIN, capability, &forwarded)?;
+                if !self.budget_paused {
+                    let mut sequence = self
+                        .live
+                        .get(net::PLUGIN)
+                        .map(|live| live.sequence)
+                        .unwrap_or(0);
+                    let events = net::build_observe_events(&self.epoch, &mut sequence, &detail)?;
+                    if let Some(live) = self.live.get_mut(net::PLUGIN) {
+                        live.sequence = sequence;
+                    }
+                    if let Some(bus) = self.bus.clone() {
+                        for event in events {
+                            bus.publish(event).map_err(|error| {
+                                PluginError::new(error.error.code(), error.error.detail())
+                            })?;
+                        }
+                    }
+                }
+                Ok(detail)
+            }
+            "net.topology" | "net.discover" => {
+                if payload.len() > 1024 || payload.chars().any(char::is_control) {
+                    return Err(PluginError::new(
+                        "invalid_record",
+                        "net payload does not fit a plugin frame",
+                    ));
+                }
+                let detail = self.invoke_raw(net::PLUGIN, capability, payload)?;
+                if !self.budget_paused && let Some(bus) = self.bus.clone() {
+                    let event_type = if capability == "net.topology" {
+                        "net.topology"
+                    } else {
+                        "net.discovery"
+                    };
+                    let subject = if capability == "net.topology" {
+                        "topology"
+                    } else {
+                        "discovery"
+                    };
+                    let sequence = {
+                        let live = self.live.get_mut(net::PLUGIN).ok_or_else(|| {
+                            PluginError::new("not_running", "plugin process is not running")
+                        })?;
+                        live.sequence = live.sequence.saturating_add(1);
+                        live.sequence
+                    };
+                    let event = net::build_simple_event(
+                        &self.epoch,
+                        sequence,
+                        event_type,
+                        subject,
+                        "ok",
+                    )?;
+                    bus.publish(event).map_err(|error| {
+                        PluginError::new(error.error.code(), error.error.detail())
+                    })?;
+                }
+                Ok(detail)
+            }
+            "net.policy" => {
+                let (policy, cap, normalized) =
+                    net::parse_policy_request(payload, self.packet_cap)?;
+                let detail = self.invoke_raw(net::PLUGIN, capability, &normalized)?;
+                self.packets.set_policy(policy);
+                if cap != self.packet_cap {
+                    self.packets.set_cap(cap);
+                    self.packet_cap = cap;
+                }
+                Ok(detail)
+            }
+            "net.tag" => {
+                if self.budget_paused {
+                    return Err(PluginError::new(
+                        "budget_paused",
+                        "resource budget has paused risk capture tagging",
+                    ));
+                }
+                let now_ns = unix_ns();
+                let parsed = net::parse_tag_request(payload, now_ns)?;
+                let _ = self.invoke_raw(net::PLUGIN, capability, &parsed.frame_payload)?;
+                let (link_type, timestamp_ns, protocol, bytes) = match self
+                    .packets
+                    .authorize_capture(parsed.packet_id, parsed.net_tag.as_ref())
+                {
+                    Ok(item) => item,
+                    Err(failure) => {
+                        let event_name = match &failure {
+                            crate::network::PersistFailure::Unavailable => Some("tag.late"),
+                            crate::network::PersistFailure::MemoryOnly
+                            | crate::network::PersistFailure::Untagged
+                            | crate::network::PersistFailure::TagRejected
+                            | crate::network::PersistFailure::UnknownPacket => Some("tag.rejected"),
+                            crate::network::PersistFailure::Io(_) => None,
+                        };
+                        if let Some(event_name) = event_name {
+                            self.publish_net_tag_event(event_name, parsed.packet_id, failure.code())?;
+                        }
+                        return Err(net::map_persist_failure(failure));
+                    }
+                };
+                if parsed.hybrid_tag.is_none() {
+                    self.publish_net_tag_event(
+                        "tag.rejected",
+                        parsed.packet_id,
+                        "tag_rejected",
+                    )?;
+                    return Err(PluginError::new("tag_rejected", "risk tag was rejected"));
+                }
+                let byte_len = bytes.len();
+                let (capture_id, write) = net::build_capture_write(
+                    &self.epoch,
+                    parsed.packet_id,
+                    link_type,
+                    timestamp_ns,
+                    bytes,
+                    parsed.hybrid_tag,
+                )?;
+                let state = self.tree_path("state", net::PLUGIN)?;
+                let commit = crate::commit_plugin_capture(&state, write)?;
+                self.publish_net_tag_event("tag.applied", parsed.packet_id, "applied")?;
+                let response = serde_json::json!({
+                    "ok": true,
+                    "committed": true,
+                    "commit": commit,
+                    "capture_id": capture_id,
+                    "packet_id": parsed.packet_id,
+                    "bytes": byte_len,
+                    "link_type": link_type,
+                    "protocol": protocol,
+                    "safety": "none"
+                })
+                .to_string();
+                Ok(response)
+            }
+            "net.export" => {
+                let parsed = net::parse_export_request(payload)?;
+                let _ = self.invoke_raw(net::PLUGIN, capability, &parsed.frame_payload)?;
+                let state = self.tree_path("state", net::PLUGIN)?;
+                let report = crate::export_plugin_pcapng(&state, &parsed.ids, &parsed.path)?;
+                let response = serde_json::json!({
+                    "ok": true,
+                    "exported": true,
+                    "packets": report.packets,
+                    "bytes": report.bytes,
+                    "safety": "none"
+                })
+                .to_string();
+                Ok(response)
+            }
+            _ => Err(PluginError::new(
+                "rejected",
+                "capability is not provided by strata.net",
+            )),
+        }
+    }
+
+    fn publish_net_tag_event(
+        &mut self,
+        event_type: &str,
+        packet_id: u64,
+        code: &str,
+    ) -> Result<(), PluginError> {
+        let Some(bus) = self.bus.clone() else {
+            return Ok(());
+        };
+        let sequence = if let Some(live) = self.live.get_mut(tag::PLUGIN) {
+            live.sequence = live.sequence.saturating_add(1);
+            live.sequence
+        } else {
+            return Ok(());
+        };
+        let event = net::tag_bus_event(&self.epoch, sequence, event_type, packet_id, code)?;
+        bus.publish(event)
+            .map_err(|error| PluginError::new(error.error.code(), error.error.detail()))?;
+        Ok(())
+    }
+
     fn tag_apply(
         &mut self,
         actor: &str,
@@ -2845,6 +3100,19 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("permission_denied") => "permission_denied",
         Some("pending_script") => "pending_script",
         Some("dependency_missing") => "dependency_missing",
+        Some("invalid_input") => "invalid_input",
+        Some("invalid_record") => "invalid_record",
+        Some("paused") => "paused",
+        Some("policy_rejected") => "policy_rejected",
+        Some("memory_only") => "memory_only",
+        Some("untagged") => "untagged",
+        Some("tag_rejected") => "tag_rejected",
+        Some("unknown_packet") => "unknown_packet",
+        Some("too_late") => "too_late",
+        Some("discovery_disabled") => "discovery_disabled",
+        Some("unauthorized_range") => "unauthorized_range",
+        Some("budget_exceeded") => "budget_exceeded",
+        Some("rate_limited") => "rate_limited",
         _ => "rejected",
     }
 }
