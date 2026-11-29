@@ -66,6 +66,15 @@ pub struct CaptureExportReport {
     pub bytes: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorkspaceDiskFootprint {
+    pub data_bytes: u64,
+    pub hybrid_bytes: Option<u64>,
+    pub captures_bytes: u64,
+    pub saved_logs_bytes: u64,
+    pub vault_locked: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunState {
     Stopped,
@@ -544,6 +553,76 @@ impl Core {
         }
         let mut store = Hybrid::open(&user)?;
         store.commit(batch)
+    }
+
+    /// 只读统计插件所属用户工作区中的 WinStrata 逻辑存储占用（分段、捕获与日志）。
+    pub fn plugin_workspace_footprint(state: &Path) -> io::Result<WorkspaceDiskFootprint> {
+        let user = plugin_workspace(state)?;
+        let data_root = user.io_path().join("data");
+        let mut data_bytes = 0u64;
+        for dir in [
+            "databases",
+            "events",
+            "metrics",
+            "captures",
+            "snapshots",
+            "indexes",
+        ] {
+            data_bytes = data_bytes.saturating_add(storage_policy::optional_directory_bytes(
+                &data_root.join(dir),
+            )?);
+        }
+        let captures_bytes = storage_policy::optional_directory_bytes(&data_root.join("captures"))?;
+        let saved_logs_bytes: u64 = storage_policy::log_records(&user)?
+            .into_iter()
+            .map(|(_, len, _)| len)
+            .fold(0u64, u64::saturating_add);
+        let vault_locked = vault::exists(&user)?;
+        let hybrid_bytes = if vault_locked { None } else { Some(data_bytes) };
+        Ok(WorkspaceDiskFootprint {
+            data_bytes,
+            hybrid_bytes,
+            captures_bytes,
+            saved_logs_bytes,
+            vault_locked,
+        })
+    }
+
+    /// 使用 Core 的私有所有权与受保护 DACL 在插件状态目录下原子创建或覆写私有文件。
+    pub fn write_plugin_private(state: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+        if name.is_empty()
+            || name.len() > 48
+            || name.starts_with('.')
+            || name.ends_with('.')
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "plugin state file name is not valid",
+            ));
+        }
+        let canonical = drive_path(&std::fs::canonicalize(state)?);
+        if !canonical.is_dir() {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "plugin state is not a directory",
+            ));
+        }
+        let path = canonical.join(name);
+        let mut file = match files::create_private(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                let existing = files::open_existing(&path, true)?;
+                existing.set_len(0)?;
+                existing
+            }
+            Err(error) => return Err(error),
+        };
+        use std::io::Write;
+        file.write_all(bytes)?;
+        file.sync_all()
     }
 
     /// 列出已提交到混合存储抓包分段中的全部风险抓包编号。

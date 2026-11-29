@@ -41,6 +41,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-028 | Open | [Core](modules/core.md#err-028) |
 | ERR-029 | Resolved | [Core](modules/core.md#err-029) |
 | ERR-030 | Resolved | [Network plugin](modules/strata-net.md#err-030) |
+| ERR-031 | Resolved | [Core](modules/core.md#err-031) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) records [ERR-025](modules/strata-storage.md#err-025), resolved only for head `2b4a20271a626607cdff60f1b97db62de930cda7` and Windows job 140822369803. [OI-058](OPEN_ITEMS.md#oi-058) is closed only for that same head and job. Job 140803723177 does not close it. A later head does not inherit either close. `plugins/strata-script` has [ERR-024](modules/strata-script.md#err-024) resolved for the Windows retest on head `a4f2edd6efd32a504723664f037677f294279592`, job 140790098053. [ERR-022](modules/strata-script.md#err-022) stays resolved. The Windows AppContainer gap is [OI-045](OPEN_ITEMS.md#oi-045), not an error. [ERR-020](modules/strata-services.md#err-020) and [ERR-021](modules/strata-services.md#err-021) belong to `strata.services`.
 
@@ -51,6 +52,8 @@ Plan 028 keeps its module register at [Filter plugin](modules/strata-filter.md).
 Plan 023 keeps its module register at [Startup plugin](modules/strata-startup.md). That file records no error yet. [OI-049](OPEN_ITEMS.md#oi-049) is the Windows startup gap and is not an error id.
 
 Plan 031 keeps its module register at [Network plugin](modules/strata-net.md). It records [ERR-030](modules/strata-net.md#err-030) (resolved on `fc75e7e80abd5602e222fc4a7738536ccd759b3b` in Linux job `141355286531` and Windows job `141355286845`). [OI-017](OPEN_ITEMS.md#oi-017), [OI-025](OPEN_ITEMS.md#oi-025), [OI-034](OPEN_ITEMS.md#oi-034), and [E2E-04](OPEN_ITEMS.md#e2e-04) track remaining network verification and design decisions rather than defect ids.
+
+Plan 032 keeps its module register at [Disk plugin](modules/strata-disk.md). No unresolved `strata.disk` defect is open; during PR 032 Windows integration testing, [ERR-031](modules/core.md#err-031) (a Windows `Anchor::open_child` `PrivateAccess` early-drop causing `os error 1305`) was discovered and resolved in Core before PR submission. See [Consolidated owner confirmations](OWNER_CONFIRMATIONS.md#section-2) for all open confirmed errors (`ERR-021`, `ERR-028`).
 
 ERR-005 is the Windows process-exit failure on main `a2471d5fc13f0a307ee39d2629c454aea4537809`. ERR-013 names the same defect. Plan 052 is the designated fix and is merged as `004974215e239f96160b47d3eef40a84c316e802`. Windows workspace checks on that commit passed. Plan 051 does not implement the fix.
 

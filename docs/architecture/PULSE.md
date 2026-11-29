@@ -30,7 +30,7 @@ Process count, the eight highest RSS values, and the eight highest CPU-tick delt
 
 On Windows the same document is filled from `GetSystemTimes`, `GlobalMemoryStatusEx`, `CallNtPowerInformation`, `GetSystemPowerStatus`, and Toolhelp plus `GetProcessTimes` and `GetProcessMemoryInfo`. Load, swap, GPU, VRAM, temperature, RAPL, and perf stay unsupported with reason `reader_absent` or `no_loadavg` or `no_swap`. `reader_absent` means this collector does not call that API. It does not mean the device reported the counter missing. Battery percent 255 and the no-battery flag stay unsupported and have no value. [OI-046](../records/OPEN_ITEMS.md#oi-046) tracks the Windows GPU, VRAM, and thermal readers.
 
-Drive SMART, logical and physical writes, and wear remain plan 032. This collector does not read them and does not invent them.
+Drive SMART, logical and physical writes, and wear belong to `strata.disk` in plan 032 ([Disk plugin](DISK.md)). This collector does not read them and does not invent them.
 
 ## History
 

@@ -423,7 +423,7 @@ fn measure(user: &Anchor) -> io::Result<Usage> {
     })
 }
 
-fn optional_directory_bytes(path: &Path) -> io::Result<u64> {
+pub(crate) fn optional_directory_bytes(path: &Path) -> io::Result<u64> {
     if !path.exists() {
         return Ok(0);
     }
@@ -445,7 +445,7 @@ fn directory_bytes(dir: &Anchor) -> io::Result<u64> {
     optional_directory_bytes(dir.io_path())
 }
 
-fn log_records(user: &Anchor) -> io::Result<Vec<(String, u64, i64)>> {
+pub(crate) fn log_records(user: &Anchor) -> io::Result<Vec<(String, u64, i64)>> {
     let path = user.io_path().join("logs");
     if !path.exists() {
         return Ok(Vec::new());

@@ -30,7 +30,7 @@ CPU 利用率是忙时计数差分除以总计数差分，单位是百万分之�
 
 Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`、`GetSystemPowerStatus`，以及 Toolhelp、`GetProcessTimes` 和 `GetProcessMemoryInfo` 填写同一份文档。负载、交换区、GPU、显存、温度、RAPL 和 perf 保持不支持，原因是 `reader_absent`、`no_loadavg` 或 `no_swap`。`reader_absent` 表示这个采集器没有调用该 API，不是设备报告计数器不存在。电池百分比 255 和无电池标志保持不支持，并且没有数值。[OI-046](../records/OPEN_ITEMS.md#oi-046) 追踪 Windows 的 GPU、显存和温度读取器。
 
-驱动 SMART、逻辑和物理写入以及磨损仍属于计划 032。这个采集器不读取它们，也不编造它们。
+驱动 SMART、逻辑和物理写入以及磨损属于计划 032 的 `strata.disk`（见[磁盘插件](DISK.md)）。这个采集器不读取它们，也不编造它们。
 
 ## 历史
 

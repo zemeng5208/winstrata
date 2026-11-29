@@ -56,11 +56,11 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-044](#oi-044) | Untested | 027 |
 | [OI-045](#oi-045) | Known limitation | 027 |
 | [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
-| [OI-047](#oi-047) | Unimplemented | 022, 026, 030, 032, 042 |
+| [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
 | [OI-049](#oi-049) | Server 2022 probe recorded on `01f26d1`; Windows 10/11 stay [OI-001](#oi-001) | 023 |
 | [OI-050](#oi-050) | Untested on the authoring host | 026 |
-| [OI-051](#oi-051) | Partially implemented (network budget pause/loss done in 031; disk, storage, GUI refresh open) | 030, 032, 016, 042 |
+| [OI-051](#oi-051) | Partially implemented (`net` budget in 031; `disk` budget/cooldown in 032; storage & GUI refresh open) | 030, 016, 042 |
 | [OI-052](#oi-052) | Closed on Windows Server 2022 for head `bc009ea` | 028 |
 | [OI-053](#oi-053) | Partially tested on Windows 11 (idle page verified) | 028 |
 | [OI-054](#oi-054) | Closed on Windows 11 (`10.0.26200` `/tags` idle check) | 029 |
@@ -72,6 +72,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-060](#oi-060) | Unimplemented | 045 |
 | [OI-061](#oi-061) | Unimplemented | 050 |
 | [OI-062](#oi-062) | Untested / open ([ERR-028](modules/core.md#err-028)) | Follow-up |
+| [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -934,10 +935,10 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-051
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
-- Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`)
-- Current state: partially implemented (CPU/memory/attached-queue in 026 and network budget pause/loss accounting in 031; disk I/O, storage, and GUI refresh budgets remain open)
-- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, and plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`). Disk I/O, storage, and GUI refresh budgets remain unimplemented without fabricated zero readings.
-- Responsible PR: 032 for disk I/O, 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
+- Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`; disk budget/cooldown updated in plan 032, `plugins/strata-disk`)
+- Current state: partially implemented (CPU/memory/attached-queue in 026, network budget pause/loss in 031, and disk SMART cooldown cache + budget pause/gap + threshold alerts in 032; storage cleanup throttling and GUI refresh budgets remain open)
+- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`), and plan 032 adds `strata.disk` cooldown caching (`min_smart_interval_ms`), budget pause/loss (`disk.gap`), threshold warnings (`disk.warning`), and zero-self-write read-only queries (`self_plugin_written_bytes == 0`). Storage cleanup throttling and GUI refresh budgets remain unimplemented without fabricated zero readings.
+- Responsible PR: 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that budget
 - Acceptance criteria: each remaining plan records the budget from its own source, or the owner narrows PL-15
@@ -1130,10 +1131,10 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-047
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-13
-- Source PR: plan 025, `plugins/strata-health`. This row was OI-040, then OI-044. It is OI-047 because [PR #34](https://github.com/zemeng5208/winstrata/pull/34) head `d90fb398e8d700e814e19f7737417f0336a988be` uses OI-044 and OI-045, and [PR #33](https://github.com/zemeng5208/winstrata/pull/33) head `e4f2eb637f7d575167ee587629999d81fa6dd0eb` uses OI-046. Main holds OI-043.
-- Current state: unimplemented
-- Reason it is incomplete: plan 025 reads faults, queues, latency and loss from the bus and scheduler attached to the plugin host and from plugin availability. Plan 026 regulates this process's CPU and resident set, the attached bus and scheduler queues, and one running plugin's subscription backlog, with pause, resume, and a `Lost` gap when regulation asks for a loss marker. Service and driver snapshots, hybrid capacity, drive health, and a GUI page remain. Disk I/O, network, storage, and GUI refresh budgets are [OI-051](#oi-051).
-- Responsible PR: 022 for service and driver state, 030 and 032 for storage and drive health, and 042 for dashboard presentation. Plan 026 does not close this row. This plan does not edit `PLAN.md`.
+- Source PR: plan 025, `plugins/strata-health` (drive health implemented in plan 032, `plugins/strata-disk`). This row was OI-040, then OI-044. It is OI-047 because [PR #34](https://github.com/zemeng5208/winstrata/pull/34) head `d90fb398e8d700e814e19f7737417f0336a988be` uses OI-044 and OI-045, and [PR #33](https://github.com/zemeng5208/winstrata/pull/33) head `e4f2eb637f7d575167ee587629999d81fa6dd0eb` uses OI-046. Main holds OI-043.
+- Current state: partially addressed (drive health implemented in 032; unified service/driver/hybrid/GUI health stays open)
+- Reason it is incomplete: plan 025 reads faults, queues, latency and loss from the bus and scheduler attached to the plugin host and from plugin availability. Plan 026 regulates this process's CPU and resident set, the attached bus and scheduler queues, and one running plugin's subscription backlog, with pause, resume, and a `Lost` gap when regulation asks for a loss marker. Plan 032 delivers standalone drive health, SMART/wear decoding, 3-way write distinction, and warnings in `strata.disk`. Unified service and driver snapshots in StrataHealth, hybrid capacity aggregation, and a GUI page remain open. Storage and GUI refresh budgets are [OI-051](#oi-051).
+- Responsible PR: 022 for service and driver state, 030 for storage aggregation, and 042 for dashboard presentation. Plan 026 does not close this row. This plan does not edit `PLAN.md`.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that reading
 - Acceptance criteria: that plan records the reading from its own source. E2E-08 and E2E-15 are not closed by plan 025.
@@ -1180,3 +1181,17 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Verification environment: Windows x64 and Linux x86_64 build/packaging runs on the PR 050 delivery candidate
 - Acceptance criteria: machine-verifiable build and packaging checks pass and verify zero foreign-platform binaries, dependencies, assets, or non-runtime documentation in the deliverable, together with [ACCEPTANCE.md §10](../roadmap/ACCEPTANCE.md#section-10) performance and size measurements
 - Close conditions: those automated checks and artifact inspection records exist on main before release acceptance. Not closed by reading `PLATFORM_ISOLATION.md`.
+
+<a id="oi-063"></a>
+
+## OI-063
+
+- Related requirement: [REQ-08.03](../roadmap/REQUIREMENTS.md) and PL-19
+- Source PR: plan 032, `plugins/strata-disk`
+- Current state: open (environment & future UI)
+- Reason it is incomplete: ordinary unelevated Windows users cannot access raw NVMe Health Log or `IOCTL_STORAGE_PREDICT_FAILURE` pass-through on controllers requiring Administrator privileges (`ERROR_ACCESS_DENIED` code `5`), and USB/virtual/RAID bridges may omit vendor-specific ATA/NVMe wear attributes; those fields stay honestly labeled `inaccessible` / `unsupported` (`null`). Dedicated elevated physical testbed matrix verification and the `/disks` GUI page remain open.
+- Responsible PR: 042 for `/disks` GUI page, 048 for sustained disk overhead benchmarks, and 049 for elevated multi-controller physical drive verification.
+- Handoff owner: repository owner zemeng5208
+- Verification environment: elevated Windows 10/11 test hosts across NVMe, SATA SSD/HDD, and USB/virtual drives alongside the official `/disks` page
+- Acceptance criteria: privileged pass-through telemetry, unavailable/USB/RAID `unsupported` boundaries, and GUI presentation are verified and recorded without fabricating zero wear values
+- Close conditions: those environment verification records and `/disks` page close on `main`. Not closed by unprivileged loopback/ordinary-user probes.

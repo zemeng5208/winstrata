@@ -88,8 +88,8 @@ StrataFilter 提供 GUI 及 Python/TS/JS 策略编辑，通过 StrataScript 运�
 ### 8.4 I/O、硬件与资源保护
 
 - 不持续无意义轮询、反复扫描、全盘哈希、重复读取或同步刷盘；事件驱动、增量索引、批量和顺序写入、有界内存缓冲、压缩、减少写入放大，兼顾异常断电数据完整性。
-- StrataBudget 管理全局/插件 CPU、内存、磁盘 I/O、网络、存储、队列、后台并发和 GUI 刷新预算，Core 执行底层约束和最低保护。当前的工作者、队列和批量上限由 [Core 运行时](CORE-RUNTIME.md) 执行。计划 026 记录本进程 CPU 和驻留集，以及插件宿主已附着队列的暂停、恢复和丢失标记，不借降精度制造性能改善。计划 031 已在 [StrataNet](NET.md) 落实网络预算暂停与丢失计账（`budget_lost_count` 与 `net.gap`）。磁盘 I/O、存储和 GUI 刷新限额仍属于 [OI-051](../records/OPEN_ITEMS.md#oi-051)。行为见[资源限额](BUDGET.md)。
-- StrataDisk 低频或按需读取 SMART、硬件健康、寿命及累计写入；区分本机逻辑写入和设备实际支持的物理写入计数。不得根据不支持指标估造磨损百分比。实际减少无效 I/O，不宣称可保证硬件无损耗。
+- StrataBudget 管理全局/插件 CPU、内存、磁盘 I/O、网络、存储、队列、后台并发和 GUI 刷新预算，Core 执行底层约束和最低保护。当前的工作者、队列和批量上限由 [Core 运行时](CORE-RUNTIME.md) 执行。计划 026 记录本进程 CPU 和驻留集，以及插件宿主已附着队列的暂停、恢复和丢失标记，不借降精度制造性能改善。计划 031 已在 [StrataNet](NET.md) 落实网络预算暂停与丢失计账（`budget_lost_count` 与 `net.gap`），计划 032 已在 [StrataDisk](DISK.md) 落实 SMART 冷却缓存、预算暂停与 `disk.gap`、阈值告警（`disk.warning`）以及只读轮询零落盘保证。存储和 GUI 刷新限额仍属于 [OI-051](../records/OPEN_ITEMS.md#oi-051)。行为见[资源限额](BUDGET.md)。
+- StrataDisk 按需或在冷却窗口（`min_smart_interval_ms`）外读取 SMART、硬件健康、寿命及累计写入；明确区分 WinStrata 逻辑占用（`ws_logical_w`）、OS 逻辑写入（`os_write`）和设备实际支持的物理闪存写入（`smart_write`），对不支持或遇权限拒绝的指标标为 `unsupported` / `inaccessible`（`null`），绝不编造 0 或估造磨损百分比。实际减少无效 I/O，不宣称可保证硬件无损耗。
 - StrataHealth 实时诊断自身负载、丢失、队列、服务、驱动和数据库。计划 025 从插件宿主已附着的总线和调度器，以及插件故障状态，读取故障、队列、延迟和丢失，并把读数写入插件私有报告。服务、驱动、存储和界面读数仍属于后续计划，见[自身诊断](HEALTH.md)。插件禁用后，必要错误记录仍由 Core 保留。
 
 ### 8.5 本地安全、导入导出
