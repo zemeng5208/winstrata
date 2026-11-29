@@ -143,6 +143,7 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     let filter_seeded = collector_present("winstrata-strata-filter");
     let tag_seeded = collector_present("winstrata-strata-tag");
     let storage_seeded = collector_present("winstrata-strata-storage");
+    let net_seeded = collector_present("winstrata-strata-net");
     let registry = builtins
         .iter()
         .find(|report| report.id == "strata.registry")
@@ -189,6 +190,8 @@ fn official_plugins_stay_absent_until_their_own_plans() {
         } else if report.id == "strata.tag" && tag_seeded {
             !report.enabled && report.phase == "disabled" && report.availability == "ready"
         } else if report.id == "strata.storage" && storage_seeded {
+            !report.enabled && report.phase == "disabled" && report.availability == "ready"
+        } else if report.id == "strata.net" && net_seeded {
             !report.enabled && report.phase == "disabled" && report.availability == "ready"
         } else {
             report.phase == "implementation_absent"
@@ -288,6 +291,17 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     } else {
         assert_eq!(
             host.enable("strata.storage").unwrap_err().code(),
+            "implementation_absent"
+        );
+    }
+    if net_seeded {
+        assert_eq!(
+            host.uninstall("strata.net").unwrap_err().code(),
+            "builtin_retained"
+        );
+    } else {
+        assert_eq!(
+            host.enable("strata.net").unwrap_err().code(),
             "implementation_absent"
         );
     }
