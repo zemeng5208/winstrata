@@ -31,7 +31,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-018 | 已解决 | [Core](modules/core.md#err-018) |
 | ERR-019 | 已解决 | 本文件 |
 | ERR-020 | 已解决 | [服务插件](modules/strata-services.md#err-020) |
-| ERR-021 | 未解决 | [服务插件](modules/strata-services.md#err-021) |
+| ERR-021 | 已解决 | [服务插件](modules/strata-services.md#err-021) |
 | ERR-022 | 已解决 | [StrataScript](modules/strata-script.md#err-022) |
 | ERR-023 | 已解决 | [Core](modules/core.md#err-023) |
 | ERR-024 | 已解决 | [StrataScript](modules/strata-script.md#err-024) |
@@ -53,7 +53,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 
 计划 031 的模块登记在[网络插件](modules/strata-net.md)，其中记录的 [ERR-030](modules/strata-net.md#err-030) 已在头 `fc75e7e80abd5602e222fc4a7738536ccd759b3b` 的 Linux 作业 `141355286531` 与 Windows 作业 `141355286845` 解决。[OI-017](OPEN_ITEMS.md#oi-017)、[OI-025](OPEN_ITEMS.md#oi-025)、[OI-034](OPEN_ITEMS.md#oi-034) 与 [E2E-04](OPEN_ITEMS.md#e2e-04) 记录未完成验证与设计待决事项，不是错误编号。
 
-计划 032 的模块登记在[磁盘插件](modules/strata-disk.md)。截至提交，本模块自身无未解决缺陷；在 PR 032 Windows 集成测试期间发现的 Windows `Anchor::open_child` `PrivateAccess` 悬垂指针问题已作为 [ERR-031](modules/core.md#err-031) 在 Core 修复并闭环。全部仍开放错误（`ERR-021`、`ERR-028`）集中索引见[待所有者确认、缺失项与错误汇总登记](OWNER_CONFIRMATIONS.md#section-2)。
+计划 032 的模块登记在[磁盘插件](modules/strata-disk.md)。截至提交，本模块自身无未解决缺陷；在 PR 032 Windows 集成测试期间发现的 Windows `Anchor::open_child` `PrivateAccess` 悬垂指针问题已作为 [ERR-031](modules/core.md#err-031) 在 Core 修复并闭环。在 [ERR-021](modules/strata-services.md#err-021) 获 `windows-2022` CI（`main` 作业 `141358973597` 与 PR #43 作业 `141382471227`）确认解决后，仓库内目前仅剩 [ERR-028](modules/core.md#err-028) 1 项未解决已确认错误，详见[待所有者确认、缺失项与错误汇总登记](OWNER_CONFIRMATIONS.md#section-2)。
 
 ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进程退出失败。ERR-013 是同一次缺陷。计划 052 是指定的修复，已合并为 `004974215e239f96160b47d3eef40a84c316e802`。该提交的 Windows 工作区检查通过。计划 051 不实现这项修复。
 

@@ -22,8 +22,8 @@ This consolidated index records every pending owner decision, open or recently f
 | **OI-027** | Formal support matrix for Windows 10/11 client versions, optional ARM64, and hardware scope | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-033** | Manual closure / house-keeping of stale superseded GitHub PR #11 | Repository hygiene | [OI-033](OPEN_ITEMS.md#oi-033) |
 | **OI-038** | Future external SDK, language runtime, and third-party dependency additions | Owner approval per [AG-08](../standards/DEPENDENCIES.md#ag-08) | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLATFORM_ISOLATION.md` | Active on PR 032 & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR Stack Order** | Merge ordering of awaiting PRs (`026`, `027`, `028`, `029`, `030`, `032`...) tracked against `main` | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
+| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLATFORM_ISOLATION.md` | Active on PR #43 (`PR 032`) & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR Stack Order** | Only **PR #43 (`PR 032`)** is currently open on `main`; PR 026–030 are merged (`PR 033–050` remain planned) | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
 
 ---
 
@@ -31,20 +31,20 @@ This consolidated index records every pending owner decision, open or recently f
 
 ## 2. Confirmed Errors (Open vs Resolved in PR 032)
 
-### 2.1 Open Confirmed Errors (Require Owner Decision or Future Fix PR)
+### 2.1 Open Confirmed Errors (Sole Remaining Open Defect)
 
 | Error ID | Scope | Summary | Why Open / Impact | Reference |
 |---|---|---|---|---|
-| **ERR-021** | `strata.services` | Windows Server 2022 restricted-token CI run recorded zero `service.start-type` events | Blocks closing full Windows service start-type telemetry under PR 022 scope | [ERR-021](modules/strata-services.md#err-021) |
 | **ERR-028** | `winstrata-core` (`AppContainer`) | `node.exe` statically imports `USER32.dll`/`SHELL32.dll`/`ole32.dll` and exits `0xC0000142` (`STATUS_DLL_INIT_FAILED`) in zero-capability AppContainers under restricted desktop DACL (`AC` `CCDTCRRC` only) | JavaScript/TypeScript sandboxed plugins fail on Windows hosts/sessions lacking desktop initialization access; requires owner-approved desktop/runtime containment design (`OI-062`) | [ERR-028](modules/core.md#err-028), [OI-062](OPEN_ITEMS.md#oi-062) |
 
-### 2.2 Newly Discovered & Fixed in PR 032
+### 2.2 Resolved / Reconciled in PR 032
 
 | Error ID | Scope | Summary | Resolution | Reference |
 |---|---|---|---|---|
-| **ERR-031** | `winstrata-core` (`platform/windows.rs`) | `Anchor::open_child` moved `PrivateAccess` (`LocalFree` on `SecurityDescriptor`) before issuing the relaxed `NtCreateFile` call on `&attributes`, intermittently triggering `ERROR_UNKNOWN_REVISION` (`os error 1305`) | Changed `if let Some(access) = access` to `if let Some(access) = &access` + normalized `drive_path` in `Core::write_plugin_private`; verified 3/3 `strata-disk` tests passing | [ERR-031](modules/core.md#err-031) |
+| **ERR-021** | `strata.services` | Earlier Windows Server 2022 CI failure (`service.start-type` 0 due to missing NUL in `wide` and byte-aligned config buffer) | Verified fixed in `plugins/strata-services/src/windows.rs` and passing `windows-2022` CI (`main` job `141358973597` & PR #43 job `141382471227`) | [ERR-021](modules/strata-services.md#err-021) |
+| **ERR-031** | `winstrata-core` (`platform/windows.rs`) | `Anchor::open_child` moved `PrivateAccess` (`LocalFree` on `SecurityDescriptor`) before issuing the relaxed `NtCreateFile` call on `&attributes`, intermittently triggering `ERROR_UNKNOWN_REVISION` (`os error 1305`) | Changed `if let Some(access) = access` to `if let Some(access) = &access` + normalized `drive_path` in `Core::write_plugin_private`; verified on Windows 11 local and PR #43 `windows-2022` CI (`141382471227`) | [ERR-031](modules/core.md#err-031) |
 
-*(Resolved historical defects `ERR-000`–`ERR-020`, `ERR-022`–`ERR-027`, `ERR-029`, `ERR-030` remain permanently indexed in [ERRORS.md](ERRORS.md).)*
+*(Resolved historical defects `ERR-000`–`ERR-027`, `ERR-029`–`ERR-031` remain permanently indexed in [ERRORS.md](ERRORS.md). Note: Server 2022 CI also closed [OI-039](OPEN_ITEMS.md#oi-039), [OI-043](OPEN_ITEMS.md#oi-043), and [OI-050](OPEN_ITEMS.md#oi-050), leaving Windows 10/11 client coverage in [OI-001](OPEN_ITEMS.md#oi-001).)*
 
 ---
 
@@ -66,9 +66,9 @@ This consolidated index records every pending owner decision, open or recently f
 
 | Category | Open Items | Current State Summary | Target PR |
 |---|---|---|---|
-| **Resource & Health Coverage** | [OI-046](OPEN_ITEMS.md#oi-046), [OI-047](OPEN_ITEMS.md#oi-047), [OI-048](OPEN_ITEMS.md#oi-048), [OI-050](OPEN_ITEMS.md#oi-050), [OI-051](OPEN_ITEMS.md#oi-051) | **PR 032** implements `strata.disk` drive health, SMART/wear decode, 3-way write accounting, and disk budget/cooldown/gap handling; Windows GPU/thermal readers (`OI-046`), unified service/driver/hybrid/GUI health (`OI-047`), storage throttling (`OI-051`), and GUI refresh budgets (`OI-051`) remain open across plans `022/030/042/048`. | PR 030 / 042 / 048 |
+| **Resource & Health Coverage** | [OI-046](OPEN_ITEMS.md#oi-046), [OI-047](OPEN_ITEMS.md#oi-047), [OI-048](OPEN_ITEMS.md#oi-048), [OI-051](OPEN_ITEMS.md#oi-051) | **PR 032** implements `strata.disk` drive health, SMART/wear decode, 3-way write accounting, and disk budget/cooldown/gap handling ([OI-050](OPEN_ITEMS.md#oi-050) closed on Server 2022/Win11); Windows GPU/thermal readers (`OI-046`), unified service/driver/hybrid/GUI health (`OI-047`), storage throttling (`OI-051`), and GUI refresh budgets (`OI-051`) remain open across plans `022/030/042/048`. | PR 030 / 042 / 048 |
 | **Plugin Isolation & Runtimes** | [OI-015](OPEN_ITEMS.md#oi-015), [OI-019](OPEN_ITEMS.md#oi-019), [OI-020](OPEN_ITEMS.md#oi-020), [OI-045](OPEN_ITEMS.md#oi-045), [OI-062](OPEN_ITEMS.md#oi-062) | ETW/command-line capture, JS/TS Node AppContainer (`ERR-028`), runtime performance benchmarks, and Windows AppContainer isolation for `strata.script` children remain open. | PR 015 / 027 / 048 |
-| **GUI Pages, Search, Timeline, MCP & Rescue** | [OI-005](OPEN_ITEMS.md#oi-005), [OI-009](OPEN_ITEMS.md#oi-009), [OI-035](OPEN_ITEMS.md#oi-035), [OI-036](OPEN_ITEMS.md#oi-036), [OI-043](OPEN_ITEMS.md#oi-043), [OI-044](OPEN_ITEMS.md#oi-044), [OI-053](OPEN_ITEMS.md#oi-053), [OI-054](OPEN_ITEMS.md#oi-054), [OI-056](OPEN_ITEMS.md#oi-056), [OI-059](OPEN_ITEMS.md#oi-059), [OI-060](OPEN_ITEMS.md#oi-060), [OI-063](OPEN_ITEMS.md#oi-063) | Remaining collectors (`PL-03..12,14,16,17,21..23`, plans `033–047`), customizable GUI pages (`/network`, `/disks`, `/filters`, `/tags`, `/storage`, `/scripts`), cross-source search (`040`), timelines (`041`), MCP (`045`), and rescue (`047`) remain planned. | PR 033–047 |
+| **GUI Pages, Search, Timeline, MCP & Rescue** | [OI-005](OPEN_ITEMS.md#oi-005), [OI-009](OPEN_ITEMS.md#oi-009), [OI-035](OPEN_ITEMS.md#oi-035), [OI-036](OPEN_ITEMS.md#oi-036), [OI-044](OPEN_ITEMS.md#oi-044), [OI-053](OPEN_ITEMS.md#oi-053), [OI-054](OPEN_ITEMS.md#oi-054), [OI-056](OPEN_ITEMS.md#oi-056), [OI-059](OPEN_ITEMS.md#oi-059), [OI-060](OPEN_ITEMS.md#oi-060), [OI-063](OPEN_ITEMS.md#oi-063) | Remaining collectors (`PL-03..12,14,16,17,21..23`, plans `033–047`), customizable GUI pages (`/network`, `/disks`, `/filters`, `/tags`, `/storage`, `/scripts`), cross-source search (`040`), timelines (`041`), MCP (`045`), and rescue (`047`) remain planned (`OI-043` closed on Server 2022). | PR 033–047 |
 | **Build Isolation & Packaging Gates** | [OI-008](OPEN_ITEMS.md#oi-008), [OI-010](OPEN_ITEMS.md#oi-010), [OI-011](OPEN_ITEMS.md#oi-011), [OI-061](OPEN_ITEMS.md#oi-061) | Automated `cargo tree` cross-target isolation assertions, deliverable allowlists, PE/ELF foreign-import checks, and non-runtime `docs/` exclusion gates remain assigned to PR 050. | PR 050 |
 | **End-to-End Scenarios** | [E2E-01](OPEN_ITEMS.md#e2e-01) through [E2E-19](OPEN_ITEMS.md#e2e-19) | No full `E2E-*` scenario is closed yet until full UI, sustained load (`PR 048`), multi-version Windows (`PR 049`), and release candidate validation (`PR 050`) complete. | PR 033–050 |
 

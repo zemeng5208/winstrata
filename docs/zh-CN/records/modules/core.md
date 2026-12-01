@@ -211,5 +211,5 @@
 - 根因: `core/src/platform/windows.rs` 中 `Anchor::open_child` 先将 `access.as_ref().map_or(null(), |sd| sd.descriptor().cast())` 存入 `OBJECT_ATTRIBUTES`，随后在 `if let Some(access) = access { access.verify(...)?; }` 中按值移动并提前析构 `PrivateAccess`（调用 `LocalFree` 释放 `SecurityDescriptor`），紧接着后续 `open(FILE_OPEN, FILE_SHARE_READ | FILE_SHARE_WRITE)` 调用 `NtCreateFile` 时读取已释放的描述符内存。
 - 影响: 在 Windows 上打开私有子目录锚点时，堆重用可能间歇导致 `ERROR_UNKNOWN_REVISION`（`1305`）或 `ERROR_INVALID_ACL`（`1336`）失败。
 - 修复计划: 在 `core/src/platform/windows.rs` 将其改为借用 `if let Some(access) = &access` 以确保 `PrivateAccess` 生命周期覆盖整段 `Anchor::open_child`，并在 `Core::write_plugin_private` 中使用 `drive_path` 去除 `\\?\` 规范化前缀。
-- 重测结果: Windows 11 本机在 `RUSTFLAGS="-Dwarnings"` 下复测 `cargo test --locked -p winstrata-strata-disk -- --nocapture`（3/3 单元 + 3/3 集成）与 `cargo test --locked -p winstrata-runtime --test lifecycle`（5/5）全部通过。
-- 当前状态: 已在分支 `pr/032-strata-disk` 修复并本地复测通过（待 PR 032 云端 CI 确认）。
+- 重测结果: Windows 11 本机在 `RUSTFLAGS="-Dwarnings"` 下复测 `cargo test --locked -p winstrata-strata-disk -- --nocapture`（3/3 单元 + 3/3 集成）与 `cargo test --locked -p winstrata-runtime --test lifecycle`（5/5）全部通过；随后 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75` 的 GitHub Actions `windows-2022`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）亦通过全部 81/81 `winstrata-core`、3/3 `winstrata-strata-disk` 与 5/5 `lifecycle` 测试。
+- 当前状态: 已在分支 `pr/032-strata-disk` 解决（已完成 Windows 11 本机与 `windows-2022` PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75` 双重实测）。
