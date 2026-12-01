@@ -425,7 +425,7 @@ impl Anchor {
             FILE_SHARE_READ,
         )?;
         verify_directory(first.as_raw_handle())?;
-        if let Some(access) = access {
+        if let Some(access) = &access {
             access.verify(first.as_raw_handle())?;
         }
         let relaxed = (private || self.ntfs)

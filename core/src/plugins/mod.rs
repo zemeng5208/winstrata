@@ -6,12 +6,14 @@
 //! `strata.filter` 只在同目录存在 `winstrata-strata-filter` 时登记，并且在启用前保持禁用。
 //! `strata.tag` 只在同目录存在 `winstrata-strata-tag` 时登记，并且在启用前保持禁用。
 //! `strata.storage` 只在同目录存在 `winstrata-strata-storage` 时登记，并且在启用前保持禁用。
+//! `strata.disk` 只在同目录存在 `winstrata-strata-disk` 时登记，并且在启用前保持禁用。
 //! `strata.registry` 由计划 019 在进程内启动，没有包。
 //! `strata.env` 由计划 020 在进程内启动，没有包。
 //! `strata.trace` 由计划 021 在进程内启动，没有包。
 //! 原生包和 Python、TypeScript、JavaScript 包都以独立进程运行。
 
 mod budget;
+mod disk;
 mod env;
 mod filter;
 mod health;
@@ -520,6 +522,7 @@ impl PluginHost {
         host.seed_tag_collector()?;
         host.seed_storage_collector()?;
         host.seed_net_collector()?;
+        host.seed_disk_collector()?;
         Ok(host)
     }
 
@@ -550,9 +553,7 @@ impl PluginHost {
     }
 
     /// 返回当前网络抓包账本的落盘策略、容量上限、已占字节、可标记报文数及淘汰计数。
-    pub fn net_ledger_stats(
-        &self,
-    ) -> (crate::network::DiskPolicy, usize, usize, usize, u64) {
+    pub fn net_ledger_stats(&self) -> (crate::network::DiskPolicy, usize, usize, usize, u64) {
         (
             self.packets.policy(),
             self.packets.cap_bytes(),
@@ -1040,6 +1041,9 @@ impl PluginHost {
         }
         if provider == net::PLUGIN {
             return self.net_call(capability, payload);
+        }
+        if provider == disk::PLUGIN {
+            return self.disk_call(capability, payload);
         }
         let mut frame = PluginFrame::request("invoke");
         frame.capability = Some(capability.to_owned());
@@ -1529,6 +1533,13 @@ impl PluginHost {
                     PluginError::new(
                         "runtime_missing",
                         "net program is not beside the plugin runtime",
+                    )
+                })?
+            } else if manifest.id.as_str() == disk::PLUGIN {
+                disk::beside(&self.runtime).ok_or_else(|| {
+                    PluginError::new(
+                        "runtime_missing",
+                        "disk program is not beside the plugin runtime",
                     )
                 })?
             } else {
@@ -2380,6 +2391,50 @@ impl PluginHost {
         )
     }
 
+    fn seed_disk_collector(&mut self) -> Result<(), PluginError> {
+        self.seed_builtin(
+            disk::PLUGIN,
+            disk::MANIFEST,
+            "winstrata-strata-disk",
+            "disk manifest is not the official plugin",
+        )
+    }
+
+    fn disk_call(&mut self, capability: &str, payload: &str) -> Result<String, PluginError> {
+        if !matches!(
+            capability,
+            "disk.observe" | "disk.smart" | "disk.io" | "disk.budget"
+        ) {
+            return Err(PluginError::new(
+                "rejected",
+                "capability is not provided by strata.disk",
+            ));
+        }
+        let forwarded = disk::inject_host_context(payload, std::process::id(), self.budget_paused)?;
+        let detail = self.invoke_raw(disk::PLUGIN, capability, &forwarded)?;
+        let mut sequence = self
+            .live
+            .get(disk::PLUGIN)
+            .map(|live| live.sequence)
+            .unwrap_or(0);
+        let events = disk::build_disk_events(&self.epoch, &mut sequence, capability, &detail)?;
+        if let Some(live) = self.live.get_mut(disk::PLUGIN) {
+            live.sequence = sequence;
+        }
+        if let Some(bus) = self.bus.clone() {
+            for event in events {
+                if self.budget_paused
+                    && !matches!(event.record, winstrata_protocols::Record::Gap { .. })
+                {
+                    continue;
+                }
+                bus.publish(event)
+                    .map_err(|error| PluginError::new(error.error.code(), error.error.detail()))?;
+            }
+        }
+        Ok(detail)
+    }
+
     fn net_call(&mut self, capability: &str, payload: &str) -> Result<String, PluginError> {
         match capability {
             "net.observe" => {
@@ -2423,7 +2478,9 @@ impl PluginHost {
                     ));
                 }
                 let detail = self.invoke_raw(net::PLUGIN, capability, payload)?;
-                if !self.budget_paused && let Some(bus) = self.bus.clone() {
+                if !self.budget_paused
+                    && let Some(bus) = self.bus.clone()
+                {
                     let event_type = if capability == "net.topology" {
                         "net.topology"
                     } else {
@@ -2441,13 +2498,8 @@ impl PluginHost {
                         live.sequence = live.sequence.saturating_add(1);
                         live.sequence
                     };
-                    let event = net::build_simple_event(
-                        &self.epoch,
-                        sequence,
-                        event_type,
-                        subject,
-                        "ok",
-                    )?;
+                    let event =
+                        net::build_simple_event(&self.epoch, sequence, event_type, subject, "ok")?;
                     bus.publish(event).map_err(|error| {
                         PluginError::new(error.error.code(), error.error.detail())
                     })?;
@@ -2490,17 +2542,17 @@ impl PluginHost {
                             crate::network::PersistFailure::Io(_) => None,
                         };
                         if let Some(event_name) = event_name {
-                            self.publish_net_tag_event(event_name, parsed.packet_id, failure.code())?;
+                            self.publish_net_tag_event(
+                                event_name,
+                                parsed.packet_id,
+                                failure.code(),
+                            )?;
                         }
                         return Err(net::map_persist_failure(failure));
                     }
                 };
                 if parsed.hybrid_tag.is_none() {
-                    self.publish_net_tag_event(
-                        "tag.rejected",
-                        parsed.packet_id,
-                        "tag_rejected",
-                    )?;
+                    self.publish_net_tag_event("tag.rejected", parsed.packet_id, "tag_rejected")?;
                     return Err(PluginError::new("tag_rejected", "risk tag was rejected"));
                 }
                 let byte_len = bytes.len();

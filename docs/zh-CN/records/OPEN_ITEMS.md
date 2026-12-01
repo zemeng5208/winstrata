@@ -50,17 +50,17 @@
 | [OI-036](#oi-036) | 登记与本提交一致；E2E-19 仍开放 | 016，不新增前驱 |
 | [OI-037](#oi-037) | 未实现 | 无路线图行 |
 | [OI-038](#oi-038) | 待决定 | 所有者 |
-| [OI-039](#oi-039) | 编写主机未测试 | 020 |
+| [OI-039](#oi-039) | 已在 Windows Server 2022 关闭（`main` 作业 `141358973597` / PR #43 作业 `141382471227`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
 | [OI-042](#oi-042) | 已在 Windows Server 2022 关闭 | 客户端仍是 [OI-001](#oi-001)，计划 049 |
-| [OI-043](#oi-043) | 未测试 | 022 |
+| [OI-043](#oi-043) | 已在 Windows Server 2022 关闭（[ERR-021](modules/strata-services.md#err-021) 已解决，`main` 作业 `141358973597`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
 | [OI-044](#oi-044) | 未测试 | 027 |
 | [OI-045](#oi-045) | 已知限制 | 027 |
 | [OI-046](#oi-046) | 未测试 | 024，负载场景属于 048 |
-| [OI-047](#oi-047) | 未实现 | 022、026、030、032、042 |
+| [OI-047](#oi-047) | 部分落实（032 已交付 `strata.disk` 磁盘健康；服务/驱动/混合/GUI 整合仍开放） | 022、030、042 |
 | [OI-048](#oi-048) | 已知限制 | 无路线图行 |
 | [OI-049](#oi-049) | `01f26d1` 上的 Server 2022 探测已记录；Windows 10/11 仍属于 [OI-001](#oi-001) | 023 |
-| [OI-050](#oi-050) | 编写主机未测试 | 026 |
-| [OI-051](#oi-051) | 部分已实现（031 已实现网络预算暂停/丢失计账；磁盘、存储与 GUI 刷新限额仍开放） | 030、032、016、042 |
+| [OI-050](#oi-050) | 已在 Windows Server 2022 及 Windows 11 本机关闭（`main` 作业 `141358973597` / PR #43 作业 `141382471227`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
+| [OI-051](#oi-051) | 部分已实现（031 网络预算、032 磁盘预算与冷却已落实；存储与 GUI 刷新仍开放） | 030、016、042 |
 | [OI-052](#oi-052) | 头 `bc009ea` 的 Windows Server 2022 已关闭 | 028 |
 | [OI-053](#oi-053) | 已在 Windows 11 部分实测（已核验空闲页面） | 028 |
 | [OI-054](#oi-054) | 已在 Windows 11（`10.0.26200` `/tags` 空闲核验）关闭 | 029 |
@@ -72,6 +72,7 @@
 | [OI-060](#oi-060) | 未实现 | 045 |
 | [OI-061](#oi-061) | 未实现 | 050 |
 | [OI-062](#oi-062) | 未测试 / 开放（[ERR-028](modules/core.md#err-028)） | 后续计划 |
+| [OI-063](#oi-063) | 开放（提权 SMART 透传 / USB-RAID 桥接 / GUI `/disks` 页面） | 042、048、049 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
 
@@ -837,13 +838,13 @@
 
 - 关联需求: [REQ-06.03](../roadmap/REQUIREMENTS.md) 和 [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02)
 - 来源 PR: 计划 020
-- 当前状态: 编写主机未测试
-- 未完成原因: Linux 编写主机打不开 `HKCU\Environment`，也打不开 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`。Windows 测试 `environment_is_in_process_and_linux_does_not_publish` 在两个真实存储上写入一个探测变量并追加一段 PATH，然后恢复原来的字节。这里没有运行该测试。
-- 负责 PR: 020
+- 当前状态: 已在 Windows Server 2022 关闭（客户端 Windows 10/11 仍属 [OI-001](#oi-001)，[E2E-02](../roadmap/ACCEPTANCE.md#e2e-02) 仍开放）
+- 未完成原因: Windows Server 2022 CI 已在管理员令牌下通过 `plugins::env::tests::environment_is_in_process_and_linux_does_not_publish`：包括合并后主分支 `96503e3a5b870c658f7fcbf04610a6a2efabb7c4`（[运行 46266963465 / 作业 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)）以及 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）。本机普通未提权用户写 HKLM 触发 Win32 Error 5 归口 [OI-001](#oi-001)。
+- 负责 PR: 049 负责 Windows 10/11 客户端验收。
 - 交接负责人: 仓库所有者 zemeng5208
-- 验证环境: Windows 工作区作业，Windows Server 2022，运行 `cargo test --locked --workspace`。Windows 10 和 Windows 11 客户端仍属于 [OI-001](#oi-001)。
-- 验收标准: 该测试在送审头上通过。它必须展示探测变量的用户和系统前后值、证据包含所追加段的 PATH 事件、不发布被隐藏值的暂停缺口，以及停止期间的变化不会被重放。原来的 PATH 字节被恢复。
-- 关闭条件: 本计划送审头的 Windows 工作区日志显示该测试通过，并且本行写上该结果。Linux 运行不关闭它。通过它也不关闭 E2E-02。
+- 验证环境: GitHub Actions `windows-2022` `cargo test --locked --workspace`（作业 `141358973597` 与 `141382471227`）。
+- 验收标准: `environment_is_in_process_and_linux_does_not_publish` 在 Windows 上通过并恢复 PATH 字节。
+- 关闭条件: Windows Server 2022 已满足。Windows 10/11 客户端仍属 [OI-001](#oi-001)，端到端场景仍属 [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02)。
 
 <a id="oi-044"></a>
 
@@ -879,13 +880,13 @@
 
 - 关联需求: [REQ-06.04](../roadmap/REQUIREMENTS.md)、[E2E-03](../roadmap/ACCEPTANCE.md#e2e-03) 和 [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)
 - 来源 PR: 计划 022
-- 当前状态: 未测试
-- 未完成原因: 这台 Linux 主机没有服务控制管理器。pid 1 是 tini。`/proc/modules` 为空，也没有正在运行的 cgroup `.service` 单元，因此这里没有观察到真实的驱动加载或真实的服务停止。在头 `1987f4826f92aaf5794d4678d3d4b43872932a97` 上，Windows Server 2022 通过了受限令牌枚举。这关闭了 [ERR-020](modules/strata-services.md#err-020)。同一作业中 `missing_image_probe_records_creation_start_type_and_deletion` 失败：`WinStrata022Probe` 的 `service.start-type` 计数是 0。该缺陷是 [ERR-021](modules/strata-services.md#err-021)。`OpenServiceW` 拿到的服务名没有结尾 NUL，配置读取可能失败，两次采样的启动类型都停在 `Unknown`。那条断言没有执行到创建之后的启动失败和删除。下面的验收条件尚未满足。本项是 OI-043，因为编号时计划 025 占用 OI-040、OI-041 和 OI-042。那两项仍开放的缺口现在是 OI-047 和 OI-048。OI-042 仍只对 Server 2022 的健康作业关闭。计划 020 的环境存储限制仍是 OI-039。
-- 负责 PR: 022 负责把 Windows 工作区作业记入记录。E2E-03 和 E2E-14 保持开放。
+- 当前状态: 已在 Windows Server 2022 关闭（[ERR-021](modules/strata-services.md#err-021) 已解决；Windows 10/11 客户端仍归 [OI-001](#oi-001)，E2E-03 和 E2E-14 保持开放）
+- 未完成原因: 在 `plugins/strata-services/src/windows.rs` 修复 NUL 结尾与 `u64` 对齐配置缓冲区后，`missing_image_probe_records_creation_start_type_and_deletion` 与 `service_control_manager_observes_a_driver_and_denies_a_restricted_token` 已在合并后主分支 `96503e3a5b870c658f7fcbf04610a6a2efabb7c4`（[运行 46266963465 / 作业 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)）以及 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）全部通过。
+- 负责 PR: 049 负责提权 Windows 10/11 客户端验收；E2E-03 和 E2E-14 保持开放。
 - 交接负责人: 仓库所有者 zemeng5208
-- 验证环境: Windows Server 2022 的服务控制管理器，运行计划 022 的插件测试
+- 验证环境: GitHub Actions `windows-2022` 服务控制管理器，`cargo test --locked --workspace`（作业 `141358973597` 与 `141382471227`）。
 - 验收标准: Windows 作业至少观察到一个驱动、一次拒绝访问的枚举、创建、一次启动类型变更、缺失映像探测的启动失败，以及删除 `WinStrata022Probe`，并且只在非停止状态实际变为停止时记录 `service.stopped`
-- 关闭条件: 该作业的日志写入 [STATUS.md](STATUS.md)。Linux 跟踪测试不能关闭它。把 E2E-03 或 E2E-14 标成通过不能关闭它。它不能代替 Windows 10/11。
+- 关闭条件: Windows Server 2022 已满足。不能替代 Windows 10/11 客户端验收（[OI-001](#oi-001)）或完整 E2E-03/E2E-14。
 
 <a id="oi-046"></a>
 
@@ -921,23 +922,23 @@
 
 - 关联需求: [REQ-08.02](../roadmap/REQUIREMENTS.md) 和 PL-15
 - 来源 PR: 计划 026，`plugins/strata-budget`
-- 当前状态: 未测试
-- 未完成原因: Linux 编写主机没有执行 Windows 限额测试。这里没有运行 `GetProcessMemoryInfo` 和 `GetProcessTimes`。pid 1 是 tini。Linux 通过不是 Windows 通过。
-- 负责 PR: 026，本计划审查头上的 Windows 工作区作业
+- 当前状态: 已在 Windows Server 2022 及 Windows 11 本机关闭（Windows 10/11 客户端仍属 [OI-001](#oi-001)，[E2E-08](#e2e-08) 仍开放）
+- 未完成原因: Windows Server 2022 CI 上 `pressure_adjusts_limits_pauses_resumes_and_marks_loss` 与全部 `winstrata-strata-budget` 单元测试均已通过，包括合并后主分支 `96503e3a5b870c658f7fcbf04610a6a2efabb7c4`（[运行 46266963465 / 作业 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)）和 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）；Windows 11 普通未提权用户本机实测亦已全部通过。
+- 负责 PR: 048 负责持续负载压测，049 负责 Windows 10/11 全客户端覆盖。
 - 交接负责人: 仓库所有者 zemeng5208
-- 验证环境: 本计划审查头上的 Windows 工作区作业，`cargo test --locked --workspace`
-- 验收标准: 该作业通过 `winstrata-strata-budget` 测试，包括 `pressure_adjusts_limits_pauses_resumes_and_marks_loss`
-- 关闭条件: 该作业记在本计划的审查头上。Linux 通过不关闭它。本行不关闭 [OI-001](#oi-001) 或 [E2E-08](#e2e-08)。这不是豁免。
+- 验证环境: GitHub Actions `windows-2022` 与 Windows 11 本机 `cargo test --locked -p winstrata-strata-budget`。
+- 验收标准: `winstrata-strata-budget` 在 Windows 通过 `pressure_adjusts_limits_pauses_resumes_and_marks_loss`。
+- 关闭条件: Windows Server 2022 与 Windows 11 测试均已满足；Windows 10（[OI-001](#oi-001)）与 [E2E-08](#e2e-08) 保持开放。
 
 <a id="oi-051"></a>
 
 ## OI-051
 
 - 关联需求: [REQ-08.02](../roadmap/REQUIREMENTS.md) 和 PL-15
-- 来源 PR: 计划 026，`plugins/strata-budget`（网络计账部分已于计划 031 `plugins/strata-net` 更新）
-- 当前状态: 部分已实现（026 负责 CPU/内存/已附着队列，031 落实 `strata.net` 网络预算暂停与丢失计账；磁盘 I/O、存储与 GUI 刷新限额仍开放）
-- 未完成原因: 计划 026 调节本进程的 CPU ppm 和驻留集、已附着总线队列与调度器队列及运行中插件的订阅积压；计划 031 增加 `strata.net` 的网络预算暂停与丢失计账（`budget_lost_count` 与 `net.gap`）。磁盘 I/O、存储和 GUI 刷新限额仍未实现，且不为它们编造零读数。
-- 负责 PR: 032 负责磁盘 I/O，030 后续负责存储预算节流，016 和 042 负责 GUI 刷新，计划 048 负责持续压力。本记录不把后续编号加进计划 026。
+- 来源 PR: 计划 026，`plugins/strata-budget`（网络计账于计划 031 更新，磁盘冷却/限额/告警于计划 032 `plugins/strata-disk` 更新）
+- 当前状态: 部分已实现（026 负责 CPU/内存/已附着队列，031 落实 `strata.net` 网络预算，032 落实 `strata.disk` 磁盘冷却缓存、预算暂停/`disk.gap` 与阈值告警；存储清理节流与 GUI 刷新限额仍开放）
+- 未完成原因: 计划 026 调节本进程的 CPU ppm 和驻留集、已附着总线队列与调度器队列及运行中插件的订阅积压；计划 031 增加 `strata.net` 网络预算暂停与丢失计账；计划 032 增加 `strata.disk` SMART 冷却缓存（`min_smart_interval_ms`）、预算暂停与缺口（`disk.gap`）、阈值告警（`disk.warning`）以及只读轮询零落盘（`self_plugin_written_bytes == 0`）。存储清理节流和 GUI 刷新限额仍未实现，且不为它们编造零读数。
+- 负责 PR: 030 后续负责存储预算节流，016 和 042 负责 GUI 刷新，计划 048 负责持续压力。本记录不把后续编号加进计划 026。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 后续计划自己的运行，使用产生该限额的来源
 - 验收标准: 其余计划各自记录来自其自身来源的限额，或所有者收窄 PL-15
@@ -1130,10 +1131,10 @@
 ## OI-047
 
 - 关联需求: [REQ-08.02](../roadmap/REQUIREMENTS.md) 和 PL-13
-- 来源 PR: 计划 025，`plugins/strata-health`。这一行原来是 OI-040，随后是 OI-044。现在是 OI-047，因为 [PR #34](https://github.com/zemeng5208/winstrata/pull/34) 的头 `d90fb398e8d700e814e19f7737417f0336a988be` 使用 OI-044 和 OI-045，[PR #33](https://github.com/zemeng5208/winstrata/pull/33) 的头 `e4f2eb637f7d575167ee587629999d81fa6dd0eb` 使用 OI-046。main 占用 OI-043。
-- 当前状态: 未实现
-- 未完成原因: 计划 025 从插件宿主已附着的总线和调度器以及插件可用性读取故障、队列、延迟和丢失。计划 026 调节本进程的 CPU 和驻留集、已附着的总线和调度器队列，以及一个正在运行的插件的订阅积压，并在调节要求丢失标记时写入 `Lost` 缺口，同时支持暂停和恢复。服务和驱动快照、混合存储容量、磁盘健康和界面页仍然没有。磁盘 I/O、网络、存储和 GUI 刷新限额是 [OI-051](#oi-051)。
-- 负责 PR: 022 负责服务和驱动状态，030 和 032 负责存储和磁盘健康，042 负责仪表盘呈现。计划 026 不关闭本行。本计划不修改 `PLAN.md`。
+- 来源 PR: 计划 025，`plugins/strata-health`（磁盘健康部分已由计划 032 `plugins/strata-disk` 落实）。这一行原来是 OI-040，随后是 OI-044。现在是 OI-047，因为 [PR #34](https://github.com/zemeng5208/winstrata/pull/34) 的头 `d90fb398e8d700e814e19f7737417f0336a988be` 使用 OI-044 和 OI-045，[PR #33](https://github.com/zemeng5208/winstrata/pull/33) 的头 `e4f2eb637f7d575167ee587629999d81fa6dd0eb` 使用 OI-046。main 占用 OI-043。
+- 当前状态: 部分落实（032 已落实磁盘健康；服务/驱动/混合容量统一快照与健康界面页仍开放）
+- 未完成原因: 计划 025 从插件宿主已附着的总线和调度器以及插件可用性读取故障、队列、延迟和丢失。计划 026 调节本进程的 CPU 和驻留集、已附着的总线和调度器队列，以及一个正在运行的插件的订阅积压，并在调节要求丢失标记时写入 `Lost` 缺口，同时支持暂停和恢复。计划 032 已在 `strata.disk` 交付物理盘健康、SMART 磨损解码、三类写入分账与阈值告警；但 StrataHealth 对服务和驱动快照、混合存储容量汇总的统一呈现及健康/磁盘界面页仍然开放。存储与 GUI 刷新限额见 [OI-051](#oi-051)。
+- 负责 PR: 022 负责服务和驱动状态，030 负责存储容量汇总，042 负责仪表盘呈现。计划 026 不关闭本行。本计划不修改 `PLAN.md`。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 后续计划自己的运行，使用产生该读数的来源
 - 验收标准: 该计划记录来自其自身来源的读数。E2E-08 和 E2E-15 不由计划 025 关闭。
@@ -1180,3 +1181,17 @@
 - 验证环境: PR 050 交付候选的 Windows x64 与 Linux x86_64 构建及打包运行
 - 验收标准: 机器可验证的构建与打包检查通过，证明交付产物无异构平台二进制、依赖、资源或非运行文档，并附带满足 [ACCEPTANCE.md §10](../roadmap/ACCEPTANCE.md#section-10) 的性能与体积实测
 - 关闭条件: 这些自动化检查及产物审计记录在发布验收前合并至 main。仅阅读 `PLATFORM_ISOLATION.md` 不能关闭本项。
+
+<a id="oi-063"></a>
+
+## OI-063
+
+- 关联需求: [REQ-08.03](../roadmap/REQUIREMENTS.md) 与 PL-19
+- 来源 PR: 计划 032，`plugins/strata-disk`
+- 当前状态: 开放（受限于特权环境与未来界面）
+- 未完成原因: 普通未提权 Windows 用户访问需要管理员令牌的底层 NVMe 健康日志页或 `IOCTL_STORAGE_PREDICT_FAILURE` 透传通道会触发 `ERROR_ACCESS_DENIED`（`5`），同时 USB/虚拟盘/RAID 桥接也可能缺失特定磨损属性；插件已如实将其标为 `inaccessible` / `unsupported`（`null`），但专用的提权多控制器物理测试矩阵以及 `/disks` 图形界面页仍未完成。
+- 负责 PR: 042 负责 `/disks` 图形界面，048 负责持续磁盘开销基准，049 负责提权多控制器物理驱动器验证。
+- 交接负责人: 仓库所有者 zemeng5208
+- 验证环境: 搭载真实 NVMe、SATA SSD/HDD 及 USB/虚拟磁盘且具备提权测试能力的 Windows 10/11 测试宿主及 `/disks` 页面
+- 验收标准: 实测提权 SMART 透传、不可用/USB/RAID 边界标记及界面展示且不伪造任何 0 值磨损百分比
+- 关闭条件: 上述实测记录及 `/disks` 页面验收随对应 PR 合入 `main`。普通未提权单机测试不关闭本项。

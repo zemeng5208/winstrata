@@ -50,17 +50,17 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-036](#oi-036) | Register matches this commit; E2E-19 still open | 016, without a new predecessor |
 | [OI-037](#oi-037) | Unimplemented | No roadmap row |
 | [OI-038](#oi-038) | Pending decision | Owner |
-| [OI-039](#oi-039) | Untested on the authoring host | 020 |
+| [OI-039](#oi-039) | Closed on Windows Server 2022 (`main` job `141358973597` / PR #43 job `141382471227`) | 049 for [OI-001](#oi-001) |
 | [OI-042](#oi-042) | Closed on Windows Server 2022 | Clients remain [OI-001](#oi-001), plan 049 |
-| [OI-043](#oi-043) | Untested | 022 |
+| [OI-043](#oi-043) | Closed on Windows Server 2022 (`ERR-021` resolved; `main` job `141358973597`) | 049 for [OI-001](#oi-001) |
 | [OI-044](#oi-044) | Untested | 027 |
 | [OI-045](#oi-045) | Known limitation | 027 |
 | [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
-| [OI-047](#oi-047) | Unimplemented | 022, 026, 030, 032, 042 |
+| [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
 | [OI-049](#oi-049) | Server 2022 probe recorded on `01f26d1`; Windows 10/11 stay [OI-001](#oi-001) | 023 |
-| [OI-050](#oi-050) | Untested on the authoring host | 026 |
-| [OI-051](#oi-051) | Partially implemented (network budget pause/loss done in 031; disk, storage, GUI refresh open) | 030, 032, 016, 042 |
+| [OI-050](#oi-050) | Closed on Windows Server 2022 (`main` job `141358973597` / PR #43 job `141382471227`) | 049 for [OI-001](#oi-001) |
+| [OI-051](#oi-051) | Partially implemented (`net` budget in 031; `disk` budget/cooldown in 032; storage & GUI refresh open) | 030, 016, 042 |
 | [OI-052](#oi-052) | Closed on Windows Server 2022 for head `bc009ea` | 028 |
 | [OI-053](#oi-053) | Partially tested on Windows 11 (idle page verified) | 028 |
 | [OI-054](#oi-054) | Closed on Windows 11 (`10.0.26200` `/tags` idle check) | 029 |
@@ -72,6 +72,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-060](#oi-060) | Unimplemented | 045 |
 | [OI-061](#oi-061) | Unimplemented | 050 |
 | [OI-062](#oi-062) | Untested / open ([ERR-028](modules/core.md#err-028)) | Follow-up |
+| [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -837,13 +838,13 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-06.03](../roadmap/REQUIREMENTS.md) and [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02)
 - Source PR: plan 020
-- Current state: untested on the authoring host
-- Reason it is incomplete: the Linux authoring host cannot open `HKCU\Environment` or `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`. The Windows test `environment_is_in_process_and_linux_does_not_publish` writes one probe variable and appends one PATH segment on both real stores, then restores the previous bytes. That test has not run here.
-- Responsible PR: 020
+- Current state: closed on Windows Server 2022 (Windows 10/11 client remains [OI-001](#oi-001); [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02) remains open)
+- Reason it is incomplete: closed for Windows Server 2022 CI: `plugins::env::tests::environment_is_in_process_and_linux_does_not_publish` passed under Administrator token on merged `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` ([run 46266963465 / job 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)) and PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75` ([run 46274462593 / job 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)). Unelevated local Windows 11 write to HKLM stops at Win32 Error 5 (`OI-001`).
+- Responsible PR: 049 for Windows 10/11 client verification.
 - Handoff owner: repository owner zemeng5208
-- Verification environment: the Windows workspace job, Windows Server 2022, running `cargo test --locked --workspace`. Windows 10 and Windows 11 clients stay [OI-001](#oi-001).
-- Acceptance criteria: that test passes on the review head. It must show user and system before/after values for the probe, a PATH event whose evidence contains the appended segment, a paused gap that does not publish the hidden value, and no replay of a change made while stopped. The previous PATH bytes are restored.
-- Close conditions: the Windows workspace log for this plan's review head shows that test passed, and this row is updated with that result. A Linux run does not close it. Passing it does not close E2E-02.
+- Verification environment: GitHub Actions `windows-2022`, `cargo test --locked --workspace` (`job 141358973597` & `job 141382471227`).
+- Acceptance criteria: `environment_is_in_process_and_linux_does_not_publish` passes on Windows and restores the prior PATH bytes.
+- Close conditions: met for Windows Server 2022. Client OS coverage remains [OI-001](#oi-001) and end-to-end remains [E2E-02](#e2e-02).
 
 <a id="oi-044"></a>
 
@@ -879,13 +880,13 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-06.04](../roadmap/REQUIREMENTS.md), [E2E-03](../roadmap/ACCEPTANCE.md#e2e-03), and [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)
 - Source PR: plan 022
-- Current state: untested
-- Reason it is incomplete: This Linux host has no Service Control Manager. Pid 1 is tini. `/proc/modules` was empty and no cgroup `.service` unit was running, so no live driver load or live service stop was observed here. On head `1987f4826f92aaf5794d4678d3d4b43872932a97`, Windows Server 2022 passed the restricted-token enumeration. That closed [ERR-020](modules/strata-services.md#err-020). The same job failed `missing_image_probe_records_creation_start_type_and_deletion`: `service.start-type` for `WinStrata022Probe` was 0. That defect is [ERR-021](modules/strata-services.md#err-021). `OpenServiceW` received a service name without a terminating NUL, so the config read could fail and both samples stayed `Unknown`. Creation's later failed start and deletion were not reached. The acceptance below is not met. This item is OI-043 because plan 025 held OI-040, OI-041, and OI-042 when this row was numbered. Those open gaps are now OI-047 and OI-048. OI-042 stays closed for the Server 2022 health job. Plan 020's environment-store limit remains OI-039.
-- Responsible PR: 022 for recording the Windows workspace job. E2E-03 and E2E-14 stay open.
+- Current state: closed on Windows Server 2022 ([ERR-021](modules/strata-services.md#err-021) resolved; Windows 10/11 client remains [OI-001](#oi-001); E2E-03 & E2E-14 stay open)
+- Reason it is incomplete: closed for Windows Server 2022 CI after the NUL-terminator and `u64` buffer fix in `plugins/strata-services/src/windows.rs`: both `missing_image_probe_records_creation_start_type_and_deletion` and `service_control_manager_observes_a_driver_and_denies_a_restricted_token` passed on merged `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` ([run 46266963465 / job 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)) and PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75` ([run 46274462593 / job 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)).
+- Responsible PR: 049 for elevated Windows 10/11 client verification. E2E-03 and E2E-14 stay open.
 - Handoff owner: repository owner zemeng5208
-- Verification environment: Windows Server 2022 Service Control Manager running the plan 022 plugin tests
+- Verification environment: GitHub Actions `windows-2022` Service Control Manager running `cargo test --locked --workspace` (`job 141358973597` & `job 141382471227`).
 - Acceptance criteria: the Windows job observes at least one driver, an access-denied enumeration, creation, a start-type change, a failed start of the missing-image probe, and deletion of `WinStrata022Probe`, and records `service.stopped` only when a non-stopped state actually becomes stopped
-- Close conditions: that job's log is written into [STATUS.md](STATUS.md). Not closed by the Linux tracker test. Not closed by marking E2E-03 or E2E-14 passed. Not a substitute for Windows 10/11.
+- Close conditions: met for Windows Server 2022. Not a substitute for Windows 10/11 client verification ([OI-001](#oi-001)) or full E2E-03/E2E-14.
 
 <a id="oi-046"></a>
 
@@ -921,23 +922,23 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
 - Source PR: plan 026, `plugins/strata-budget`
-- Current state: untested
-- Reason it is incomplete: the Linux authoring host did not execute the Windows budget tests. `GetProcessMemoryInfo` and `GetProcessTimes` were not run here. Pid 1 is tini. A Linux pass is not a Windows pass.
-- Responsible PR: 026, on the Windows workspace job for this plan's review head
+- Current state: closed on Windows Server 2022 (Windows 10/11 clients stay [OI-001](#oi-001); [E2E-08](#e2e-08) remains open)
+- Reason it is incomplete: closed for Windows Server 2022 CI: `pressure_adjusts_limits_pauses_resumes_and_marks_loss` and all `winstrata-strata-budget` unit tests passed on merged `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` ([run 46266963465 / job 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)) and PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75` ([run 46274462593 / job 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)). Unprivileged Windows 11 local run also passed all `winstrata-strata-budget` tests in PR 032.
+- Responsible PR: 048 for sustained load and 049 for Windows 10/11 client coverage.
 - Handoff owner: repository owner zemeng5208
-- Verification environment: the Windows workspace job for this plan's review head, `cargo test --locked --workspace`
-- Acceptance criteria: that job passes the `winstrata-strata-budget` tests, including `pressure_adjusts_limits_pauses_resumes_and_marks_loss`
-- Close conditions: that job is recorded against this plan's review head. A Linux pass does not close it. This row does not close [OI-001](#oi-001) or [E2E-08](#e2e-08). It is not an exemption.
+- Verification environment: GitHub Actions `windows-2022` & local Windows 11 `cargo test --locked -p winstrata-strata-budget`.
+- Acceptance criteria: `winstrata-strata-budget` passes `pressure_adjusts_limits_pauses_resumes_and_marks_loss` on Windows.
+- Close conditions: met for Windows Server 2022 and Windows 11 unit/integration run; Windows 10 ([OI-001](#oi-001)) and [E2E-08](#e2e-08) remain open.
 
 <a id="oi-051"></a>
 
 ## OI-051
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
-- Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`)
-- Current state: partially implemented (CPU/memory/attached-queue in 026 and network budget pause/loss accounting in 031; disk I/O, storage, and GUI refresh budgets remain open)
-- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, and plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`). Disk I/O, storage, and GUI refresh budgets remain unimplemented without fabricated zero readings.
-- Responsible PR: 032 for disk I/O, 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
+- Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`; disk budget/cooldown updated in plan 032, `plugins/strata-disk`)
+- Current state: partially implemented (CPU/memory/attached-queue in 026, network budget pause/loss in 031, and disk SMART cooldown cache + budget pause/gap + threshold alerts in 032; storage cleanup throttling and GUI refresh budgets remain open)
+- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`), and plan 032 adds `strata.disk` cooldown caching (`min_smart_interval_ms`), budget pause/loss (`disk.gap`), threshold warnings (`disk.warning`), and zero-self-write read-only queries (`self_plugin_written_bytes == 0`). Storage cleanup throttling and GUI refresh budgets remain unimplemented without fabricated zero readings.
+- Responsible PR: 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that budget
 - Acceptance criteria: each remaining plan records the budget from its own source, or the owner narrows PL-15
@@ -1130,10 +1131,10 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-047
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-13
-- Source PR: plan 025, `plugins/strata-health`. This row was OI-040, then OI-044. It is OI-047 because [PR #34](https://github.com/zemeng5208/winstrata/pull/34) head `d90fb398e8d700e814e19f7737417f0336a988be` uses OI-044 and OI-045, and [PR #33](https://github.com/zemeng5208/winstrata/pull/33) head `e4f2eb637f7d575167ee587629999d81fa6dd0eb` uses OI-046. Main holds OI-043.
-- Current state: unimplemented
-- Reason it is incomplete: plan 025 reads faults, queues, latency and loss from the bus and scheduler attached to the plugin host and from plugin availability. Plan 026 regulates this process's CPU and resident set, the attached bus and scheduler queues, and one running plugin's subscription backlog, with pause, resume, and a `Lost` gap when regulation asks for a loss marker. Service and driver snapshots, hybrid capacity, drive health, and a GUI page remain. Disk I/O, network, storage, and GUI refresh budgets are [OI-051](#oi-051).
-- Responsible PR: 022 for service and driver state, 030 and 032 for storage and drive health, and 042 for dashboard presentation. Plan 026 does not close this row. This plan does not edit `PLAN.md`.
+- Source PR: plan 025, `plugins/strata-health` (drive health implemented in plan 032, `plugins/strata-disk`). This row was OI-040, then OI-044. It is OI-047 because [PR #34](https://github.com/zemeng5208/winstrata/pull/34) head `d90fb398e8d700e814e19f7737417f0336a988be` uses OI-044 and OI-045, and [PR #33](https://github.com/zemeng5208/winstrata/pull/33) head `e4f2eb637f7d575167ee587629999d81fa6dd0eb` uses OI-046. Main holds OI-043.
+- Current state: partially addressed (drive health implemented in 032; unified service/driver/hybrid/GUI health stays open)
+- Reason it is incomplete: plan 025 reads faults, queues, latency and loss from the bus and scheduler attached to the plugin host and from plugin availability. Plan 026 regulates this process's CPU and resident set, the attached bus and scheduler queues, and one running plugin's subscription backlog, with pause, resume, and a `Lost` gap when regulation asks for a loss marker. Plan 032 delivers standalone drive health, SMART/wear decoding, 3-way write distinction, and warnings in `strata.disk`. Unified service and driver snapshots in StrataHealth, hybrid capacity aggregation, and a GUI page remain open. Storage and GUI refresh budgets are [OI-051](#oi-051).
+- Responsible PR: 022 for service and driver state, 030 for storage aggregation, and 042 for dashboard presentation. Plan 026 does not close this row. This plan does not edit `PLAN.md`.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that reading
 - Acceptance criteria: that plan records the reading from its own source. E2E-08 and E2E-15 are not closed by plan 025.
@@ -1180,3 +1181,17 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Verification environment: Windows x64 and Linux x86_64 build/packaging runs on the PR 050 delivery candidate
 - Acceptance criteria: machine-verifiable build and packaging checks pass and verify zero foreign-platform binaries, dependencies, assets, or non-runtime documentation in the deliverable, together with [ACCEPTANCE.md §10](../roadmap/ACCEPTANCE.md#section-10) performance and size measurements
 - Close conditions: those automated checks and artifact inspection records exist on main before release acceptance. Not closed by reading `PLATFORM_ISOLATION.md`.
+
+<a id="oi-063"></a>
+
+## OI-063
+
+- Related requirement: [REQ-08.03](../roadmap/REQUIREMENTS.md) and PL-19
+- Source PR: plan 032, `plugins/strata-disk`
+- Current state: open (environment & future UI)
+- Reason it is incomplete: ordinary unelevated Windows users cannot access raw NVMe Health Log or `IOCTL_STORAGE_PREDICT_FAILURE` pass-through on controllers requiring Administrator privileges (`ERROR_ACCESS_DENIED` code `5`), and USB/virtual/RAID bridges may omit vendor-specific ATA/NVMe wear attributes; those fields stay honestly labeled `inaccessible` / `unsupported` (`null`). Dedicated elevated physical testbed matrix verification and the `/disks` GUI page remain open.
+- Responsible PR: 042 for `/disks` GUI page, 048 for sustained disk overhead benchmarks, and 049 for elevated multi-controller physical drive verification.
+- Handoff owner: repository owner zemeng5208
+- Verification environment: elevated Windows 10/11 test hosts across NVMe, SATA SSD/HDD, and USB/virtual drives alongside the official `/disks` page
+- Acceptance criteria: privileged pass-through telemetry, unavailable/USB/RAID `unsupported` boundaries, and GUI presentation are verified and recorded without fabricating zero wear values
+- Close conditions: those environment verification records and `/disks` page close on `main`. Not closed by unprivileged loopback/ordinary-user probes.
