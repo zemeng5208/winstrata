@@ -215,7 +215,7 @@ async function buildMomentsCss() {
     signalReturn ? signalReturn.css : '',
     'button { cursor: pointer; -webkit-tap-highlight-color: transparent; }',
     ':focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }',
-  ].join('\n').replaceAll(':root', ':host').replaceAll('\r\n', '\n')
+  ].join('\n').replaceAll(':root', ':host').replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
 }
 
 async function sourceText() {
@@ -313,9 +313,9 @@ try {
   const script = (await readFile(bundled, 'utf8')).replace(/[ \t]+$/gm, '').replaceAll('\r\n', '\n')
   await writeFile(bundled, script)
   const { text, stamp } = await sourceText()
-  const css = (await compileCss(modules, [...new Set(candidatesFrom(text))])).replaceAll('\r\n', '\n')
-  const momentsCss = await buildMomentsCss()
-  const shellCss = (await readFile(path.join(here, 'compose/shell.css'), 'utf8')).replaceAll('\r\n', '\n')
+  const css = (await compileCss(modules, [...new Set(candidatesFrom(text))])).replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
+  const momentsCss = (await buildMomentsCss()).replace(/[ \t]+$/gm, '')
+  const shellCss = (await readFile(path.join(here, 'compose/shell.css'), 'utf8')).replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
   await mkdir(output, { recursive: true })
   await writeFile(path.join(output, 'layout.css'), css)
   await copyFile(path.join(here, 'vendor/glasswork/glass.css'), path.join(output, 'glass.css'))

@@ -35,7 +35,7 @@
       --danger-soft: rgb(250 250 250 / .12);
       --shadow: 0 1px 2px rgb(0 0 0 / .5), 0 8px 24px rgb(0 0 0 / .35);
     }
-    
+
 
     .ink {
       position: relative;
@@ -73,12 +73,12 @@
     .ink[aria-checked="true"] .ink-knob::after { scale: 0; transition-delay: 0s; transition-duration: .22s; }
     .ink-splash i { position: absolute; top: 50%; left: 23px; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--accent); opacity: 0; pointer-events: none; }
     .ink:hover .ink-knob { box-shadow: var(--shadow), 0 0 0 4px var(--accent-soft); }
-    
+
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
     }
-    
+
 .um-signal-return {
   display: block;
   position: relative;
