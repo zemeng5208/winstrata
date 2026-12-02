@@ -1,16 +1,28 @@
 {
   "files": [
     {
+      "path": "compose/activity-page.tsx",
+      "sha256": "a2580872ce385be6868d22795df3c5df0de37e566639040f11400e0d431d85a4"
+    },
+    {
+      "path": "compose/api.ts",
+      "sha256": "7ac0ac94780ece2ce0eb5da1241ecd6aa58046447f00093fd1b629ccd6c0c741"
+    },
+    {
       "path": "compose/copy.ts",
-      "sha256": "12a0ab90b13c8d290f81a78426bba86882787a4a8869b9789c0303c7d24584d0"
+      "sha256": "9b1e40cbf9f046eb9905a00316c2e72e3f2b9580ee580e1807235e18ee2c8791"
+    },
+    {
+      "path": "compose/disks-page.tsx",
+      "sha256": "f89914ce955a6f65840229a5fe2cb425e8b54ef521c92b4da5e6da4d526b472b"
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "cd103302f3f484bbcdc9e2d3493dc11ef4efa1d315f21589ffaa2d1e090e90d8"
+      "sha256": "4ad32ec57f45389bcec45b38e697167ef52f130d61d7903b4cc0745ae1e5a9e2"
     },
     {
       "path": "compose/filter-page.tsx",
-      "sha256": "99f9faeb44a76356014390502b72c5edb3f2e0a994e6e8e99181b420666c917c"
+      "sha256": "780a42eb9dc6b071d8cee86884ae5448b1ecb1afa20207d9375ae168f3f8f829"
     },
     {
       "path": "compose/ink-switch.js",
@@ -18,27 +30,47 @@
     },
     {
       "path": "compose/moments.tsx",
-      "sha256": "f276b5f43138ce9feeb93ef9b60e79d3b2df10d5cbc02988a26c686447d1cc37"
+      "sha256": "d50603470b5b2ad2395a893f509cb6168e3b20424aa0101083f880592a34d003"
+    },
+    {
+      "path": "compose/network-page.tsx",
+      "sha256": "9741345b9986528399bda6d6a9acf0a277339282c671e53b7ee87efee501dfe3"
     },
     {
       "path": "compose/script-page.tsx",
-      "sha256": "b27a2109d40a0eedf77979fbacc115af0b7685db757e59df1732bda67a379845"
+      "sha256": "5ad8e95b72a9275a4767b600f82e4cc2122ab66d624b14f4eefb33ba326077f1"
+    },
+    {
+      "path": "compose/shell.css",
+      "sha256": "e8b931e98edd501d5e003c3bfe65a210cf538e6a6ef3a0b9cefda8af796a6081"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "06d73450d1cca8e327c878543ad87f213655e9dc4fb19867091053518bd27e6c"
+      "sha256": "00115b72bb367e262e7205117c208034fbd676c1b5747788a9020afd8171b65c"
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "a47e6c8a0e8429033a540eb6344f9d703302fb19282744093f6f51ee0b944659"
+      "sha256": "94f4dc1ab80c8b22cd0d29b43c23964080ad1771f2ca283153cef50faa0ddd0e"
     },
     {
       "path": "compose/tag-page.tsx",
-      "sha256": "30a1ff6e2d2f7d9392b6406143c5e42229105e08cc3d98334ca91249b816e95c"
+      "sha256": "f72f549ad05a50c1cb34aedf1cd2f6629976e2d395fcfadbdb7d79a85e424212"
+    },
+    {
+      "path": "compose/telemetry-page.tsx",
+      "sha256": "8ae77f264b5bc551bc1fabb73b7f36b5d7fd87ca9905f0ae08f9e6380a46b92d"
+    },
+    {
+      "path": "compose/types.ts",
+      "sha256": "05901c5bc51d2ad8ce5d471aeea140a1903107fb32e2e186b47b24e7366981dd"
     },
     {
       "path": "vendor/amicro/fade-in.tsx",
       "sha256": "742d0118dfb2237da82e62fc8740f1144e270bcb921ed561ec896f97b4d89612"
+    },
+    {
+      "path": "vendor/amicro/fade-up.tsx",
+      "sha256": "8546ead007bc5a9605f871695431e782f23e28dd140af51a4f3a2df5d88086d0"
     },
     {
       "path": "vendor/glasswork/glass.css",
@@ -46,7 +78,7 @@
     },
     {
       "path": "vendor/glasswork/lens.js",
-      "sha256": "7dc1c4b5c37fc3aec7ee4903f643f1be774d680dcae79a95e38461cb00bb9c31"
+      "sha256": "359646713681cb5c0466159fbb1ae4daebe5016238b85b19247acba9e1ba51ae"
     },
     {
       "path": "vendor/shadcn-admin/src/components/layout/app-sidebar.tsx",
@@ -101,6 +133,14 @@
       "sha256": "a273f90f72dbadd9e771718c0e70fd4914c868dfaf95544a7320e25cfdbeb7f4"
     },
     {
+      "path": "vendor/shadcn-admin/src/components/ui/alert.tsx",
+      "sha256": "0e9eab9385e6753abbbe174aa1144a1e474a3982d1940882d6662ab22f3c54a0"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/avatar.tsx",
+      "sha256": "56d4401304c5c4e83b20a9c9c20ac6c8033721d25869e437c52d6e042c3db69e"
+    },
+    {
       "path": "vendor/shadcn-admin/src/components/ui/badge.tsx",
       "sha256": "a642d7a932b91ec610f09078452d34c379900845066955311506b6d503ea11e6"
     },
@@ -109,8 +149,20 @@
       "sha256": "97ed8ef5651a6e264ded042b024b5be39673ba2ff222017fbcf845cf3ed37226"
     },
     {
+      "path": "vendor/shadcn-admin/src/components/ui/card.tsx",
+      "sha256": "72728c3734479c247347759fc11bb01c3acac38f8e87da6aeb03d69c39e0f9cc"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/checkbox.tsx",
+      "sha256": "0428a4df7254b8248d5c7cf240dbe4820fa9014691914acf77f239c66b0429e6"
+    },
+    {
       "path": "vendor/shadcn-admin/src/components/ui/collapsible.tsx",
       "sha256": "9fd25f52e0f6fd1bbfff0f1f3853fecd6a1c7ee1a9118a73f2e59a2ffa411e0a"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/dialog.tsx",
+      "sha256": "4fd152bd6a27516a017d77570e76c5c312ca561ee4a52b3edb37ec076401c02c"
     },
     {
       "path": "vendor/shadcn-admin/src/components/ui/dropdown-menu.tsx",
@@ -119,6 +171,18 @@
     {
       "path": "vendor/shadcn-admin/src/components/ui/input.tsx",
       "sha256": "4f7d443722b4aeacb1179b863b98f773f7950514ceb1d897b66c967521f08072"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/label.tsx",
+      "sha256": "53bb36e761f681d11f3547864e144e29123cf6068892e9aef0af8f67724b4dea"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/scroll-area.tsx",
+      "sha256": "9aa97efdf33870ef2998e12d978c134503e03144e0256c6d1b5ea1dd5efe59c9"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/select.tsx",
+      "sha256": "fa419a746122fd5439d6ce7bcc99ebddb5534c992bc52901bb01ac0e19f2019d"
     },
     {
       "path": "vendor/shadcn-admin/src/components/ui/separator.tsx",
@@ -135,6 +199,22 @@
     {
       "path": "vendor/shadcn-admin/src/components/ui/skeleton.tsx",
       "sha256": "7617060c9ea8a25dafadf224a8567c91daebd4a43149d0e72143bba807fab457"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/switch.tsx",
+      "sha256": "0a198e3a215cc93272105462ec62585a752acded8fb0b4c0287f8d1ae5018a94"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/table.tsx",
+      "sha256": "8ebadfa3965fc72792d160579ff6beb0b80d9dd0d3acd56db7a34168e956b531"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/tabs.tsx",
+      "sha256": "9215254f81b4cfefcf030e226189d5cb2dcc1c5a141e33f959780758b964a91f"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/textarea.tsx",
+      "sha256": "a2de9cec0ada9e39076f88c092cfc851f5159f39c0478c9c6c2aa2fe15ec672b"
     },
     {
       "path": "vendor/shadcn-admin/src/components/ui/tooltip.tsx",

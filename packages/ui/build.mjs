@@ -15,7 +15,9 @@ const roots = [
   'class-variance-authority', 'lucide-react', '@radix-ui/react-slot',
   '@radix-ui/react-dialog', '@radix-ui/react-separator', '@radix-ui/react-tooltip',
   '@radix-ui/react-avatar', '@radix-ui/react-collapsible', '@radix-ui/react-dropdown-menu',
-  '@tanstack/react-router', 'tw-animate-css',
+  '@radix-ui/react-tabs', '@radix-ui/react-select', '@radix-ui/react-switch',
+  '@radix-ui/react-checkbox', '@radix-ui/react-scroll-area', '@radix-ui/react-label',
+  'recharts', '@tanstack/react-router', 'tw-animate-css',
 ]
 
 function sha256(bytes) {
@@ -23,10 +25,17 @@ function sha256(bytes) {
 }
 
 function curl(url, destination) {
-  execFileSync('curl', [
-    '--proto', '=https', '--fail', '--silent', '--show-error', '--retry', '2',
-    '--max-time', '120', '--output', destination, url,
-  ], { stdio: 'inherit' })
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      execFileSync('curl', [
+        '--proto', '=https', '--fail', '--silent', '--show-error', '--retry', '2',
+        '--max-time', '120', '--output', destination, url,
+      ], { stdio: 'inherit' })
+      return
+    } catch (error) {
+      if (attempt === 4) throw error
+    }
+  }
 }
 
 function parsePnpm(text) {
@@ -186,6 +195,29 @@ function candidatesFrom(text) {
   return text.split(/[\s'"`<>{}()]+/)
 }
 
+function between(source, start, end) {
+  const from = source.indexOf(start)
+  const to = source.indexOf(end, from + start.length)
+  if (from < 0 || to < 0) throw new Error(start)
+  return source.slice(from + start.length, to)
+}
+
+async function buildMomentsCss() {
+  const html = await readFile(path.join(here, 'vendor/ui-moments/gallery/originals/index.html'), 'utf8')
+  const { originalLoaders } = await import(
+    pathToFileURL(path.join(here, 'vendor/ui-moments/gallery/loaders/originals.mjs')).href
+  )
+  const signalReturn = originalLoaders.find((entry) => entry.key === 'signal-return')
+  return [
+    between(html, '/* standalone:theme */', '/* /standalone:theme */'),
+    between(html, '/* standalone:ink-switch-style */', '/* /standalone:ink-switch-style */'),
+    between(html, '/* standalone:reduced-motion */', '/* /standalone:reduced-motion */'),
+    signalReturn ? signalReturn.css : '',
+    'button { cursor: pointer; -webkit-tap-highlight-color: transparent; }',
+    ':focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }',
+  ].join('\n').replaceAll(':root', ':host').replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
+}
+
 async function sourceText() {
   const files = []
   async function walk(directory) {
@@ -198,11 +230,19 @@ async function sourceText() {
   await walk(path.join(here, 'vendor'))
   await walk(path.join(here, 'compose'))
   let text = ''
+  const entries = files.map((file) => ({
+    file,
+    rel: path.relative(here, file).replaceAll('\\', '/'),
+  }))
+  entries.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
   const stamp = []
-  for (const file of files.sort()) {
-    const bytes = await readFile(file)
-    text += bytes.toString('utf8')
-    stamp.push({ path: path.relative(here, file), sha256: sha256(bytes) })
+  for (const { file, rel } of entries) {
+    const raw = await readFile(file)
+    const normalized = raw.includes(13)
+      ? Buffer.from(raw.toString('utf8').replaceAll('\r\n', '\n'), 'utf8')
+      : raw
+    text += normalized.toString('utf8')
+    stamp.push({ path: rel, sha256: sha256(normalized) })
   }
   return { text, stamp }
 }
@@ -212,6 +252,7 @@ if (!['linux', 'win32'].includes(process.platform) || process.arch !== 'x64') {
 }
 
 const work = await mkdtemp(path.join(tmpdir(), 'winstrata-ui-'))
+let builtOk = false
 try {
   const lockPath = path.join(work, 'pnpm-lock.yaml')
   const npmLockPath = path.join(work, 'package-lock.json')
@@ -244,7 +285,7 @@ try {
     plugins: [{
       name: 'ui-moments-text',
       setup(build) {
-        build.onLoad({ filter: /ui-moments\/gallery\/originals\/index\.html$/ }, async (args) => ({
+        build.onLoad({ filter: /ui-moments[\\/]gallery[\\/]originals[\\/]index\.html$/ }, async (args) => ({
           contents: `export default ${JSON.stringify(await readFile(args.path, 'utf8'))}`,
           loader: 'js',
         }))
@@ -267,14 +308,19 @@ try {
       },
     }],
   })
+  await esbuild.stop?.()
   const bundled = path.join(output, 'shell.js')
-  const script = (await readFile(bundled, 'utf8')).replace(/[ \t]+$/gm, '')
+  const script = (await readFile(bundled, 'utf8')).replace(/[ \t]+$/gm, '').replaceAll('\r\n', '\n')
   await writeFile(bundled, script)
   const { text, stamp } = await sourceText()
-  const css = await compileCss(modules, [...new Set(candidatesFrom(text))])
+  const css = (await compileCss(modules, [...new Set(candidatesFrom(text))])).replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
+  const momentsCss = (await buildMomentsCss()).replace(/[ \t]+$/gm, '')
+  const shellCss = (await readFile(path.join(here, 'compose/shell.css'), 'utf8')).replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')
   await mkdir(output, { recursive: true })
   await writeFile(path.join(output, 'layout.css'), css)
   await copyFile(path.join(here, 'vendor/glasswork/glass.css'), path.join(output, 'glass.css'))
+  await writeFile(path.join(output, 'shell.css'), shellCss)
+  await writeFile(path.join(output, 'moments.css'), momentsCss)
   await writeFile(path.join(output, 'index.html'), `<!doctype html>
 <html lang="en">
 <head>
@@ -285,6 +331,7 @@ try {
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./layout.css">
 <link rel="stylesheet" href="./glass.css">
+<link rel="stylesheet" href="./shell.css">
 </head>
 <body>
 <div id="root"></div>
@@ -300,12 +347,17 @@ try {
     'vendor/shadcn-admin/LICENSE',
     'vendor/ui-moments/LICENSE',
   ]) {
-    notices.push(await readFile(path.join(here, file), 'utf8'))
+    notices.push((await readFile(path.join(here, file), 'utf8')).replaceAll('\r\n', '\n'))
   }
   await writeFile(path.join(output, 'NOTICES.txt'), notices.join('\n\n'))
-  await writeFile(path.join(output, 'stamp.json'), JSON.stringify({ files: stamp }, null, 2))
+  await writeFile(path.join(output, 'stamp.json'), JSON.stringify({ files: stamp }, null, 2) + '\n')
   const built = await stat(path.join(output, 'shell.js'))
+  builtOk = true
   console.log(`Built official GUI shell (${built.size} bytes) from the pinned upstream sources.`)
 } finally {
-  await rm(work, { recursive: true, force: true })
+  try {
+    await rm(work, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })
+  } catch (error) {
+    if (!builtOk || process.platform !== 'win32') throw error
+  }
 }

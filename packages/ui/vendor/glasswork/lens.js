@@ -241,7 +241,13 @@ function buildFilter(width, height, tiles, split) {
   const id = `liquid-glass-lens-${++filterCount}`;
   const host = node('svg', {
     'aria-hidden': 'true', width: 0, height: 0,
-    style: 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none',
+  });
+  Object.assign(host.style, {
+    position: 'absolute',
+    width: '0',
+    height: '0',
+    overflow: 'hidden',
+    pointerEvents: 'none',
   });
   const filter = node('filter', {
     id, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB', x: 0, y: 0, width, height,

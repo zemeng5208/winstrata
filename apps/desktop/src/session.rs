@@ -54,16 +54,45 @@ pub fn view(
         ),
         Err(error) => (Vec::new(), Value::String(error.to_string())),
     };
+    let selected_root = core.selected_root().map(|path| path.display().to_string());
+    let storage_ready = matches!(core.storage_state(), winstrata_core::StorageState::Ready);
+    let protection = if storage_ready {
+        core.protection().ok().map(|item| {
+            json!({
+                "encrypted": item.encrypted,
+                "locked": item.locked,
+                "autoLockSecs": item.auto_lock_secs,
+            })
+        })
+    } else {
+        None
+    };
+    let storage_summary = if storage_ready {
+        core.storage_notice()
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    } else {
+        None
+    };
     json!({
         "user": observed.user,
         "storage": observed.storage,
+        "selectedRoot": selected_root,
+        "protection": protection,
+        "storageSummary": storage_summary,
         "run": observed.run,
         "service": observed.service,
         "plugins": observed.plugins.iter().map(|plugin| json!({
             "id": plugin.id,
             "name": plugin.name,
+            "plan": plugin.plan,
+            "kind": plugin.kind,
+            "phase": plugin.phase,
             "availability": plugin.availability,
             "enabled": plugin.enabled,
+            "grants": plugin.grants,
+            "pending": plugin.pending,
+            "pid": plugin.pid,
         })).collect::<Vec<_>>(),
         "privilege": observed.privilege,
         "paused": core.paused(),
@@ -203,6 +232,9 @@ fn unavailable(detail: &str, endpoint: Option<&Endpoint>, drivers: &str) -> Valu
     json!({
         "user": "",
         "storage": format!("unavailable: {detail}"),
+        "selectedRoot": Value::Null,
+        "protection": Value::Null,
+        "storageSummary": Value::Null,
         "run": "not_observed",
         "service": endpoint.map(|_| "not_observed").unwrap_or("not_configured"),
         "plugins": [],

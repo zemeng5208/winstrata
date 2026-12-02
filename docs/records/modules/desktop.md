@@ -19,3 +19,19 @@ Authoritative error records for `apps/desktop`. [AG-63](../../../AGENTS.md#ag-63
 - Fix plan: implemented `format_tray_tip` in `apps/desktop/src/prefs.rs` and re-exported it in `lib.rs`; updated `apps/desktop/src/host.rs` to verify x64 PE machine `0x8664` and discover `WebView2Loader.dll` via `vswhere.exe` (`CREATE_NO_WINDOW`), `AddRef`/store/close/`Release` `ICoreWebView2Controller`, handle `WM_SIZE`, draw `origin` in `WM_PAINT` when unattached, reclaim `WindowData` in `WM_DESTROY`, and query `storage-status` to set pending-category tray tooltips before hiding. Added tests in `apps/desktop/tests/official_gui.rs`.
 - Retest result: `cargo test --locked -p winstrata-desktop` passed all 11 integration tests with `RUSTFLAGS="-Dwarnings"`, including `tray_tip_shows_pending_storage_categories_and_keeps_files` and `windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits`.
 - Current state: resolved on branch `pr/054-windows11-remediation`
+
+<a id="err-032"></a>
+
+## ERR-032
+
+- Error ID: ERR-032
+- Discovery time: 2026-12-01, reported by owner on `main` (`1cea6963225f72a93056bdb78758ac637d80a44c`) while opening and using the official desktop GUI
+- Related PR: plan 056, branch `pr/056-official-gui-refactor` (source behavior from plans 016 and 017)
+- Environment: Windows 11 Home Chinese x64 (10.0.26200) embedded Edge WebView2
+- Reproduction method: open the desktop app or navigate to Settings / first-launch onboarding under the CSP header in `packages/ui/dist/index.html` (`style-src 'self'`)
+- Evidence: (1) `packages/ui/compose/moments.tsx` injected `<style>...</style>` inline inside `InkSwitch`'s Shadow DOM, which was blocked by strict CSP `style-src 'self'`, breaking the only Settings language control; (2) first-launch onboarding `step === 'language'` in `packages/ui/compose/shell.tsx` rendered only a storage path input without any Chinese/English selector and sent `language: state.language ?? 'en'`; (3) `apps/desktop/src/bridge.rs` did not persist `choose-location`'s language to `gui.json` or report OS locale (`systemLocale`), so Chinese Windows always started in English; (4) `shell.tsx` did not refresh `/state` immediately after `set-language`.
+- Root cause: strict CSP inline-style block on Shadow DOM `InkSwitch`, missing onboarding & header language controls, missing OS locale fallback, and incomplete persistence sync between `gui.json` and Core onboarding state.
+- Impact: users on Simplified Chinese Windows could not select or launch WinStrata in Simplified Chinese.
+- Fix plan: emit external `moments.css` and `shell.css` in `packages/ui/build.mjs` (preserving strict `style-src 'self'`), add `Win32_Globalization` `GetUserDefaultLocaleName` / Unix `LANG` `system_locale()` in `apps/desktop/src/prefs.rs`, sync `choose-location`/`set-language`/`state_response` in `bridge.rs`, and provide always-visible `中文 / EN` header buttons, Step 1 onboarding selector, Settings buttons, and CSP-clean `InkSwitch` with `resolveLanguage` auto-matching `zh*` OS locales.
+- Retest result: verified by `cargo test --locked -p winstrata-desktop` and live DOM/WebView2 verification in PR 056.
+- Current state: resolved on branch `pr/056-official-gui-refactor`

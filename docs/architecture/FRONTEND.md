@@ -47,7 +47,7 @@ The Fluent UI and Astryx names are attribution only. UI Moments is unaffiliated 
 | Black Acrylic | Dark backgrounds and rounded acrylic surfaces with readable text, boundaries, and states. |
 | Liquid Glass | Glasswork-style buttons with frosted panels. |
 
-Apply all themes to the main window, dashboard, official plugin pages, settings, market, onboarding, and dialogs. Share components and theme resources, persist the selection, and switch at runtime. Approve initial theme and material parameter choices separately. Store one home layout independently of theme.
+Apply all themes to the main window, dashboard, official plugin pages, settings, market, onboarding, and dialogs. Share components and theme resources, persist the selection, and switch at runtime. As confirmed by the owner on 2026-12-01 (`OI-023`), the initial default theme when no user preference has been saved yet is **White Acrylic** (`white-acrylic`), while explicit theme selection persists across restarts. Store one home layout independently of theme.
 
 ## Implementation and acceptance
 

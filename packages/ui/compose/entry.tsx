@@ -6,11 +6,15 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
+import { ActivityPage } from './activity-page'
+import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
+import { NetworkPage } from './network-page'
 import { ScriptPage } from './script-page'
+import { OverviewPage, PluginsPage, ServicePage, SettingsPage, Shell } from './shell'
 import { StoragePage } from './storage-page'
 import { TagPage } from './tag-page'
-import { OverviewPage, PluginsPage, ServicePage, SettingsPage, Shell } from './shell'
+import { TelemetryPage } from './telemetry-page'
 
 const rootRoute = createRootRoute({ component: Shell })
 const overviewRoute = createRoute({
@@ -22,6 +26,26 @@ const pluginsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/plugins',
   component: PluginsPage,
+})
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/activity',
+  component: ActivityPage,
+})
+const telemetryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/telemetry',
+  component: TelemetryPage,
+})
+const networkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/network',
+  component: NetworkPage,
+})
+const disksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/disks',
+  component: DisksPage,
 })
 const serviceRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -56,6 +80,10 @@ const storageRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   overviewRoute,
   pluginsRoute,
+  activityRoute,
+  telemetryRoute,
+  networkRoute,
+  disksRoute,
   serviceRoute,
   settingsRoute,
   scriptsRoute,

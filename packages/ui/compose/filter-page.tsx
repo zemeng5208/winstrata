@@ -1,36 +1,34 @@
 import { useState } from 'react'
+import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { copyFor } from './copy'
 import { useHost } from './shell'
-
-type FilterResult = {
-  enabled?: boolean
-  ok?: boolean
-  phase?: string
-  kept?: number
-  avoided?: number
-  overhead?: number
-  suppressed?: number
-  code?: string
-}
+import type { FilterResult } from './types'
 
 const fields = ['path', 'event', 'process', 'app', 'protocol', 'ip', 'port', 'iface'] as const
 
-async function apply(payload: string): Promise<FilterResult> {
+async function applyFilter(payload: string): Promise<FilterResult> {
   const response = await fetch('/command', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ command: 'filter-apply', payload }),
   })
-  const body = await response.json().catch(() => ({}))
-  return body
+  return response.json().catch(() => ({}))
 }
 
 export function FilterPage() {
   const state = useHost()
-  const copy = copyFor(state.language)
+  const copy = copyFor(state.language, state.systemLocale)
+  const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
   const plugin = state.plugins.find((item) => item.id === 'strata.filter')
   const [field, setField] = useState<(typeof fields)[number]>('path')
   const [mode, setMode] = useState<'include' | 'exclude'>('exclude')
@@ -38,56 +36,113 @@ export function FilterPage() {
   const [result, setResult] = useState<FilterResult | null>(null)
 
   async function save() {
-    setResult(await apply(JSON.stringify({ op: 'rule', field, mode, value })))
+    setResult(await applyFilter(JSON.stringify({ op: 'rule', field, mode, value })))
   }
 
   async function show() {
-    setResult(await apply(JSON.stringify({ op: 'show' })))
+    setResult(await applyFilter(JSON.stringify({ op: 'show' })))
   }
 
   const running = result?.enabled === true
   return (
-    <section className='flex flex-col gap-3'>
-      <h1 className='text-2xl font-semibold'>{copy.filtersTitle}</h1>
-      <p>{copy.filtersBody}</p>
-      <div className='flex flex-wrap items-center gap-2'>
-        <Badge variant='outline'>{copy.filtersShow} {result?.kept ?? 0}</Badge>
-        <Badge variant='outline'>{result?.avoided ?? 0}</Badge>
-        <Badge variant='outline'>{result?.overhead ?? 0}</Badge>
-        <Badge variant={running ? 'default' : 'secondary'}>
-          {running ? plugin?.availability ?? 'ready' : copy.filtersIdle}
-        </Badge>
+    <section className='flex flex-col gap-4'>
+      <div>
+        <h1 className='text-2xl font-semibold'>{copy.filtersTitle}</h1>
+        <p className='text-sm text-muted-foreground'>{copy.filtersBody}</p>
       </div>
-      <div className='flex flex-wrap gap-2'>
-        {fields.map((item) => (
-          <Button
-            key={item}
-            type='button'
-            variant={field === item ? 'default' : 'outline'}
-            onClick={() => setField(item)}
-          >
-            {item}
-          </Button>
-        ))}
+
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-4'>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader>
+            <CardDescription>{copy.filtersKept}</CardDescription>
+            <CardTitle className='ws-num text-xl'>{result?.kept ?? 0}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader>
+            <CardDescription>{copy.filtersAvoided}</CardDescription>
+            <CardTitle className='ws-num text-xl'>{result?.avoided ?? 0}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader>
+            <CardDescription>{copy.filtersOverhead}</CardDescription>
+            <CardTitle className='ws-num text-xl'>{result?.overhead ?? 0}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader>
+            <CardDescription>{copy.pluginsColState}</CardDescription>
+            <CardContent className='px-0 pt-1'>
+              <Badge variant={running ? 'default' : 'secondary'}>
+                {running ? plugin?.availability ?? 'ready' : copy.filtersIdle}
+              </Badge>
+            </CardContent>
+          </CardHeader>
+        </Card>
       </div>
-      <div className='flex flex-wrap gap-2'>
-        <Button type='button' variant={mode === 'include' ? 'default' : 'outline'} onClick={() => setMode('include')}>
-          {copy.filtersInclude}
-        </Button>
-        <Button type='button' variant={mode === 'exclude' ? 'default' : 'outline'} onClick={() => setMode('exclude')}>
-          {copy.filtersExclude}
-        </Button>
-      </div>
-      <label className='flex flex-col gap-1 text-sm'>
-        {copy.filtersField} {field}
-        <span>{copy.filtersValue}</span>
-        <Input value={value} onChange={(event) => setValue(event.target.value)} />
-      </label>
-      <div className='flex flex-wrap gap-2'>
-        <Button type='button' onClick={save}>{copy.filtersSave}</Button>
-        <Button type='button' variant='outline' onClick={show}>{copy.filtersShow}</Button>
-      </div>
-      {result ? <pre className='overflow-auto text-xs'>{JSON.stringify(result)}</pre> : null}
+
+      {running ? null : (
+        <Alert>
+          <AlertDescription>{copy.filtersBody}</AlertDescription>
+        </Alert>
+      )}
+
+      <Card className='glass ws-card-glass' data-kind={cardKind}>
+        <CardHeader>
+          <CardTitle>{copy.filtersTitle}</CardTitle>
+        </CardHeader>
+        <CardContent className='flex flex-col gap-4'>
+          <div className='flex flex-col gap-2'>
+            <span className='text-sm font-medium'>{copy.filtersField}</span>
+            <div className='flex flex-wrap gap-2'>
+              {fields.map((item) => (
+                <Button
+                  key={item}
+                  type='button'
+                  size='sm'
+                  variant={field === item ? 'default' : 'outline'}
+                  onClick={() => setField(item)}
+                >
+                  {item}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              type='button'
+              size='sm'
+              variant={mode === 'include' ? 'default' : 'outline'}
+              onClick={() => setMode('include')}
+            >
+              {copy.filtersInclude}
+            </Button>
+            <Button
+              type='button'
+              size='sm'
+              variant={mode === 'exclude' ? 'default' : 'outline'}
+              onClick={() => setMode('exclude')}
+            >
+              {copy.filtersExclude}
+            </Button>
+          </div>
+
+          <label className='flex flex-col gap-1.5 text-sm max-w-lg'>
+            <span className='font-medium'>
+              {copy.filtersField}: <span className='ws-mono'>{field}</span> — {copy.filtersValue}
+            </span>
+            <Input value={value} onChange={(event) => setValue(event.target.value)} />
+          </label>
+
+          <div className='flex flex-wrap gap-2'>
+            <Button type='button' onClick={() => void save()}>{copy.filtersSave}</Button>
+            <Button type='button' variant='outline' onClick={() => void show()}>{copy.filtersShow}</Button>
+          </div>
+          {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
+        </CardContent>
+      </Card>
     </section>
   )
 }

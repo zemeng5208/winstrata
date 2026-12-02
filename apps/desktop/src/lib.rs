@@ -14,8 +14,8 @@ mod host;
 pub use bridge::Bridge;
 pub use observe::{Observation, PluginView, observe_at, observe_service};
 pub use prefs::{
-    ClosePreference, Language, Preferences, Theme, format_tray_tip, preference_directory,
-    uninstall_official_gui, OFFICIAL_GUI,
+    ClosePreference, DashboardLayout, Language, Preferences, Theme, format_tray_tip,
+    preference_directory, system_locale, uninstall_official_gui, OFFICIAL_GUI,
 };
 
 #[cfg(windows)]
