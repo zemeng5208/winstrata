@@ -86,6 +86,105 @@ impl DashboardLayout {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiStyle {
+    pub titlebar: String,
+    pub sidebar: String,
+    pub white_preset: String,
+    pub black_preset: String,
+    pub glass_preset: String,
+    pub card: String,
+    pub table: String,
+    pub controls: String,
+    pub backdrop: String,
+    pub entrance: String,
+    pub hover: String,
+    pub switch_style: String,
+    pub confirm_style: String,
+    pub loader: String,
+    pub radius_px: u8,
+    pub blur_px: u8,
+    pub opacity_pct: u8,
+}
+
+impl Default for UiStyle {
+    fn default() -> Self {
+        Self {
+            titlebar: "1C".to_owned(),
+            sidebar: "2C".to_owned(),
+            white_preset: "3C".to_owned(),
+            black_preset: "4C".to_owned(),
+            glass_preset: "5C".to_owned(),
+            card: "6C".to_owned(),
+            table: "7C".to_owned(),
+            controls: "8A".to_owned(),
+            backdrop: "desktop".to_owned(),
+            entrance: "fade-in".to_owned(),
+            hover: "card-hover".to_owned(),
+            switch_style: "ink-switch".to_owned(),
+            confirm_style: "dialog".to_owned(),
+            loader: "signal-return".to_owned(),
+            radius_px: 14,
+            blur_px: 18,
+            opacity_pct: 68,
+        }
+    }
+}
+
+impl UiStyle {
+    pub fn validate(&self) -> io::Result<()> {
+        let valid_loader = matches!(
+            self.loader.as_str(),
+            "paper-fold"
+                | "signal-return"
+                | "tide-ring"
+                | "stack-blocks"
+                | "metronome-dot"
+                | "rising-words"
+                | "dot-field"
+                | "sand-turn"
+                | "draft-card"
+                | "clock-hands"
+                | "orbit-pair"
+                | "level-bars"
+                | "square-lap"
+                | "pendulum"
+                | "nested-squares"
+                | "gap-ring"
+                | "pixel-snake"
+                | "flip-tile"
+        );
+        if !matches!(self.titlebar.as_str(), "1A" | "1B" | "1C")
+            || !matches!(self.sidebar.as_str(), "2A" | "2B" | "2C")
+            || !matches!(self.white_preset.as_str(), "3A" | "3B" | "3C")
+            || !matches!(self.black_preset.as_str(), "4A" | "4B" | "4C")
+            || !matches!(self.glass_preset.as_str(), "5A" | "5B" | "5C")
+            || !matches!(self.card.as_str(), "6A" | "6B" | "6C")
+            || !matches!(self.table.as_str(), "7A" | "7B" | "7C")
+            || !matches!(self.controls.as_str(), "8A" | "8B" | "8C")
+            || !matches!(self.backdrop.as_str(), "desktop" | "aurora")
+            || !matches!(
+                self.entrance.as_str(),
+                "fade-in" | "fade-up" | "fade-down" | "scale-in" | "slide-left" | "slide-right" | "zoom-in" | "none"
+            )
+            || !matches!(self.hover.as_str(), "card-hover" | "tilt-card" | "none")
+            || !matches!(self.switch_style.as_str(), "ink-switch" | "switch")
+            || !matches!(self.confirm_style.as_str(), "dialog" | "hold-to-confirm")
+            || !valid_loader
+            || !(8..=22).contains(&self.radius_px)
+            || !(6..=32).contains(&self.blur_px)
+            || !(38..=88).contains(&self.opacity_pct)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid ui style setting",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
     version: u32,
@@ -94,6 +193,8 @@ struct Stored {
     close: Option<ClosePreference>,
     #[serde(default)]
     dashboard: Option<DashboardLayout>,
+    #[serde(default)]
+    ui_style: Option<UiStyle>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,6 +203,7 @@ pub struct Preferences {
     pub language: Option<Language>,
     pub close: Option<ClosePreference>,
     pub dashboard: Option<DashboardLayout>,
+    pub ui_style: Option<UiStyle>,
 }
 
 impl Default for Preferences {
@@ -111,6 +213,7 @@ impl Default for Preferences {
             language: None,
             close: None,
             dashboard: None,
+            ui_style: None,
         }
     }
 }
@@ -137,11 +240,15 @@ impl Preferences {
         if let Some(dashboard) = &stored.dashboard {
             dashboard.validate()?;
         }
+        if let Some(ui_style) = &stored.ui_style {
+            ui_style.validate()?;
+        }
         Ok(Self {
             theme: stored.theme,
             language: stored.language,
             close: stored.close,
             dashboard: stored.dashboard,
+            ui_style: stored.ui_style,
         })
     }
 
@@ -155,12 +262,16 @@ impl Preferences {
         if let Some(dashboard) = &self.dashboard {
             dashboard.validate()?;
         }
+        if let Some(ui_style) = &self.ui_style {
+            ui_style.validate()?;
+        }
         let stored = Stored {
             version: 1,
             theme: self.theme,
             language: self.language,
             close: self.close,
             dashboard: self.dashboard.clone(),
+            ui_style: self.ui_style.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| io::Error::other(error.to_string()))?;

@@ -264,6 +264,33 @@ export type Copy = {
   errorLabel: string
   refresh: string
   honestStateNote: string
+  styleStudioTitle: string
+  styleStudioSubtitle: string
+  styleResetDefaults: string
+  styleBackdropTitle: string
+  styleBackdropDesktop: string
+  styleBackdropAurora: string
+  styleTitlebarLabel: string
+  styleSidebarLabel: string
+  styleWhitePresetLabel: string
+  styleBlackPresetLabel: string
+  styleGlassPresetLabel: string
+  styleCardLabel: string
+  styleTableLabel: string
+  styleControlsLabel: string
+  styleEntranceLabel: string
+  styleHoverLabel: string
+  styleSwitchLabel: string
+  styleConfirmLabel: string
+  styleLoaderLabel: string
+  styleRadiusLabel: string
+  styleBlurLabel: string
+  styleOpacityLabel: string
+  winMinimize: string
+  winMaximize: string
+  winClose: string
+  storageHoldToConfirm: string
+  storageHoldConfirmed: string
 }
 
 const en: Copy = {
@@ -528,6 +555,33 @@ const en: Copy = {
   errorLabel: 'Error',
   refresh: 'Refresh',
   honestStateNote: 'Real host state — features awaiting later implementation plans report honest absent/idle status.',
+  styleStudioTitle: 'Appearance & Component Slot Studio',
+  styleStudioSubtitle: 'Pick the look of every UI block, switch Win11 desktop translucency vs built-in aurora backdrop, and swap Amicro / Glasswork / UI Moments controls live.',
+  styleResetDefaults: 'Reset Confirmed Defaults',
+  styleBackdropTitle: 'Window Backdrop & Translucency',
+  styleBackdropDesktop: 'Win11 Desktop Acrylic / Mica',
+  styleBackdropAurora: 'Built-in Soft Aurora Backdrop',
+  styleTitlebarLabel: 'Frameless Titlebar',
+  styleSidebarLabel: 'Sidebar Layout',
+  styleWhitePresetLabel: 'White Acrylic Variant',
+  styleBlackPresetLabel: 'Black Acrylic Variant',
+  styleGlassPresetLabel: 'Liquid Glass Variant',
+  styleCardLabel: 'Cards & KPI Containers',
+  styleTableLabel: 'Data Table Density',
+  styleControlsLabel: 'Buttons & Controls Shape',
+  styleEntranceLabel: 'Page Entrance Animation (Amicro)',
+  styleHoverLabel: 'Card Hover Motion (Amicro)',
+  styleSwitchLabel: 'Switch Control Style',
+  styleConfirmLabel: 'Deletion Confirmation Style',
+  styleLoaderLabel: 'Waiting Loader (18 UI Moments Originals)',
+  styleRadiusLabel: 'Corner Radius (px)',
+  styleBlurLabel: 'Frosted Blur (px)',
+  styleOpacityLabel: 'Panel Opacity (%)',
+  winMinimize: 'Minimize',
+  winMaximize: 'Maximize / Restore',
+  winClose: 'Close',
+  storageHoldToConfirm: 'Hold to Confirm Deletion',
+  storageHoldConfirmed: 'Confirmed',
 }
 
 const zh: Copy = {
@@ -792,6 +846,33 @@ const zh: Copy = {
   errorLabel: '错误',
   refresh: '刷新',
   honestStateNote: '真实宿主状态 —— 尚未进入当前版本实施的后续计划插件将明确标注待实现状态。',
+  styleStudioTitle: '外观与开源组件槽位工坊',
+  styleStudioSubtitle: '可对每一块 UI 自由挑选样式，即时切换 Win11 桌面透底 (Acrylic/Mica) 与内置壁纸，并全量选装 Amicro / Glasswork / UI Moments MIT 组件。',
+  styleResetDefaults: '恢复已确认默认搭配',
+  styleBackdropTitle: '窗口背景与桌面透底模式',
+  styleBackdropDesktop: 'Win11 桌面透底 (Acrylic/Mica)',
+  styleBackdropAurora: '应用内置柔光极光壁纸',
+  styleTitlebarLabel: '无白边沉浸标题栏 (模块 1)',
+  styleSidebarLabel: '左侧导航与折叠风格 (模块 2)',
+  styleWhitePresetLabel: '白色圆角亚克力材质 (模块 3)',
+  styleBlackPresetLabel: '黑色圆角亚克力材质 (模块 4)',
+  styleGlassPresetLabel: '液态玻璃折射材质 (模块 5)',
+  styleCardLabel: '卡片与指标容器 (模块 6)',
+  styleTableLabel: '数据表格风格 (模块 7)',
+  styleControlsLabel: '按钮与交互形状 (模块 8)',
+  styleEntranceLabel: '页面入场微动效 (Amicro 全量)',
+  styleHoverLabel: '卡片悬停物理反馈 (Amicro)',
+  styleSwitchLabel: '开关控件风格 (InkSwitch / Switch)',
+  styleConfirmLabel: '高危删除确认方式',
+  styleLoaderLabel: '等待加载动效 (UI Moments 全套 18 款)',
+  styleRadiusLabel: '全局圆角 (px)',
+  styleBlurLabel: '磨砂模糊 (px)',
+  styleOpacityLabel: '面板不透明度 (%)',
+  winMinimize: '最小化',
+  winMaximize: '最大化 / 还原',
+  winClose: '关闭',
+  storageHoldToConfirm: '长按确认删除',
+  storageHoldConfirmed: '已提交确认',
 }
 
 export function resolveLanguage(

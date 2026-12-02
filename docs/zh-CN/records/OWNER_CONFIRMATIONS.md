@@ -2,7 +2,7 @@
 
 [English](../../records/OWNER_CONFIRMATIONS.md) · [未验收事项](OPEN_ITEMS.md) · [全局错误](ERRORS.md) · [工程进度](STATUS.md) · [路线图](../roadmap/PLAN.md) · [索引](../INDEX.md)
 
-本汇总文档按仓库所有者指示集中梳理截至 **PR 056（官方前端重构与中文语言选择修复 `ERR-032`）** 的全部待确认决策、仍开放或近期修复的已确认错误、尚未实现/受环境限制的缺失项与端到端验收边界（[AG-24](../AGENTS.md#ag-24)、[AG-60](../AGENTS.md#ag-60)、[AG-62](../AGENTS.md#ag-62)、[AG-63](../AGENTS.md#ag-63)、[AG-64](../AGENTS.md#ag-64)、[AG-65](../AGENTS.md#ag-65)）。
+本汇总文档按仓库所有者指示集中梳理截至 **PR 057（方案 A 内置组件槽位工坊、Win11 无边框亚克力窗体与 `ERR-033` 修复）** 的全部待确认决策、仍开放或近期修复的已确认错误、尚未实现/受环境限制的缺失项与端到端验收边界（[AG-24](../AGENTS.md#ag-24)、[AG-60](../AGENTS.md#ag-60)、[AG-62](../AGENTS.md#ag-62)、[AG-63](../AGENTS.md#ag-63)、[AG-64](../AGENTS.md#ag-64)、[AG-65](../AGENTS.md#ag-65)）。
 
 > **权威口径说明**：[OPEN_ITEMS.md](OPEN_ITEMS.md)、[ERRORS.md](ERRORS.md)、[modules/](modules/core.md) 与 [PLAN.md §19](../roadmap/PLAN.md#section-19) 仍各自保留逐条权威定义；本文档作为所有者审阅入口，将分散在各台账中的待确认事项、错误与缺失归类索引并保持同步。
 
@@ -21,8 +21,8 @@
 | **OI-027** | 正式支持的 Windows 10/11 客户端版本矩阵、硬件外设覆盖与可支持性边界 | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-033** | 历史遗留/被取代的 GitHub PR #11 由所有者人工关闭 | 仓库流程清理 | [OI-033](OPEN_ITEMS.md#oi-033) |
 | **OI-038** | 后续新增外部 SDK、运行库与第三方依赖的版本评估与逐项批准 | 依 [AG-08](../standards/DEPENDENCIES.md#ag-08) 逐项审批 | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 门禁** | 凡修改 `PLAN.md` 或 `PLATFORM_ISOLATION.md` 的 PR，合并前须由所有者在 PR 发表精确评论 `Approve gate policy at <full head SHA>` | `PR 056`（`pr/056-official-gui-refactor`）及后续涉平台/规划 PR 生效 | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR 合并顺序** | `PR 032` 已合并（`1cea696`）；**PR 056** 已插入 `PLAN.md` 紧随其后（`PR 033–050` 规划中） | 所有者审阅队列 | [STATUS.md](STATUS.md)、[PLAN.md](../roadmap/PLAN.md) |
+| **AG-65 门禁** | 凡修改 `PLAN.md` 或 `PLATFORM_ISOLATION.md` 的 PR，合并前须由所有者在 PR 发表精确评论 `Approve gate policy at <full head SHA>` | `PR 057`（`pr/057-style-studio-and-chrome`）及后续涉平台/规划 PR 生效 | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR 合并顺序** | `PR 056` / GitHub PR #44 已合并（`7be379a8245d77e448cc6e2b0f1304e602e9e254`）；**PR 057**（`pr/057-style-studio-and-chrome`）已在 `PLAN.md` 紧随其后（`PR 033–050` 规划中） | 所有者审阅队列 | [STATUS.md](STATUS.md)、[PLAN.md](../roadmap/PLAN.md) |
 
 *（已确认闭合项：[OI-023](OPEN_ITEMS.md#oi-023) 已于 `2026-12-01` 由所有者 P0 拍板关闭——初始默认主题为 `white-acrylic`、语言自动跟随系统并持久化切换、完整引入锁定版 `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI 原语与 `recharts` 并在 PR 056 落地。）*
 
@@ -45,8 +45,9 @@
 | **ERR-021** | `strata.services` | 早期 Server 2022 CI 曾因 `wide` 缺少 NUL 与缓冲区对齐导致 `service.start-type` 计数为 0 | 已核实代码在 `plugins/strata-services/src/windows.rs` 落地，并在 `windows-2022`（`main` 作业 `141358973597` 与 PR #43 作业 `141382471227`）全数通过 | [ERR-021](modules/strata-services.md#err-021) |
 | **ERR-031** | `winstrata-core`（`platform/windows.rs`） | `Anchor::open_child` 按值移动 `PrivateAccess` 并在第 430 行提前释放（`LocalFree` 释放 `SecurityDescriptor`），紧接着第 432 行 `NtCreateFile` 仍引用 `&attributes` 中的悬垂指针，间歇触发 `ERROR_UNKNOWN_REVISION`（`os error 1305`） | 改为借用 `if let Some(access) = &access` 延长生命周期至 `NtCreateFile` 返回后，并在 `Core::write_plugin_private` 规范化 `\\?\` 前缀；Windows 11 本机与 PR #43 `windows-2022` CI（`141382471227`）重测通过 | [ERR-031](modules/core.md#err-031) |
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
+| **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 057**） | [ERR-033](modules/desktop.md#err-033) |
 
-*（除 `ERR-028` 外，历史已解决错误 `ERR-000`–`ERR-032` 永久保留于 [ERRORS.md](ERRORS.md) 供审计。）*
+*（除 `ERR-028` 外，历史已解决错误 `ERR-000`–`ERR-033` 永久保留于 [ERRORS.md](ERRORS.md) 供审计。）*
 
 ---
 

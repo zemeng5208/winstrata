@@ -14,14 +14,14 @@ mod host;
 pub use bridge::Bridge;
 pub use observe::{Observation, PluginView, observe_at, observe_service};
 pub use prefs::{
-    ClosePreference, DashboardLayout, Language, Preferences, Theme, format_tray_tip,
+    ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, format_tray_tip,
     preference_directory, system_locale, uninstall_official_gui, OFFICIAL_GUI,
 };
 
 #[cfg(windows)]
 pub use host::{
     close_current_window, current_window_visible, last_window_snapshot, loader_present,
-    resize_current_window, restore_current_window, run_window,
+    resize_current_window, restore_current_window, run_window, run_window_with_appearance,
 };
 
 pub fn asset_directory() -> std::path::PathBuf {
