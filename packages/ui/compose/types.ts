@@ -1,0 +1,153 @@
+export type Language = 'en' | 'zh-CN'
+export type ThemeName = 'white-acrylic' | 'black-acrylic' | 'liquid-glass'
+export type CloseName = 'ask' | 'tray' | 'exit'
+
+export type ScopeState = {
+  roots: string[]
+  fileTypes: string[]
+  processes: string[]
+  software: string[]
+  registry: string[]
+  interfaces: string[]
+  watchProcesses: boolean
+}
+
+export type OnboardingState = {
+  step: string
+  complete: boolean
+  skipped: string[]
+  language: string | null
+  optedIn: string[]
+  rescue: boolean
+  mcp: boolean
+  encryption: boolean
+  baseline: string | null
+  baselineLabel: string | null
+  retentionDays: number | null
+  scripts: boolean
+  automaticSnapshots: boolean
+  scope: ScopeState
+}
+
+export type MarkerState = {
+  sequence: number
+  activity: string
+  reason: string
+  releaseDrivers: boolean
+}
+
+export type PluginInfo = {
+  id: string
+  name: string
+  plan: number
+  kind: string
+  phase: string
+  availability: string
+  enabled: boolean
+  grants: string[]
+  pending: string[]
+  pid: number | null
+}
+
+export type DashboardLayout = {
+  widgets: string[]
+  hidden: string[]
+  density: 'comfortable' | 'compact'
+  refreshMs: 0 | 1000 | 2000 | 5000 | 10000
+}
+
+export type ProtectionState = {
+  encrypted: boolean
+  locked: boolean
+  autoLockSecs: number
+}
+
+export type StorageRung = {
+  usage?: number
+  first?: number
+  repeat?: number
+  declines?: number
+  armed?: number
+  pending?: boolean
+  crossed?: number
+  next?: number
+}
+
+export type StorageResult = {
+  enabled?: boolean
+  storage?: string
+  pending?: boolean
+  deleted?: boolean
+  code?: string
+  id?: string
+  capture?: StorageRung
+  logs?: StorageRung
+  deletable?: unknown[]
+  held?: unknown[]
+}
+
+export type HostState = {
+  theme: ThemeName | null
+  language: Language | null
+  systemLocale: string | null
+  close: CloseName | null
+  closePending: boolean
+  dashboard: DashboardLayout | null
+  user: string
+  storage: string
+  selectedRoot: string | null
+  protection: ProtectionState | null
+  storageSummary: StorageResult | null
+  run: string
+  service: string
+  plugins: PluginInfo[]
+  privilege: string
+  paused: boolean
+  collectors: string
+  drivers: string
+  onboarding: OnboardingState
+  markers: MarkerState[]
+  markersNote: string | null
+  settings: { startAtLogin: boolean; monitoredRoots: string[] }
+}
+
+export type FilterResult = {
+  enabled?: boolean
+  ok?: boolean
+  phase?: string
+  kept?: number
+  avoided?: number
+  overhead?: number
+  suppressed?: number
+  code?: string
+}
+
+export type TagResult = {
+  enabled?: boolean
+  ok?: boolean
+  code?: string
+  safety?: string
+  actor?: string
+  wrote?: boolean
+}
+
+export type ScriptResult = {
+  enabled?: boolean
+  presets?: number
+  ok?: boolean
+  code?: string
+  id?: string
+  pending?: boolean
+  tokens?: unknown
+  items?: unknown
+}
+
+export type PluginQueryResult = {
+  enabled?: boolean
+  ok?: boolean
+  status?: string
+  code?: string
+  raw?: string
+  fields?: Record<string, string>
+  [key: string]: unknown
+}

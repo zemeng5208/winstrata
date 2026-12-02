@@ -1,0 +1,138 @@
+
+    /* Monochrome tokens. Only the Color set adds hues of its own. */
+    :host {
+      color-scheme: light;
+      --page: #fafafa;
+      --surface: #f2f2f3;
+      --raised: #fff;
+      --ink: #18181b;
+      --muted: #6b6b72;
+      --rail: rgb(24 24 27 / .11);
+      --line: rgb(24 24 27 / .09);
+      --accent: #18181b;
+      --on-accent: #fafafa;
+      --accent-soft: rgb(24 24 27 / .07);
+      --danger: var(--ink);
+      --danger-soft: rgb(24 24 27 / .1);
+      --shadow: 0 1px 2px rgb(0 0 0 / .1), 0 6px 18px rgb(0 0 0 / .07);
+      --spring: cubic-bezier(.3, 1.45, .5, 1);
+      --ease: cubic-bezier(.16, 1, .3, 1);
+      --font: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+
+    :host[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #0b0b0c;
+      --surface: #161618;
+      --raised: #232326;
+      --ink: #fafafa;
+      --muted: #9a9aa1;
+      --rail: rgb(250 250 250 / .13);
+      --line: rgb(250 250 250 / .09);
+      --accent: #fafafa;
+      --on-accent: #0b0b0c;
+      --accent-soft: rgb(250 250 250 / .09);
+      --danger-soft: rgb(250 250 250 / .12);
+      --shadow: 0 1px 2px rgb(0 0 0 / .5), 0 8px 24px rgb(0 0 0 / .35);
+    }
+    
+
+    .ink {
+      position: relative;
+      width: 84px;
+      height: 46px;
+      padding: 0;
+      border: 0;
+      border-radius: 23px;
+      background: var(--rail);
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .ink-fill { position: absolute; inset: 0; background: var(--accent); clip-path: circle(0 at 23px 50%); }
+    .ink[aria-checked="true"] .ink-fill { clip-path: circle(80px at 61px 50%); }
+    .ink-knob {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 36px;
+      height: 36px;
+      border-radius: 18px;
+      background: var(--raised);
+      box-shadow: var(--shadow);
+      transition: translate .52s var(--spring);
+    }
+    .ink-knob::after {
+      position: absolute;
+      inset: 12px;
+      content: '';
+      border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%;
+      background: var(--accent);
+      transition: scale .42s var(--spring) .26s;
+    }
+    .ink[aria-checked="true"] .ink-knob { translate: 38px 0; }
+    .ink[aria-checked="true"] .ink-knob::after { scale: 0; transition-delay: 0s; transition-duration: .22s; }
+    .ink-splash i { position: absolute; top: 50%; left: 23px; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--accent); opacity: 0; pointer-events: none; }
+    .ink:hover .ink-knob { box-shadow: var(--shadow), 0 0 0 4px var(--accent-soft); }
+    
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
+    }
+    
+.um-signal-return {
+  display: block;
+  position: relative;
+  width: var(--size);
+  aspect-ratio: 1;
+  color: var(--color);
+}
+@media (prefers-reduced-motion: reduce) {
+  .um-signal-return *, .um-signal-return *::before, .um-signal-return *::after {
+    animation-play-state: paused !important;
+  }
+}
+
+.um-signal-return .route {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  clip-path: var(--rail);
+  opacity: .28;
+}
+.um-signal-return .route-out { --rail: polygon(10% 61%, 30.5% 61%, 57.5% 28%, 90% 28%, 90% 30%, 58.5% 30%, 31.5% 63%, 10% 63%); }
+.um-signal-return .route-back { --rail: polygon(10% 72%, 39.5% 72%, 66.5% 39%, 90% 39%, 90% 41%, 67.5% 41%, 40.5% 74%, 10% 74%); }
+.um-signal-return .terminal {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  width: 13%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  transform: translate(-50%, -50%);
+  animation: um-return-ping var(--period) ease-out var(--delay) infinite;
+}
+.um-signal-return .terminal-start { --top: 67.5%; --left: 10%; --delay: 0s; }
+.um-signal-return .terminal-end { --top: 34.5%; --left: 90%; --delay: calc(var(--period) * -.5); }
+.um-signal-return .signal {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 12%;
+  height: 5%;
+  border-radius: 50%;
+  background: currentColor;
+  offset-path: polygon(10% 62%, 31% 62%, 58% 29%, 90% 29%, 90% 40%, 67% 40%, 40% 73%, 10% 73%);
+  animation: um-return-trip var(--period) linear infinite;
+}
+@keyframes um-return-trip {
+  0%, 8% { offset-distance: 0%; }
+  48%, 58% { offset-distance: 50%; }
+  96%, 100% { offset-distance: 100%; }
+}
+@keyframes um-return-ping {
+  0%, 88% { transform: translate(-50%, -50%) scale(.8); opacity: .8; }
+  18%, 76% { transform: translate(-50%, -50%) scale(1.6); opacity: .18; }
+}
+
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }

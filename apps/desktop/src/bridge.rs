@@ -11,7 +11,7 @@ use winstrata_core::{Core, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
-use crate::prefs::{ClosePreference, Language, Preferences};
+use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, system_locale};
 use crate::session::{self, FollowUp};
 
 const ACTION_HIDE: u8 = 1;
@@ -202,6 +202,8 @@ fn handle(mut stream: TcpStream, shared: &Mutex<Shared>, action: &AtomicU8) -> i
         ("GET", "/shell.js") => file_response(&mut stream, shared, "shell.js", "text/javascript; charset=utf-8"),
         ("GET", "/layout.css") => file_response(&mut stream, shared, "layout.css", "text/css; charset=utf-8"),
         ("GET", "/glass.css") => file_response(&mut stream, shared, "glass.css", "text/css; charset=utf-8"),
+        ("GET", "/shell.css") => file_response(&mut stream, shared, "shell.css", "text/css; charset=utf-8"),
+        ("GET", "/moments.css") => file_response(&mut stream, shared, "moments.css", "text/css; charset=utf-8"),
         ("GET", "/NOTICES.txt") => file_response(&mut stream, shared, "NOTICES.txt", "text/plain; charset=utf-8"),
         _ => write_status(&mut stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
     }
@@ -215,10 +217,22 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
     let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers);
     guard.endpoint = endpoint;
     if let Some(object) = body.as_object_mut() {
+        let onboarding_language = object
+            .get("onboarding")
+            .and_then(|value| value.get("language"))
+            .and_then(Value::as_str)
+            .and_then(|value| match value {
+                "zh-CN" => Some(Language::ZhCn),
+                "en" => Some(Language::En),
+                _ => None,
+            });
+        let effective_language = guard.preferences.language.or(onboarding_language);
         object.insert("theme".into(), json!(guard.preferences.theme));
-        object.insert("language".into(), json!(guard.preferences.language));
+        object.insert("language".into(), json!(effective_language));
+        object.insert("systemLocale".into(), json!(system_locale()));
         object.insert("close".into(), json!(guard.preferences.close));
         object.insert("closePending".into(), json!(guard.close_pending));
+        object.insert("dashboard".into(), json!(guard.preferences.dashboard));
     }
     drop(guard);
     let bytes = serde_json::to_vec(&body).map_err(|error| io::Error::other(error.to_string()))?;
@@ -288,7 +302,86 @@ fn command_response(
                 guard.close_pending = false;
             }
         }
-        "skip-onboarding" | "choose-location" | "opt-in" | "set-rescue" | "set-scope"
+        "choose-location" => {
+            let chosen_language = if command.get("skipLanguage").and_then(Value::as_bool) == Some(true)
+            {
+                None
+            } else {
+                command
+                    .get("language")
+                    .cloned()
+                    .and_then(|value| serde_json::from_value::<Language>(value).ok())
+            };
+            let locator = guard.locator.clone();
+            let follow = {
+                let core = match session::ensure(&mut guard.core, &locator) {
+                    Ok(core) => core,
+                    Err(error) => return error_status(stream, &error),
+                };
+                session::apply(core, &command)
+            };
+            match follow {
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    return write_status(stream, 404, "application/json", b"{\"error\":\"not_found\"}");
+                }
+                Err(error) => return error_status(stream, &error),
+            }
+            if let Some(language) = chosen_language {
+                guard.preferences.language = Some(language);
+                if let Err(error) = guard.preferences.save(&guard.directory) {
+                    return error_status(stream, &error);
+                }
+            }
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "set-dashboard" => {
+            let Some(layout) = command
+                .get("layout")
+                .cloned()
+                .and_then(|value| serde_json::from_value::<DashboardLayout>(value).ok())
+            else {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            };
+            if let Err(error) = layout.validate() {
+                return error_status(stream, &error);
+            }
+            guard.preferences.dashboard = Some(layout);
+        }
+        "reset-dashboard" => {
+            guard.preferences.dashboard = None;
+        }
+        "vault-lock" => {
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            if let Err(error) = core.lock() {
+                return error_status(stream, &error);
+            }
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "vault-unlock" => {
+            let Some(password) = command.get("password").and_then(Value::as_str) else {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            };
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            if let Err(error) = core.unlock(password) {
+                let mut detail = error.to_string();
+                if !password.is_empty() {
+                    detail = detail.replace(password, "[redacted]");
+                }
+                let redacted = io::Error::new(error.kind(), detail);
+                return error_status(stream, &redacted);
+            }
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "skip-onboarding" | "opt-in" | "set-rescue" | "set-scope"
         | "confirm-retention" | "set-boot" | "enable-encryption" | "set-mcp" | "build-baseline"
         | "pause" | "resume" | "start-live" | "enter-history" | "stop" => {
             let locator = guard.locator.clone();
@@ -379,6 +472,82 @@ fn command_response(
                 Err(error) => return error_status(stream, &error),
             };
             let body = storage_command(core, name, &command)?;
+            let bytes = serde_json::to_vec(&body)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "disk-query" => {
+            let capability = command
+                .get("capability")
+                .and_then(Value::as_str)
+                .unwrap_or("disk.observe");
+            if !matches!(
+                capability,
+                "disk.observe" | "disk.smart" | "disk.io" | "disk.budget"
+            ) {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            }
+            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
+            if payload.len() > 1024 || payload.chars().any(char::is_control) {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            }
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            let body = plugin_json_query(core, "strata.disk", capability, payload)?;
+            let bytes = serde_json::to_vec(&body)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "net-query" => {
+            let capability = command
+                .get("capability")
+                .and_then(Value::as_str)
+                .unwrap_or("net.observe");
+            if !matches!(
+                capability,
+                "net.observe" | "net.topology" | "net.policy" | "net.discover"
+            ) {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            }
+            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
+            if payload.len() > 1024 || payload.chars().any(char::is_control) {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            }
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            let body = plugin_json_query(core, "strata.net", capability, payload)?;
+            let bytes = serde_json::to_vec(&body)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "health-query" => {
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            let body = plugin_kv_query(core, "strata.health", "health.observe", "")?;
+            let bytes = serde_json::to_vec(&body)
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "budget-query" => {
+            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("");
+            if payload.len() > 1024 || payload.chars().any(char::is_control) {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            }
+            let locator = guard.locator.clone();
+            let core = match session::ensure(&mut guard.core, &locator) {
+                Ok(core) => core,
+                Err(error) => return error_status(stream, &error),
+            };
+            let body = plugin_kv_query(core, "strata.budget", "budget.regulate", payload)?;
             let bytes = serde_json::to_vec(&body)
                 .map_err(|error| io::Error::other(error.to_string()))?;
             return write_status(stream, 200, "application/json", &bytes);
@@ -480,6 +649,74 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
         object.entry("enabled").or_insert(json!(false));
     }
     Ok(body)
+}
+
+fn call_running_plugin(
+    core: &mut Core,
+    plugin_id: &str,
+    capability: &str,
+    payload: &str,
+) -> Option<Result<String, &'static str>> {
+    if !matches!(core.storage_state(), StorageState::Ready) {
+        return None;
+    }
+    let runtime = observe::runtime_binary()?;
+    let mut host = core.open_plugins(&runtime).ok()?;
+    let report = host.report(plugin_id).ok()?;
+    if report.phase != "running" && report.phase != "paused" {
+        return None;
+    }
+    Some(host.call(plugin_id, capability, payload).map_err(|e| e.code()))
+}
+
+fn plugin_json_query(
+    core: &mut Core,
+    plugin_id: &str,
+    capability: &str,
+    payload: &str,
+) -> io::Result<Value> {
+    let idle = json!({"enabled": false, "status": "idle"});
+    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
+        return Ok(idle);
+    };
+    let detail = match called {
+        Ok(detail) => detail,
+        Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),
+    };
+    let mut body = serde_json::from_str::<Value>(&detail).unwrap_or_else(|_| json!({"raw": detail}));
+    if let Some(object) = body.as_object_mut() {
+        object.entry("enabled").or_insert(Value::Bool(true));
+        object.entry("ok").or_insert(Value::Bool(true));
+    }
+    Ok(body)
+}
+
+fn plugin_kv_query(
+    core: &mut Core,
+    plugin_id: &str,
+    capability: &str,
+    payload: &str,
+) -> io::Result<Value> {
+    let idle = json!({"enabled": false, "status": "idle"});
+    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
+        return Ok(idle);
+    };
+    let detail = match called {
+        Ok(detail) => detail,
+        Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),
+    };
+    let mut fields = serde_json::Map::new();
+    for token in detail.split(' ') {
+        if let Some((key, value)) = token.split_once('=') {
+            fields.insert(key.to_owned(), json!(value));
+        }
+    }
+    Ok(json!({
+        "enabled": true,
+        "ok": true,
+        "raw": detail,
+        "fields": fields,
+    }))
 }
 
 fn script_workbench(core: &mut Core, payload: &str) -> io::Result<Value> {

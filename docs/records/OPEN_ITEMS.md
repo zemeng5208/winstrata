@@ -34,7 +34,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-020](#oi-020) | Untested | 015, 048 |
 | [OI-021](#oi-021) | Closed on branch `pr/054-windows11-remediation` | 054 |
 | [OI-022](#oi-022) | Pending decision | Owner |
-| [OI-023](#oi-023) | Pending decision | 016 |
+| [OI-023](#oi-023) | Closed by owner decision (2026-12-01, Plan 056) | 056 |
 | [OI-024](#oi-024) | Pending decision | 030 |
 | [OI-025](#oi-025) | Pending decision | Owner, before 031 persists it |
 | [OI-026](#oi-026) | Pending decision | 048 |
@@ -389,14 +389,14 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-023
 
 - Related requirement: [AS-003](STATUS.md) and [REQ-19.02](../roadmap/REQUIREMENTS.md)
-- Source PR: the open-decision list. The initial theme is not selected.
-- Current state: pending decision
-- Reason it is incomplete: Plan 016 stores no theme until the user chooses one. The owner has not confirmed an initial theme, so none is presented as the product default.
-- Responsible PR: 016
+- Source PR: the open-decision list, resolved by owner P0 confirmation on 2026-12-01 for Plan 056.
+- Current state: closed by owner decision (`white-acrylic` initial default theme + full locked `shadcn-admin` UI primitives and `recharts`)
+- Reason it is incomplete: Plan 016 stored no theme until selected and deferred UI suite scope. On 2026-12-01 the owner confirmed **White Acrylic** (`white-acrylic`) as the initial default theme when unset, auto-following Windows display locale into Simplified Chinese with runtime switcher, and reusing the full locked `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI primitives and `recharts` without adding unapproved upstream sources.
+- Responsible PR: 056
 - Handoff owner: repository owner zemeng5208
-- Verification environment: the plan 016 GUI
-- Acceptance criteria: the owner confirms the initial theme before it is presented as the default
-- Close conditions: the decision is recorded
+- Verification environment: `apps/desktop` and Windows 11 WebView2 (`winstrata-desktop` + DOM/CSP checks)
+- Acceptance criteria: White Acrylic renders as initial default when `theme === null` while explicit selection persists in `gui.json`
+- Close conditions: met by owner P0 confirmation on 2026-12-01 and implemented in Plan 056 (`pr/056-official-gui-refactor`).
 
 <a id="oi-024"></a>
 

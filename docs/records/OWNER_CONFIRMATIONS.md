@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/records/OWNER_CONFIRMATIONS.md) · [Open items](OPEN_ITEMS.md) · [Errors](ERRORS.md) · [Progress](STATUS.md) · [Roadmap](../roadmap/PLAN.md) · [Index](../INDEX.md)
 
-This consolidated index records every pending owner decision, open or recently fixed confirmed error, missing/deferred capability, and end-to-end acceptance boundary as of **PR 032 (`strata.disk`)**, so the repository owner can review and confirm items sequentially without hunting across multiple ledgers ([AG-24](../../AGENTS.md#ag-24), [AG-60](../../AGENTS.md#ag-60), [AG-62](../../AGENTS.md#ag-62), [AG-63](../../AGENTS.md#ag-63), [AG-64](../../AGENTS.md#ag-64), [AG-65](../../AGENTS.md#ag-65)).
+This consolidated index records every pending owner decision, open or recently fixed confirmed error, missing/deferred capability, and end-to-end acceptance boundary as of **PR 056 (`official GUI refactor` + `ERR-032`)**, so the repository owner can review and confirm items sequentially without hunting across multiple ledgers ([AG-24](../../AGENTS.md#ag-24), [AG-60](../../AGENTS.md#ag-60), [AG-62](../../AGENTS.md#ag-62), [AG-63](../../AGENTS.md#ag-63), [AG-64](../../AGENTS.md#ag-64), [AG-65](../../AGENTS.md#ag-65)).
 
 > **Authority boundary**: [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [modules/](modules/core.md), and [PLAN.md §19](../roadmap/PLAN.md#section-19) remain the canonical source registers. This file indexes and groups their current status for owner review and confirmation.
 
@@ -15,21 +15,22 @@ This consolidated index records every pending owner decision, open or recently f
 | Item / Area | Topic Requiring Owner Decision | Blocking / Target Plan | Reference |
 |---|---|---|---|
 | **OI-022** | Formal repository trademark/domain verification (`winstrata` vs `winstrata.com`) | Before public release | [OI-022](OPEN_ITEMS.md#oi-022) |
-| **OI-023** | UI Moments verification vs Amicro/Glasswork/shadcn-admin & missing-component/stack approvals under AG-64 | PR 016 follow-up / PR 042 | [OI-023](OPEN_ITEMS.md#oi-023), [FRONTEND.md](../architecture/FRONTEND.md#section-9) |
 | **OI-024** | Default cleanup target/selection, log size units, and retention expiration confirmation | PR 030 / PR 042 | [OI-024](OPEN_ITEMS.md#oi-024), [STORAGE.md](../architecture/STORAGE.md) |
 | **OI-025** | Whether untagged network connection metadata (endpoints/ports/processes without raw payload) may persist beyond memory-only | Before any metadata persistence (Owner decision) | [OI-025](OPEN_ITEMS.md#oi-025), [NET.md](../architecture/NET.md) |
 | **OI-026** | Representative hardware/workload benchmark matrix & hardware-overhead budget sign-off | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | Formal support matrix for Windows 10/11 client versions, optional ARM64, and hardware scope | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-033** | Manual closure / house-keeping of stale superseded GitHub PR #11 | Repository hygiene | [OI-033](OPEN_ITEMS.md#oi-033) |
 | **OI-038** | Future external SDK, language runtime, and third-party dependency additions | Owner approval per [AG-08](../standards/DEPENDENCIES.md#ag-08) | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLATFORM_ISOLATION.md` | Active on PR #43 (`PR 032`) & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR Stack Order** | Only **PR #43 (`PR 032`)** is currently open on `main`; PR 026–030 are merged (`PR 033–050` remain planned) | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
+| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLAN.md` or `PLATFORM_ISOLATION.md` | Active on `PR 056` (`pr/056-official-gui-refactor`) & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR Stack Order** | `PR 032` merged (`1cea696`); **PR 056** is inserted next in `PLAN.md` (`PR 033–050` remain planned) | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
+
+*(Resolved owner confirmations: [OI-023](OPEN_ITEMS.md#oi-023) closed on `2026-12-01` by owner P0 confirmation — `white-acrylic` initial default theme, OS locale auto-follow + persistent switcher, and full locked `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI primitives + `recharts` stack implemented in PR 056.)*
 
 ---
 
 <a id="section-2"></a>
 
-## 2. Confirmed Errors (Open vs Resolved in PR 032)
+## 2. Confirmed Errors (Open vs Resolved in PR 032 / PR 056)
 
 ### 2.1 Open Confirmed Errors (Sole Remaining Open Defect)
 
@@ -37,14 +38,15 @@ This consolidated index records every pending owner decision, open or recently f
 |---|---|---|---|---|
 | **ERR-028** | `winstrata-core` (`AppContainer`) | `node.exe` statically imports `USER32.dll`/`SHELL32.dll`/`ole32.dll` and exits `0xC0000142` (`STATUS_DLL_INIT_FAILED`) in zero-capability AppContainers under restricted desktop DACL (`AC` `CCDTCRRC` only) | JavaScript/TypeScript sandboxed plugins fail on Windows hosts/sessions lacking desktop initialization access; requires owner-approved desktop/runtime containment design (`OI-062`) | [ERR-028](modules/core.md#err-028), [OI-062](OPEN_ITEMS.md#oi-062) |
 
-### 2.2 Resolved / Reconciled in PR 032
+### 2.2 Resolved / Reconciled in PR 032 & PR 056
 
 | Error ID | Scope | Summary | Resolution | Reference |
 |---|---|---|---|---|
 | **ERR-021** | `strata.services` | Earlier Windows Server 2022 CI failure (`service.start-type` 0 due to missing NUL in `wide` and byte-aligned config buffer) | Verified fixed in `plugins/strata-services/src/windows.rs` and passing `windows-2022` CI (`main` job `141358973597` & PR #43 job `141382471227`) | [ERR-021](modules/strata-services.md#err-021) |
 | **ERR-031** | `winstrata-core` (`platform/windows.rs`) | `Anchor::open_child` moved `PrivateAccess` (`LocalFree` on `SecurityDescriptor`) before issuing the relaxed `NtCreateFile` call on `&attributes`, intermittently triggering `ERROR_UNKNOWN_REVISION` (`os error 1305`) | Changed `if let Some(access) = access` to `if let Some(access) = &access` + normalized `drive_path` in `Core::write_plugin_private`; verified on Windows 11 local and PR #43 `windows-2022` CI (`141382471227`) | [ERR-031](modules/core.md#err-031) |
+| **ERR-032** | `winstrata-desktop` / `packages/ui` | Strict CSP `style-src 'self'` blocked `InkSwitch` Shadow DOM `<style>`, onboarding `step === 'language'` lacked a language selector, and `choose-location` did not persist language to `gui.json` or follow OS locale | Extracted `./moments.css` and `./shell.css` (preserving strict CSP), added Windows/Unix `systemLocale` auto-follow, top header `中文 / EN` toggle, Step 1 onboarding selector, and synchronized `gui.json` persistence in **PR 056** | [ERR-032](modules/desktop.md#err-032) |
 
-*(Resolved historical defects `ERR-000`–`ERR-027`, `ERR-029`–`ERR-031` remain permanently indexed in [ERRORS.md](ERRORS.md). Note: Server 2022 CI also closed [OI-039](OPEN_ITEMS.md#oi-039), [OI-043](OPEN_ITEMS.md#oi-043), and [OI-050](OPEN_ITEMS.md#oi-050), leaving Windows 10/11 client coverage in [OI-001](OPEN_ITEMS.md#oi-001).)*
+*(Resolved historical defects `ERR-000`–`ERR-032` excluding `ERR-028` remain permanently indexed in [ERRORS.md](ERRORS.md).)*
 
 ---
 

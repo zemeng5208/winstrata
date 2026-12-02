@@ -1,0 +1,125 @@
+/* WinStrata Official GUI theme composition layer over Glasswork + shadcn-admin */
+
+:root {
+  --ws-backdrop: radial-gradient(circle at 12% 14%, oklch(0.95 0.03 215 / 0.9), transparent 48%),
+    radial-gradient(circle at 86% 18%, oklch(0.94 0.04 165 / 0.85), transparent 46%),
+    radial-gradient(circle at 72% 84%, oklch(0.95 0.03 65 / 0.75), transparent 48%),
+    linear-gradient(155deg, #f3f7fb 0%, #eef2f7 48%, #f8fafc 100%);
+  --ws-surface-border: rgb(15 23 42 / 0.1);
+  --ws-subtle-bg: rgb(255 255 255 / 0.56);
+  --ws-code-bg: rgb(15 23 42 / 0.04);
+  --radius: 0.75rem;
+}
+
+html[data-theme="white-acrylic"],
+html:not([data-theme]) {
+  color-scheme: light;
+  --ws-backdrop: radial-gradient(circle at 10% 10%, rgb(219 234 254 / 0.85), transparent 45%),
+    radial-gradient(circle at 88% 15%, rgb(209 250 229 / 0.75), transparent 44%),
+    radial-gradient(circle at 60% 88%, rgb(224 231 255 / 0.75), transparent 48%),
+    linear-gradient(145deg, #f4f7fb 0%, #eaf0f6 52%, #f8fafc 100%);
+  --ws-surface-border: rgb(15 23 42 / 0.1);
+  --ws-subtle-bg: rgb(255 255 255 / 0.62);
+  --ws-code-bg: rgb(15 23 42 / 0.05);
+}
+
+html[data-theme="black-acrylic"] {
+  color-scheme: dark;
+  --ws-backdrop: radial-gradient(circle at 14% 12%, rgb(30 58 138 / 0.35), transparent 46%),
+    radial-gradient(circle at 84% 20%, rgb(17 94 89 / 0.3), transparent 44%),
+    radial-gradient(circle at 68% 86%, rgb(49 46 129 / 0.3), transparent 46%),
+    linear-gradient(150deg, #090b10 0%, #0f131c 50%, #0a0c12 100%);
+  --ws-surface-border: rgb(255 255 255 / 0.12);
+  --ws-subtle-bg: rgb(18 22 30 / 0.62);
+  --ws-code-bg: rgb(255 255 255 / 0.06);
+  --l-tint: #141720;
+  --d-tint: #141720;
+  --d-thin: 0.34;
+  --d-dense: 0.56;
+  --d-blur: 14;
+  --d-sat: 1.45;
+  --d-bri: 0.86;
+}
+
+html[data-theme="liquid-glass"] {
+  color-scheme: light;
+  --ws-backdrop: radial-gradient(circle at 18% 16%, rgb(147 197 253 / 0.72), transparent 44%),
+    radial-gradient(circle at 82% 22%, rgb(110 231 183 / 0.65), transparent 42%),
+    radial-gradient(circle at 48% 84%, rgb(253 186 116 / 0.52), transparent 46%),
+    linear-gradient(140deg, #e0f2fe 0%, #ecfdf5 48%, #f5f3ff 100%);
+  --ws-surface-border: rgb(255 255 255 / 0.55);
+  --ws-subtle-bg: rgb(255 255 255 / 0.44);
+  --ws-code-bg: rgb(15 23 42 / 0.06);
+  --l-tint: #ffffff;
+  --l-thin: 0.14;
+  --l-dense: 0.34;
+  --l-blur: 10;
+  --l-sat: 1.85;
+  --l-bri: 1.07;
+}
+
+.ws-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--ws-backdrop);
+  pointer-events: none;
+}
+
+.ws-shell-glass {
+  --radius: 18;
+  --sidebar: transparent;
+  --u: 1px;
+  --density: 0.42;
+  --floor: 0.14;
+}
+
+.ws-main-glass {
+  --radius: 18;
+  --u: 1px;
+  --density: 0.3;
+  --floor: 0.12;
+  min-width: 0;
+}
+
+.ws-card-glass {
+  --radius: 16;
+  --u: 1px;
+  --density: 0.48;
+  --floor: 0.18;
+  border-color: var(--ws-surface-border);
+  background: var(--ws-subtle-bg);
+}
+
+.ws-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-scroll-x {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.ws-pre {
+  max-height: 18rem;
+  overflow: auto;
+  border-radius: 0.5rem;
+  border: 1px solid var(--ws-surface-border);
+  background: var(--ws-code-bg);
+  padding: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass,
+  .ws-backdrop * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

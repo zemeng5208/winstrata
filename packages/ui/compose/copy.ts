@@ -1,105 +1,109 @@
-export type Language = 'en' | 'zh-CN'
+import type { Language } from './types'
+
+export type { Language }
 
 export type Copy = {
   product: string
   subtitle: string
   skip: string
+  navigation: string
+  groupWorkspace: string
+  groupMonitoring: string
+  groupWorkbench: string
+  groupSystem: string
   overview: string
   plugins: string
-  scripts: string
+  activityNav: string
+  telemetryNav: string
+  networkNav: string
+  disksNav: string
   filters: string
-  filtersTitle: string
-  filtersBody: string
-  filtersField: string
-  filtersValue: string
-  filtersSave: string
-  filtersShow: string
-  filtersIdle: string
-  filtersInclude: string
-  filtersExclude: string
-  scriptsTitle: string
-  scriptsBody: string
-  scriptsSource: string
-  scriptsName: string
-  scriptsPrefix: string
-  scriptsCheck: string
-  scriptsDiagnose: string
-  scriptsHighlight: string
-  scriptsComplete: string
-  scriptsSave: string
-  scriptsIdle: string
-  scriptsPresets: string
   tags: string
-  tagsTitle: string
-  tagsBody: string
-  tagsSubject: string
-  tagsReason: string
-  tagsSource: string
-  tagsConfidence: string
-  tagsEvidence: string
-  tagsPacket: string
-  tagsApply: string
-  tagsIdle: string
-  tagsSafety: string
+  scripts: string
   storageNav: string
-  storageTitle: string
-  storageBody: string
-  storageIdle: string
-  storagePending: string
-  storageQuiet: string
-  storagePlugin: string
-  storageUsage: string
-  storageArmed: string
-  storageCrossed: string
-  storageNext: string
-  storageProposal: string
-  storageDeletable: string
-  storageHeld: string
-  storageCaptureFirst: string
-  storageCaptureRepeat: string
-  storageLogFirst: string
-  storageLogRepeat: string
-  storageSave: string
-  storageDeclineCapture: string
-  storageDeclineLogs: string
-  storageRefresh: string
-  storageSelection: string
-  storagePropose: string
-  storageConfirm: string
   service: string
   settings: string
-  navigation: string
+  commandSearch: string
+  commandTitle: string
+  commandPlaceholder: string
+  commandEmpty: string
+  quickLanguage: string
+  quickTheme: string
+  quickNavigate: string
   theme: string
   whiteAcrylic: string
+  whiteAcrylicDesc: string
   blackAcrylic: string
+  blackAcrylicDesc: string
   liquidGlass: string
+  liquidGlassDesc: string
+  themeDefaultNotice: string
   themeUnset: string
   language: string
+  languageHelp: string
   english: string
   chinese: string
+  systemLocaleLabel: string
+  languageAutoNote: string
   close: string
   closeAsk: string
   closeTray: string
   closeExit: string
   closePending: string
+  closeDialogTitle: string
+  dashboardTitle: string
+  dashboardSubtitle: string
+  dashboardCustomize: string
+  dashboardDone: string
+  dashboardReset: string
+  dashboardDensity: string
+  dashboardComfortable: string
+  dashboardCompact: string
+  dashboardRefresh: string
+  dashboardManual: string
+  dashboardExportJson: string
+  dashboardMoveUp: string
+  dashboardMoveDown: string
+  dashboardVisible: string
+  dashboardHidden: string
   dashboardEmpty: string
   widgetsLater: string
+  widgetWorkspace: string
+  widgetModes: string
+  widgetPlugins: string
+  widgetStorage: string
+  widgetService: string
   storage: string
+  selectedRootLabel: string
   run: string
   user: string
+  privilegeLabel: string
+  vaultLabel: string
+  vaultEncrypted: string
+  vaultUnencrypted: string
+  vaultLocked: string
+  vaultUnlocked: string
+  vaultLockAction: string
+  vaultUnlockAction: string
+  vaultPasswordPrompt: string
   pluginsEmpty: string
   serviceDown: string
   officialGui: string
   recovery: string
   onboardingTitle: string
   onboardingBody: string
+  onboardingProgress: string
   locationLabel: string
+  locationHint: string
+  languageSelectStepTitle: string
+  languageSelectStepBody: string
   useLocation: string
   skipLanguage: string
   skipStep: string
   pluginsBody: string
   rescue: string
   rescueBody: string
+  rescueWarning: string
   scopeTitle: string
   scopeBody: string
   rootsLabel: string
@@ -129,288 +133,677 @@ export type Copy = {
   resume: string
   stopCollection: string
   paused: string
+  stopped: string
   collectors: string
   drivers: string
   markers: string
   emptyMarkers: string
   noLossButton: string
   step: string
+  markerSequence: string
+  markerActivity: string
+  markerReason: string
+  markerReleaseDrivers: string
+  pluginsSearch: string
+  pluginsFilterAll: string
+  pluginsFilterImplemented: string
+  pluginsFilterPlanned: string
+  pluginsFilterOptedIn: string
+  pluginsColId: string
+  pluginsColName: string
+  pluginsColPlan: string
+  pluginsColState: string
+  pluginsColPhase: string
+  pluginsColOptIn: string
+  pluginsColGrants: string
+  pluginsColPage: string
+  pluginsOpenPage: string
+  pluginsCountTotal: string
+  pluginsCountImplemented: string
+  pluginsCountRunning: string
+  pluginsCountOptedIn: string
+  pluginsCatalogChartTitle: string
+  pluginsCatalogChartHint: string
+  activityTitle: string
+  activityBody: string
+  activityScopeTitle: string
+  activityCollectorsTitle: string
+  activityExportCsv: string
+  activityExportJson: string
+  telemetryTitle: string
+  telemetryBody: string
+  telemetryHealthAction: string
+  telemetryBudgetAction: string
+  telemetryIdleHint: string
+  telemetryKey: string
+  telemetryValue: string
+  networkTitle: string
+  networkBody: string
+  networkObserve: string
+  networkTopology: string
+  networkPolicy: string
+  networkDiscover: string
+  networkIdleHint: string
+  disksTitle: string
+  disksBody: string
+  disksObserve: string
+  disksSmart: string
+  disksIo: string
+  disksBudget: string
+  disksIdleHint: string
+  disksChartTitle: string
+  filtersTitle: string
+  filtersBody: string
+  filtersField: string
+  filtersValue: string
+  filtersSave: string
+  filtersShow: string
+  filtersIdle: string
+  filtersInclude: string
+  filtersExclude: string
+  filtersKept: string
+  filtersAvoided: string
+  filtersOverhead: string
+  scriptsTitle: string
+  scriptsBody: string
+  scriptsSource: string
+  scriptsName: string
+  scriptsPrefix: string
+  scriptsCheck: string
+  scriptsDiagnose: string
+  scriptsHighlight: string
+  scriptsComplete: string
+  scriptsSave: string
+  scriptsIdle: string
+  scriptsPresets: string
+  tagsTitle: string
+  tagsBody: string
+  tagsSubject: string
+  tagsReason: string
+  tagsSource: string
+  tagsConfidence: string
+  tagsEvidence: string
+  tagsPacket: string
+  tagsKind: string
+  tagsAttribution: string
+  tagsApply: string
+  tagsIdle: string
+  tagsSafety: string
+  storageTitle: string
+  storageBody: string
+  storageIdle: string
+  storagePending: string
+  storageQuiet: string
+  storagePlugin: string
+  storageUsage: string
+  storageArmed: string
+  storageCrossed: string
+  storageNext: string
+  storageProposal: string
+  storageDeletable: string
+  storageHeld: string
+  storageCaptureFirst: string
+  storageCaptureRepeat: string
+  storageLogFirst: string
+  storageLogRepeat: string
+  storageSave: string
+  storageDeclineCapture: string
+  storageDeclineLogs: string
+  storageRefresh: string
+  storageSelection: string
+  storagePropose: string
+  storageConfirm: string
+  storageConfirmDialogTitle: string
+  storageConfirmDialogBody: string
+  storageCancel: string
+  storageChartTitle: string
+  yes: string
+  no: string
+  none: string
+  loading: string
+  errorLabel: string
+  refresh: string
+  honestStateNote: string
 }
 
 const en: Copy = {
   product: 'WinStrata',
-  subtitle: 'Official default GUI',
+  subtitle: 'Official GUI Console',
   skip: 'Skip to Main',
-  overview: 'Overview',
-  plugins: 'Plugins',
-  scripts: 'Scripts',
-  filters: 'Filters',
-  filtersTitle: 'StrataFilter',
-  filtersBody: 'This page does not enable the plugin and does not grant a permission. A command is forwarded only while the filter is already running. Self writes stay suppressed when the plugin is not running.',
-  filtersField: 'Field',
-  filtersValue: 'Value',
-  filtersSave: 'Save rule',
-  filtersShow: 'Show counts',
-  filtersIdle: 'The filter is not running.',
-  filtersInclude: 'Include',
-  filtersExclude: 'Exclude',
-  scriptsTitle: 'StrataScript',
-  scriptsBody: 'This page does not enable the plugin and does not grant a permission. Presets stay empty. A command is forwarded only while the workbench is already running.',
-  scriptsSource: 'Source',
-  scriptsName: 'Script name',
-  scriptsPrefix: 'Completion prefix',
-  scriptsCheck: 'Check presets',
-  scriptsDiagnose: 'Diagnose',
-  scriptsHighlight: 'Highlight',
-  scriptsComplete: 'Complete',
-  scriptsSave: 'Save source',
-  scriptsIdle: 'The workbench is not running.',
-  scriptsPresets: 'Presets',
-  tags: 'Tags',
-  tagsTitle: 'StrataTag',
-  tagsBody: 'This page does not enable the plugin and does not grant a permission. A tag is forwarded only while StrataTag is already running. A missing tag is not a safety conclusion.',
-  tagsSubject: 'Subject',
-  tagsReason: 'Reason',
-  tagsSource: 'Source',
-  tagsConfidence: 'Confidence',
-  tagsEvidence: 'Evidence',
-  tagsPacket: 'Packet id, only for a packet',
-  tagsApply: 'Apply tag',
-  tagsIdle: 'StrataTag is not running.',
-  tagsSafety: 'safety none',
-  storageNav: 'Storage',
-  storageTitle: 'StrataStorage',
-  storageBody: 'This page does not start the plugin and does not grant a permission. Thresholds, a decline, a proposal, and a confirmed deletion stay on the trusted host. A proposal is not a deletion.',
-  storageIdle: 'Storage is not selected.',
-  storagePending: 'A threshold is pending.',
-  storageQuiet: 'No threshold is pending.',
-  storagePlugin: 'The storage program is not running.',
-  storageUsage: 'Usage, captures / logs',
-  storageArmed: 'Armed threshold, captures / logs',
-  storageCrossed: 'Thresholds crossed, captures / logs',
-  storageNext: 'Next warning, captures / logs',
-  storageProposal: 'Proposal',
-  storageDeletable: 'deletable',
-  storageHeld: 'held',
-  storageCaptureFirst: 'Capture first threshold, bytes',
-  storageCaptureRepeat: 'Capture repeat, bytes',
-  storageLogFirst: 'Saved-log first threshold, bytes',
-  storageLogRepeat: 'Saved-log repeat, bytes',
-  storageSave: 'Save thresholds',
-  storageDeclineCapture: 'Decline captures',
-  storageDeclineLogs: 'Decline saved logs',
-  storageRefresh: 'Refresh',
-  storageSelection: 'Selected ids, separated by commas',
-  storagePropose: 'Propose selection',
-  storageConfirm: 'Confirm deletion',
-  service: 'Service',
-  settings: 'Settings',
   navigation: 'Navigation',
+  groupWorkspace: 'Workspace',
+  groupMonitoring: 'Monitoring & Telemetry',
+  groupWorkbench: 'Workbench & Policies',
+  groupSystem: 'System',
+  overview: 'Dashboard',
+  plugins: 'Plugins',
+  activityNav: 'System & Activity',
+  telemetryNav: 'Pulse, Health & Budget',
+  networkNav: 'Network',
+  disksNav: 'Disks & SMART',
+  filters: 'Filters',
+  tags: 'Tags',
+  scripts: 'Scripts',
+  storageNav: 'Storage',
+  service: 'Service & Modes',
+  settings: 'Settings',
+  commandSearch: 'Quick Search',
+  commandTitle: 'Command & Navigation',
+  commandPlaceholder: 'Jump to page, switch theme or language…',
+  commandEmpty: 'No matching routes or actions.',
+  quickLanguage: 'Language',
+  quickTheme: 'Theme',
+  quickNavigate: 'Open',
   theme: 'Theme',
   whiteAcrylic: 'White Acrylic',
+  whiteAcrylicDesc: 'Default light rounded acrylic panels with clean studio contrast.',
   blackAcrylic: 'Black Acrylic',
+  blackAcrylicDesc: 'Dark obsidian frosted panels with high-legibility light ink.',
   liquidGlass: 'Liquid Glass',
-  themeUnset: 'No theme is selected. The initial theme is not confirmed.',
+  liquidGlassDesc: 'Glasswork clear backdrop refraction with SVG rim lens buttons.',
+  themeDefaultNotice: 'Initial default is White Acrylic until you pick and save a preference.',
+  themeUnset: 'No theme preference saved yet; rendering default White Acrylic.',
   language: 'Language',
+  languageHelp: 'Auto-follows Windows display language when unset; explicit choice persists immediately across restarts.',
   english: 'English',
-  chinese: 'Simplified Chinese',
+  chinese: '简体中文',
+  systemLocaleLabel: 'Detected OS locale',
+  languageAutoNote: 'Auto-selected from system locale',
   close: 'When the window closes',
-  closeAsk: 'Ask',
-  closeTray: 'Keep running in the tray',
-  closeExit: 'Exit',
-  closePending: 'Close the window or keep WinStrata in the tray. Exit stops live capture, flushes, and records the gap before the window closes. A driver is released only when this session subscribed one.',
-  dashboardEmpty: 'The dashboard has no widgets.',
-  widgetsLater: 'Widget layout is a later plan. This page does not invent sample charts.',
-  storage: 'Storage',
-  run: 'Run',
+  closeAsk: 'Ask every time',
+  closeTray: 'Keep running in tray',
+  closeExit: 'Exit safely',
+  closePending: 'Close requested. Choose whether to keep WinStrata in the system tray or flush buffers and exit.',
+  closeDialogTitle: 'Window Close Action',
+  dashboardTitle: 'Operations Dashboard',
+  dashboardSubtitle: 'Live host status, real plugin telemetry, and customizable workspace layout.',
+  dashboardCustomize: 'Customize Layout',
+  dashboardDone: 'Finish Editing',
+  dashboardReset: 'Reset Layout',
+  dashboardDensity: 'Density',
+  dashboardComfortable: 'Comfortable',
+  dashboardCompact: 'Compact',
+  dashboardRefresh: 'Refresh',
+  dashboardManual: 'Manual',
+  dashboardExportJson: 'Export JSON',
+  dashboardMoveUp: 'Move Up',
+  dashboardMoveDown: 'Move Down',
+  dashboardVisible: 'Visible',
+  dashboardHidden: 'Hidden',
+  dashboardEmpty: 'Customize which real host widgets appear on your home console.',
+  widgetsLater: 'All numbers below come directly from the trusted local Core/Desktop bridge — zero mock telemetry.',
+  widgetWorkspace: 'Workspace & Vault',
+  widgetModes: 'Capture Modes & Gap Markers',
+  widgetPlugins: 'Official 25-Plugin Matrix',
+  widgetStorage: 'Storage & Retention Guard',
+  widgetService: 'Service IPC & Collectors',
+  storage: 'Storage State',
+  selectedRootLabel: 'Workspace Directory',
+  run: 'Run Mode',
   user: 'User',
+  privilegeLabel: 'Privilege',
+  vaultLabel: 'Vault Encryption',
+  vaultEncrypted: 'Encrypted',
+  vaultUnencrypted: 'Plaintext workspace',
+  vaultLocked: 'Locked',
+  vaultUnlocked: 'Unlocked',
+  vaultLockAction: 'Lock Vault',
+  vaultUnlockAction: 'Unlock Vault',
+  vaultPasswordPrompt: 'Enter vault passphrase',
   pluginsEmpty: 'Plugin reports were not read.',
-  serviceDown: 'The service did not answer.',
-  officialGui: 'This official GUI stays installed.',
-  recovery: 'It is the default and the recovery interface.',
-  onboardingTitle: 'First collection',
-  onboardingBody: 'Choose a real location, the plugins to opt in, and the scope to watch. Opt-in does not start a collector. A missing location is not replaced.',
-  locationLabel: 'Storage location',
-  useLocation: 'Use this location',
-  skipLanguage: 'Skip language',
-  skipStep: 'Skip this step',
-  pluginsBody: 'These choices stay installed. Their collectors are not started from this page.',
-  rescue: 'Rescue',
-  rescueBody: 'Rescue stays out of the batch and remains off until you choose it separately.',
-  scopeTitle: 'Scope',
-  scopeBody: 'Only selected directories, types, processes, software, registry keys, and interfaces are eligible.',
-  rootsLabel: 'Directories, one absolute path per line',
-  typesLabel: 'File extensions, blank for every type',
+  serviceDown: 'Service did not answer.',
+  officialGui: 'Built-in default & recovery GUI',
+  recovery: 'Protected built-in recovery shell.',
+  onboardingTitle: 'First-Launch Setup Wizard',
+  onboardingBody: 'Choose interface language, a real storage root, opted-in plugins, and collection boundaries. A missing path is never silently substituted.',
+  onboardingProgress: 'Step',
+  locationLabel: 'Storage Directory (Absolute Path)',
+  locationHint: 'Example: D:\\WinStrataData — must be on an existing accessible local directory.',
+  languageSelectStepTitle: '1. Select Display Language & Storage Root',
+  languageSelectStepBody: 'Choose Simplified Chinese or English first, then enter your workspace directory.',
+  useLocation: 'Use This Location',
+  skipLanguage: 'Skip Language Choice',
+  skipStep: 'Skip This Step',
+  pluginsBody: 'Batch opt-in updates onboarding preferences only. The GUI never auto-starts collectors or bypasses plugin host permissions.',
+  rescue: 'StrataRescue',
+  rescueBody: 'Rescue stays excluded from batch enablement and remains off unless explicitly chosen.',
+  rescueWarning: 'StrataRescue is restricted and managed separately on the trusted host.',
+  scopeTitle: 'Collection Scope',
+  scopeBody: 'Only selected directories, extensions, processes, software, registry keys, and interfaces are eligible.',
+  rootsLabel: 'Directories (one absolute path per line)',
+  typesLabel: 'File extensions (blank for all types)',
   processesLabel: 'Process names',
   softwareLabel: 'Software names',
   registryLabel: 'Current-user registry keys',
-  interfacesLabel: 'Interfaces',
-  watchProcesses: 'Watch processes under the selected directories',
-  saveScope: 'Save scope',
+  interfacesLabel: 'Network interfaces',
+  watchProcesses: 'Watch processes under selected directories',
+  saveScope: 'Save Scope',
   retentionLabel: 'Retention days',
-  retentionBody: 'Leave this blank for indefinite retention.',
+  retentionBody: 'Leave blank for indefinite retention.',
   bootLabel: 'Start at login',
-  encryptionLabel: 'Encryption',
+  encryptionLabel: 'Enable Encryption',
   encryptionBody: 'Choose encryption before the baseline. It cannot be added after the first record.',
-  encryptionPassword: 'Encryption password',
-  autoLock: 'Auto-lock seconds, 0 to keep it unlocked',
-  mcpLabel: 'Opt in to MCP',
-  baselineTitle: 'Baseline',
-  baselineBody: 'The baseline records file metadata in the selected scope and labels it reconstructed. Software, registry, environment, services, drivers, and tasks are not scanned.',
-  buildBaseline: 'Build the selected baseline',
-  modeTitle: 'Mode',
-  modeBody: 'History and stop flush and record a gap. They ask the service to unload a driver only when this session subscribed one. Pause does not.',
+  encryptionPassword: 'Encryption passphrase',
+  autoLock: 'Auto-lock seconds (0 = stay unlocked)',
+  mcpLabel: 'Opt in to MCP (StrataMCP)',
+  baselineTitle: 'Initial Baseline',
+  baselineBody: 'Builds metadata entries inside your selected scope labeled "reconstructed". Registry, services, drivers, and tasks stay un-scanned here.',
+  buildBaseline: 'Build Selected Baseline',
+  modeTitle: 'Collection Mode & Control',
+  modeBody: 'Switching to History or Stop flushes buffers and records an explicit gap marker; driver release is requested only when subscribed in this session.',
   live: 'Live',
   history: 'History',
   pause: 'Pause',
   resume: 'Resume',
   stopCollection: 'Stop',
   paused: 'Paused',
+  stopped: 'Stopped',
   collectors: 'Collectors',
   drivers: 'Drivers',
-  markers: 'Markers',
-  emptyMarkers: 'No mode markers yet.',
-  noLossButton: 'This page does not invent a loss, a failure, or a paused gap.',
-  step: 'Step',
+  markers: 'Mode & Gap Markers',
+  emptyMarkers: 'No mode markers recorded yet.',
+  noLossButton: 'Loss, failure, and pause gaps are recorded distinctly from real state.',
+  step: 'Current Step',
+  markerSequence: 'Seq',
+  markerActivity: 'Activity',
+  markerReason: 'Reason',
+  markerReleaseDrivers: 'Release Drivers',
+  pluginsSearch: 'Filter by id, name, or plan…',
+  pluginsFilterAll: 'All (25)',
+  pluginsFilterImplemented: 'Implemented',
+  pluginsFilterPlanned: 'Planned (absent)',
+  pluginsFilterOptedIn: 'Opted-In',
+  pluginsColId: 'Plugin ID',
+  pluginsColName: 'Name',
+  pluginsColPlan: 'Plan',
+  pluginsColState: 'Availability',
+  pluginsColPhase: 'Phase',
+  pluginsColOptIn: 'Opt-In',
+  pluginsColGrants: 'Permissions',
+  pluginsColPage: 'View',
+  pluginsOpenPage: 'Open',
+  pluginsCountTotal: 'Total Official',
+  pluginsCountImplemented: 'Ready / Present',
+  pluginsCountRunning: 'Running / Paused',
+  pluginsCountOptedIn: 'Opted-In',
+  pluginsCatalogChartTitle: 'Official Catalog Availability',
+  pluginsCatalogChartHint: 'Live classification from PluginHost::list()',
+  activityTitle: 'System & Activity Observability',
+  activityBody: 'Status and active collection scope for process, services, startup, trace, registry, and environment observers.',
+  activityScopeTitle: 'Configured Scope Targets',
+  activityCollectorsTitle: 'Implemented System Observers (PR 018–023)',
+  activityExportCsv: 'Export CSV',
+  activityExportJson: 'Export JSON',
+  telemetryTitle: 'Pulse, Health & Resource Budget',
+  telemetryBody: 'Inspect hardware/system telemetry (strata.pulse), internal Core bus/scheduler health (strata.health), and budget limits (strata.budget).',
+  telemetryHealthAction: 'Query Health Counters',
+  telemetryBudgetAction: 'Query Budget Status',
+  telemetryIdleHint: 'Start/enable the corresponding plugin via Core host runtime to query live counters. Idle pages do not create plugin directories.',
+  telemetryKey: 'Metric',
+  telemetryValue: 'Observed Value',
+  networkTitle: 'Network Monitoring (StrataNet)',
+  networkBody: 'Observe network interfaces, routing topology, memory-only / tagged-only capture ledger policy, and on-demand local discovery.',
+  networkObserve: 'Observe Network Snapshot',
+  networkTopology: 'Query Topology',
+  networkPolicy: 'Inspect Capture Policy',
+  networkDiscover: 'Run Local Discovery',
+  networkIdleHint: 'StrataNet is currently idle or stopped. No mock packets or fake topology are displayed.',
+  disksTitle: 'Disks, SMART & Write Attribution (StrataDisk)',
+  disksBody: 'Inspect physical disk health, NVMe/ATA SMART telemetry, logical volumes, per-process I/O attribution, and WinStrata vs external write share.',
+  disksObserve: 'Observe Drives & Volumes',
+  disksSmart: 'Query SMART Health',
+  disksIo: 'Query Process I/O',
+  disksBudget: 'Query Disk Budget',
+  disksIdleHint: 'StrataDisk is currently idle or stopped. Unsupported / privilege-denied SMART counters remain explicitly marked null.',
+  disksChartTitle: 'Volume Capacity Breakdown',
+  filtersTitle: 'StrataFilter Rules',
+  filtersBody: 'Configure live capture filter rules without auto-enabling the plugin. Self-writes stay suppressed when idle.',
+  filtersField: 'Match Field',
+  filtersValue: 'Match Value',
+  filtersSave: 'Save Filter Rule',
+  filtersShow: 'Show Counters',
+  filtersIdle: 'Filter not running',
+  filtersInclude: 'Include',
+  filtersExclude: 'Exclude',
+  filtersKept: 'Kept',
+  filtersAvoided: 'Avoided',
+  filtersOverhead: 'Overhead',
+  scriptsTitle: 'StrataScript Workbench',
+  scriptsBody: 'Edit, diagnose, syntax-highlight, and complete Python, JavaScript, and TypeScript scripts cleanly on the trusted runtime. Built-in presets stay empty.',
+  scriptsSource: 'Script Source',
+  scriptsName: 'Script Name',
+  scriptsPrefix: 'Completion Prefix',
+  scriptsCheck: 'Check Presets',
+  scriptsDiagnose: 'Diagnose',
+  scriptsHighlight: 'Highlight',
+  scriptsComplete: 'Complete',
+  scriptsSave: 'Save Source',
+  scriptsIdle: 'Workbench not running',
+  scriptsPresets: 'Presets',
+  tagsTitle: 'StrataTag Attribution',
+  tagsBody: 'Attach explicit attribution tags with evidence to events, packets, files, or processes. Absence of a tag is never treated as safety.',
+  tagsSubject: 'Subject',
+  tagsReason: 'Reason',
+  tagsSource: 'Source',
+  tagsConfidence: 'Confidence',
+  tagsEvidence: 'Evidence',
+  tagsPacket: 'Packet ID (only when kind = packet)',
+  tagsKind: 'Target Kind',
+  tagsAttribution: 'Attribution Basis',
+  tagsApply: 'Apply Tag',
+  tagsIdle: 'StrataTag not running',
+  tagsSafety: 'safety none',
+  storageTitle: 'StrataStorage Capacity & Retention',
+  storageBody: 'Configure capture & saved-log warning thresholds, review cleanup proposals, and require explicit confirmation on the trusted host before deletion.',
+  storageIdle: 'Storage not selected',
+  storagePending: 'Threshold Pending',
+  storageQuiet: 'Within Thresholds',
+  storagePlugin: 'Storage program idle',
+  storageUsage: 'Current Usage (Captures / Logs)',
+  storageArmed: 'Armed Threshold (Captures / Logs)',
+  storageCrossed: 'Crossed Count (Captures / Logs)',
+  storageNext: 'Next Warning (Captures / Logs)',
+  storageProposal: 'Active Proposal',
+  storageDeletable: 'Deletable',
+  storageHeld: 'Held',
+  storageCaptureFirst: 'Capture first threshold (bytes)',
+  storageCaptureRepeat: 'Capture repeat step (bytes)',
+  storageLogFirst: 'Saved-log first threshold (bytes)',
+  storageLogRepeat: 'Saved-log repeat step (bytes)',
+  storageSave: 'Save Thresholds',
+  storageDeclineCapture: 'Decline Capture Alert',
+  storageDeclineLogs: 'Decline Log Alert',
+  storageRefresh: 'Refresh Status',
+  storageSelection: 'Selected IDs (comma-separated)',
+  storagePropose: 'Propose Cleanup Scope',
+  storageConfirm: 'Confirm Deletion',
+  storageConfirmDialogTitle: 'Confirm Trusted Host Deletion',
+  storageConfirmDialogBody: 'Proposals never delete data automatically. Confirm permanent deletion of the reviewed proposal?',
+  storageCancel: 'Cancel',
+  storageChartTitle: 'Storage Usage vs Armed Thresholds',
+  yes: 'Yes',
+  no: 'No',
+  none: 'None',
+  loading: 'Loading…',
+  errorLabel: 'Error',
+  refresh: 'Refresh',
+  honestStateNote: 'Real host state — features awaiting later implementation plans report honest absent/idle status.',
 }
 
 const zh: Copy = {
   product: 'WinStrata',
-  subtitle: '官方默认界面',
+  subtitle: '官方控制台',
   skip: '跳到主内容',
-  overview: '概览',
-  plugins: '插件',
-  scripts: '脚本',
-  filters: '过滤',
-  filtersTitle: 'StrataFilter',
-  filtersBody: '此页不启用插件，也不授予权限。只有过滤器已经在运行时，命令才会被转发。插件没有运行时，自身写入仍然被抑制。',
-  filtersField: '字段',
-  filtersValue: '值',
-  filtersSave: '保存规则',
-  filtersShow: '查看计数',
-  filtersIdle: '过滤器没有在运行。',
-  filtersInclude: '包含',
-  filtersExclude: '排除',
-  scriptsTitle: 'StrataScript',
-  scriptsBody: '此页不启用插件，也不授予权限。预设保持为空。只有工作台已经在运行时，命令才会被转发。',
-  scriptsSource: '源码',
-  scriptsName: '脚本名',
-  scriptsPrefix: '补全前缀',
-  scriptsCheck: '检查预设',
-  scriptsDiagnose: '诊断',
-  scriptsHighlight: '着色',
-  scriptsComplete: '补全',
-  scriptsSave: '保存源码',
-  scriptsIdle: '工作台没有在运行。',
-  scriptsPresets: '预设',
-  tags: '标记',
-  tagsTitle: 'StrataTag',
-  tagsBody: '此页不启用插件，也不授予权限。只有 StrataTag 已经在运行时，标记才会被转发。没有标记不是安全结论。',
-  tagsSubject: '对象',
-  tagsReason: '原因',
-  tagsSource: '来源',
-  tagsConfidence: '置信',
-  tagsEvidence: '依据',
-  tagsPacket: '报文编号，仅用于报文',
-  tagsApply: '提交标记',
-  tagsIdle: 'StrataTag 没有在运行。',
-  tagsSafety: 'safety none',
-  storageNav: '存储',
-  storageTitle: 'StrataStorage',
-  storageBody: '此页不启动插件，也不授予权限。阈值、拒绝、提案和确认后的删除都留在受信任宿主。提案不是删除。',
-  storageIdle: '尚未选择存储。',
-  storagePending: '有阈值正在等待。',
-  storageQuiet: '没有阈值正在等待。',
-  storagePlugin: '存储程序没有在运行。',
-  storageUsage: '用量，捕获 / 日志',
-  storageArmed: '当前阈值，捕获 / 日志',
-  storageCrossed: '已越过的阈值数，捕获 / 日志',
-  storageNext: '下次警告，捕获 / 日志',
-  storageProposal: '提案',
-  storageDeletable: '可删除',
-  storageHeld: '保留',
-  storageCaptureFirst: '捕获首次阈值，字节',
-  storageCaptureRepeat: '捕获重复步长，字节',
-  storageLogFirst: '已保存日志首次阈值，字节',
-  storageLogRepeat: '已保存日志重复步长，字节',
-  storageSave: '保存阈值',
-  storageDeclineCapture: '拒绝捕获警告',
-  storageDeclineLogs: '拒绝日志警告',
-  storageRefresh: '刷新',
-  storageSelection: '选中的编号，用逗号分隔',
-  storagePropose: '提出所选范围',
-  storageConfirm: '确认删除',
-  service: '服务',
-  settings: '设置',
-  navigation: '导航',
-  theme: '主题',
+  navigation: '功能导航',
+  groupWorkspace: '工作台概览',
+  groupMonitoring: '系统监测与遥测',
+  groupWorkbench: '策略与分析工具',
+  groupSystem: '系统管理',
+  overview: '仪表盘概览',
+  plugins: '插件中心',
+  activityNav: '系统与活动',
+  telemetryNav: '性能、自检与预算',
+  networkNav: '网络监测',
+  disksNav: '磁盘与健康 (SMART)',
+  filters: '过滤规则',
+  tags: '标记标注',
+  scripts: '脚本工作台',
+  storageNav: '存储与清理',
+  service: '服务与模式',
+  settings: '设置与外观',
+  commandSearch: '快捷搜索',
+  commandTitle: '快捷导航与命令面板',
+  commandPlaceholder: '搜索页面路由、切换主题或语言…',
+  commandEmpty: '没有匹配的页面或操作。',
+  quickLanguage: '切换语言',
+  quickTheme: '切换主题',
+  quickNavigate: '打开',
+  theme: '外观主题',
   whiteAcrylic: '白色圆角亚克力',
+  whiteAcrylicDesc: '默认初始主题：明亮通透的浅色磨砂面板，清晰稳定。',
   blackAcrylic: '黑色圆角亚克力',
+  blackAcrylicDesc: '深邃暗夜磨砂面板，高对比度文字与暗色调边界。',
   liquidGlass: '液态玻璃',
-  themeUnset: '尚未选择主题。初始主题未经确认。',
-  language: '语言',
-  english: '英文',
+  liquidGlassDesc: 'Glasswork 光学折射质感与边缘高光透镜按钮。',
+  themeDefaultNotice: '默认使用白色圆角亚克力；点击任一主题卡片即可保存持久化偏好。',
+  themeUnset: '尚未手动保存主题偏好；当前按默认“白色圆角亚克力”渲染。',
+  language: '显示语言',
+  languageHelp: '未指定时自动跟随操作系统区域语言（中文 Windows 默认打开即简体中文）；手动切换后立即持久化并同步引导记录。',
+  english: 'English',
   chinese: '简体中文',
-  close: '关闭窗口时',
-  closeAsk: '询问',
-  closeTray: '继续留在托盘',
-  closeExit: '退出',
-  closePending: '关闭窗口，或让 WinStrata 留在托盘。退出会先停止实时采集、落盘并记录缺口，然后关闭窗口。只有这个会话实际订阅了驱动时才会释放。',
-  dashboardEmpty: '仪表盘没有小组件。',
-  widgetsLater: '小组件布局属于后续计划。此页不编造示例图表。',
-  storage: '存储',
-  run: '运行',
-  user: '用户',
-  pluginsEmpty: '没有读到插件报告。',
-  serviceDown: '服务没有应答。',
-  officialGui: '这个官方界面保持安装。',
-  recovery: '它是默认界面，也是恢复界面。',
-  onboardingTitle: '首次采集',
-  onboardingBody: '选择真实的位置、要启用的插件和监视范围。启用选择不会启动采集器。缺失的位置不会被替换。',
-  locationLabel: '存储位置',
-  useLocation: '使用这个位置',
-  skipLanguage: '跳过语言',
-  skipStep: '跳过这一步',
-  pluginsBody: '这些身份保持安装。此页不会启动它们的采集器。',
-  rescue: '救援',
-  rescueBody: '救援不进入批量启用，除非单独选择，否则保持关闭。',
-  scopeTitle: '范围',
-  scopeBody: '只有选中的目录、类型、进程、软件、注册表键和接口才会进入记录。',
-  rootsLabel: '目录，每行一个绝对路径',
-  typesLabel: '文件扩展名，留空表示全部类型',
-  processesLabel: '进程名',
-  softwareLabel: '软件名',
-  registryLabel: '当前用户的注册表键',
-  interfacesLabel: '接口',
-  watchProcesses: '监视所选目录下的进程',
-  saveScope: '保存范围',
-  retentionLabel: '保留天数',
-  retentionBody: '留空表示无限期保留。',
-  bootLabel: '登录时启动',
-  encryptionLabel: '加密',
-  encryptionBody: '请在基线之前选择加密。第一条记录写入后不能再补上。',
-  encryptionPassword: '加密口令',
-  autoLock: '自动锁定秒数，0 表示不自动锁定',
-  mcpLabel: '启用 MCP',
-  baselineTitle: '基线',
-  baselineBody: '基线只记录所选范围内的文件元数据，并标记为重建。软件、注册表、环境、服务、驱动和任务不会扫描。',
-  buildBaseline: '建立所选基线',
-  modeTitle: '模式',
-  modeBody: '历史和停止会落盘并记录缺口。只有这个会话订阅了驱动时，才会要求服务卸载。暂停不会。',
-  live: '实时',
-  history: '历史',
-  pause: '暂停',
-  resume: '继续',
-  stopCollection: '停止',
+  systemLocaleLabel: '检测到系统语言区域',
+  languageAutoNote: '已自动匹配系统语言',
+  close: '关闭窗口时行为',
+  closeAsk: '每次询问',
+  closeTray: '最小化到系统托盘继续运行',
+  closeExit: '安全落盘并完全退出',
+  closePending: '收到关闭窗口请求。请选择留在系统托盘运行，或立即落盘记录缺口后安全退出。',
+  closeDialogTitle: '确认关闭方式',
+  dashboardTitle: '运行监控仪表盘',
+  dashboardSubtitle: '实时显示本地宿主状态、25 个官方插件就绪度与可自定义卡片布局。',
+  dashboardCustomize: '自定义布局',
+  dashboardDone: '完成编辑',
+  dashboardReset: '重置默认布局',
+  dashboardDensity: '界面密度',
+  dashboardComfortable: '舒适',
+  dashboardCompact: '紧凑',
+  dashboardRefresh: '轮询频率',
+  dashboardManual: '仅手动',
+  dashboardExportJson: '导出状态 JSON',
+  dashboardMoveUp: '上移',
+  dashboardMoveDown: '下移',
+  dashboardVisible: '已显示',
+  dashboardHidden: '已隐藏',
+  dashboardEmpty: '可自由调整各真实数据卡片的显示/隐藏、排列顺序、紧凑度与刷新间隔。',
+  widgetsLater: '所有指标均来自受信任本地 Core / Desktop 桥接真实状态，绝不编造虚假数据或模拟图表。',
+  widgetWorkspace: '工作区与保险库状态',
+  widgetModes: '采集模式与缺口标记',
+  widgetPlugins: '官方插件目录统计',
+  widgetStorage: '存储空间与阈值告警',
+  widgetService: '系统服务 IPC 与采集器',
+  storage: '存储状态',
+  selectedRootLabel: '当前工作区路径',
+  run: '运行模式',
+  user: '当前用户',
+  privilegeLabel: '运行权限',
+  vaultLabel: '保险库加密',
+  vaultEncrypted: '已启用加密',
+  vaultUnencrypted: '未加密工作区',
+  vaultLocked: '已锁定',
+  vaultUnlocked: '已解锁',
+  vaultLockAction: '立即锁定',
+  vaultUnlockAction: '解锁保险库',
+  vaultPasswordPrompt: '输入保险库解密口令',
+  pluginsEmpty: '未读取到插件状态报告。',
+  serviceDown: '后台服务未连接或未配置。',
+  officialGui: '内置官方默认界面（兼具恢复界面职责）',
+  recovery: '受保护的内置恢复外壳。',
+  onboardingTitle: '首次启动初始化向导',
+  onboardingBody: '按步骤选择显示语言、真实存储目录、预选插件与监测范围。缺失的路径不会被悄悄替换为其它盘符。',
+  onboardingProgress: '进度',
+  locationLabel: '存储根目录（绝对路径）',
+  locationHint: '例如：D:\\WinStrataData —— 必须位于真实存在且可访问的目录中。',
+  languageSelectStepTitle: '第 1 步：选择界面语言与数据存储位置',
+  languageSelectStepBody: '请先确认简体中文或英文界面，然后输入要使用的工作区目录路径。',
+  useLocation: '使用此存储位置',
+  skipLanguage: '跳过语言选择',
+  skipStep: '跳过此步',
+  pluginsBody: '此处的勾选仅记录启用意向，页面不会越权替你启动采集器或授予系统权限。',
+  rescue: 'StrataRescue（救援通道）',
+  rescueBody: '救援模块不参与批量启用，除非在此单独开启否则始终保持关闭。',
+  rescueWarning: 'StrataRescue 属于高敏受限通道，必须在受信任宿主中单独授权。',
+  scopeTitle: '采集与监视范围',
+  scopeBody: '只有列入以下范围的目录、文件类型、进程、软件、注册表键和网络接口才允许被记录。',
+  rootsLabel: '监视目录（每行一个绝对路径）',
+  typesLabel: '文件扩展名过滤（留空表示全部类型）',
+  processesLabel: '进程名称过滤',
+  softwareLabel: '软件名称过滤',
+  registryLabel: '当前用户注册表键 (HKCU)',
+  interfacesLabel: '网络接口范围',
+  watchProcesses: '监视上述选定目录下的进程活动',
+  saveScope: '保存范围设置',
+  retentionLabel: '数据保留天数',
+  retentionBody: '留空代表无限期保留。',
+  bootLabel: '系统登录时自动启动',
+  encryptionLabel: '启用工作区加密',
+  encryptionBody: '加密必须在建立首条基线记录前开启；写入记录后不可事后追加。',
+  encryptionPassword: '设置加密口令',
+  autoLock: '自动锁定秒数（填 0 表示保持解锁）',
+  mcpLabel: '启用本地 MCP 接入 (StrataMCP)',
+  baselineTitle: '建立初始基线快照',
+  baselineBody: '仅扫描已选定范围内的文件元数据并标记为 reconstructed；软件、注册表、服务与驱动不会在此全盘扫描。',
+  buildBaseline: '建立所选范围基线',
+  modeTitle: '采集模式切换与控制',
+  modeBody: '切换到历史或停止会主动落盘并记录明确缺口；仅当本会话订阅过内核驱动时才会请求卸载。暂停保留上下文。',
+  live: '实时监控',
+  history: '历史回放',
+  pause: '暂停采集',
+  resume: '恢复采集',
+  stopCollection: '停止监控',
   paused: '已暂停',
-  collectors: '采集器',
-  drivers: '驱动',
-  markers: '标记',
-  emptyMarkers: '还没有模式标记。',
-  noLossButton: '此页不会编造丢失、失败或暂停缺口。',
-  step: '步骤',
+  stopped: '已停止',
+  collectors: '采集器状态',
+  drivers: '驱动状态',
+  markers: '模式切换与缺口记录',
+  emptyMarkers: '暂未产生模式切换或缺口标记。',
+  noLossButton: '丢失、故障与暂停缺口均与真实状态严格区分记录。',
+  step: '当前步骤',
+  markerSequence: '序号',
+  markerActivity: '动作',
+  markerReason: '原因',
+  markerReleaseDrivers: '是否释放驱动',
+  pluginsSearch: '按插件 ID、名称或计划号筛选…',
+  pluginsFilterAll: '全部官方插件 (25)',
+  pluginsFilterImplemented: '已落地实现',
+  pluginsFilterPlanned: '待后续计划实现',
+  pluginsFilterOptedIn: '已纳入意向',
+  pluginsColId: '插件标识',
+  pluginsColName: '名称',
+  pluginsColPlan: '计划',
+  pluginsColState: '可用状态',
+  pluginsColPhase: '运行阶段',
+  pluginsColOptIn: '意向开关',
+  pluginsColGrants: '权限状态',
+  pluginsColPage: '专属页面',
+  pluginsOpenPage: '进入',
+  pluginsCountTotal: '官方插件总数',
+  pluginsCountImplemented: '可观测 / 已存在',
+  pluginsCountRunning: '运行 / 暂停中',
+  pluginsCountOptedIn: '已加入启用意向',
+  pluginsCatalogChartTitle: '官方 25 插件就绪分布',
+  pluginsCatalogChartHint: '基于 PluginHost::list() 实时统计',
+  activityTitle: '系统与活动监测总览',
+  activityBody: '汇总进程树、系统服务与驱动、启动项、文件变更追溯、注册表与环境变量采集器状态及当前监视范围。',
+  activityScopeTitle: '当前生效范围矩阵',
+  activityCollectorsTitle: '已落地系统采集器 (PR 018–023)',
+  activityExportCsv: '导出 CSV',
+  activityExportJson: '导出 JSON',
+  telemetryTitle: '性能脉搏、自检诊断与资源预算',
+  telemetryBody: '查看硬件/系统遥测 (strata.pulse)、Core 总线与调度器自检计数 (strata.health) 及资源限额调节 (strata.budget)。',
+  telemetryHealthAction: '查询健康诊断快照',
+  telemetryBudgetAction: '查询预算调节状态',
+  telemetryIdleHint: '请先在选定存储后由受信任运行时启动对应插件；未运行时页面诚实显示空闲且不会提前创建插件目录。',
+  telemetryKey: '指标键',
+  telemetryValue: '观测值',
+  networkTitle: '网络监测与抓包策略 (StrataNet)',
+  networkBody: '观测本机接口流量、路由与 ARP 拓扑、仅内存/仅风险标记落盘策略及按需局域网发现。',
+  networkObserve: '刷新网络快照',
+  networkTopology: '查询拓扑状态',
+  networkPolicy: '查看抓包留存策略',
+  networkDiscover: '执行局域网发现',
+  networkIdleHint: 'StrataNet 当前处于空闲或未启动状态，页面不展示模拟报文或虚假拓扑。',
+  disksTitle: '磁盘健康、SMART 与写入归因 (StrataDisk)',
+  disksBody: '查看物理磁盘健康度、NVMe/ATA SMART 指标、逻辑卷空间、进程 I/O 排行及 WinStrata 自身与外部写入区分。',
+  disksObserve: '刷新磁盘与卷信息',
+  disksSmart: '查询 SMART 健康',
+  disksIo: '查询进程 I/O 归因',
+  disksBudget: '查询磁盘预算状态',
+  disksIdleHint: 'StrataDisk 当前未运行；对无权访问或硬件不支持的 SMART 指标将诚实显示 unsupported / null。',
+  disksChartTitle: '逻辑卷空间使用分布',
+  filtersTitle: 'StrataFilter 过滤规则',
+  filtersBody: '为正在运行的过滤器配置包含/排除规则并读取真实过滤计数；插件空闲时不会越权启用，且抑制自写事件。',
+  filtersField: '匹配字段',
+  filtersValue: '规则值',
+  filtersSave: '下发保存规则',
+  filtersShow: '刷新过滤计数',
+  filtersIdle: '过滤器未运行',
+  filtersInclude: '包含 (Include)',
+  filtersExclude: '排除 (Exclude)',
+  filtersKept: '已保留事件',
+  filtersAvoided: '已过滤规避',
+  filtersOverhead: '自写抑制/开销',
+  scriptsTitle: 'StrataScript 脚本工作台',
+  scriptsBody: '支持 Python / JavaScript / TypeScript 三语脚本编辑、语法诊断、词法高亮与补全；官方内置预设保持为空。',
+  scriptsSource: '脚本源码',
+  scriptsName: '脚本名称',
+  scriptsPrefix: '补全前缀',
+  scriptsCheck: '检查预设状态',
+  scriptsDiagnose: '语法诊断',
+  scriptsHighlight: '高亮分析',
+  scriptsComplete: '触发补全',
+  scriptsSave: '保存源码',
+  scriptsIdle: '工作台未运行',
+  scriptsPresets: '预设数',
+  tagsTitle: 'StrataTag 归因标记',
+  tagsBody: '为事件、报文、文件或进程附带证据依据的人工标记；未被打标绝不代表系统将其判定为安全。',
+  tagsSubject: '标记对象',
+  tagsReason: '标记原因',
+  tagsSource: '判定来源',
+  tagsConfidence: '置信度',
+  tagsEvidence: '支撑证据',
+  tagsPacket: '报文编号（仅对象类型为 packet 时填写）',
+  tagsKind: '对象类型',
+  tagsAttribution: '归因依据',
+  tagsApply: '提交标记',
+  tagsIdle: 'StrataTag 未运行',
+  tagsSafety: '安全结论: 无 (safety none)',
+  storageTitle: 'StrataStorage 容量警戒与清理确认',
+  storageBody: '配置捕获与日志告警阶梯阈值，审核清理提案并在受信任宿主完成二次确认；提案本身不会删除任何数据。',
+  storageIdle: '尚未选择存储目录',
+  storagePending: '有阈值待处理',
+  storageQuiet: '容量正常',
+  storagePlugin: '存储插件未运行',
+  storageUsage: '当前用量（捕获 / 已保存日志）',
+  storageArmed: '生效阈值（捕获 / 已保存日志）',
+  storageCrossed: '已越过次数（捕获 / 已保存日志）',
+  storageNext: '下次告警点（捕获 / 已保存日志）',
+  storageProposal: '当前清理提案',
+  storageDeletable: '可删除项',
+  storageHeld: '受保护保留项',
+  storageCaptureFirst: '捕获首次告警阈值（字节）',
+  storageCaptureRepeat: '捕获重复告警步长（字节）',
+  storageLogFirst: '日志首次告警阈值（字节）',
+  storageLogRepeat: '日志重复告警步长（字节）',
+  storageSave: '保存阈值策略',
+  storageDeclineCapture: '暂不清理捕获',
+  storageDeclineLogs: '暂不清理日志',
+  storageRefresh: '刷新容量状态',
+  storageSelection: '待评估对象 ID（英文逗号分隔）',
+  storagePropose: '生成清理提案',
+  storageConfirm: '确认执行删除',
+  storageConfirmDialogTitle: '受信任宿主二次删除确认',
+  storageConfirmDialogBody: '提案阶段不会删除任何文件。确认立即向受信任宿主提交最终删除指令吗？',
+  storageCancel: '取消',
+  storageChartTitle: '存储用量与生效阈值对比',
+  yes: '是',
+  no: '否',
+  none: '无',
+  loading: '加载中…',
+  errorLabel: '错误',
+  refresh: '刷新',
+  honestStateNote: '真实宿主状态 —— 尚未进入当前版本实施的后续计划插件将明确标注待实现状态。',
 }
 
-export function copyFor(language: Language | null): Copy {
-  return language === 'zh-CN' ? zh : en
+export function resolveLanguage(
+  language: Language | null | undefined,
+  systemLocale?: string | null,
+): Language {
+  if (language === 'zh-CN' || language === 'en') return language
+  const candidate = systemLocale ?? (typeof navigator !== 'undefined' ? navigator.language : '')
+  if (candidate && candidate.toLowerCase().startsWith('zh')) return 'zh-CN'
+  return 'en'
+}
+
+export function copyFor(language: Language | null | undefined, systemLocale?: string | null): Copy {
+  return resolveLanguage(language, systemLocale) === 'zh-CN' ? zh : en
 }

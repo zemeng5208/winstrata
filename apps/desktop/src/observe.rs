@@ -7,8 +7,14 @@ use winstrata_service::{Endpoint, GuiClient, Privilege, current_privilege};
 pub struct PluginView {
     pub id: String,
     pub name: String,
+    pub plan: u16,
+    pub kind: String,
+    pub phase: String,
     pub availability: String,
     pub enabled: bool,
+    pub grants: Vec<String>,
+    pub pending: Vec<String>,
+    pub pid: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,10 +95,19 @@ fn core_view(core: &mut Core) -> Observation {
                 .list()
                 .into_iter()
                 .map(|report| PluginView {
+                    plan: OFFICIAL
+                        .iter()
+                        .find(|official| official.id == report.id)
+                        .map_or(0, |official| official.plan),
                     id: report.id,
                     name: report.name,
+                    kind: report.kind,
+                    phase: report.phase,
                     availability: report.availability,
                     enabled: report.enabled,
+                    grants: report.grants,
+                    pending: report.pending,
+                    pid: report.pid,
                 })
                 .collect(),
             None => official_views("not_observed"),
@@ -116,8 +131,14 @@ fn official_views(availability: &str) -> Vec<PluginView> {
         .map(|plugin| PluginView {
             id: plugin.id.to_owned(),
             name: plugin.name.to_owned(),
+            plan: plugin.plan,
+            kind: "builtin".to_owned(),
+            phase: "stopped".to_owned(),
             availability: availability.to_owned(),
             enabled: false,
+            grants: Vec::new(),
+            pending: Vec::new(),
+            pid: None,
         })
         .collect()
 }

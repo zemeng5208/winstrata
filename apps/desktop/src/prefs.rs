@@ -40,12 +40,60 @@ pub enum ClosePreference {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DashboardLayout {
+    pub widgets: Vec<String>,
+    pub hidden: Vec<String>,
+    pub density: String,
+    pub refresh_ms: u32,
+}
+
+impl DashboardLayout {
+    pub fn validate(&self) -> io::Result<()> {
+        if self.widgets.len() > 16 || self.hidden.len() > 16 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "dashboard widget list exceeds limit",
+            ));
+        }
+        for id in self.widgets.iter().chain(self.hidden.iter()) {
+            if id.is_empty()
+                || id.len() > 48
+                || !id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid dashboard widget identifier",
+                ));
+            }
+        }
+        if !matches!(self.density.as_str(), "comfortable" | "compact") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid dashboard density",
+            ));
+        }
+        if !matches!(self.refresh_ms, 0 | 1000 | 2000 | 5000 | 10000) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid dashboard refresh interval",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
     version: u32,
     theme: Option<Theme>,
     language: Option<Language>,
     close: Option<ClosePreference>,
+    #[serde(default)]
+    dashboard: Option<DashboardLayout>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +101,7 @@ pub struct Preferences {
     pub theme: Option<Theme>,
     pub language: Option<Language>,
     pub close: Option<ClosePreference>,
+    pub dashboard: Option<DashboardLayout>,
 }
 
 impl Default for Preferences {
@@ -61,6 +110,7 @@ impl Default for Preferences {
             theme: None,
             language: None,
             close: None,
+            dashboard: None,
         }
     }
 }
@@ -72,7 +122,7 @@ impl Preferences {
             return Ok(Self::default());
         }
         let bytes = fs::read(&path)?;
-        if bytes.len() > 4096 {
+        if bytes.len() > 8192 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "gui preference is too large"));
         }
         let stored: Stored = serde_json::from_slice(&bytes).map_err(|error| {
@@ -84,10 +134,14 @@ impl Preferences {
                 "gui preference version is not 1",
             ));
         }
+        if let Some(dashboard) = &stored.dashboard {
+            dashboard.validate()?;
+        }
         Ok(Self {
             theme: stored.theme,
             language: stored.language,
             close: stored.close,
+            dashboard: stored.dashboard,
         })
     }
 
@@ -98,11 +152,15 @@ impl Preferences {
             use std::os::unix::fs::PermissionsExt;
             let _ = fs::set_permissions(directory, fs::Permissions::from_mode(0o700));
         }
+        if let Some(dashboard) = &self.dashboard {
+            dashboard.validate()?;
+        }
         let stored = Stored {
             version: 1,
             theme: self.theme,
             language: self.language,
             close: self.close,
+            dashboard: self.dashboard.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -187,6 +245,46 @@ pub fn format_tray_tip(status_json: &str) -> String {
         (true, false) => "WinStrata — storage pending: capture".to_owned(),
         (false, true) => "WinStrata — storage pending: logs".to_owned(),
         (false, false) => "WinStrata".to_owned(),
+    }
+}
+
+/// 检测宿主机默认语言区域标签（如 `zh-CN` 或 `en-US`）。
+pub fn system_locale() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+
+        let mut buffer = [0u16; 85];
+        let written = unsafe { GetUserDefaultLocaleName(buffer.as_mut_ptr(), buffer.len() as i32) };
+        if written <= 1 {
+            return None;
+        }
+        let len = usize::try_from(written - 1).ok()?;
+        let text = std::ffi::OsString::from_wide(&buffer[..len])
+            .to_string_lossy()
+            .trim()
+            .to_owned();
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    }
+    #[cfg(unix)]
+    {
+        for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            let Ok(raw) = std::env::var(key) else {
+                continue;
+            };
+            let trimmed = raw.trim();
+            if trimmed.is_empty() || trimmed == "C" || trimmed == "POSIX" {
+                continue;
+            }
+            let base = trimmed.split(['.', '@']).next().unwrap_or(trimmed);
+            return Some(base.replace('_', "-"));
+        }
+        None
     }
 }
 

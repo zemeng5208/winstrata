@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import coreHtml from '../vendor/ui-moments/gallery/originals/index.html'
-import { originalLoaders, originalMarkup } from '../vendor/ui-moments/gallery/loaders/originals.mjs'
+import { originalLoaders } from '../vendor/ui-moments/gallery/loaders/originals.mjs'
 import { mountInk } from './ink-switch.js'
 
 function between(source: string, start: string, end: string) {
@@ -8,17 +8,6 @@ function between(source: string, start: string, end: string) {
   const to = source.indexOf(end, from + start.length)
   if (from < 0 || to < 0) throw new Error(start)
   return source.slice(from + start.length, to)
-}
-
-function inkCss() {
-  // 阴影根里 :host 承接上游写在 :root 上的令牌，避免改掉 shadcn 外壳的 data-theme。
-  return [
-    between(coreHtml, '/* standalone:theme */', '/* /standalone:theme */'),
-    between(coreHtml, '/* standalone:ink-switch-style */', '/* /standalone:ink-switch-style */'),
-    between(coreHtml, '/* standalone:reduced-motion */', '/* /standalone:reduced-motion */'),
-    'button { cursor: pointer; -webkit-tap-highlight-color: transparent; }',
-    ':focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }',
-  ].join('\n').replaceAll(':root', ':host')
 }
 
 function inkButton() {
@@ -48,7 +37,8 @@ export function InkSwitch({
     if (!node) return
     const shadow = node.shadowRoot ?? node.attachShadow({ mode: 'open' })
     if (shadow.childNodes.length > 0) return
-    shadow.innerHTML = `<style>${inkCss()}</style>${inkButton()}`
+    // External stylesheet satisfies CSP style-src 'self' without 'unsafe-inline'.
+    shadow.innerHTML = `<link rel="stylesheet" href="./moments.css">${inkButton()}`
     const ink = shadow.querySelector<HTMLButtonElement>('.ink')
     ink?.addEventListener('change', () => {
       onChangeRef.current(ink.getAttribute('aria-checked') === 'true')
@@ -69,12 +59,34 @@ export function InkSwitch({
 }
 
 export function SignalReturn({ dark, label }: { dark: boolean; label: string }) {
+  const host = useRef<HTMLDivElement>(null)
   const item = originalLoaders.find((entry: { key: string }) => entry.key === 'signal-return')
+
+  useEffect(() => {
+    const node = host.current
+    if (!node || !item) return
+    const shadow = node.shadowRoot ?? node.attachShadow({ mode: 'open' })
+    if (shadow.childNodes.length === 0) {
+      // Reuse upstream structure and external stylesheet without an inline style element or attribute.
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = './moments.css'
+      const rootSpan = document.createElement('span')
+      rootSpan.className = item.className
+      for (const part of item.parts) {
+        const partSpan = document.createElement('span')
+        partSpan.className = part
+        rootSpan.append(partSpan)
+      }
+      shadow.append(link, rootSpan)
+    }
+    const rootSpan = shadow.querySelector<HTMLElement>(`.${item.className}`)
+    if (!rootSpan) return
+    rootSpan.style.setProperty('--size', `${item.defaults.size}px`)
+    rootSpan.style.setProperty('--color', dark ? item.darkColor : item.defaults.color)
+    rootSpan.style.setProperty('--period', `${item.defaults.speed}s`)
+  }, [dark, item])
+
   if (!item) return null
-  const markup = originalMarkup(item, {
-    size: item.defaults.size,
-    color: dark ? item.darkColor : item.defaults.color,
-    speed: item.defaults.speed,
-  })
-  return <div role='status' aria-label={label} dangerouslySetInnerHTML={{ __html: markup }} />
+  return <div ref={host} role='status' aria-label={label} />
 }

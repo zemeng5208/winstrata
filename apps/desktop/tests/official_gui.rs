@@ -760,3 +760,211 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn language_selection_persists_across_set_language_and_choose_location() {
+    let root = scratch("lang-persist");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    let chosen = root.join("chosen");
+    std::fs::create_dir_all(&locator).unwrap();
+    std::fs::create_dir_all(&chosen).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets, locator, None).unwrap();
+
+    let shell_css = http(&bridge, "GET", "/shell.css", None, true);
+    assert!(shell_css.contains("200") && shell_css.contains("text/css"), "{shell_css}");
+    let moments_css = http(&bridge, "GET", "/moments.css", None, true);
+    assert!(
+        moments_css.contains("200") && moments_css.contains("text/css"),
+        "{moments_css}"
+    );
+
+    let initial = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert!(initial["systemLocale"].is_string(), "{initial}");
+    assert!(initial["language"].is_null(), "{initial}");
+
+    let set_zh = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"set-language","language":"zh-CN"}"#),
+        true,
+    );
+    assert!(set_zh.contains("200"), "{set_zh}");
+    let after_zh = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after_zh["language"], "zh-CN");
+    assert_eq!(
+        Preferences::load(&preferences).unwrap().language,
+        Some(Language::ZhCn)
+    );
+
+    let set_en = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"set-language","language":"en"}"#),
+        true,
+    );
+    assert!(set_en.contains("200"), "{set_en}");
+    let after_en = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after_en["language"], "en");
+    assert_eq!(
+        Preferences::load(&preferences).unwrap().language,
+        Some(Language::En)
+    );
+
+    let located = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            &serde_json::json!({
+                "command": "choose-location",
+                "root": &chosen,
+                "language": "zh-CN",
+            })
+            .to_string(),
+        ),
+        true,
+    );
+    assert!(located.contains("200"), "{located}");
+    let after_choose = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after_choose["language"], "zh-CN");
+    assert_eq!(after_choose["onboarding"]["language"], "zh-CN");
+    assert_eq!(
+        Preferences::load(&preferences).unwrap().language,
+        Some(Language::ZhCn)
+    );
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn dashboard_layout_persists_and_resets() {
+    let root = scratch("dashboard-layout");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets, locator, None).unwrap();
+
+    let invalid_density = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"set-dashboard","layout":{"widgets":["overview"],"hidden":[],"density":"huge","refreshMs":2000}}"#,
+        ),
+        true,
+    );
+    assert!(invalid_density.contains("400"), "{invalid_density}");
+
+    let invalid_refresh = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"set-dashboard","layout":{"widgets":["overview"],"hidden":[],"density":"compact","refreshMs":1234}}"#,
+        ),
+        true,
+    );
+    assert!(invalid_refresh.contains("400"), "{invalid_refresh}");
+
+    let saved = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"set-dashboard","layout":{"widgets":["overview","resources"],"hidden":["quick-actions"],"density":"compact","refreshMs":2000}}"#,
+        ),
+        true,
+    );
+    assert!(saved.contains("200"), "{saved}");
+
+    let state_after_save = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state_after_save["dashboard"]["density"], "compact");
+    assert_eq!(state_after_save["dashboard"]["refreshMs"], 2000);
+    assert_eq!(
+        state_after_save["dashboard"]["widgets"],
+        serde_json::json!(["overview", "resources"])
+    );
+    assert_eq!(
+        Preferences::load(&preferences)
+            .unwrap()
+            .dashboard
+            .unwrap()
+            .density,
+        "compact"
+    );
+
+    let reset = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"reset-dashboard"}"#),
+        true,
+    );
+    assert!(reset.contains("200"), "{reset}");
+    let state_after_reset = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert!(state_after_reset["dashboard"].is_null(), "{state_after_reset}");
+    assert!(Preferences::load(&preferences).unwrap().dashboard.is_none());
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn new_plugin_queries_stay_idle_before_location() {
+    let root = scratch("idle-queries");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator.clone(), None).unwrap();
+
+    for (command, capability) in [
+        ("disk-query", "disk.observe"),
+        ("net-query", "net.observe"),
+        ("health-query", "health.status"),
+        ("budget-query", "budget.status"),
+    ] {
+        let body = serde_json::json!({
+            "command": command,
+            "capability": capability,
+            "payload": "{}",
+        })
+        .to_string();
+        let response = http(&bridge, "POST", "/command", Some(&body), true);
+        assert!(response.contains("200"), "{command}: {response}");
+        let parsed = json_body(&response);
+        assert_eq!(parsed["enabled"], false, "{command}: {parsed}");
+    }
+
+    assert!(
+        !locator.join("WinStrata").join("plugins").exists(),
+        "querying unconfigured plugins must not create locator/WinStrata/plugins"
+    );
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn index_html_keeps_strict_csp_without_unsafe_inline_and_links_external_css() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let html = std::fs::read_to_string(root.join("packages/ui/dist/index.html")).unwrap();
+    assert!(html.contains("style-src 'self'"), "{html}");
+    assert!(!html.contains("'unsafe-inline'"), "{html}");
+    assert!(html.contains("./shell.css"), "{html}");
+    assert!(root.join("packages/ui/dist/shell.css").is_file());
+    assert!(root.join("packages/ui/dist/moments.css").is_file());
+
+    let moments_src = std::fs::read_to_string(root.join("packages/ui/compose/moments.tsx")).unwrap();
+    assert!(moments_src.contains("./moments.css"), "{moments_src}");
+    assert!(!moments_src.contains("<style>"), "{moments_src}");
+}
