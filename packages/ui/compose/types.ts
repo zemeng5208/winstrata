@@ -86,6 +86,26 @@ export type StorageResult = {
   held?: unknown[]
 }
 
+export type UiStyle = {
+  titlebar: '1A' | '1B' | '1C'
+  sidebar: '2A' | '2B' | '2C'
+  whitePreset: '3A' | '3B' | '3C'
+  blackPreset: '4A' | '4B' | '4C'
+  glassPreset: '5A' | '5B' | '5C'
+  card: '6A' | '6B' | '6C'
+  table: '7A' | '7B' | '7C'
+  controls: '8A' | '8B' | '8C'
+  backdrop: 'desktop' | 'aurora'
+  entrance: 'fade-in' | 'fade-up' | 'fade-down' | 'scale-in' | 'slide-left' | 'slide-right' | 'zoom-in' | 'none'
+  hover: 'card-hover' | 'tilt-card' | 'none'
+  switchStyle: 'ink-switch' | 'switch'
+  confirmStyle: 'dialog' | 'hold-to-confirm'
+  loader: string
+  radiusPx: number
+  blurPx: number
+  opacityPct: number
+}
+
 export type HostState = {
   theme: ThemeName | null
   language: Language | null
@@ -93,6 +113,8 @@ export type HostState = {
   close: CloseName | null
   closePending: boolean
   dashboard: DashboardLayout | null
+  uiStyle: UiStyle | null
+  nativeChrome: boolean
   user: string
   storage: string
   selectedRoot: string | null

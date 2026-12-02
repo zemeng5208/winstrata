@@ -6,11 +6,11 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "7ac0ac94780ece2ce0eb5da1241ecd6aa58046447f00093fd1b629ccd6c0c741"
+      "sha256": "d24bae5653d4e16e031b9136202b3ef6702693913b656496ae9273feced79a5c"
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "9b1e40cbf9f046eb9905a00316c2e72e3f2b9580ee580e1807235e18ee2c8791"
+      "sha256": "0cd2c7bc26b23f99341e481a81482147e6a9be56da1af54613e4269dc17f271c"
     },
     {
       "path": "compose/disks-page.tsx",
@@ -30,7 +30,7 @@
     },
     {
       "path": "compose/moments.tsx",
-      "sha256": "d50603470b5b2ad2395a893f509cb6168e3b20424aa0101083f880592a34d003"
+      "sha256": "68a1669e66538c5bb105f5bf9830b263497f2fcc4a1f0b76e33035b21aac1229"
     },
     {
       "path": "compose/network-page.tsx",
@@ -42,15 +42,19 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "e8b931e98edd501d5e003c3bfe65a210cf538e6a6ef3a0b9cefda8af796a6081"
+      "sha256": "8ca80bc90d95861b0d1afa8d87479e383683e792bc8de5f89fc553186d92fb23"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "00115b72bb367e262e7205117c208034fbd676c1b5747788a9020afd8171b65c"
+      "sha256": "9568cba6abbf46d5586d2cb65a15386023f77e925c4e4fe45dbcbc732e5e6b8d"
+    },
+    {
+      "path": "compose/slots.tsx",
+      "sha256": "219d1fc7b5654d76b902004c768774ad7d4dc632974afde80ad03067882dcaaf"
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "94f4dc1ab80c8b22cd0d29b43c23964080ad1771f2ca283153cef50faa0ddd0e"
+      "sha256": "1cfd47f1ec95e8ef11ca8bbb26c749514ecbd86cb6f63a536d5895841fefc8fd"
     },
     {
       "path": "compose/tag-page.tsx",
@@ -62,7 +66,15 @@
     },
     {
       "path": "compose/types.ts",
-      "sha256": "05901c5bc51d2ad8ce5d471aeea140a1903107fb32e2e186b47b24e7366981dd"
+      "sha256": "4ebb9bb7f11b3486160c7b8593cab8c29bba1f97d9704abed9b67a15d647b59d"
+    },
+    {
+      "path": "vendor/amicro/card-hover.tsx",
+      "sha256": "30a25411c2e5616668be028a5acaaf0a4b4b995e273861ea3ad678171b038ede"
+    },
+    {
+      "path": "vendor/amicro/fade-down.tsx",
+      "sha256": "91bab02f673371503b775c57fb5436b8fe26998dca0e1e663b4fd60552d2ab2c"
     },
     {
       "path": "vendor/amicro/fade-in.tsx",
@@ -71,6 +83,26 @@
     {
       "path": "vendor/amicro/fade-up.tsx",
       "sha256": "8546ead007bc5a9605f871695431e782f23e28dd140af51a4f3a2df5d88086d0"
+    },
+    {
+      "path": "vendor/amicro/scale-in.tsx",
+      "sha256": "7086be226e1a051a88afb8ef125a257ad5522360ce1f2419769036f0f5d9c297"
+    },
+    {
+      "path": "vendor/amicro/slide-left.tsx",
+      "sha256": "eb36ec78ebcf3594e00106b1d3b12d518c5a5994a518fc0b25e21bb5ddcce5a4"
+    },
+    {
+      "path": "vendor/amicro/slide-right.tsx",
+      "sha256": "ea3cc579eea31299d5cff7a31fb84348a8e39ec5b19beaaa3965101760cc14ce"
+    },
+    {
+      "path": "vendor/amicro/tilt-card.tsx",
+      "sha256": "33246821852931e5946d762f0df737667a72cce355e3290c706aacf03cde751f"
+    },
+    {
+      "path": "vendor/amicro/zoom-in.tsx",
+      "sha256": "59d0c15dabd278f7abffdc5968899656c8337cd3b4738a753d9b0da5a97f2d48"
     },
     {
       "path": "vendor/glasswork/glass.css",
@@ -133,6 +165,10 @@
       "sha256": "a273f90f72dbadd9e771718c0e70fd4914c868dfaf95544a7320e25cfdbeb7f4"
     },
     {
+      "path": "vendor/shadcn-admin/src/components/ui/alert-dialog.tsx",
+      "sha256": "8e7c789cb1fb385f042359c09c304b04e5dbdc181dab9c3c01ad54f4ac0a5220"
+    },
+    {
       "path": "vendor/shadcn-admin/src/components/ui/alert.tsx",
       "sha256": "0e9eab9385e6753abbbe174aa1144a1e474a3982d1940882d6662ab22f3c54a0"
     },
@@ -175,6 +211,14 @@
     {
       "path": "vendor/shadcn-admin/src/components/ui/label.tsx",
       "sha256": "53bb36e761f681d11f3547864e144e29123cf6068892e9aef0af8f67724b4dea"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/popover.tsx",
+      "sha256": "afb42df611636060044355f30a863426f95470748ce999a90990790961d374a5"
+    },
+    {
+      "path": "vendor/shadcn-admin/src/components/ui/radio-group.tsx",
+      "sha256": "5c291faa126223149cca83c3ee419584d173ea56e925d8f5c6d3c6c093b9d0c7"
     },
     {
       "path": "vendor/shadcn-admin/src/components/ui/scroll-area.tsx",

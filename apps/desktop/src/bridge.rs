@@ -11,11 +11,18 @@ use winstrata_core::{Core, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
-use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, system_locale};
+use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, system_locale};
 use crate::session::{self, FollowUp};
 
 const ACTION_HIDE: u8 = 1;
 const ACTION_QUIT: u8 = 2;
+const ACTION_MINIMIZE: u8 = 3;
+const ACTION_TOGGLE_MAXIMIZE: u8 = 4;
+const ACTION_START_DRAG: u8 = 5;
+const ACTION_SYNC_APPEARANCE: u8 = 6;
+
+pub const APPEARANCE_DARK: u8 = 1;
+pub const APPEARANCE_DESKTOP_BACKDROP: u8 = 2;
 
 struct Shared {
     directory: PathBuf,
@@ -34,7 +41,30 @@ pub struct Bridge {
     token: String,
     stop: Arc<AtomicBool>,
     action: Arc<AtomicU8>,
+    appearance: Arc<AtomicU8>,
     thread: Option<JoinHandle<()>>,
+}
+
+fn appearance_flags(prefs: &Preferences) -> u8 {
+    let mut flags = 0u8;
+    let dark = matches!(prefs.theme, Some(Theme::BlackAcrylic))
+        || (matches!(prefs.theme, Some(Theme::LiquidGlass))
+            && prefs
+                .ui_style
+                .as_ref()
+                .is_some_and(|style| style.glass_preset == "5B"));
+    if dark {
+        flags |= APPEARANCE_DARK;
+    }
+    let desktop_backdrop = prefs
+        .ui_style
+        .as_ref()
+        .map(|style| style.backdrop == "desktop")
+        .unwrap_or(true);
+    if desktop_backdrop {
+        flags |= APPEARANCE_DESKTOP_BACKDROP;
+    }
+    flags
 }
 
 impl Bridge {
@@ -54,6 +84,7 @@ impl Bridge {
         } else {
             "not_configured"
         };
+        let appearance = Arc::new(AtomicU8::new(appearance_flags(&preferences)));
         let shared = Arc::new(Mutex::new(Shared {
             directory,
             assets,
@@ -69,12 +100,16 @@ impl Bridge {
         let action = Arc::new(AtomicU8::new(0));
         let thread_stop = Arc::clone(&stop);
         let thread_action = Arc::clone(&action);
-        let thread = thread::spawn(move || accept_loop(listener, shared, thread_stop, thread_action));
+        let thread_appearance = Arc::clone(&appearance);
+        let thread = thread::spawn(move || {
+            accept_loop(listener, shared, thread_stop, thread_action, thread_appearance)
+        });
         Ok(Self {
             address,
             token,
             stop,
             action,
+            appearance,
             thread: Some(thread),
         })
     }
@@ -93,6 +128,10 @@ impl Bridge {
 
     pub fn action(&self) -> Arc<AtomicU8> {
         Arc::clone(&self.action)
+    }
+
+    pub fn appearance(&self) -> Arc<AtomicU8> {
+        Arc::clone(&self.appearance)
     }
 
     pub fn request_close(&self) {
@@ -117,6 +156,7 @@ fn accept_loop(
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     action: Arc<AtomicU8>,
+    appearance: Arc<AtomicU8>,
 ) {
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
@@ -125,8 +165,9 @@ fn accept_loop(
                 let _ = stream.set_nonblocking(false);
                 let shared = Arc::clone(&shared);
                 let action = Arc::clone(&action);
+                let appearance = Arc::clone(&appearance);
                 thread::spawn(move || {
-                    let _ = handle(stream, &shared, &action);
+                    let _ = handle(stream, &shared, &action, &appearance);
                 });
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -137,7 +178,12 @@ fn accept_loop(
     }
 }
 
-fn handle(mut stream: TcpStream, shared: &Mutex<Shared>, action: &AtomicU8) -> io::Result<()> {
+fn handle(
+    mut stream: TcpStream,
+    shared: &Mutex<Shared>,
+    action: &AtomicU8,
+    appearance: &AtomicU8,
+) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut buffer = Vec::new();
@@ -198,7 +244,7 @@ fn handle(mut stream: TcpStream, shared: &Mutex<Shared>, action: &AtomicU8) -> i
     match (method, path) {
         ("GET", "/state") => state_response(&mut stream, shared),
         ("GET", "/close-request") => close_request(&mut stream, shared),
-        ("POST", "/command") => command_response(&mut stream, shared, action, &body),
+        ("POST", "/command") => command_response(&mut stream, shared, action, appearance, &body),
         ("GET", "/shell.js") => file_response(&mut stream, shared, "shell.js", "text/javascript; charset=utf-8"),
         ("GET", "/layout.css") => file_response(&mut stream, shared, "layout.css", "text/css; charset=utf-8"),
         ("GET", "/glass.css") => file_response(&mut stream, shared, "glass.css", "text/css; charset=utf-8"),
@@ -233,6 +279,8 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
         object.insert("close".into(), json!(guard.preferences.close));
         object.insert("closePending".into(), json!(guard.close_pending));
         object.insert("dashboard".into(), json!(guard.preferences.dashboard));
+        object.insert("uiStyle".into(), json!(guard.preferences.ui_style));
+        object.insert("nativeChrome".into(), json!(cfg!(windows)));
     }
     drop(guard);
     let bytes = serde_json::to_vec(&body).map_err(|error| io::Error::other(error.to_string()))?;
@@ -259,6 +307,7 @@ fn command_response(
     stream: &mut TcpStream,
     shared: &Mutex<Shared>,
     action: &AtomicU8,
+    appearance: &AtomicU8,
     body: &[u8],
 ) -> io::Result<()> {
     let command: Value = match serde_json::from_slice(body) {
@@ -282,6 +331,54 @@ fn command_response(
                 return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
             };
             guard.preferences.theme = Some(theme);
+            appearance.store(appearance_flags(&guard.preferences), Ordering::Release);
+            action.store(ACTION_SYNC_APPEARANCE, Ordering::Release);
+        }
+        "set-ui-style" => {
+            let Some(style) = command
+                .get("style")
+                .cloned()
+                .and_then(|value| serde_json::from_value::<UiStyle>(value).ok())
+            else {
+                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            };
+            if let Err(error) = style.validate() {
+                return error_status(stream, &error);
+            }
+            guard.preferences.ui_style = Some(style);
+            appearance.store(appearance_flags(&guard.preferences), Ordering::Release);
+            action.store(ACTION_SYNC_APPEARANCE, Ordering::Release);
+        }
+        "reset-ui-style" => {
+            guard.preferences.ui_style = None;
+            appearance.store(appearance_flags(&guard.preferences), Ordering::Release);
+            action.store(ACTION_SYNC_APPEARANCE, Ordering::Release);
+        }
+        "window-minimize" => {
+            action.store(ACTION_MINIMIZE, Ordering::Release);
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "window-toggle-maximize" => {
+            action.store(ACTION_TOGGLE_MAXIMIZE, Ordering::Release);
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "window-drag" => {
+            action.store(ACTION_START_DRAG, Ordering::Release);
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "window-close-click" => {
+            match guard.preferences.close {
+                Some(ClosePreference::Tray) => {
+                    action.store(ACTION_HIDE, Ordering::Release);
+                }
+                Some(ClosePreference::Exit) => {
+                    action.store(ACTION_QUIT, Ordering::Release);
+                }
+                Some(ClosePreference::Ask) | None => {
+                    guard.close_pending = true;
+                }
+            }
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
         }
         "set-language" => {
             let Some(language) = command.get("language").cloned().and_then(|value| serde_json::from_value::<Language>(value).ok()) else {
@@ -862,3 +959,11 @@ fn random_token() -> io::Result<String> {
 pub const HIDE: u8 = ACTION_HIDE;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const QUIT: u8 = ACTION_QUIT;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const MINIMIZE: u8 = ACTION_MINIMIZE;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const TOGGLE_MAXIMIZE: u8 = ACTION_TOGGLE_MAXIMIZE;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const START_DRAG: u8 = ACTION_START_DRAG;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const SYNC_APPEARANCE: u8 = ACTION_SYNC_APPEARANCE;

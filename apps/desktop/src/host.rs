@@ -14,24 +14,34 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, COLOR_WINDOW, EndPaint, PAINTSTRUCT, TextOutW,
+    BeginPaint, COLOR_WINDOW, EndPaint, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MonitorFromWindow, PAINTSTRUCT, TextOutW,
 };
 use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::UI::Controls::MARGINS;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows_sys::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, IDI_APPLICATION, IsWindow,
-    IsWindowVisible, LoadIconW, PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE, SW_SHOW,
-    SWP_NOMOVE, SWP_NOZORDER, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TranslateMessage, WM_CLOSE, WM_CREATE, WM_DESTROY, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW,
-    WS_OVERLAPPEDWINDOW,
+    GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect, HTBOTTOM,
+    HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
+    IDI_APPLICATION, IsWindow, IsWindowVisible, IsZoomed, LoadIconW, NCCALCSIZE_PARAMS,
+    PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_CREATE,
+    WM_DESTROY, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 
-use crate::bridge::{HIDE, QUIT};
+use crate::bridge::{
+    APPEARANCE_DARK, APPEARANCE_DESKTOP_BACKDROP, HIDE, MINIMIZE, QUIT, START_DRAG,
+    SYNC_APPEARANCE, TOGGLE_MAXIMIZE,
+};
 
 const TRAY_MESSAGE: u32 = 0x8001;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -40,6 +50,8 @@ struct WindowData {
     origin: String,
     token: String,
     action: Arc<AtomicU8>,
+    appearance: Option<Arc<AtomicU8>>,
+    last_appearance: u8,
     url: String,
     controller: *mut c_void,
     attached: bool,
@@ -137,13 +149,28 @@ pub fn current_window_visible() -> Option<bool> {
 }
 
 pub fn run_window(url: &str, token: &str, action: Arc<AtomicU8>) {
+    run_window_with_appearance(url, token, action, None);
+}
+
+pub fn run_window_with_appearance(
+    url: &str,
+    token: &str,
+    action: Arc<AtomicU8>,
+    appearance: Option<Arc<AtomicU8>>,
+) {
     unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) };
     reset_snapshot();
     let origin = url.split("/?").next().unwrap_or(url).to_owned();
+    let initial_appearance = appearance
+        .as_ref()
+        .map(|flags| flags.load(Ordering::Acquire))
+        .unwrap_or(APPEARANCE_DESKTOP_BACKDROP);
     let data = Box::new(WindowData {
         origin,
         token: token.to_owned(),
         action,
+        appearance,
+        last_appearance: initial_appearance,
         url: url.to_owned(),
         controller: null_mut(),
         attached: false,
@@ -179,6 +206,16 @@ pub fn run_window(url: &str, token: &str, action: Arc<AtomicU8>) {
             return;
         }
         CURRENT_HWND.store(hwnd as isize, Ordering::Release);
+        apply_dwm_appearance(hwnd, initial_appearance);
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        );
         ShowWindow(hwnd, SW_SHOW);
         attach_webview(hwnd, url);
         let mut message = std::mem::zeroed();
@@ -187,6 +224,39 @@ pub fn run_window(url: &str, token: &str, action: Arc<AtomicU8>) {
             DispatchMessageW(&message);
         }
         CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).ok();
+    }
+}
+
+fn apply_dwm_appearance(hwnd: HWND, flags: u8) {
+    let margins = MARGINS {
+        cxLeftWidth: -1,
+        cxRightWidth: -1,
+        cyTopHeight: -1,
+        cyBottomHeight: -1,
+    };
+    unsafe {
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        let round: u32 = 2; // DWMWCP_ROUND
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            33, // DWMWA_WINDOW_CORNER_PREFERENCE
+            (&round as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let dark: u32 = if (flags & APPEARANCE_DARK) != 0 { 1 } else { 0 };
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            20, // DWMWA_USE_IMMERSIVE_DARK_MODE
+            (&dark as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let backdrop: u32 = if (flags & APPEARANCE_DESKTOP_BACKDROP) != 0 { 3 } else { 1 };
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            38, // DWMWA_SYSTEMBACKDROP_TYPE (DWMSBT_TRANSIENTWINDOW = 3 Acrylic)
+            (&backdrop as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
     }
 }
 
@@ -205,6 +275,50 @@ unsafe extern "system" fn window_proc(
     }
     let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
     match message {
+        WM_NCCALCSIZE => {
+            if wparam != 0 {
+                if unsafe { IsZoomed(hwnd) } != 0 {
+                    let params = lparam as *mut NCCALCSIZE_PARAMS;
+                    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+                    let mut info = unsafe { std::mem::zeroed::<MONITORINFO>() };
+                    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                    if unsafe { GetMonitorInfoW(monitor, &mut info) } != 0 && !params.is_null() {
+                        unsafe { (*params).rgrc[0] = info.rcWork };
+                    }
+                }
+                return 0;
+            }
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        }
+        WM_NCHITTEST => {
+            if unsafe { IsZoomed(hwnd) } == 0 {
+                let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                if unsafe { GetWindowRect(hwnd, &mut rect) } != 0 {
+                    let x = ((lparam as usize) & 0xFFFF) as u16 as i16 as i32;
+                    let y = (((lparam as usize) >> 16) & 0xFFFF) as u16 as i16 as i32;
+                    const BORDER: i32 = 6;
+                    let left = x < rect.left + BORDER;
+                    let right = x >= rect.right - BORDER;
+                    let top = y < rect.top + BORDER;
+                    let bottom = y >= rect.bottom - BORDER;
+                    let hit = match (left, right, top, bottom) {
+                        (true, false, true, false) => Some(HTTOPLEFT),
+                        (false, true, true, false) => Some(HTTOPRIGHT),
+                        (true, false, false, true) => Some(HTBOTTOMLEFT),
+                        (false, true, false, true) => Some(HTBOTTOMRIGHT),
+                        (true, false, false, false) => Some(HTLEFT),
+                        (false, true, false, false) => Some(HTRIGHT),
+                        (false, false, true, false) => Some(HTTOP),
+                        (false, false, false, true) => Some(HTBOTTOM),
+                        _ => None,
+                    };
+                    if let Some(code) = hit {
+                        return code as LRESULT;
+                    }
+                }
+            }
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        }
         WM_SIZE => {
             if !data.is_null() {
                 let controller = unsafe { (*data).controller };
@@ -240,19 +354,46 @@ unsafe extern "system" fn window_proc(
             if data.is_null() {
                 return 0;
             }
-            let (origin, token, action_code) = unsafe {
-                let state = &*data;
+            let (origin, token, action_code, appearance_now, changed) = unsafe {
+                let state = &mut *data;
+                let now = state
+                    .appearance
+                    .as_ref()
+                    .map(|flags| flags.load(Ordering::Acquire))
+                    .unwrap_or(state.last_appearance);
+                let changed = now != state.last_appearance;
+                state.last_appearance = now;
                 (
                     state.origin.clone(),
                     state.token.clone(),
                     state.action.swap(0, Ordering::AcqRel),
+                    now,
+                    changed,
                 )
             };
+            if changed || action_code == SYNC_APPEARANCE {
+                apply_dwm_appearance(hwnd, appearance_now);
+            }
             match action_code {
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
                     stop_session(&origin, &token);
                     unsafe { DestroyWindow(hwnd) };
+                }
+                MINIMIZE => {
+                    unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
+                }
+                TOGGLE_MAXIMIZE => {
+                    unsafe {
+                        let cmd = if IsZoomed(hwnd) != 0 { SW_RESTORE } else { SW_MAXIMIZE };
+                        ShowWindow(hwnd, cmd);
+                    }
+                }
+                START_DRAG => {
+                    unsafe {
+                        ReleaseCapture();
+                        SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION as WPARAM, 0);
+                    }
                 }
                 _ => {}
             }
@@ -570,6 +711,21 @@ const IUNKNOWN: Guid = Guid {
     data3: 0,
     data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
 };
+const CONTROLLER2: Guid = Guid {
+    data1: 0xc979_903e,
+    data2: 0xd4ca,
+    data3: 0x4228,
+    data4: [0x92, 0xeb, 0x47, 0xee, 0x3f, 0xa9, 0x6e, 0xab],
+};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WebViewColor {
+    a: u8,
+    r: u8,
+    g: u8,
+    b: u8,
+}
 
 impl Handler {
     fn environment(hwnd: HWND, url: Vec<u16>) -> *mut Self {
@@ -657,10 +813,23 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
     type PutBool = unsafe extern "system" fn(*mut c_void, i32) -> i32;
     type GetWebView = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
     type Navigate = unsafe extern "system" fn(*mut c_void, *const u16) -> i32;
+    type QueryInterface = unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32;
+    type PutBackgroundColor = unsafe extern "system" fn(*mut c_void, WebViewColor) -> i32;
     type Release = unsafe extern "system" fn(*mut c_void) -> u32;
     let vtbl = unsafe { *(controller as *const *const usize) };
     let add_ref_ctl: AddRef = unsafe { std::mem::transmute(*vtbl.add(1)) };
+    let qi_ctl: QueryInterface = unsafe { std::mem::transmute(*vtbl) };
     unsafe { add_ref_ctl(controller) };
+    let mut ctl2: *mut c_void = null_mut();
+    if unsafe { qi_ctl(controller, &CONTROLLER2, &mut ctl2) } >= 0 && !ctl2.is_null() {
+        let ctl2_vtbl = unsafe { *(ctl2 as *const *const usize) };
+        let put_bg: PutBackgroundColor = unsafe { std::mem::transmute(*ctl2_vtbl.add(27)) };
+        let rel_ctl2: Release = unsafe { std::mem::transmute(*ctl2_vtbl.add(2)) };
+        unsafe {
+            let _ = put_bg(ctl2, WebViewColor { a: 0, r: 0, g: 0, b: 0 });
+            rel_ctl2(ctl2);
+        }
+    }
     let data = unsafe { GetWindowLongPtrW(handler.hwnd, GWLP_USERDATA) } as *mut WindowData;
     if !data.is_null() {
         let state = unsafe { &mut *data };

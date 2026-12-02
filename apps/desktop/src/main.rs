@@ -26,7 +26,12 @@ fn run() -> io::Result<()> {
     println!("{url}");
     #[cfg(windows)]
     {
-        winstrata_desktop::run_window(&url, bridge.token(), bridge.action());
+        winstrata_desktop::run_window_with_appearance(
+            &url,
+            bridge.token(),
+            bridge.action(),
+            Some(bridge.appearance()),
+        );
     }
     #[cfg(not(windows))]
     {

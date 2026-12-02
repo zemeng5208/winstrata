@@ -20,6 +20,8 @@ import {
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { formatBytes } from './api'
 import { copyFor } from './copy'
+import { HoldConfirmButton } from './moments'
+import { normalizeUiStyle } from './api'
 import { useHost } from './shell'
 import type { StorageResult } from './types'
 
@@ -35,7 +37,11 @@ async function storageCommand(body: Record<string, unknown>): Promise<StorageRes
 export function StoragePage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
-  const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const cardKind =
+    state.theme === 'black-acrylic' || (state.theme === 'liquid-glass' && uiStyle.glassPreset === '5B')
+      ? 'dark'
+      : 'light'
   const plugin = state.plugins.find((item) => item.id === 'strata.storage')
   const [captureFirst, setCaptureFirst] = useState('1000000000')
   const [captureRepeat, setCaptureRepeat] = useState('1000000000')
@@ -225,16 +231,26 @@ export function StoragePage() {
             <span>{copy.storageSelection}</span>
             <Input value={selection} onChange={(event) => setSelection(event.target.value)} />
           </label>
-          <div className='flex flex-wrap gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
             <Button type='button' variant='outline' onClick={() => void propose()}>{copy.storagePropose}</Button>
-            <Button
-              type='button'
-              variant='destructive'
-              disabled={!current?.id}
-              onClick={() => setConfirmOpen(true)}
-            >
-              {copy.storageConfirm}
-            </Button>
+            {uiStyle.confirmStyle === 'hold-to-confirm' ? (
+              <HoldConfirmButton
+                label={copy.storageHoldToConfirm}
+                doneLabel={copy.storageHoldConfirmed}
+                dark={cardKind === 'dark'}
+                disabled={!current?.id}
+                onConfirm={() => void confirm()}
+              />
+            ) : (
+              <Button
+                type='button'
+                variant='destructive'
+                disabled={!current?.id}
+                onClick={() => setConfirmOpen(true)}
+              >
+                {copy.storageConfirm}
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
