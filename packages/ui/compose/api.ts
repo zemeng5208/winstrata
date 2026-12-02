@@ -1,4 +1,49 @@
-import type { DashboardLayout, HostState, OnboardingState, ScopeState } from './types'
+import type { DashboardLayout, HostState, OnboardingState, ScopeState, UiStyle } from './types'
+
+export const DEFAULT_UI_STYLE: UiStyle = {
+  titlebar: '1C',
+  sidebar: '2C',
+  whitePreset: '3C',
+  blackPreset: '4C',
+  glassPreset: '5C',
+  card: '6C',
+  table: '7C',
+  controls: '8A',
+  backdrop: 'desktop',
+  entrance: 'fade-in',
+  hover: 'card-hover',
+  switchStyle: 'ink-switch',
+  confirmStyle: 'dialog',
+  loader: 'signal-return',
+  radiusPx: 14,
+  blurPx: 18,
+  opacityPct: 68,
+}
+
+export function normalizeUiStyle(raw: UiStyle | null | undefined): UiStyle {
+  if (!raw) return DEFAULT_UI_STYLE
+  return {
+    titlebar: ['1A', '1B', '1C'].includes(raw.titlebar) ? raw.titlebar : DEFAULT_UI_STYLE.titlebar,
+    sidebar: ['2A', '2B', '2C'].includes(raw.sidebar) ? raw.sidebar : DEFAULT_UI_STYLE.sidebar,
+    whitePreset: ['3A', '3B', '3C'].includes(raw.whitePreset) ? raw.whitePreset : DEFAULT_UI_STYLE.whitePreset,
+    blackPreset: ['4A', '4B', '4C'].includes(raw.blackPreset) ? raw.blackPreset : DEFAULT_UI_STYLE.blackPreset,
+    glassPreset: ['5A', '5B', '5C'].includes(raw.glassPreset) ? raw.glassPreset : DEFAULT_UI_STYLE.glassPreset,
+    card: ['6A', '6B', '6C'].includes(raw.card) ? raw.card : DEFAULT_UI_STYLE.card,
+    table: ['7A', '7B', '7C'].includes(raw.table) ? raw.table : DEFAULT_UI_STYLE.table,
+    controls: ['8A', '8B', '8C'].includes(raw.controls) ? raw.controls : DEFAULT_UI_STYLE.controls,
+    backdrop: raw.backdrop === 'aurora' ? 'aurora' : 'desktop',
+    entrance: ['fade-in', 'fade-up', 'fade-down', 'scale-in', 'slide-left', 'slide-right', 'zoom-in', 'none'].includes(raw.entrance)
+      ? raw.entrance
+      : DEFAULT_UI_STYLE.entrance,
+    hover: ['card-hover', 'tilt-card', 'none'].includes(raw.hover) ? raw.hover : DEFAULT_UI_STYLE.hover,
+    switchStyle: raw.switchStyle === 'switch' ? 'switch' : 'ink-switch',
+    confirmStyle: raw.confirmStyle === 'hold-to-confirm' ? 'hold-to-confirm' : 'dialog',
+    loader: raw.loader || DEFAULT_UI_STYLE.loader,
+    radiusPx: Math.min(22, Math.max(8, Number(raw.radiusPx) || DEFAULT_UI_STYLE.radiusPx)),
+    blurPx: Math.min(32, Math.max(6, Number(raw.blurPx) || DEFAULT_UI_STYLE.blurPx)),
+    opacityPct: Math.min(88, Math.max(38, Number(raw.opacityPct) || DEFAULT_UI_STYLE.opacityPct)),
+  }
+}
 
 export const DEFAULT_DASHBOARD_WIDGETS = [
   'workspace',
@@ -49,6 +94,8 @@ export const emptyState: HostState = {
   close: null,
   closePending: false,
   dashboard: null,
+  uiStyle: null,
+  nativeChrome: false,
   user: '',
   storage: '',
   selectedRoot: null,

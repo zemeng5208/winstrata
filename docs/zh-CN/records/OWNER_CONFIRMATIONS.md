@@ -45,8 +45,9 @@
 | **ERR-021** | `strata.services` | 早期 Server 2022 CI 曾因 `wide` 缺少 NUL 与缓冲区对齐导致 `service.start-type` 计数为 0 | 已核实代码在 `plugins/strata-services/src/windows.rs` 落地，并在 `windows-2022`（`main` 作业 `141358973597` 与 PR #43 作业 `141382471227`）全数通过 | [ERR-021](modules/strata-services.md#err-021) |
 | **ERR-031** | `winstrata-core`（`platform/windows.rs`） | `Anchor::open_child` 按值移动 `PrivateAccess` 并在第 430 行提前释放（`LocalFree` 释放 `SecurityDescriptor`），紧接着第 432 行 `NtCreateFile` 仍引用 `&attributes` 中的悬垂指针，间歇触发 `ERROR_UNKNOWN_REVISION`（`os error 1305`） | 改为借用 `if let Some(access) = &access` 延长生命周期至 `NtCreateFile` 返回后，并在 `Core::write_plugin_private` 规范化 `\\?\` 前缀；Windows 11 本机与 PR #43 `windows-2022` CI（`141382471227`）重测通过 | [ERR-031](modules/core.md#err-031) |
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
+| **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 056**） | [ERR-033](modules/desktop.md#err-033) |
 
-*（除 `ERR-028` 外，历史已解决错误 `ERR-000`–`ERR-032` 永久保留于 [ERRORS.md](ERRORS.md) 供审计。）*
+*（除 `ERR-028` 外，历史已解决错误 `ERR-000`–`ERR-033` 永久保留于 [ERRORS.md](ERRORS.md) 供审计。）*
 
 ---
 
