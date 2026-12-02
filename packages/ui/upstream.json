@@ -1019,8 +1019,8 @@
       "license": "MIT",
       "licenseSha256": "4b2e0abfc3fdc8722545c3772ee7c6fd0bcdbe8af76112af50066689fca4a9c2",
       "reuse": "compiled into the official shell",
-      "modifications": "none",
-      "sha256": "33246821852931e5946d762f0df737667a72cce355e3290c706aacf03cde751f",
+      "modifications": "LF-normalized and stripped trailing spaces on line 32 for git diff --check",
+      "sha256": "6706ffc5e438d0d4e718186fb2bc95f976b6fbcb9fbfa89dd0d7ce5351a9397e",
       "upstreamSha256": "33246821852931e5946d762f0df737667a72cce355e3290c706aacf03cde751f",
       "plan": "056",
       "state": "in-product"
