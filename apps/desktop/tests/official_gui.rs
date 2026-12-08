@@ -968,3 +968,82 @@ fn index_html_keeps_strict_csp_without_unsafe_inline_and_links_external_css() {
     assert!(moments_src.contains("./moments.css"), "{moments_src}");
     assert!(!moments_src.contains("<style>"), "{moments_src}");
 }
+
+#[test]
+fn layout_css_compiles_sidebar_width_utilities() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let layout = std::fs::read_to_string(root.join("packages/ui/dist/layout.css")).unwrap();
+    assert!(
+        layout.contains("--sidebar-width"),
+        "layout.css must include compiled Tailwind v4 sidebar-width utilities (ERR-033)"
+    );
+    assert!(
+        layout.contains("sidebar-width-icon"),
+        "layout.css must include compiled collapsed sidebar-width-icon utilities (ERR-033)"
+    );
+}
+
+#[test]
+fn ui_style_persists_validates_and_window_commands_respond() {
+    let root = scratch("ui-style");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets, locator, None).unwrap();
+
+    let invalid = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"set-ui-style","style":{"titlebar":"1C","sidebar":"2C","whitePreset":"3C","blackPreset":"4C","glassPreset":"5C","card":"6C","table":"7C","controls":"8A","backdrop":"desktop","entrance":"fade-in","hover":"card-hover","switchStyle":"ink-switch","confirmStyle":"dialog","loader":"signal-return","radiusPx":99,"blurPx":18,"opacityPct":68}}"#,
+        ),
+        true,
+    );
+    assert!(invalid.contains("400"), "{invalid}");
+
+    let saved = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"set-ui-style","style":{"titlebar":"1B","sidebar":"2A","whitePreset":"3B","blackPreset":"4B","glassPreset":"5B","card":"6B","table":"7B","controls":"8B","backdrop":"aurora","entrance":"zoom-in","hover":"tilt-card","switchStyle":"switch","confirmStyle":"hold-to-confirm","loader":"tide-ring","radiusPx":16,"blurPx":20,"opacityPct":72}}"#,
+        ),
+        true,
+    );
+    assert!(saved.contains("200"), "{saved}");
+
+    let after = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after["uiStyle"]["titlebar"], "1B");
+    assert_eq!(after["uiStyle"]["loader"], "tide-ring");
+    assert_eq!(
+        Preferences::load(&preferences)
+            .unwrap()
+            .ui_style
+            .unwrap()
+            .confirm_style,
+        "hold-to-confirm"
+    );
+
+    for cmd in ["window-minimize", "window-toggle-maximize", "window-drag"] {
+        let body = serde_json::json!({ "command": cmd }).to_string();
+        let res = http(&bridge, "POST", "/command", Some(&body), true);
+        assert!(res.contains("200"), "{cmd}: {res}");
+    }
+
+    let reset = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"reset-ui-style"}"#),
+        true,
+    );
+    assert!(reset.contains("200"), "{reset}");
+    let after_reset = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert!(after_reset["uiStyle"].is_null(), "{after_reset}");
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}

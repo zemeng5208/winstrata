@@ -35,3 +35,19 @@
 - 修复计划: 在 `packages/ui/build.mjs` 输出外部静态 CSS `moments.css` 与 `shell.css`（保持无 `'unsafe-inline'` 的严格 `style-src 'self'`）；在 `apps/desktop/src/prefs.rs` 新增基于 `Win32_Globalization` `GetUserDefaultLocaleName` / Unix `LANG` 的 `system_locale()`；在 `bridge.rs` 同步 `set-language`、`choose-location` 与 `state_response`；并在前端新增顶栏常驻 `中文 / EN` 开关、首次启动第 1 步语言选择器、设置页明确按钮及修复后的 `InkSwitch`（配合 `resolveLanguage` 自动匹配 `zh*` 系统语言）。
 - 重测结果: 已由 PR 056 的 `cargo test --locked -p winstrata-desktop` 与真实 DOM/WebView2 验证通过。
 - 当前状态: 已在分支 `pr/056-official-gui-refactor` 解决
+
+<a id="err-033"></a>
+
+## ERR-033
+
+- Error ID: ERR-033
+- 发现时间: 2026-12-02，所有者在本地实测已合并 PR 056（`27dc3a5b3d7bb7134ca9ca805eaa712f52b513e9` / `main` `7be379a8245d77e448cc6e2b0f1304e602e9e254`）`winstrata-desktop.exe` 时截图反馈
+- 关联 PR: 计划 057，分支 `pr/057-style-studio-and-chrome`
+- 环境: Windows 11 家庭中文版 x64（10.0.26200）嵌入式 Edge WebView2（`1280×840`）
+- 复现方法: 启动 `winstrata-desktop.exe`，展开及折叠左侧导航栏、切换三套内置主题并观察窗口顶部边框
+- 证据: (1) 展开态左侧导航栏盖住主内容区左侧；(2) 点击折叠后侧栏缩窄但未隐藏/收起文字标签，导致字符竖向截断错乱；(3) 无单位 `--radius: 18` 覆盖圆角长度单位且 `body`/`SidebarInset` 不透明背景遮盖 `.ws-backdrop`，三套主题观感趋同；(4) Win32 默认非客户区在顶部呈现一条白色系统标题栏。
+- 根因: `packages/ui/build.mjs` 的 `candidatesFrom` 按圆括号 `()` 分词，丢弃了 Tailwind v4 的 `w-(--sidebar-width)` 与 `w-(--sidebar-width-icon)` 类规则；`shell.css` 覆写了无单位 `--radius`、缺少折叠态标签隐藏与透明 `SidebarInset`；`apps/desktop/src/host.rs` 未启用 `WM_NCCALCSIZE`/DWM 亚克力及透明 WebView2 背景合成。
+- 影响: 侧栏展开遮挡主界面、折叠态字迹错位、三套主题失真，且桌面窗口带白色系统标题栏。
+- 修复计划: 修复 `packages/ui/build.mjs` `candidatesFrom` 以完整编译 `--sidebar-width`/`--sidebar-width-icon` 布局规则；分离 `--ws-radius-px` 与长度 `--radius`；使主容器透明展示 `.ws-backdrop` 并清理折叠态文字；在 `host.rs` 落地 Win11 `WM_NCCALCSIZE` + `WM_NCHITTEST` + `DwmExtendFrameIntoClientArea` / `DWMSBT_TRANSIENTWINDOW` 亚克力 + `ICoreWebView2Controller2::put_DefaultBackgroundColor(0)` + 顶栏拖拽与 `— □ ×` 按钮；并落地所有者确认的方案 A（四套 MIT 源码槽位工坊与默认预设 `1C/2C/3C/4C/5C/6C/7C/8A`、`desktop`、`14/18/68`）。
+- 重测结果: 已在分支 `pr/057-style-studio-and-chrome` 全部复测通过：`node packages/ui/build.mjs` 退出码 `0`（`layout.css` `96870 B` 已含 `--sidebar-width` / `sidebar-width-icon`，`moments.css` `27000 B`）；`RUSTFLAGS="-Dwarnings" cargo test --locked -p winstrata-desktop -- --nocapture` **17/17 通过**（耗时 `2.23s`，含 `layout_css_compiles_sidebar_width_utilities`、`ui_style_persists_validates_and_window_commands_respond` 与 Windows 11 WebView2 实机测试）；无头 Edge CDP 实测展开态侧栏 `sbRight=256 <= mainLeft=256`、`headerLeft=268`，折叠态 `sbWidth=66 <= 84`、`sbRight=66 <= mainLeft=72`、`labelWidth=0`，样式工坊切换 `1B` 与 `paper-fold` 真实写入 `gui.json` 并可重置回 `1C`，3 主题与 12 路由正常，`480×700` 无溢出且运行时/控制台/CSP 错误均为 `0`。
+- 当前状态: 已在分支 `pr/057-style-studio-and-chrome` 解决

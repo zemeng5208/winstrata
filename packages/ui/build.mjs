@@ -17,6 +17,7 @@ const roots = [
   '@radix-ui/react-avatar', '@radix-ui/react-collapsible', '@radix-ui/react-dropdown-menu',
   '@radix-ui/react-tabs', '@radix-ui/react-select', '@radix-ui/react-switch',
   '@radix-ui/react-checkbox', '@radix-ui/react-scroll-area', '@radix-ui/react-label',
+  '@radix-ui/react-alert-dialog', '@radix-ui/react-popover', '@radix-ui/react-radio-group',
   'recharts', '@tanstack/react-router', 'tw-animate-css',
 ]
 
@@ -192,7 +193,14 @@ async function compileCss(modules, candidates) {
 }
 
 function candidatesFrom(text) {
-  return text.split(/[\s'"`<>{}()]+/)
+  const out = []
+  for (const raw of text.split(/[\s'"`<>{};,]+/)) {
+    if (!raw) continue
+    out.push(raw)
+    const trimmed = raw.replace(/^\(+/, '').replace(/\)+$/, '')
+    if (trimmed && trimmed !== raw) out.push(trimmed)
+  }
+  return out
 }
 
 function between(source, start, end) {
@@ -207,12 +215,12 @@ async function buildMomentsCss() {
   const { originalLoaders } = await import(
     pathToFileURL(path.join(here, 'vendor/ui-moments/gallery/loaders/originals.mjs')).href
   )
-  const signalReturn = originalLoaders.find((entry) => entry.key === 'signal-return')
   return [
     between(html, '/* standalone:theme */', '/* /standalone:theme */'),
     between(html, '/* standalone:ink-switch-style */', '/* /standalone:ink-switch-style */'),
+    between(html, '/* Hold to Confirm */', '/* Odometer Stepper */'),
     between(html, '/* standalone:reduced-motion */', '/* /standalone:reduced-motion */'),
-    signalReturn ? signalReturn.css : '',
+    ...originalLoaders.map((entry) => entry.css),
     'button { cursor: pointer; -webkit-tap-highlight-color: transparent; }',
     ':focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }',
   ].join('\n').replaceAll(':root', ':host').replaceAll('\r\n', '\n').replace(/[ \t]+$/gm, '')

@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/records/OWNER_CONFIRMATIONS.md) · [Open items](OPEN_ITEMS.md) · [Errors](ERRORS.md) · [Progress](STATUS.md) · [Roadmap](../roadmap/PLAN.md) · [Index](../INDEX.md)
 
-This consolidated index records every pending owner decision, open or recently fixed confirmed error, missing/deferred capability, and end-to-end acceptance boundary as of **PR 056 (`official GUI refactor` + `ERR-032`)**, so the repository owner can review and confirm items sequentially without hunting across multiple ledgers ([AG-24](../../AGENTS.md#ag-24), [AG-60](../../AGENTS.md#ag-60), [AG-62](../../AGENTS.md#ag-62), [AG-63](../../AGENTS.md#ag-63), [AG-64](../../AGENTS.md#ag-64), [AG-65](../../AGENTS.md#ag-65)).
+This consolidated index records every pending owner decision, open or recently fixed confirmed error, missing/deferred capability, and end-to-end acceptance boundary as of **PR 057 (`Option A Style Studio + frameless Win11 chrome + ERR-033`)**, so the repository owner can review and confirm items sequentially without hunting across multiple ledgers ([AG-24](../../AGENTS.md#ag-24), [AG-60](../../AGENTS.md#ag-60), [AG-62](../../AGENTS.md#ag-62), [AG-63](../../AGENTS.md#ag-63), [AG-64](../../AGENTS.md#ag-64), [AG-65](../../AGENTS.md#ag-65)).
 
 > **Authority boundary**: [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [modules/](modules/core.md), and [PLAN.md §19](../roadmap/PLAN.md#section-19) remain the canonical source registers. This file indexes and groups their current status for owner review and confirmation.
 
@@ -21,8 +21,8 @@ This consolidated index records every pending owner decision, open or recently f
 | **OI-027** | Formal support matrix for Windows 10/11 client versions, optional ARM64, and hardware scope | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-033** | Manual closure / house-keeping of stale superseded GitHub PR #11 | Repository hygiene | [OI-033](OPEN_ITEMS.md#oi-033) |
 | **OI-038** | Future external SDK, language runtime, and third-party dependency additions | Owner approval per [AG-08](../standards/DEPENDENCIES.md#ag-08) | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLAN.md` or `PLATFORM_ISOLATION.md` | Active on `PR 056` (`pr/056-official-gui-refactor`) & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR Stack Order** | `PR 032` merged (`1cea696`); **PR 056** is inserted next in `PLAN.md` (`PR 033–050` remain planned) | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
+| **AG-65 Gate** | Explicit `Approve gate policy at <full head SHA>` comment required whenever a PR modifies `PLAN.md` or `PLATFORM_ISOLATION.md` | Active on `PR 057` (`pr/057-style-studio-and-chrome`) & future platform PRs | [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR Stack Order** | `PR 056` / GitHub PR #44 merged (`7be379a8245d77e448cc6e2b0f1304e602e9e254`); **PR 057** (`pr/057-style-studio-and-chrome`) is next in `PLAN.md` (`PR 033–050` remain planned) | Owner review queue | [STATUS.md](STATUS.md), [PLAN.md](../roadmap/PLAN.md) |
 
 *(Resolved owner confirmations: [OI-023](OPEN_ITEMS.md#oi-023) closed on `2026-12-01` by owner P0 confirmation — `white-acrylic` initial default theme, OS locale auto-follow + persistent switcher, and full locked `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI primitives + `recharts` stack implemented in PR 056.)*
 
@@ -45,8 +45,9 @@ This consolidated index records every pending owner decision, open or recently f
 | **ERR-021** | `strata.services` | Earlier Windows Server 2022 CI failure (`service.start-type` 0 due to missing NUL in `wide` and byte-aligned config buffer) | Verified fixed in `plugins/strata-services/src/windows.rs` and passing `windows-2022` CI (`main` job `141358973597` & PR #43 job `141382471227`) | [ERR-021](modules/strata-services.md#err-021) |
 | **ERR-031** | `winstrata-core` (`platform/windows.rs`) | `Anchor::open_child` moved `PrivateAccess` (`LocalFree` on `SecurityDescriptor`) before issuing the relaxed `NtCreateFile` call on `&attributes`, intermittently triggering `ERROR_UNKNOWN_REVISION` (`os error 1305`) | Changed `if let Some(access) = access` to `if let Some(access) = &access` + normalized `drive_path` in `Core::write_plugin_private`; verified on Windows 11 local and PR #43 `windows-2022` CI (`141382471227`) | [ERR-031](modules/core.md#err-031) |
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | Strict CSP `style-src 'self'` blocked `InkSwitch` Shadow DOM `<style>`, onboarding `step === 'language'` lacked a language selector, and `choose-location` did not persist language to `gui.json` or follow OS locale | Extracted `./moments.css` and `./shell.css` (preserving strict CSP), added Windows/Unix `systemLocale` auto-follow, top header `中文 / EN` toggle, Step 1 onboarding selector, and synchronized `gui.json` persistence in **PR 056** | [ERR-032](modules/desktop.md#err-032) |
+| **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` split tokens on `()` dropping Tailwind v4 `w-(--sidebar-width)` / `w-(--sidebar-width-icon)` utilities (causing sidebar overlap & vertical collapsed text clipping), `--radius` collided with Tailwind length utilities, opaque `SidebarInset` hid `.ws-backdrop`, and Win32 window showed white non-client titlebar | Fixed `candidatesFrom` parentheses handling, separated `--ws-radius-px` / `--radius` length units, made surfaces translucent, hid collapsed rail text cleanly, implemented Win11 `WM_NCCALCSIZE` + DWM Acrylic/transparent WebView2 chrome, and shipped Option A Style Studio in **PR 057** | [ERR-033](modules/desktop.md#err-033) |
 
-*(Resolved historical defects `ERR-000`–`ERR-032` excluding `ERR-028` remain permanently indexed in [ERRORS.md](ERRORS.md).)*
+*(Resolved historical defects `ERR-000`–`ERR-033` excluding `ERR-028` remain permanently indexed in [ERRORS.md](ERRORS.md).)*
 
 ---
 

@@ -14,6 +14,7 @@ import {
   Languages,
   LayoutDashboard,
   Lock,
+  Minus,
   Network,
   Palette,
   RefreshCw,
@@ -23,9 +24,11 @@ import {
   Settings,
   ShieldAlert,
   SlidersHorizontal,
+  Square,
   SquareTerminal,
   Tags,
   Unlock,
+  X,
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
 import { FadeIn } from '../vendor/amicro/fade-in'
@@ -97,17 +100,20 @@ import { useLayout } from '../vendor/shadcn-admin/src/context/layout-provider'
 import {
   DEFAULT_DASHBOARD,
   DEFAULT_DASHBOARD_WIDGETS,
+  DEFAULT_UI_STYLE,
   downloadExport,
   emptyState,
   fetchHostState,
   formatBytes,
   linesFromText,
   normalizeDashboard,
+  normalizeUiStyle,
   postCommand,
 } from './api'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
-import { InkSwitch, SignalReturn } from './moments'
-import type { DashboardLayout, HostState, ScopeState, ThemeName } from './types'
+import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
+import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
+import type { DashboardLayout, HostState, ScopeState, ThemeName, UiStyle } from './types'
 
 export type { ThemeName } from './types'
 
@@ -151,21 +157,23 @@ function useCommandRunner() {
   return { notice, setNotice, busy, run }
 }
 
-function glassSurface(theme: ThemeName | null) {
+function isDarkAppearance(theme: ThemeName | null, uiStyle?: UiStyle): boolean {
   const active = effectiveTheme(theme)
-  const dark = active === 'black-acrylic'
+  if (active === 'black-acrylic') return true
+  return active === 'liquid-glass' && uiStyle?.glassPreset === '5B'
+}
+
+function glassSurface(theme: ThemeName | null, uiStyle?: UiStyle) {
   return {
     className: 'glass ws-shell-glass',
-    kind: dark ? 'dark' : 'light',
+    kind: isDarkAppearance(theme, uiStyle) ? 'dark' : 'light',
   }
 }
 
-function cardSurface(theme: ThemeName | null) {
-  const active = effectiveTheme(theme)
-  const dark = active === 'black-acrylic'
+function cardSurface(theme: ThemeName | null, uiStyle?: UiStyle) {
   return {
     className: 'glass ws-card-glass',
-    kind: dark ? 'dark' : 'light',
+    kind: isDarkAppearance(theme, uiStyle) ? 'dark' : 'light',
   }
 }
 
@@ -203,13 +211,16 @@ function OfficialSidebar({
   copy,
   user,
   theme,
+  uiStyle,
 }: {
   copy: Copy
   user: string
   theme: ThemeName | null
+  uiStyle: UiStyle
 }) {
-  const { collapsible, variant } = useLayout()
-  const glass = glassSurface(theme)
+  const { collapsible } = useLayout()
+  const variant = uiStyle.sidebar === '2B' ? 'sidebar' : 'inset'
+  const glass = glassSurface(theme, uiStyle)
   const initials = (user || 'WS').slice(0, 2).toUpperCase()
   return (
     <Sidebar
@@ -260,10 +271,10 @@ function OfficialSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size='lg' asChild>
               <Link to='/settings'>
-                <Avatar className='size-8 rounded-lg'>
+                <Avatar className='size-8 rounded-lg shrink-0'>
                   <AvatarFallback className='rounded-lg text-xs font-semibold'>{initials}</AvatarFallback>
                 </Avatar>
-                <div className='grid flex-1 text-start text-sm leading-tight'>
+                <div className='grid flex-1 text-start text-sm leading-tight' data-ws-sb-text=''>
                   <span className='truncate font-semibold'>{user || copy.user}</span>
                   <span className='truncate text-xs text-muted-foreground'>{copy.officialGui}</span>
                 </div>
@@ -414,7 +425,9 @@ export function Shell() {
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
   const activeTheme = effectiveTheme(state.theme)
-  const glass = glassSurface(state.theme)
+  const uiStyle = useMemo(() => normalizeUiStyle(state.uiStyle), [state.uiStyle])
+  const dark = isDarkAppearance(state.theme, uiStyle)
+  const glass = glassSurface(state.theme, uiStyle)
   const refreshMs = normalizeDashboard(state.dashboard).refreshMs
 
   const refresh = useCallback(async () => {
@@ -445,16 +458,32 @@ export function Shell() {
 
   useEffect(() => {
     const root = document.documentElement
-    root.classList.remove('dark')
-    if (activeTheme === 'black-acrylic') root.classList.add('dark')
+    root.classList.toggle('dark', dark)
     root.dataset.theme = activeTheme
+    root.dataset.backdrop = uiStyle.backdrop
+    root.dataset.nativeChrome = state.nativeChrome ? 'true' : 'false'
+    root.dataset.titlebar = uiStyle.titlebar
+    root.dataset.sidebar = uiStyle.sidebar
+    root.dataset.white = uiStyle.whitePreset
+    root.dataset.black = uiStyle.blackPreset
+    root.dataset.glass = uiStyle.glassPreset
+    root.dataset.card = uiStyle.card
+    root.dataset.table = uiStyle.table
+    root.dataset.controls = uiStyle.controls
+    root.dataset.hover = uiStyle.hover
+    root.style.setProperty('--ws-radius-px', String(uiStyle.radiusPx))
+    root.style.setProperty('--ws-blur-px', String(uiStyle.blurPx))
+    root.style.setProperty('--ws-opacity', String(uiStyle.opacityPct / 100))
     root.lang = activeLang
     const lenses = Array.from(document.querySelectorAll<HTMLElement>('[data-lens]'))
-    const mounted = activeTheme === 'liquid-glass' ? lenses.map((node) => liquidGlass(node)) : []
+    const mounted =
+      activeTheme === 'liquid-glass' || uiStyle.controls === '8B'
+        ? lenses.map((node) => liquidGlass(node))
+        : []
     return () => {
       for (const item of mounted) item.destroy()
     }
-  }, [activeTheme, activeLang, pathname])
+  }, [activeTheme, activeLang, dark, pathname, state.nativeChrome, uiStyle])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -523,21 +552,88 @@ export function Shell() {
         ? copy.history
         : copy.stopped
 
+  const onDragMouseDown = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      if (!state.nativeChrome || event.button !== 0) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('button, a, input, select, textarea, [role="button"]')) return
+      void postCommand({ command: 'window-drag' })
+    },
+    [state.nativeChrome],
+  )
+
+  const windowControls = state.nativeChrome ? (
+    <div className='ws-no-drag ms-1 inline-flex items-center gap-0.5'>
+      <Button
+        type='button'
+        size='icon-sm'
+        variant='ghost'
+        aria-label={copy.winMinimize}
+        onClick={() => void postCommand({ command: 'window-minimize' })}
+      >
+        <Minus className='size-3.5' />
+      </Button>
+      <Button
+        type='button'
+        size='icon-sm'
+        variant='ghost'
+        aria-label={copy.winMaximize}
+        onClick={() => void postCommand({ command: 'window-toggle-maximize' })}
+      >
+        <Square className='size-3' />
+      </Button>
+      <Button
+        type='button'
+        size='icon-sm'
+        variant='ghost'
+        className='hover:bg-destructive hover:text-destructive-foreground'
+        aria-label={copy.winClose}
+        onClick={async () => {
+          await postCommand({ command: 'window-close-click' })
+          await refresh()
+        }}
+      >
+        <X className='size-3.5' />
+      </Button>
+    </div>
+  ) : null
+
   return (
     <HostContext.Provider value={{ state, refresh }}>
       <div aria-hidden='true' className='ws-backdrop' />
       <AuthenticatedLayout
         skipLabel={copy.skip}
-        sidebar={<OfficialSidebar copy={copy} user={state.user} theme={state.theme} />}
+        sidebar={<OfficialSidebar copy={copy} user={state.user} theme={state.theme} uiStyle={uiStyle} />}
       >
-        <Header fixed className={`${glass.className} border-b border-border/50`} data-kind={glass.kind}>
+        {uiStyle.titlebar === '1B' && state.nativeChrome ? (
+          <div
+            className='ws-caption-strip ws-drag-region'
+            onMouseDown={onDragMouseDown}
+            onDoubleClick={() => void postCommand({ command: 'window-toggle-maximize' })}
+          >
+            <span className='font-medium text-muted-foreground'>{copy.product} · {copy.subtitle}</span>
+            {windowControls}
+          </div>
+        ) : null}
+        <Header
+          fixed
+          className={`${glass.className} ws-header-chrome border-b border-border/50`}
+          data-kind={glass.kind}
+          onMouseDown={onDragMouseDown}
+          onDoubleClick={(event) => {
+            if (!state.nativeChrome) return
+            const target = event.target as HTMLElement | null
+            if (target?.closest('button, a, input, [role="button"]')) return
+            void postCommand({ command: 'window-toggle-maximize' })
+          }}
+        >
           <div className='flex min-w-0 items-center gap-2'>
             <span className='truncate text-sm font-semibold'>{pageLabel}</span>
             <Badge variant={state.run === 'live' && !state.paused ? 'default' : 'secondary'}>
               {runBadge}
             </Badge>
           </div>
-          <div className='ms-auto flex flex-wrap items-center gap-1.5'>
+          <div className='ws-no-drag ms-auto flex flex-wrap items-center gap-1.5'>
             <Button
               type='button'
               size='sm'
@@ -602,6 +698,7 @@ export function Shell() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            {uiStyle.titlebar !== '1B' ? windowControls : null}
           </div>
         </Header>
         <Main fixed id='content' className='ws-main-glass overflow-y-auto'>
@@ -638,8 +735,10 @@ export function Shell() {
                 </AlertDescription>
               </Alert>
             ) : null}
-            <Outlet />
           </FadeIn>
+          <MotionEntrance key={pathname} entrance={uiStyle.entrance}>
+            <Outlet />
+          </MotionEntrance>
         </Main>
       </AuthenticatedLayout>
       <CommandDialog
@@ -1343,8 +1442,11 @@ export function OverviewPage() {
         {visibleWidgets.map((id) => {
           const isHidden = layout.hidden.includes(id)
           const idx = layout.widgets.indexOf(id)
+          const styleObj = normalizeUiStyle(state.uiStyle)
+          const darkMode = isDarkAppearance(state.theme, styleObj)
           return (
             <FadeUp key={id} delay={idx * 0.04} yOffset={12}>
+              <HoverCardFrame hover={styleObj.hover}>
               <Card
                 draggable={editing}
                 onDragStart={() => setDragId(id)}
@@ -1352,10 +1454,10 @@ export function OverviewPage() {
                   if (editing) event.preventDefault()
                 }}
                 onDrop={() => reorderDrop(id)}
-                className={`${card.className} ${compact ? 'py-4 gap-3' : ''} ${
+                className={`${cardSurface(state.theme, styleObj).className} ${compact ? 'py-4 gap-3' : ''} ${
                   isHidden ? 'opacity-60' : ''
                 } ${id === 'modes' ? 'lg:col-span-2' : ''}`}
-                data-kind={card.kind}
+                data-kind={darkMode ? 'dark' : 'light'}
               >
                 <CardHeader>
                   <CardTitle className='text-base'>{widgetTitle(id)}</CardTitle>
@@ -1501,8 +1603,10 @@ export function OverviewPage() {
                   {id === 'service-telemetry' ? (
                     <div className='flex flex-col gap-3'>
                       <div className='flex items-center gap-3'>
-                        {state.service.startsWith('connected') ? null : (
-                          <SignalReturn dark={effectiveTheme(state.theme) === 'black-acrylic'} label={copy.service} />
+                        {state.service.startsWith('connected') ? null : styleObj.loader === 'signal-return' ? (
+                          <SignalReturn dark={darkMode} label={copy.service} />
+                        ) : (
+                          <SmartLoader loaderKey={styleObj.loader} dark={darkMode} size={72} label={copy.service} />
                         )}
                         <div className='min-w-0 text-sm'>
                           <div className='font-medium truncate'>{state.service || copy.serviceDown}</div>
@@ -1526,6 +1630,7 @@ export function OverviewPage() {
                   ) : null}
                 </CardContent>
               </Card>
+              </HoverCardFrame>
             </FadeUp>
           )
         })}
@@ -1682,9 +1787,10 @@ export function PluginsPage() {
             <p>{copy.rescueBody}</p>
             <p className='text-xs'>{copy.rescueWarning}</p>
           </div>
-          <InkSwitch
+          <SmartSwitch
+            switchStyle={normalizeUiStyle(state.uiStyle).switchStyle}
             checked={state.onboarding.rescue}
-            dark={dark}
+            dark={isDarkAppearance(state.theme, normalizeUiStyle(state.uiStyle))}
             label={copy.rescue}
             onChange={(enabled) => void run({ command: 'set-rescue', enabled })}
           />
@@ -1698,7 +1804,9 @@ export function PluginsPage() {
 export function ServicePage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
-  const card = cardSurface(state.theme)
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const card = cardSurface(state.theme, uiStyle)
+  const dark = isDarkAppearance(state.theme, uiStyle)
   const connected = state.service.startsWith('connected')
 
   return (
@@ -1715,8 +1823,10 @@ export function ServicePage() {
           <CardContent className='flex flex-col gap-3'>
             <div className='flex items-center gap-3'>
               {connected ? null : (
-                <SignalReturn
-                  dark={effectiveTheme(state.theme) === 'black-acrylic'}
+                <SmartLoader
+                  loaderKey={uiStyle.loader}
+                  dark={dark}
+                  size={72}
                   label={copy.service}
                 />
               )}
@@ -1748,10 +1858,99 @@ export function SettingsPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const activeTheme = effectiveTheme(state.theme)
-  const card = cardSurface(state.theme)
-  const dark = activeTheme === 'black-acrylic'
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const card = cardSurface(state.theme, uiStyle)
+  const dark = isDarkAppearance(state.theme, uiStyle)
   const { notice, busy, run } = useCommandRunner()
   const [vaultPassword, setVaultPassword] = useState('')
+  const isZh = activeLang === 'zh-CN'
+
+  const updateStyle = (patch: Partial<UiStyle>) => {
+    void run({ command: 'set-ui-style', style: { ...uiStyle, ...patch } })
+  }
+
+  const slotGroups: {
+    key: 'titlebar' | 'sidebar' | 'whitePreset' | 'blackPreset' | 'glassPreset' | 'card' | 'table' | 'controls'
+    label: string
+    options: { id: string; text: string }[]
+  }[] = [
+    {
+      key: 'titlebar',
+      label: copy.styleTitlebarLabel,
+      options: [
+        { id: '1A', text: isZh ? '1A 一体化' : '1A Unified' },
+        { id: '1B', text: isZh ? '1B 微标题条' : '1B Thin Strip' },
+        { id: '1C', text: isZh ? '1C 悬浮胶囊' : '1C Capsule' },
+      ],
+    },
+    {
+      key: 'sidebar',
+      label: copy.styleSidebarLabel,
+      options: [
+        { id: '2A', text: isZh ? '2A Inset 悬浮' : '2A Inset' },
+        { id: '2B', text: isZh ? '2B 贴边通栏' : '2B Docked' },
+        { id: '2C', text: isZh ? '2C 浮岛药丸' : '2C Pill Island' },
+      ],
+    },
+    {
+      key: 'whitePreset',
+      label: copy.styleWhitePresetLabel,
+      options: [
+        { id: '3A', text: isZh ? '3A 漫反射' : '3A Soft Frosted' },
+        { id: '3B', text: isZh ? '3B 冰瓷 Mica' : '3B Ice Mica' },
+        { id: '3C', text: isZh ? '3C 通透彩玻' : '3C Clear Acrylic' },
+      ],
+    },
+    {
+      key: 'blackPreset',
+      label: copy.styleBlackPresetLabel,
+      options: [
+        { id: '4A', text: isZh ? '4A 极光磨砂' : '4A Aurora Dark' },
+        { id: '4B', text: isZh ? '4B 炭黑 Mica' : '4B Dark Mica' },
+        { id: '4C', text: isZh ? '4C 曜石双高光' : '4C Obsidian Gloss' },
+      ],
+    },
+    {
+      key: 'glassPreset',
+      label: copy.styleGlassPresetLabel,
+      options: [
+        { id: '5A', text: isZh ? '5A 晴空透镜' : '5A Light Lens' },
+        { id: '5B', text: isZh ? '5B 暗夜棱镜' : '5B Dark Prism' },
+        { id: '5C', text: isZh ? '5C 双态自适应' : '5C Adaptive' },
+      ],
+    },
+    {
+      key: 'card',
+      label: copy.styleCardLabel,
+      options: [
+        { id: '6A', text: isZh ? '6A 柔和圆角' : '6A Soft Card' },
+        { id: '6B', text: isZh ? '6B 紧凑色条' : '6B Accent Bar' },
+        { id: '6C', text: isZh ? '6C 超椭圆浮雕' : '6C Glass Bevel' },
+      ],
+    },
+    {
+      key: 'table',
+      label: copy.styleTableLabel,
+      options: [
+        { id: '7A', text: isZh ? '7A 细线清晰' : '7A Clean Lines' },
+        { id: '7B', text: isZh ? '7B 斑马纹' : '7B Striped' },
+        { id: '7C', text: isZh ? '7C 悬浮行卡' : '7C Row Cards' },
+      ],
+    },
+    {
+      key: 'controls',
+      label: copy.styleControlsLabel,
+      options: [
+        { id: '8A', text: isZh ? '8A 均衡圆角' : '8A Balanced' },
+        { id: '8B', text: isZh ? '8B 胶囊玻璃' : '8B Glass Pill' },
+        { id: '8C', text: isZh ? '8C 紧凑硬朗' : '8C Crisp Compact' },
+      ],
+    },
+  ]
+
+  const entranceOptions: UiStyle['entrance'][] = [
+    'fade-in', 'fade-up', 'fade-down', 'scale-in', 'slide-left', 'slide-right', 'zoom-in', 'none',
+  ]
 
   const themes: { id: ThemeName; label: string; desc: string }[] = [
     { id: 'white-acrylic', label: copy.whiteAcrylic, desc: copy.whiteAcrylicDesc },
@@ -1935,6 +2134,204 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader>
+          <CardTitle>{copy.styleStudioTitle}</CardTitle>
+          <CardDescription>{copy.styleStudioSubtitle}</CardDescription>
+          <CardAction>
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              onClick={() => void run({ command: 'reset-ui-style' })}
+            >
+              <RotateCcw className='size-3.5' />
+              {copy.styleResetDefaults}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent className='flex flex-col gap-5'>
+          <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 p-3'>
+            <span className='text-sm font-medium'>{copy.styleBackdropTitle}</span>
+            <div className='flex flex-wrap gap-2'>
+              <Button
+                type='button'
+                size='sm'
+                variant={uiStyle.backdrop === 'desktop' ? 'default' : 'outline'}
+                onClick={() => updateStyle({ backdrop: 'desktop' })}
+              >
+                {copy.styleBackdropDesktop}
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant={uiStyle.backdrop === 'aurora' ? 'default' : 'outline'}
+                onClick={() => updateStyle({ backdrop: 'aurora' })}
+              >
+                {copy.styleBackdropAurora}
+              </Button>
+            </div>
+          </div>
+
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
+            {slotGroups.map((group) => (
+              <div key={group.key} className='flex flex-col gap-2 rounded-xl border border-border/60 p-3'>
+                <span className='text-xs font-semibold text-muted-foreground'>{group.label}</span>
+                <div className='flex flex-wrap gap-1.5'>
+                  {group.options.map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type='button'
+                      size='sm'
+                      variant={uiStyle[group.key] === opt.id ? 'default' : 'outline'}
+                      onClick={() => updateStyle({ [group.key]: opt.id } as Partial<UiStyle>)}
+                    >
+                      {opt.text}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
+            <div className='flex flex-col gap-2 rounded-xl border border-border/60 p-3'>
+              <span className='text-xs font-semibold text-muted-foreground'>{copy.styleEntranceLabel}</span>
+              <div className='flex flex-wrap gap-1.5'>
+                {entranceOptions.map((item) => (
+                  <Button
+                    key={item}
+                    type='button'
+                    size='sm'
+                    variant={uiStyle.entrance === item ? 'default' : 'outline'}
+                    onClick={() => updateStyle({ entrance: item })}
+                  >
+                    {item}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className='flex flex-col gap-3 rounded-xl border border-border/60 p-3'>
+              <div className='flex flex-col gap-1.5'>
+                <span className='text-xs font-semibold text-muted-foreground'>{copy.styleHoverLabel}</span>
+                <div className='flex flex-wrap gap-1.5'>
+                  {(['card-hover', 'tilt-card', 'none'] as const).map((item) => (
+                    <Button
+                      key={item}
+                      type='button'
+                      size='sm'
+                      variant={uiStyle.hover === item ? 'default' : 'outline'}
+                      onClick={() => updateStyle({ hover: item })}
+                    >
+                      {item}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className='flex flex-wrap gap-4'>
+                <div className='flex flex-col gap-1.5'>
+                  <span className='text-xs font-semibold text-muted-foreground'>{copy.styleSwitchLabel}</span>
+                  <div className='flex gap-1.5'>
+                    {(['ink-switch', 'switch'] as const).map((item) => (
+                      <Button
+                        key={item}
+                        type='button'
+                        size='sm'
+                        variant={uiStyle.switchStyle === item ? 'default' : 'outline'}
+                        onClick={() => updateStyle({ switchStyle: item })}
+                      >
+                        {item}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className='flex flex-col gap-1.5'>
+                  <span className='text-xs font-semibold text-muted-foreground'>{copy.styleConfirmLabel}</span>
+                  <div className='flex gap-1.5'>
+                    {(['dialog', 'hold-to-confirm'] as const).map((item) => (
+                      <Button
+                        key={item}
+                        type='button'
+                        size='sm'
+                        variant={uiStyle.confirmStyle === item ? 'default' : 'outline'}
+                        onClick={() => updateStyle({ confirmStyle: item })}
+                      >
+                        {item}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-3 rounded-xl border border-border/60 p-3'>
+            <label className='flex flex-col gap-1 text-xs'>
+              <span>{copy.styleRadiusLabel}: {uiStyle.radiusPx}px</span>
+              <input
+                type='range'
+                min={8}
+                max={22}
+                value={uiStyle.radiusPx}
+                onChange={(event) => updateStyle({ radiusPx: Number(event.target.value) })}
+              />
+            </label>
+            <label className='flex flex-col gap-1 text-xs'>
+              <span>{copy.styleBlurLabel}: {uiStyle.blurPx}px</span>
+              <input
+                type='range'
+                min={6}
+                max={32}
+                value={uiStyle.blurPx}
+                onChange={(event) => updateStyle({ blurPx: Number(event.target.value) })}
+              />
+            </label>
+            <label className='flex flex-col gap-1 text-xs'>
+              <span>{copy.styleOpacityLabel}: {uiStyle.opacityPct}%</span>
+              <input
+                type='range'
+                min={38}
+                max={88}
+                value={uiStyle.opacityPct}
+                onChange={(event) => updateStyle({ opacityPct: Number(event.target.value) })}
+              />
+            </label>
+          </div>
+
+          <div className='flex flex-col gap-2'>
+            <span className='text-xs font-semibold text-muted-foreground'>{copy.styleLoaderLabel}</span>
+            <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6'>
+              {ALL_MOMENTS_LOADERS.map((item) => {
+                const selected = uiStyle.loader === item.key
+                return (
+                  <button
+                    key={item.key}
+                    type='button'
+                    onClick={() => updateStyle({ loader: item.key })}
+                    className={`flex flex-col items-center gap-2 rounded-xl border p-2.5 text-center transition ${
+                      selected
+                        ? 'border-primary ring-2 ring-primary/30 bg-primary/10'
+                        : 'border-border/60 hover:border-primary/40'
+                    }`}
+                  >
+                    <MomentsLoader
+                      loaderKey={item.key}
+                      dark={dark}
+                      size={28}
+                      label={isZh ? item.nameZh : item.name}
+                    />
+                    <span className='text-xs font-medium leading-tight'>
+                      {isZh ? item.nameZh : item.name}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className='flex flex-wrap gap-2'>
         <Button
