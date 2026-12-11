@@ -180,7 +180,7 @@
 - 影响: 在继承桌面 DACL 未授予 `AC` 完整 `USER32.dll` 初始化权限的 Windows 主机或会话下，JavaScript 和 TypeScript 语言插件无法完成进程初始化。Python 语言插件不受影响并正常通过。
 - 修复计划: 058 为每个 Node 进程分配独立桌面并保留宿主校验的模块路径。创建子进程期间持有桌面、标准流句柄列表及零能力令牌，进程加入单进程作业后再恢复。
 - 重测结果: Windows 11 26200 的五项 `languages_windows` 测试均通过。两种 SDK 在普通与受限宿主桌面并发运行，实际通过 IPC、权限拒绝和退出检查。见[第二阶段核对](../STATUS.md#phase-2-review)。
-- 当前状态: 已修复并通过本机复测，待合并候选 CI。
+- 当前状态: 已在 Windows 11 和 PR #46 合并候选 0386115 验证修复。[Windows Server 2022 回归](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174)。
 
 <a id="err-029"></a>
 
@@ -228,7 +228,7 @@
 - 影响: 即使桌面可用，JS/TS 插件仍可能启动失败。
 - 修复计划: 058 为每个 Node 进程分配独立桌面并保留宿主校验的模块路径。创建子进程期间持有桌面、标准流句柄列表及零能力令牌，进程加入单进程作业后再恢复。
 - 重测结果: Windows 11 26200 的五项 `languages_windows` 测试均通过。两种 SDK 在普通与受限宿主桌面并发运行，实际通过 IPC、权限拒绝和退出检查。见[第二阶段核对](../STATUS.md#phase-2-review)。
-- 当前状态: 已修复并通过本机复测，待合并候选 CI。
+- 当前状态: 已在 Windows 11 和 PR #46 合并候选 0386115 验证修复。[Windows Server 2022 回归](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174)。
 
 <a id="err-035"></a>
 
@@ -244,4 +244,20 @@
 - 影响: 名称冲突时，后续启动可能删除其他启动实例的配置。
 - 修复计划: 每次启动生成独立 GUID，创建错误直接返回，仅清理由本次调用成功创建的配置。
 - 重测结果: `existing_appcontainer_profile_remains_owned_by_its_creator` 已在 Windows 11 通过。
-- 当前状态: 已修复并通过本机复测，待合并候选 CI。
+- 当前状态: 已在 Windows 11 和 PR #46 合并候选 0386115 验证修复。[Windows Server 2022 回归](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174)。
+
+<a id="err-036"></a>
+
+## ERR-036
+
+- Error ID: ERR-036
+- 发现时间: 2026-12-11，PR #46 Windows 进程生命周期复核期间。
+- 关联 PR: 计划 058，Windows 语言进程启动和退出。见[全局登记](../ERRORS.md)。
+- 环境: Windows 11 x64 26200，普通用户。
+- 复现方法: 启动一个通过管道报告已就绪的本机进程，请求终止后立即读取退出码并轮询内核进程句柄，再等待同一句柄。
+- 证据: 24 次均在已能读到退出码时观察到句柄仍未发出退出信号，随后 24 次等待均成功。[Win32 终止进程语义](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess)。
+- 根因: 分配作业或恢复主线程失败时，新进程尚未交由守卫管理。失败路径请求终止后直接返回，清理调用还可能覆盖原始 Windows 错误。强制终止的等待路径也曾直接读取退出码。
+- 影响: 启动失败可能提前返回并释放隔离资源，此时系统仍在完成进程退出。
+- 修复计划: 创建进程后立即由同一守卫持有挂起的进程、作业、桌面及 AppContainer 配置。先保存失败调用的错误，强制终止后等待进程句柄发出信号。
+- 重测结果: Windows 11 上分别使分配作业和恢复主线程失败。两次都保留了原操作的 Windows 错误 6，测试拿回控制权时，通过独立句柄均观察到退出信号和退出码 1。
+- 当前状态: 已在 PR 058 分支修复并通过本机验证。

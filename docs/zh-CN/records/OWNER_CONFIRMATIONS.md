@@ -37,7 +37,7 @@
 
 | 错误编号 | 所属模块 | 现象与根因摘要 | 影响与后续要求 | 权威记录 |
 |---|---|---|---|---|
-| **ERR-028**, **ERR-034**, **ERR-035** | Core / Node | 受限桌面初始化与 SDK 路径解析 | 运行时修复已通过 Windows 11 本机验证，合并候选回归见 058。 | [ERR-028](modules/core.md#err-028), [ERR-034](modules/core.md#err-034), [ERR-035](modules/core.md#err-035) |
+| **ERR-028**、**ERR-034**、**ERR-035**、**ERR-036** | Core / Node | 桌面初始化、SDK 路径、配置归属与进程回收 | 前三项已通过 Win11 和 Server 2022 验证。Win11 另已验证两种启动失败路径。 | [Core 登记](modules/core.md#err-028)、[PR #46](https://github.com/zemeng5208/winstrata/pull/46) |
 
 ### 2.2 PR 032 与 PR 056 已修复及核销解决的错误
 
@@ -48,7 +48,7 @@
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 057**） | [ERR-033](modules/desktop.md#err-033) |
 
-[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-035 的全部历史结果。
+[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-036 的全部历史结果。
 
 ---
 

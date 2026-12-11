@@ -180,7 +180,7 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Impact: JavaScript and TypeScript language plugins fail to initialize on Windows hosts/sessions whose inherited desktop DACL does not grant `AC` full user32 desktop initialization rights. Python language plugins are unaffected and pass.
 - Fix plan: Plan 058 uses a private desktop per Node process and preserves host-validated module paths. The desktop, standard-handle list and zero-capability token live through creation of the single-process job member.
 - Retest result: Win11 build 26200 passed all five `languages_windows` tests. Both SDKs ran concurrently on ordinary and restricted host desktops, with positive IPC and negative permission checks. See the [Phase 2 review](../STATUS.md#phase-2-review).
-- Current state: fixed and locally retested, awaiting candidate CI.
+- Current state: fixed on Windows 11 and on PR #46 candidate 0386115. [Windows Server 2022 regression](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174).
 
 <a id="err-029"></a>
 
@@ -228,7 +228,7 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Impact: JS/TS plugins can fail at startup even on an accessible desktop.
 - Fix plan: Plan 058 uses a private desktop per Node process and preserves host-validated module paths. The desktop, standard-handle list and zero-capability token live through creation of the single-process job member.
 - Retest result: Win11 build 26200 passed all five `languages_windows` tests. Both SDKs ran concurrently on ordinary and restricted host desktops, with positive IPC and negative permission checks. See the [Phase 2 review](../STATUS.md#phase-2-review).
-- Current state: fixed and locally retested, awaiting candidate CI.
+- Current state: fixed on Windows 11 and on PR #46 candidate 0386115. [Windows Server 2022 regression](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174).
 
 <a id="err-035"></a>
 
@@ -244,4 +244,20 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Impact: a colliding launch could remove a profile owned by another launch.
 - Fix plan: allocate a fresh GUID per launch, propagate creation failure, and delete only profiles that this process created.
 - Retest result: `existing_appcontainer_profile_remains_owned_by_its_creator` passed on Windows 11.
-- Current state: fixed and locally retested, awaiting candidate CI.
+- Current state: fixed on Windows 11 and on PR #46 candidate 0386115. [Windows Server 2022 regression](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174).
+
+<a id="err-036"></a>
+
+## ERR-036
+
+- Error ID: ERR-036
+- Discovery time: 2026-12-11 during the Windows process-lifetime review of PR #46.
+- Related PR: Plan 058, Windows language startup and shutdown. [Global register](../ERRORS.md).
+- Environment: Windows 11 x64 build 26200, ordinary user.
+- Reproduction method: start a local process that reports ready through a pipe. Request termination, immediately read its exit code and poll its kernel process handle, then wait on that same handle.
+- Evidence: 24 of 24 processes supplied an exit code while their handles still reported a timeout in the immediate poll. Every handle subsequently signalled. [Win32 termination semantics](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess).
+- Root cause: job assignment and thread-resume failures terminated the newly created process before it had a cleanup guard. They returned without waiting for the exit signal and after cleanup could overwrite the original Windows error. The forced wait path also read the exit code without a second wait.
+- Impact: a failed launch could return and release isolation resources while Windows was still finishing process termination.
+- Fix plan: a single guard owns the suspended process, job, desktop and AppContainer profile from process creation. Save the failing Win32 operation's error before guard destruction and wait for the process handle on forced termination.
+- Retest result: on Windows 11, the real job-assignment and resume failure paths returned Windows error 6 for the original operation. A separate process handle was signalled and reported exit code 1 in both cases before control returned to the test.
+- Current state: fixed and verified locally on the PR 058 branch.

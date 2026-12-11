@@ -268,37 +268,54 @@ mod windows {
 
     struct Guard {
         process: OwnedHandle,
-        thread: OwnedHandle,
         job: OwnedHandle,
         _desktop: Option<PluginDesktop>,
-        profile: Vec<u16>,
-        sid: PSID,
-        granted: Vec<GrantRecord>,
+        _profile: Profile,
         pid: u32,
     }
 
     impl Drop for Guard {
         fn drop(&mut self) {
-            // job 句柄保持到这里，关闭时由 KILL_ON_JOB_CLOSE 结束仍在作业中的进程。
-            let _ = raw_handle(&self.job);
-            let _ = raw_handle(&self.thread);
-            unsafe {
-                TerminateProcess(self.as_raw_process(), 1);
-                WaitForSingleObject(self.as_raw_process(), 1_000);
-            }
-            revoke_all(&self.granted, self.sid);
-            unsafe {
-                DeleteAppContainerProfile(self.profile.as_ptr());
-                FreeSid(self.sid);
-            }
+            // 退出码可能先于退出信号可见。先回收进程，再按字段顺序关闭作业、桌面及配置。
+            let _ = terminate_and_wait(self.process.as_raw_handle());
         }
     }
 
     impl Guard {
-        fn as_raw_process(&self) -> HANDLE {
-            use std::os::windows::io::AsRawHandle;
-            self.process.as_raw_handle()
+        fn resume_in_job(self, thread: &OwnedHandle) -> Result<Self, PluginError> {
+            if unsafe {
+                AssignProcessToJobObject(self.job.as_raw_handle(), self.process.as_raw_handle())
+            } == 0
+            {
+                return Err(io_error("job assignment"));
+            }
+            if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
+                return Err(io_error("resume"));
+            }
+            Ok(self)
         }
+    }
+
+    fn exit_status(process: HANDLE, timeout_ms: u32) -> std::io::Result<Option<i32>> {
+        match unsafe { WaitForSingleObject(process, timeout_ms) } {
+            WAIT_OBJECT_0 => {
+                let mut code = 0;
+                if unsafe { GetExitCodeProcess(process, &mut code) } == 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(Some(code as i32))
+            }
+            WAIT_TIMEOUT => Ok(None),
+            _ => Err(std::io::Error::last_os_error()),
+        }
+    }
+
+    fn terminate_and_wait(process: HANDLE) -> std::io::Result<i32> {
+        let stopped = unsafe { TerminateProcess(process, 1) };
+        let error = (stopped == 0).then(std::io::Error::last_os_error);
+        // 已退出的进程可能拒绝重复终止。进程句柄的信号才表示回收完成。
+        exit_status(process, 3_000)?
+            .ok_or_else(|| error.unwrap_or_else(|| std::io::ErrorKind::TimedOut.into()))
     }
 
     impl Reap for Guard {
@@ -307,35 +324,19 @@ mod windows {
         }
 
         fn try_wait(&mut self) -> std::io::Result<Option<i32>> {
-            let process = self.as_raw_process();
-            let state = unsafe { WaitForSingleObject(process, 0) };
-            if state == WAIT_TIMEOUT {
-                return Ok(None);
-            }
-            if state != WAIT_OBJECT_0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            let mut code = 0u32;
-            if unsafe { GetExitCodeProcess(process, &mut code) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(Some(code as i32))
+            exit_status(self.process.as_raw_handle(), 0)
         }
 
         fn kill(&mut self) {
-            unsafe { TerminateProcess(self.as_raw_process(), 1) };
+            unsafe { TerminateProcess(self.process.as_raw_handle(), 1) };
         }
 
         fn wait(&mut self) -> std::io::Result<i32> {
-            let process = self.as_raw_process();
-            if unsafe { WaitForSingleObject(process, 3_000) } != WAIT_OBJECT_0 {
-                unsafe { TerminateProcess(process, 1) };
+            let process = self.process.as_raw_handle();
+            match exit_status(process, 3_000)? {
+                Some(code) => Ok(code),
+                None => terminate_and_wait(process),
             }
-            let mut code = 0u32;
-            if unsafe { GetExitCodeProcess(process, &mut code) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(code as i32)
         }
     }
 
@@ -347,26 +348,11 @@ mod windows {
 
     impl Drop for Profile {
         fn drop(&mut self) {
-            if !self.sid.is_null() {
-                revoke_all(&self.granted, self.sid);
-                unsafe {
-                    DeleteAppContainerProfile(self.name.as_ptr());
-                    FreeSid(self.sid);
-                    self.sid = null_mut();
-                }
+            revoke_all(&self.granted, self.sid);
+            unsafe {
+                DeleteAppContainerProfile(self.name.as_ptr());
+                FreeSid(self.sid);
             }
-        }
-    }
-
-    impl Profile {
-        fn into_parts(mut self) -> (Vec<u16>, PSID, Vec<GrantRecord>) {
-            let sid = self.sid;
-            self.sid = null_mut();
-            (
-                std::mem::take(&mut self.name),
-                sid,
-                std::mem::take(&mut self.granted),
-            )
         }
     }
 
@@ -527,25 +513,15 @@ mod windows {
         }
         let process = unsafe { OwnedHandle::from_raw_handle(info.hProcess) };
         let thread = unsafe { OwnedHandle::from_raw_handle(info.hThread) };
-        if unsafe { AssignProcessToJobObject(raw_handle(&job), process.as_raw_handle()) } == 0 {
-            unsafe { TerminateProcess(process.as_raw_handle(), 1) };
-            return Err(io_error("job assignment"));
-        }
-        if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
-            unsafe { TerminateProcess(process.as_raw_handle(), 1) };
-            return Err(io_error("resume"));
-        }
-        let (profile, sid, granted) = profile.into_parts();
+        // 从创建成功起由同一守卫负责回收，包括分配作业或恢复主线程失败的路径。
         let guard = Guard {
             process,
-            thread,
             job,
             _desktop: desktop,
-            profile,
-            sid,
-            granted,
+            _profile: profile,
             pid: info.dwProcessId,
-        };
+        }
+        .resume_in_job(&thread)?;
         Live::from_pipes(Box::new(guard), stdin, stdout, version)
     }
 
@@ -1294,23 +1270,23 @@ mod windows {
         if handle.is_null() {
             return Err(io_error("job"));
         }
+        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags =
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
         limits.BasicLimitInformation.ActiveProcessLimit = 1;
         if unsafe {
             SetInformationJobObject(
-                handle,
+                handle.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 &limits as *const _ as *const _,
                 size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
             )
         } == 0
         {
-            unsafe { CloseHandle(handle) };
             return Err(io_error("job limits"));
         }
-        Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
+        Ok(handle)
     }
 
     fn pipes(state: &Path) -> Result<(File, File, [OwnedHandle; 3]), PluginError> {
@@ -1391,6 +1367,49 @@ mod windows {
 
         use super::*;
         use crate::platform::path_security;
+
+        #[test]
+        fn failed_launch_reaps_the_suspended_process_before_returning() {
+            use std::os::windows::process::CommandExt;
+
+            for step in ["job assignment", "resume"] {
+                let (name, sid) = container_profile().unwrap();
+                let profile = Profile {
+                    name,
+                    sid,
+                    granted: Vec::new(),
+                };
+                let desktop = unsafe { PluginDesktop::create(profile.sid) }.unwrap();
+                let valid_job = job().unwrap();
+                let child = Command::new(std::env::current_exe().unwrap())
+                    .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW)
+                    .spawn()
+                    .unwrap();
+                let pid = child.id();
+                let process: OwnedHandle = child.into();
+                let witness = process.try_clone().unwrap();
+                // 用有效的进程句柄替代作业或线程句柄，使真实 Win32 调用拒绝对象类型。
+                let job = if step == "job assignment" {
+                    process.try_clone().unwrap()
+                } else {
+                    valid_job
+                };
+                let guard = Guard {
+                    process,
+                    job,
+                    _desktop: Some(desktop),
+                    _profile: profile,
+                    pid,
+                };
+                let error = guard
+                    .resume_in_job(&witness)
+                    .err()
+                    .expect("invalid object must fail");
+                let original = std::io::Error::from_raw_os_error(6);
+                assert_eq!(error.detail(), format!("{step}: {original}"));
+                assert_eq!(exit_status(witness.as_raw_handle(), 0).unwrap(), Some(1));
+            }
+        }
 
         #[test]
         fn existing_appcontainer_profile_remains_owned_by_its_creator() {

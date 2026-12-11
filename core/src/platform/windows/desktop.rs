@@ -76,9 +76,12 @@ impl Drop for PluginDesktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
     use windows_sys::Win32::Security::FreeSid;
     use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
-    use windows_sys::Win32::System::StationsAndDesktops::OpenDesktopW;
+    use windows_sys::Win32::System::StationsAndDesktops::{
+        DESKTOP_SWITCHDESKTOP, GetUserObjectInformationW, OpenDesktopW, UOI_IO,
+    };
 
     #[test]
     fn private_desktops_are_distinct_and_close_independently() {
@@ -95,6 +98,29 @@ mod tests {
         let first = first.unwrap();
         let second = second.unwrap();
         assert_ne!(first.name, second.name);
+        for desktop in [&first, &second] {
+            let mut receives_input = -1i32;
+            let mut bytes = 0;
+            check(unsafe {
+                GetUserObjectInformationW(
+                    desktop.handle,
+                    UOI_IO,
+                    (&mut receives_input as *mut i32).cast(),
+                    size_of_val(&receives_input) as u32,
+                    &mut bytes,
+                )
+            })
+            .unwrap();
+            assert_eq!(receives_input, 0);
+            // 仅请求切换权限，绝不实际切换输入桌面。
+            let switch =
+                unsafe { OpenDesktopW(desktop.name.as_ptr(), 0, 0, DESKTOP_SWITCHDESKTOP) };
+            assert!(switch.is_null());
+            assert_eq!(
+                io::Error::last_os_error().raw_os_error(),
+                Some(ERROR_ACCESS_DENIED as i32)
+            );
+        }
         let name = first.name.clone();
         let exists = |name: &[u16]| {
             let handle = unsafe { OpenDesktopW(name.as_ptr(), 0, 0, DESKTOP_READOBJECTS) };

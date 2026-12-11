@@ -38,14 +38,15 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-025 | 已解决 | [StrataStorage](modules/strata-storage.md#err-025) |
 | ERR-026 | 已解决 | [Core](modules/core.md#err-026) |
 | ERR-027 | 已解决 | [Desktop](modules/desktop.md#err-027) |
-| ERR-028 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-028) |
+| ERR-028 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-028) |
 | ERR-029 | 已解决 | [Core](modules/core.md#err-029) |
 | ERR-030 | 已解决 | [网络插件](modules/strata-net.md#err-030) |
 | ERR-031 | 已解决 | [Core](modules/core.md#err-031) |
 | ERR-032 | 已解决 | [Desktop](modules/desktop.md#err-032) |
 | ERR-033 | 已解决 | [Desktop](modules/desktop.md#err-033) |
-| ERR-034 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-034) |
-| ERR-035 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-035) |
+| ERR-034 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-034) |
+| ERR-035 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-035) |
+| ERR-036 | 已在 Win11 验证修复，见 PR 058 | [Core](modules/core.md#err-036) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) 记录了 [ERR-025](modules/strata-storage.md#err-025)，只对头 `2b4a20271a626607cdff60f1b97db62de930cda7` 和 Windows 作业 140822369803 解决。[OI-058](OPEN_ITEMS.md#oi-058) 只对同一个头和同一个作业关闭。作业 140803723177 不关闭它。更后的头不沿用这两次关闭。`plugins/strata-script` 的 [ERR-024](modules/strata-script.md#err-024) 已对头 `a4f2edd6efd32a504723664f037677f294279592` 的 Windows 复测解决，作业 140790098053。[ERR-022](modules/strata-script.md#err-022) 保持已解决。Windows AppContainer 缺口是 [OI-045](OPEN_ITEMS.md#oi-045)，不是错误。[ERR-020](modules/strata-services.md#err-020) 和 [ERR-021](modules/strata-services.md#err-021) 属于 `strata.services`。
 
