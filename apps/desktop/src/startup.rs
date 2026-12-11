@@ -13,7 +13,9 @@ const LOG: &str = "desktop-startup.log";
 struct Sample {
     version: u8,
     started_unix_ms: Option<u64>,
-    elapsed_us: u64,
+    elapsed_us: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closed_before_state_us: Option<u64>,
     #[serde(flatten)]
     resources: ProcessResources,
 }
@@ -44,11 +46,26 @@ impl Startup {
     }
 
     pub(crate) fn observe(&mut self, core: Option<&mut Core>) {
+        self.record(core, false);
+    }
+
+    pub(crate) fn finish(&mut self, slot: &mut Option<Core>, locator: &std::path::Path) {
+        if self.sample.is_some() {
+            return;
+        }
+        // 用户可能在 WebView 首次请求前关窗。沿用 Core 已选位置，不提供默认目录。
+        let core = crate::session::ensure(slot, locator).ok();
+        self.record(core, true);
+    }
+
+    fn record(&mut self, core: Option<&mut Core>, early_close: bool) {
+        let elapsed_us = || u64::try_from(self.started.elapsed().as_micros()).unwrap_or(u64::MAX);
         let sample = self.sample.get_or_insert_with(|| Sample {
             version: 1,
             started_unix_ms: self.wall.duration_since(UNIX_EPOCH).ok()
                 .and_then(|d| u64::try_from(d.as_millis()).ok()),
-            elapsed_us: u64::try_from(self.started.elapsed().as_micros()).unwrap_or(u64::MAX),
+            elapsed_us: (!early_close).then(elapsed_us),
+            closed_before_state_us: early_close.then(elapsed_us),
             resources: ProcessResources::current(),
         });
         let Some(core) = core else { return };

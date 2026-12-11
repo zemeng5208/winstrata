@@ -48,7 +48,7 @@ The owner closed the superseded [PR #11](https://github.com/zemeng5208/winstrata
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | Strict CSP `style-src 'self'` blocked `InkSwitch` Shadow DOM `<style>`, onboarding `step === 'language'` lacked a language selector, and `choose-location` did not persist language to `gui.json` or follow OS locale | Extracted `./moments.css` and `./shell.css` (preserving strict CSP), added Windows/Unix `systemLocale` auto-follow, top header `中文 / EN` toggle, Step 1 onboarding selector, and synchronized `gui.json` persistence in **PR 056** | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` split tokens on `()` dropping Tailwind v4 `w-(--sidebar-width)` / `w-(--sidebar-width-icon)` utilities (causing sidebar overlap & vertical collapsed text clipping), `--radius` collided with Tailwind length utilities, opaque `SidebarInset` hid `.ws-backdrop`, and Win32 window showed white non-client titlebar | Fixed `candidatesFrom` parentheses handling, separated `--ws-radius-px` / `--radius` length units, made surfaces translucent, hid collapsed rail text cleanly, implemented Win11 `WM_NCCALCSIZE` + DWM Acrylic/transparent WebView2 chrome, and shipped Option A Style Studio in **PR 057** | [ERR-033](modules/desktop.md#err-033) |
 
-The [global error register](ERRORS.md) preserves the historical results for ERR-000 through ERR-037. The [059 review](STATUS.md#pr-059) adds ERR-047 through ERR-056. IDs 038 through 046 are reserved by draft #47.
+The [global error register](ERRORS.md) preserves the historical results for ERR-000 through ERR-037. The [059 review](STATUS.md#pr-059) adds ERR-047 through ERR-057. IDs 038 through 046 are reserved by draft #47.
 
 ---
 

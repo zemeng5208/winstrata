@@ -185,6 +185,10 @@ fn accept_loop(
             Err(_) => break,
         }
     }
+    if stop.load(Ordering::Acquire) && let Ok(mut guard) = shared.lock() {
+        let Shared { startup, core, locator, .. } = &mut *guard;
+        startup.finish(core, locator);
+    }
 }
 
 fn handle(

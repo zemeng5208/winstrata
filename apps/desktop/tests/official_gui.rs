@@ -232,6 +232,39 @@ fn gui_client_reads_status_without_taking_the_service() {
 }
 
 #[test]
+fn desktop_exit_before_first_state_is_recorded_only_for_a_selected_workspace() {
+    let root = scratch("closed-during-startup");
+    let locator = root.join("state");
+    let store = root.join("data");
+    std::fs::create_dir_all(&locator).unwrap();
+    std::fs::create_dir_all(&store).unwrap();
+    let start = || Bridge::start(root.join("prefs"), root.join("assets"), locator.clone(), None).unwrap();
+    drop(start());
+    assert!(!locator.join("WinStrata/location.json").exists());
+    assert!(!locator.join("WinStrata/logs").exists());
+    let log = {
+        let mut core = winstrata_core::Core::open_at(&locator, None).unwrap();
+        core.select_directory(&store).unwrap();
+        store.join(core.current_user()).join("logs/desktop-startup.log")
+    };
+    drop(start());
+    let bridge = start();
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["startup"]["status"], "saved");
+    drop(bridge);
+    let history = std::fs::read_to_string(log).unwrap();
+    let records: Vec<serde_json::Value> = history.lines()
+        .map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(records.len(), 2);
+    assert!(records[0]["closedBeforeStateUs"].is_u64());
+    assert!(records[0]["elapsedUs"].is_null());
+    assert!(records[0]["peakRssKiB"].is_u64());
+    assert!(records[1].get("closedBeforeStateUs").is_none());
+    assert!(records[1]["elapsedUs"].is_u64());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn bridge_checks_setup_inputs_and_keeps_an_encrypted_workspace_stopped_on_restart() {
     let root = scratch("retention-and-lock");
     let locator = root.join("state");

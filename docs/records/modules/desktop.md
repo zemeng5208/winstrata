@@ -99,3 +99,15 @@ Modal scroll styles were refused under the official content security policy. Ope
 Keep the upstream lock counter, focus handling and event handlers. Supply the lock through shell.css and omit just that dynamic stylesheet at bundle time. Preserve the strict policy.
 
 Fixed and retested on [059](../STATUS.md#pr-059). Quick Search locked the root scroll area at 1100 and 1366 px and Escape restored it. Search and cleanup showed zero CSP errors with the original policy.
+
+<a id="err-057"></a>
+
+## ERR-057
+
+2026-12-11 UTC, [059](../../roadmap/PLAN.md#pr-059) at `24ebd10`, Debian 13 x86_64, ordinary user. [Register](../ERRORS.md)
+
+With a previously selected workspace, closing the desktop before the first authenticated state request left no resource sample. One early close followed by a normal launch produced one entry for two starts. Recording depended on the page reaching the host.
+
+On orderly shutdown the bridge now samples once if no request has done so. Core reuses the selected location without supplying a default. An interrupted startup has `closedBeforeStateUs` and null `elapsedUs` so it cannot be counted as a completed startup. A forced termination before sampling cannot run this cleanup.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with one entry. It now finds two distinct records and no log or location selection on an unconfigured profile.
