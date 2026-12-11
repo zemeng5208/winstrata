@@ -277,3 +277,9 @@
 ## ERR-041
 
 2026 年 12 月 11 日，PR #47 的 Windows 11 保护回归用例尝试从同一定位目录同时打开两个 Core 会话，session.lock 返回 WouldBlock，测试未进入换钥步骤。同轮其余五项保护测试通过。已改为保留存储句柄、真正关闭并重启 Core，然后轮换密钥，分别验证空库和已有记录的加密库拒绝陈旧写入。沿用原有单会话约束。更正后六项保护测试全部通过，且重开能读回新提交。已在 033 解决。[全局错误台账](../ERRORS.md)。
+
+<a id="err-042"></a>
+
+## ERR-042
+
+12 月 11 日 08:24 UTC，PR #47 测试合并提交 0875848 的 Windows Server 2022 和 Ubuntu 24.04 作业均发现此问题。failed_segment_preconditions_preserve_the_existing_file 使用普通文件写入创建分段，继承了运行器的默认权限。私有分段打开逻辑先返回 PermissionDenied，未进入本应返回 InvalidData 的长度检查。测试现通过生产代码的 create_private 创建样本，继续断言相同的错误以及原始字节完整保留。生产权限检查保持原样。[Windows 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Linux 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [候选复测](https://github.com/zemeng5208/winstrata/pull/47/checks) · [全局台账](../ERRORS.md)。

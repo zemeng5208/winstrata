@@ -610,3 +610,5 @@ Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fa
 首轮实现 9de0926 已通过[双平台候选检查](https://github.com/zemeng5208/winstrata/actions/runs/48740784777)。随后在本机扩大验收，复现了 Core 指标重开丢失以及中文长路径被拒。所有者批准在 #47 内修复共享混合存储提交和恢复。依 AG-65 重读的平台标准修订为 9de092678c1e6e8af85661147d35045e0c08e0ed。真实宿主启用插件后可核验嵌入签名、目录签名、被改动及未签名文件，读取来源区域和原始文件事件，并按用户的保险库策略持久化更新前后证据。
 
 Windows 11 x64 26200 通过 8 项宿主、10 项混合存储、6 项加密备份、5 项语言运行时和 5 项生命周期测试。原 Core 句柄、四个并发写入端、两份真实核验结果逆序送达、中文长路径、加密数据及过期清理选择均有明确断言。已检查两个目标的生产依赖树。实际 Windows x64 插件导入 wintrust.dll、crypt32.dll 和 bcrypt.dll。[ERR-039](modules/core.md#err-039) · [ERR-040](modules/strata-trust.md#err-040) · [ERR-041](modules/core.md#err-041)。
+
+测试合并提交 0875848 的两个托管平台均发现新增分段样本的权限断言失败。Windows 11 在相同提交上还发现最终授权复核误拒已完成结果。修复保留私有文件要求与调用者范围检查。[ERR-042](modules/core.md#err-042) · [ERR-043](modules/strata-trust.md#err-043) · [候选检查](https://github.com/zemeng5208/winstrata/pull/47/checks)。

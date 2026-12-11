@@ -309,8 +309,7 @@ impl PluginHost {
             text.push_str(&chunk);
         }
         let mut report: Value = serde_json::from_str(&text).map_err(|_| invalid())?;
-        self.trust_scope()?;
-        if self.trust_job.is_none() {
+        if self.trust_scope()? != scope {
             return Err(denied());
         }
         let canonical = drive_path(&target);

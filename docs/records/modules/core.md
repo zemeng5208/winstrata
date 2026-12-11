@@ -277,3 +277,9 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 ## ERR-041
 
 On December 11, 2026, an additional PR #47 Windows 11 protection test attempted to open two simultaneous Core sessions from the same locator. Its session.lock returned WouldBlock before reaching rotation. Five other protection tests passed in that run. The corrected fixture keeps a storage handle across a genuine Core shutdown and restart, then rotates the key and checks stale writes on both empty and populated encrypted storage. The original single-session operating rule stays in place. All six protection tests passed, including preservation of the newly committed record. Resolved in 033. [Global register](../ERRORS.md).
+
+<a id="err-042"></a>
+
+## ERR-042
+
+Discovered December 11 at 08:24 UTC in the Windows Server 2022 and Ubuntu 24.04 jobs of PR #47, test merge 0875848. In failed_segment_preconditions_preserve_the_existing_file a regular filesystem write created the existing segment using the runner’s default permissions. Opening it as a private segment returned PermissionDenied before checking its length. The test expected InvalidData for the length mismatch. The test now creates the segment with the production create_private helper and preserves both the expected error and the byte-for-byte preservation assertions. The production permission check is unchanged. [Initial Windows failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Initial Linux failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [Current candidate retest](https://github.com/zemeng5208/winstrata/pull/47/checks) · [Global register](../ERRORS.md).

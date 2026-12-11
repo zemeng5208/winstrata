@@ -757,7 +757,10 @@ fn failed_segment_preconditions_preserve_the_existing_file() {
     let temp = Temp::new();
     let dir = temp.user();
     let path = super::segment_path(&dir, 1);
-    fs::write(&path, b"already written").unwrap();
+    let mut existing = crate::files::create_private(&path).unwrap();
+    existing.write_all(b"already written").unwrap();
+    existing.sync_all().unwrap();
+    drop(existing);
     let mut buffer = super::Buf {
         category: STRUCTURED,
         segment: 1,
