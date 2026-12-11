@@ -589,6 +589,8 @@ On test merge 2e8d20b0b33c952b2907ce1882c3cd49abfab1c3 (head fc2ee94), Windows S
 
 The owner approved the 058 trigger repair on December 11 after the existing PR event was blocked by GitHub. Protected main was dispatched against PR #46 and published the expected draft block. All nine policy regressions passed with the new notification payload. The hosted receipt on merged main is tracked before 033 merges. [ERR-037](ERRORS.md#err-037) · [OI-064](OPEN_ITEMS.md#oi-064).
 
+The final 058 test merge f292ef106745a9b5ea25f9b9586d1eb7a9c8f8e6 joined main 8bdba92 and head cf95c28. Windows passed 247/247 and Linux passed 231/231 Rust tests plus nine policy regressions. The read-only notification succeeded for the actual pull request. Protected main evaluated that same head and recorded the expected draft block. The automatic handoff on merged main remains OI-064. [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/48735080146) · [Notification](https://github.com/zemeng5208/winstrata/actions/runs/48735080391) · [Policy](https://github.com/zemeng5208/winstrata/actions/runs/48736087511).
+
 <a id="pr-033-preflight"></a>
 
 ### Plan 033 acceptance preparation

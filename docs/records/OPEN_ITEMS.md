@@ -1204,7 +1204,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: AG-16, AG-27 and AG-48. [Merge gates](../architecture/MERGE_GATES.md).
 - Source PR: 058, [ERR-037](ERRORS.md#err-037).
-- Current state: hosted activation pending.
+- Current state: the [real PR notification](https://github.com/zemeng5208/winstrata/actions/runs/48735080391) succeeded on head cf95c28. First automatic receipt on merged main remains pending.
 - Reason it is incomplete: GitHub loads the receiving workflow from the default branch. Plan 058 is still under review. [GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 - Responsible PR: 058 postmerge, before merging 033.
 - Handoff owner: repository owner zemeng5208 and the 058 developer.

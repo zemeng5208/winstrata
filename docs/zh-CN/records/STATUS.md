@@ -591,6 +591,8 @@ Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fa
 
 12 月 11 日，GitHub 阻止原 PR 事件后，所有者批准在 058 内修复自动触发。已从受保护 main 对 PR #46 手动运行原策略，实际发布了预期的草案阻断。新的通知载荷通过九项策略回归。在 033 合并前须完成新 main 的托管接收核验。[ERR-037](ERRORS.md#err-037) · [OI-064](OPEN_ITEMS.md#oi-064)。
 
+058 的最终合并候选 f292ef106745a9b5ea25f9b9586d1eb7a9c8f8e6 由 main 8bdba92 和头提交 cf95c28 组成。Windows 通过 247/247 项、Linux 通过 231/231 项 Rust 测试，九项策略回归通过。只读通知在真实 PR 上成功。受保护 main 对同一头提交运行策略并发布预期的草案阻断。合并后首次自动衔接核验见 OI-064。[工作区](https://github.com/zemeng5208/winstrata/actions/runs/48735080146) · [只读通知](https://github.com/zemeng5208/winstrata/actions/runs/48735080391) · [策略](https://github.com/zemeng5208/winstrata/actions/runs/48736087511)。
+
 <a id="pr-033-preflight"></a>
 
 ### 计划 033 验收准备

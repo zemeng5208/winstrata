@@ -1204,7 +1204,7 @@
 
 - 关联需求: AG-16、AG-27、AG-48。见[合并门禁](../architecture/MERGE_GATES.md)。
 - 来源 PR: 058，[ERR-037](ERRORS.md#err-037)。
-- 当前状态: 待托管环境启用核验。
+- 当前状态: cf95c28 的[真实 PR 通知](https://github.com/zemeng5208/winstrata/actions/runs/48735080391)已成功，待合并后新 main 首次自动接收。
 - 未完成原因: GitHub 从默认分支加载接收通知的工作流，058 仍在送审。[GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)。
 - 负责 PR: 058 合并后、033 合并前。
 - 交接责任人: 仓库所有者 zemeng5208 和 058 开发者。
