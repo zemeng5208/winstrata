@@ -74,6 +74,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
 | [OI-064](#oi-064) | First automatic notification on merged main | 058 postmerge, before merging 033 |
+| [OI-065](#oi-065) | StrataTrust samples verified, plugin acceptance open | 033 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -1210,3 +1211,17 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Verification environment: the actual protected main and the next open PR against it.
 - Acceptance criteria: a PR event completes the read-only notification, triggers the policy from main, and publishes the expected status on the actual current head. Confirm a missing predecessor or exact-head owner approval still blocks when applicable.
 - Close conditions: record both hosted run URLs, the candidate SHA and the resulting status. Keep ERR-037 open through this observation.
+
+<a id="oi-065"></a>
+
+## OI-065
+
+- Related requirement: PL-22 and [REQ-07.03](../roadmap/REQUIREMENTS.md).
+- Source PR: Plan 033 preparation following 058.
+- Current state: native Windows samples verified, plugin implementation and integration outstanding.
+- Reason it is incomplete: the preflight exercised WinTrust and local files directly. There is no host-integrated StrataTrust implementation in the reviewed tree.
+- Responsible PR: 033 for plugin behavior. E2E-03 and E2E-09 have separate downstream owners.
+- Handoff owner: repository owner zemeng5208 and the plan 033 developer.
+- Verification environment: Windows 10/11 x64 with local trust material, workspace CI and the current merge candidate. Client availability is tracked under [OI-001](#oi-001).
+- Acceptance criteria: run the four signature cases through the enabled plugin, check local integrity, attribution, before/after data, unavailable results, authorized scope and cleanup. [Acceptance contract](../architecture/TRUST.md).
+- Close conditions: record the implementation, tested commit and actual normal-entry-point results for the supported environments, with owner disposition of remaining environment gaps.

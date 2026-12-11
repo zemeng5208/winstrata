@@ -27,6 +27,7 @@
 - [网络源、接口与归因](architecture/NETWORK-SOURCES.md)
 - [网络插件](architecture/NET.md)
 - [磁盘插件](architecture/DISK.md)
+- [StrataTrust 验收准备](architecture/TRUST.md)
 - [扩展、MCP 与救援](architecture/EXTENSIONS.md)
 - [原生插件契约与生命周期](architecture/PLUGINS.md)
 - [Python、TypeScript 与 JavaScript 运行时](architecture/RUNTIMES.md)

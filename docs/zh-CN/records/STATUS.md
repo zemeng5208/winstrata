@@ -596,3 +596,5 @@ Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fa
 ### 计划 033 验收准备
 
 在 Windows 11 26200 上通过 WinVerifyTrust 检查真实样本，仅使用本机 URL 缓存，本轮关闭吊销检查。已安装的 Python 程序签名有效，发布者为 Python Software Foundation，证书链含四张证书。在测试副本中改动一处文本后，签名校验返回 TRUST_E_BAD_DIGEST（0x80096010），本机 SHA-256 随之改变。工作区内的未签名程序返回 TRUST_E_NOSIGNATURE（0x800B0100）。从测试自建的 Zone.Identifier 数据流读取到 ZoneId=3。临时样本已清理，文件和哈希均保留在本机。这些结果验证了 PL-22 所需的三类输入。目录签名、离线吊销证据、插件生命周期、来源关联及更新前后对比仍需在 033 验证。[WinTrust 标志说明](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)。
+
+在衔接 058 的 033 准备分支中，另以普通用户核验本机 Windows 签名目录。cmd.exe 的嵌入检查返回 TRUST_E_NOSIGNATURE，通过 WinTrust 对打开文件的目录成员验证成功，发布者为 Microsoft Windows，证书链含三张证书。工作区未签名程序在 SHA-256 和 SHA-1 目录中均无成员记录。已主动重读 AG-65，文档修订为 fc2ee948d8517b72675596541c1a6c54dcabdf52。插件实现见 [OI-065](OPEN_ITEMS.md#oi-065)。[033 验收条件](../architecture/TRUST.md)。
