@@ -25,6 +25,8 @@ mod sandbox;
 mod storage;
 mod tag;
 mod trace;
+mod trust;
+pub(crate) use trust::TrustStorage;
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -413,6 +415,8 @@ pub struct PluginHost {
     packets: PacketLedger,
     packet_cap: usize,
     collection_scope: CollectionScope,
+    trust_storage: TrustStorage,
+    trust_job: Option<trust::Active>,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -457,7 +461,7 @@ impl Drop for PluginHost {
 }
 
 impl PluginHost {
-    pub(crate) fn open(dir: Anchor, runtime: &Path, user: &str) -> Result<Self, PluginError> {
+    pub(crate) fn open(dir: Anchor, runtime: &Path, user: &str, trust_storage: TrustStorage) -> Result<Self, PluginError> {
         let runtime = fs::canonicalize(runtime).map_err(|error| {
             PluginError::new(
                 "runtime_missing",
@@ -480,6 +484,8 @@ impl PluginHost {
             packets: PacketLedger::memory_only(),
             packet_cap: DEFAULT_PACKET_CAP,
             collection_scope: CollectionScope::default(),
+            trust_storage,
+            trust_job: None,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -523,12 +529,15 @@ impl PluginHost {
         host.seed_storage_collector()?;
         host.seed_net_collector()?;
         host.seed_disk_collector()?;
+        host.seed_builtin(trust::PLUGIN, trust::MANIFEST, trust::PROGRAM, "invalid trust manifest")?;
         Ok(host)
     }
 
     /// 更新网络与采集接口范围配置，仅在内存生效。
     pub fn set_collection_scope(&mut self, scope: CollectionScope) -> Result<(), PluginError> {
         scope.validate()?;
+        self.cancel_trust_on_scope_change(&scope)?;
+        self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
         Ok(())
     }
@@ -733,6 +742,7 @@ impl PluginHost {
             return self.pause_trace();
         }
         self.roundtrip(id, "pause")?;
+        if id == trust::PLUGIN { self.trust_job = None; }
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -851,6 +861,7 @@ impl PluginHost {
         self.running(id)?;
         let live = self.live.remove(id).expect("running plugin");
         let code = Self::stop_live(live, "fault");
+        if id == trust::PLUGIN { self.trust_job = None; }
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1044,6 +1055,9 @@ impl PluginHost {
         }
         if provider == disk::PLUGIN {
             return self.disk_call(capability, payload);
+        }
+        if provider == trust::PLUGIN {
+            return self.trust_call(id, payload);
         }
         let mut frame = PluginFrame::request("invoke");
         frame.capability = Some(capability.to_owned());
@@ -1407,6 +1421,7 @@ impl PluginHost {
         op: &str,
         availability: &str,
     ) -> Result<(), PluginError> {
+        if id == trust::PLUGIN { self.trust_job = None; }
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1542,6 +1557,9 @@ impl PluginHost {
                         "disk program is not beside the plugin runtime",
                     )
                 })?
+            } else if manifest.id.as_str() == trust::PLUGIN {
+                collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
+                    PluginError::new("runtime_missing","trust program is not beside the plugin runtime"))?
             } else {
                 self.runtime.clone()
             };
@@ -3165,6 +3183,8 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("unauthorized_range") => "unauthorized_range",
         Some("budget_exceeded") => "budget_exceeded",
         Some("rate_limited") => "rate_limited",
+        Some("busy") => "busy",
+        Some("changed_during_inspection") => "changed_during_inspection",
         _ => "rejected",
     }
 }

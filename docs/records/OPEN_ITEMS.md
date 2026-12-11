@@ -73,8 +73,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-061](#oi-061) | Unimplemented | 050 |
 | [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
-| [OI-064](#oi-064) | First automatic notification on merged main | 058 postmerge, before merging 033 |
-| [OI-065](#oi-065) | StrataTrust samples verified, plugin acceptance open | 033 |
+| [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
+| [OI-065](#oi-065) | Windows 11 host integration verified, Windows 10 coverage open | 033, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -1204,8 +1204,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: AG-16, AG-27 and AG-48. [Merge gates](../architecture/MERGE_GATES.md).
 - Source PR: 058, [ERR-037](ERRORS.md#err-037).
-- Current state: the [real PR notification](https://github.com/zemeng5208/winstrata/actions/runs/48735080391) succeeded on head cf95c28. First automatic receipt on merged main remains pending.
-- Reason it is incomplete: GitHub loads the receiving workflow from the default branch. Plan 058 is still under review. [GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+- Current state: Closed on merged main with PR #47. On protected main 7652bdf the automatic policy verified test merge 22b06887eefdaeebb7f109b380be790fd8146b5d and published failure / PR is in draft to b25031cd509e2975d257112dcadab9fc79d09fbb. [Notification](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [Automatic policy](https://github.com/zemeng5208/winstrata/actions/runs/48737531052).
+- Retest history: On retargeting #47, the first evaluation could not verify the test merge and posted no status. Synchronizing the development branch with merged main produced the verified candidate. [Initial evaluation](https://github.com/zemeng5208/winstrata/actions/runs/48737336155).
 - Responsible PR: 058 postmerge, before merging 033.
 - Handoff owner: repository owner zemeng5208 and the 058 developer.
 - Verification environment: the actual protected main and the next open PR against it.
@@ -1218,8 +1218,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: PL-22 and [REQ-07.03](../roadmap/REQUIREMENTS.md).
 - Source PR: Plan 033 preparation following 058.
-- Current state: native Windows samples verified, plugin implementation and integration outstanding.
-- Reason it is incomplete: the preflight exercised WinTrust and local files directly. There is no host-integrated StrataTrust implementation in the reviewed tree.
+- Current state: Implemented and tested through the enabled native plugin on Windows 11 build 26200. Candidate runs and environment coverage are recorded in [StrataTrust](../architecture/TRUST.md).
+- Reason it is incomplete: The owner has no local Windows 10 x64 machine. Run the same host tests in the client matrix under [OI-001](#oi-001).
 - Responsible PR: 033 for plugin behavior. E2E-03 and E2E-09 have separate downstream owners.
 - Handoff owner: repository owner zemeng5208 and the plan 033 developer.
 - Verification environment: Windows 10/11 x64 with local trust material, workspace CI and the current merge candidate. Client availability is tracked under [OI-001](#oi-001).

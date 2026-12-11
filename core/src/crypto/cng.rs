@@ -44,6 +44,37 @@ impl Drop for Key {
 
 struct Hash(BCRYPT_HASH_HANDLE);
 
+pub(super) struct Sha256 {
+    hash: Hash,
+    _algorithm: Algorithm,
+}
+
+impl Sha256 {
+    pub(super) fn new() -> io::Result<Self> {
+        let algorithm = open_algorithm(BCRYPT_SHA256_ALGORITHM, 0)?;
+        let mut handle = null_mut();
+        // CNG 管理工作缓冲区。先销毁散列句柄，再释放其算法提供程序。
+        status_ok(unsafe {
+            BCryptCreateHash(algorithm.0, &mut handle, null_mut(), 0, null(), 0, 0)
+        })?;
+        Ok(Self {
+            hash: Hash(handle),
+            _algorithm: algorithm,
+        })
+    }
+
+    pub(super) fn update(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let len = u32::try_from(bytes.len()).map_err(|_| length())?;
+        status_ok(unsafe { BCryptHashData(self.hash.0, bytes.as_ptr(), len, 0) })
+    }
+
+    pub(super) fn finish(self) -> io::Result<[u8; 32]> {
+        let mut out = [0u8; 32];
+        status_ok(unsafe { BCryptFinishHash(self.hash.0, out.as_mut_ptr(), 32, 0) })?;
+        Ok(out)
+    }
+}
+
 impl Drop for Hash {
     fn drop(&mut self) {
         if !self.0.is_null() {

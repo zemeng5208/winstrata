@@ -73,8 +73,8 @@
 | [OI-061](#oi-061) | 未实现 | 050 |
 | [OI-062](#oi-062) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-063](#oi-063) | 开放（提权 SMART 透传 / USB-RAID 桥接 / GUI `/disks` 页面） | 042、048、049 |
-| [OI-064](#oi-064) | 待合并后首个自动通知验证 | 058 合并后、033 合并前 |
-| [OI-065](#oi-065) | StrataTrust 样本已验证，插件仍待验收 | 033 |
+| [OI-064](#oi-064) | 已在合并后的 main 通过 PR #47 验证并关闭 | 058 合并后、033 合并前 |
+| [OI-065](#oi-065) | Windows 11 宿主集成已验证，Windows 10 覆盖待验证 | 033、049 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
 
@@ -1204,8 +1204,8 @@
 
 - 关联需求: AG-16、AG-27、AG-48。见[合并门禁](../architecture/MERGE_GATES.md)。
 - 来源 PR: 058，[ERR-037](ERRORS.md#err-037)。
-- 当前状态: cf95c28 的[真实 PR 通知](https://github.com/zemeng5208/winstrata/actions/runs/48735080391)已成功，待合并后新 main 首次自动接收。
-- 未完成原因: GitHub 从默认分支加载接收通知的工作流，058 仍在送审。[GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)。
+- 当前状态: 已在合并后的 main 通过 PR #47 验证并关闭。受保护 main 7652bdf 自动验证测试合并提交 22b06887eefdaeebb7f109b380be790fd8146b5d，并向头提交 b25031cd509e2975d257112dcadab9fc79d09fbb 发布 failure / PR is in draft。[只读通知](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [自动策略](https://github.com/zemeng5208/winstrata/actions/runs/48737531052)。
+- 复测记录：首次调整 #47 目标分支时，门禁无法验证测试合并提交，未发布状态。开发分支同步实际 main 后产生已核验的候选。[首次运行](https://github.com/zemeng5208/winstrata/actions/runs/48737336155)。
 - 负责 PR: 058 合并后、033 合并前。
 - 交接责任人: 仓库所有者 zemeng5208 和 058 开发者。
 - 验证环境: 实际受保护 main 及面向它的下一个开放 PR。
@@ -1218,8 +1218,8 @@
 
 - 关联需求: PL-22 和 [REQ-07.03](../roadmap/REQUIREMENTS.md)。
 - 来源 PR: 058 后的计划 033 验收准备。
-- 当前状态: 已验证 Windows 原生样本，插件实现和集成仍待完成。
-- 未完成原因: 预检直接调用 WinTrust 并读取本机文件。已核对的代码中尚无接入宿主的 StrataTrust 实现。
+- 当前状态: 已在 Windows 11 26200 通过真实宿主启用并验证原生插件，候选运行和环境覆盖见 [StrataTrust](../architecture/TRUST.md)。
+- 未完成原因: 所有者本机无 Windows 10 x64 环境。由 [OI-001](#oi-001) 客户端矩阵运行相同宿主测试。
 - 负责 PR: 033 负责插件行为，E2E-03 和 E2E-09 各有下游负责计划。
 - 交接责任人: 仓库所有者 zemeng5208 和 033 开发者。
 - 验证环境: 具备本机信任材料的 Windows 10/11 x64、工作区 CI 及当前合并候选。客户端可用性见 [OI-001](#oi-001)。

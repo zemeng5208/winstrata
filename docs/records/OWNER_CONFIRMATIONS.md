@@ -20,8 +20,8 @@ This index covers main `8bdba92` and the scoped retests on plan 058. The [Phase 
 | **OI-026** | Representative hardware/workload benchmark matrix & hardware-overhead budget sign-off | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | Formal support matrix for Windows 10/11 x64 client versions and hardware scope | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | Verified technical proposal for a fully replaceable GUI and its SDK | Owner assigns a roadmap row before implementation | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 Gate** | Review changes to the platform record and roadmap at the candidate SHA. | 058 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR Stack Order** | 057 merged. Owner approved 058 before 033 and the read-only PR notification repair within 058 on December 11. | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
+| **AG-65 Gate** | Review changes to the platform record and roadmap at the candidate SHA. | 033 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR Stack Order** | Owner merged 058 and directed 033 after the OI-064 retest. | 033 → 034 | [Plan](../roadmap/PLAN.md#pr-033) |
 
 *(Resolved owner confirmations: [OI-023](OPEN_ITEMS.md#oi-023) closed on `2026-12-01` by owner P0 confirmation — `white-acrylic` initial default theme, OS locale auto-follow + persistent switcher, and full locked `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI primitives + `recharts` stack implemented in PR 056.)*
 
@@ -85,3 +85,5 @@ The [global error register](ERRORS.md) preserves the historical results for ERR-
 1. For each PR touching `PLATFORM_ISOLATION.md` (`AG-65`), confirm review on GitHub with:
    `Approve gate policy at <full head SHA>`
 2. Any resolved architectural decision (`OI-022`..`OI-027`, `OI-038`) or closed environment check (`OI-001`..`OI-004`, `OI-063`) is recorded as an explicit P0 decision and updated in both languages of [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [STATUS.md](STATUS.md), and this summary.
+
+On December 11 the owner confirmed cf95c28 and merged [#46](https://github.com/zemeng5208/winstrata/pull/46) at 7652bdf, then authorized 033 implementation after the [OI-064 retest](OPEN_ITEMS.md#oi-064).

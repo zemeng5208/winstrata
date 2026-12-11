@@ -1,8 +1,18 @@
-# StrataTrust acceptance preparation
+# StrataTrust file inspection
 
 [简体中文](../zh-CN/architecture/TRUST.md) · [Index](../INDEX.md)
 
-[Plan 033](../roadmap/PLAN.md#pr-033) covers local signatures, publishers, certificate chains, file integrity, origin evidence and update differences for PL-22 and REQ-07.03. Plans 018, 021 and 028 provide process observations, file history and filtering. The sequence places 058 before 033. This draft records sample verification and the proposed plugin acceptance contract. Product implementation and host integration remain open. [Phase 2 review](../records/STATUS.md#phase-2-review).
+[Plan 033](../roadmap/PLAN.md#pr-033) covers local signatures, publishers, certificate chains, file integrity, origin evidence and update differences for PL-22 and REQ-07.03. Plans 018, 021 and 028 provide process observations, file history and filtering. The sequence places 058 before 033. The native plugin runs on demand through the existing plugin host. [Phase 2 review](../records/STATUS.md#phase-2-review).
+
+## Host and evidence
+
+The host registers the disabled official plugin when the native program is beside the runtime. After enabling it, call `trust.inspect` with `{"op":"inspect","path":"<absolute local file>"}`. Poll the returned job with the same path and caller using `{"op":"poll","path":"<same path>","job":1}`, substituting the actual job number. The same arguments with `cancel` cancel a pending inspection. Pause cancels pending evidence and disable exits the collector. Idle sessions perform no scans.
+
+The host checks the caller's history permission, the current user's selected roots and file types, optional narrower host scope, and the self-event filter. It excludes the application's data directory. It pins the parent until the collector opens the regular file. The worker hashes in 64 KiB chunks. Windows denies writers while the handle is open. Both targets compare the open file and current path before accepting evidence. A 64-entry in-memory cache reuses only digests matched by volume, file ID, size, modification and change times. Signature and origin checks run again on each inspection.
+
+Windows checks embedded Authenticode and installed SHA-256/SHA-1 catalogs using the open member handle. The result includes signature source, OS status, publisher and chain names, and a separate cache-only revocation result. Missing revocation material stays unavailable. A Zone.Identifier stream supplies the origin zone. A correlated file event retains the original device, provider, epoch, sequence and time. The association is with the observed path. An absent installer or writer identity stays unknown. Linux supplies file identity and SHA-256 and reports Windows signature and zone sources as unsupported. [WinTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust) · [Catalog membership](https://learn.microsoft.com/en-us/windows/win32/api/mscat/nf-mscat-cryptcatadminenumcatalogfromhash).
+
+Core keeps the latest and previous observations in the user's hybrid store. Files with a missing baseline, changed contents, changed signing evidence, or a replacement identity have separate outcomes. Requests and results use local plugin frames. File contents are never persisted by this inspection. The host checks the vault before reading or returning evidence.
 
 ## Windows 11 sample results
 

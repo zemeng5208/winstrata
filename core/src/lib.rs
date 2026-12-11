@@ -28,6 +28,8 @@ use storage::{
 };
 
 pub use backup::{BackupKind, BackupReport, RestoreReport};
+pub use crypto::sha256_reader;
+pub use migration::file_identity;
 pub use bus::{BusStats, EventBus, Filter, PublishError, PublishOutcome, Subscription};
 pub use file_registry::{
     Channel, ChannelView, CollectError, FILE_PROVIDER, FileRegistry, REGISTRY_PROVIDER,
@@ -422,13 +424,15 @@ impl Core {
 
     // 在已选择的用户目录下打开插件宿主。尚未选择存储时拒绝。
     pub fn open_plugins(&mut self, runtime: &Path) -> Result<PluginHost, PluginError> {
-        let (dir, _) = self
+        let (dir, config) = self
             .active(0)
             .map_err(|error| PluginError::new("storage_unavailable", error.to_string()))?;
         let plugins = dir
             .child(OsStr::new("plugins"), true, true)
             .map_err(|error| PluginError::new("storage_unavailable", error.to_string()))?;
-        PluginHost::open(plugins, runtime, &self.user)
+        PluginHost::open(plugins, runtime, &self.user, plugins::TrustStorage {
+            user: dir, workspace: config.workspace_id().to_owned(), seal: self.seal.clone(), saved_scope: None, host_restricted: false,
+        })
     }
 
     // 在当前用户目录打开混合存储。卷错误会暂停会话；记录内容错误不会。

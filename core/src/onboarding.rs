@@ -26,6 +26,15 @@ const VERSION: u32 = 1;
 const RESCUE: &str = "strata.rescue";
 const MCP: &str = "strata.mcp";
 
+pub(crate) fn read_at(dir: &crate::platform::Anchor) -> io::Result<Onboarding> {
+    match crate::files::read_json::<Onboarding>(dir, FILE_NAME) {
+        Ok(record) if record.version == VERSION => Ok(record),
+        Ok(_) => Err(invalid_data("unsupported onboarding record")),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Onboarding::default()),
+        Err(error) => Err(error),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Onboarding {
@@ -460,12 +469,7 @@ impl Core {
             .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "select a storage directory"))?
             .to_path_buf();
         let dir = storage::data_dir(&root, self.current_user(), false)?;
-        match crate::files::read_json::<Onboarding>(&dir, FILE_NAME) {
-            Ok(record) if record.version == VERSION => Ok(record),
-            Ok(_) => Err(invalid_data("unsupported onboarding record")),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Onboarding::default()),
-            Err(error) => Err(error),
-        }
+        read_at(&dir)
     }
 
     fn write_onboarding(&mut self, record: &Onboarding) -> io::Result<()> {

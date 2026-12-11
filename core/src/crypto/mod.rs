@@ -15,6 +15,19 @@ use std::sync::atomic::{Ordering, compiler_fence};
 
 pub(crate) use platform::{aead_open, aead_seal, hmac_sha256, pbkdf2, random_bytes};
 
+/// 分块读取，允许调用者在每次读取时取消；不保留输入内容。
+pub fn sha256_reader(mut reader: impl io::Read) -> io::Result<[u8; 32]> {
+    let mut hash = platform::Sha256::new()?;
+    let mut block = vec![0u8; 64 * 1024];
+    loop {
+        let count = reader.read(&mut block)?;
+        if count == 0 {
+            return hash.finish();
+        }
+        hash.update(&block[..count])?;
+    }
+}
+
 pub(crate) fn wipe(bytes: &mut [u8]) {
     for byte in bytes {
         unsafe { std::ptr::write_volatile(byte, 0) };

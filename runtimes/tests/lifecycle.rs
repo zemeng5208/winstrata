@@ -145,6 +145,7 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     let storage_seeded = collector_present("winstrata-strata-storage");
     let net_seeded = collector_present("winstrata-strata-net");
     let disk_seeded = collector_present("winstrata-strata-disk");
+    let trust_seeded = collector_present("winstrata-strata-trust");
     let registry = builtins
         .iter()
         .find(|report| report.id == "strata.registry")
@@ -195,6 +196,8 @@ fn official_plugins_stay_absent_until_their_own_plans() {
         } else if report.id == "strata.net" && net_seeded {
             !report.enabled && report.phase == "disabled" && report.availability == "ready"
         } else if report.id == "strata.disk" && disk_seeded {
+            !report.enabled && report.phase == "disabled" && report.availability == "ready"
+        } else if report.id == "strata.trust" && trust_seeded {
             !report.enabled && report.phase == "disabled" && report.availability == "ready"
         } else {
             report.phase == "implementation_absent"

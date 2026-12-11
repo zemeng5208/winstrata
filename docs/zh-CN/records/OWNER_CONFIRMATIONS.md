@@ -20,8 +20,8 @@
 | **OI-026** | 代表性硬件与负载基准清单、平均/峰值采样窗口及硬件损耗预算签字 | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | 正式支持的 Windows 10/11 客户端版本矩阵、硬件外设覆盖与可支持性边界 | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | 可完整替换 GUI 及其 SDK 的技术方案与实测 | 实现前由所有者指定路线图行 | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 门禁** | 按候选提交 SHA 审阅平台记录与路线图变更。 | 058 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR 合并顺序** | 057 已合并。所有者批准在 033 之前加入 058，并于 12 月 11 日批准在 058 内修复只读 PR 通知。 | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
+| **AG-65 门禁** | 按候选提交 SHA 审阅平台记录与路线图变更。 | 033 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR 合并顺序** | 所有者合并 058，并指示 OI-064 复验后推进 033。 | 033 → 034 | [路线图](../roadmap/PLAN.md#pr-033) |
 
 *（已确认闭合项：[OI-023](OPEN_ITEMS.md#oi-023) 已于 `2026-12-01` 由所有者 P0 拍板关闭——初始默认主题为 `white-acrylic`、语言自动跟随系统并持久化切换、完整引入锁定版 `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI 原语与 `recharts` 并在 PR 056 落地。）*
 
@@ -85,3 +85,5 @@
 1. 若本轮仅先检视与合并代码而不立即拍板上述开放项，**可直接对本 PR（及后续涉 `PLATFORM_ISOLATION.md` 的 PR）发表评论**：
    `Approve gate policy at <full head SHA>`
 2. 您后续逐条确认 `OI-022`–`OI-027`、`OI-038` 或提供提权/Windows 10 测试条件后，按 [AG-60](../AGENTS.md#ag-60) 与 [AG-62](../AGENTS.md#ag-62) 将明确裁决写入 [OPEN_ITEMS.md](OPEN_ITEMS.md)、[STATUS.md](STATUS.md) 与本文件即可。
+
+12 月 11 日，所有者确认 cf95c28 并将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，批准在 [OI-064 实测](OPEN_ITEMS.md#oi-064) 后推进 033 实现。
