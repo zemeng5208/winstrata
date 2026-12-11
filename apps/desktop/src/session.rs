@@ -35,7 +35,10 @@ pub fn view(
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
     };
     let observed = describe(core, endpoint);
-    let onboarding = core.onboarding().unwrap_or_default();
+    let onboarding = match core.onboarding() {
+        Ok(record) => record,
+        Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
+    };
     let settings = core.settings().ok();
     let (markers, markers_note) = match core.markers() {
         Ok(markers) => (

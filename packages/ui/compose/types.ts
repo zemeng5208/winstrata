@@ -76,6 +76,7 @@ export type StorageRung = {
 export type StorageResult = {
   enabled?: boolean
   storage?: string
+  proposal?: string | null
   pending?: boolean
   deleted?: boolean
   code?: string
@@ -106,7 +107,19 @@ export type UiStyle = {
   opacityPct: number
 }
 
+export type StartupSample = {
+  startedUnixMs: number | null
+  elapsedUs: number
+  cpuUs: number | null
+  rssKiB: number | null
+  peakRssKiB: number | null
+  readBytes: number | null
+  writeBytes: number | null
+  status: 'pending' | 'saved' | 'failed'
+}
+
 export type HostState = {
+  startup: StartupSample | null
   theme: ThemeName | null
   language: Language | null
   systemLocale: string | null

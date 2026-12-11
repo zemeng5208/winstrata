@@ -11,6 +11,7 @@ use winstrata_core::{Core, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
+use crate::startup::Startup;
 use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, system_locale};
 use crate::session::{self, FollowUp};
 
@@ -34,6 +35,13 @@ struct Shared {
     token: String,
     core: Option<Core>,
     drivers: String,
+    startup: Startup,
+}
+
+impl Shared {
+    fn record_startup(&mut self) {
+        self.startup.observe(self.core.as_mut());
+    }
 }
 
 pub struct Bridge {
@@ -74,8 +82,8 @@ impl Bridge {
         locator: PathBuf,
         endpoint: Option<Endpoint>,
     ) -> io::Result<Self> {
+        let startup = Startup::begin();
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
-        listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         let token = random_token()?;
         let preferences = Preferences::load(&directory)?;
@@ -95,6 +103,7 @@ impl Bridge {
             token: token.clone(),
             core: None,
             drivers: drivers.to_owned(),
+            startup,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let action = Arc::new(AtomicU8::new(0));
@@ -161,8 +170,10 @@ fn accept_loop(
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _)) => {
-                // 监听套接字是非阻塞的，接受出来的连接在 Linux 上会继承这个标志。
-                let _ = stream.set_nonblocking(false);
+                // 退出时 Drop 主动连接唤醒阻塞中的 accept，空闲时无需轮询。
+                if stop.load(Ordering::Acquire) {
+                    break;
+                }
                 let shared = Arc::clone(&shared);
                 let action = Arc::clone(&action);
                 let appearance = Arc::clone(&appearance);
@@ -170,9 +181,7 @@ fn accept_loop(
                     let _ = handle(stream, &shared, &action, &appearance);
                 });
             }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(20));
-            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
@@ -262,7 +271,9 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
     let endpoint = guard.endpoint.take();
     let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers);
     guard.endpoint = endpoint;
+    guard.record_startup();
     if let Some(object) = body.as_object_mut() {
+        object.insert("startup".into(), guard.startup.view());
         let onboarding_language = object
             .get("onboarding")
             .and_then(|value| value.get("language"))
@@ -424,6 +435,7 @@ fn command_response(
                 }
                 Err(error) => return error_status(stream, &error),
             }
+            guard.record_startup();
             if let Some(language) = chosen_language {
                 guard.preferences.language = Some(language);
                 if let Err(error) = guard.preferences.save(&guard.directory) {
@@ -859,9 +871,16 @@ fn close_action(close: ClosePreference) -> u8 {
 
 fn file_response(stream: &mut TcpStream, shared: &Mutex<Shared>, name: &str, content_type: &str) -> io::Result<()> {
     let guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-    let bytes = std::fs::read(guard.assets.join(name))?;
+    let path = guard.assets.join(name);
     drop(guard);
-    write_status(stream, 200, content_type, &bytes)
+    // 流式返回资源，避免把整个桌面包分配到每个请求线程。
+    let file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    write_header(stream, 200, content_type, length)?;
+    if io::copy(&mut file.take(length), stream)? != length {
+        return Err(io::Error::new(ErrorKind::UnexpectedEof, "asset changed during read"));
+    }
+    Ok(())
 }
 
 fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()> {
@@ -875,6 +894,11 @@ fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()
 }
 
 fn write_status(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
+    write_header(stream, status, content_type, body.len() as u64)?;
+    stream.write_all(body)
+}
+
+fn write_header(stream: &mut TcpStream, status: u16, content_type: &str, length: u64) -> io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -885,11 +909,9 @@ fn write_status(stream: &mut TcpStream, status: u16, content_type: &str, body: &
     };
     let header = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
+        length
     );
-    stream.write_all(header.as_bytes())?;
-    stream.write_all(body)?;
-    Ok(())
+    stream.write_all(header.as_bytes())
 }
 
 fn content_length(head: &str) -> usize {

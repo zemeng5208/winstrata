@@ -1486,7 +1486,15 @@ fn recover(
                 applied = end;
                 break;
             }
-            Err(_) => end -= 1,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::InvalidData | ErrorKind::UnexpectedEof | ErrorKind::NotFound
+                ) =>
+            {
+                end -= 1
+            }
+            Err(e) => return Err(e),
         }
     }
     let rolled_back = (frames.len() - applied) as u64;

@@ -7,7 +7,7 @@
 - [根 Agent 规范与完整编号索引](AGENTS.md)
 - [产品与官方插件](architecture/PRODUCT.md)
 - [系统架构与工程布局](architecture/SYSTEM.md)
-- [开发工具链](architecture/DEVELOPMENT_TOOLCHAIN.md)
+- [开发环境初始化、桌面启动与测试条件](architecture/DEVELOPMENT_TOOLCHAIN.md)
 - [Windows x64 交叉构建探针](architecture/WINDOWS_CROSS_BUILD.md)
 - [平台可行性验证](architecture/PLATFORM_FEASIBILITY.md)
 - [事件、对象、错误与版本契约](architecture/PROTOCOLS.md)

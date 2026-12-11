@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
+import { runningPhase } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
 import type { FilterResult } from './types'
@@ -43,7 +44,7 @@ export function FilterPage() {
     setResult(await applyFilter(JSON.stringify({ op: 'show' })))
   }
 
-  const running = result?.enabled === true
+  const running = runningPhase(plugin)
   return (
     <section className='flex flex-col gap-4'>
       <div>
@@ -55,19 +56,19 @@ export function FilterPage() {
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader>
             <CardDescription>{copy.filtersKept}</CardDescription>
-            <CardTitle className='ws-num text-xl'>{result?.kept ?? 0}</CardTitle>
+            <CardTitle className='ws-num text-xl'>{running && result?.enabled ? result.kept ?? '—' : '—'}</CardTitle>
           </CardHeader>
         </Card>
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader>
             <CardDescription>{copy.filtersAvoided}</CardDescription>
-            <CardTitle className='ws-num text-xl'>{result?.avoided ?? 0}</CardTitle>
+            <CardTitle className='ws-num text-xl'>{running && result?.enabled ? result.avoided ?? '—' : '—'}</CardTitle>
           </CardHeader>
         </Card>
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader>
             <CardDescription>{copy.filtersOverhead}</CardDescription>
-            <CardTitle className='ws-num text-xl'>{result?.overhead ?? 0}</CardTitle>
+            <CardTitle className='ws-num text-xl'>{running && result?.enabled ? result.overhead ?? '—' : '—'}</CardTitle>
           </CardHeader>
         </Card>
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
@@ -75,7 +76,7 @@ export function FilterPage() {
             <CardDescription>{copy.pluginsColState}</CardDescription>
             <CardContent className='px-0 pt-1'>
               <Badge variant={running ? 'default' : 'secondary'}>
-                {running ? plugin?.availability ?? 'ready' : copy.filtersIdle}
+                {running ?? copy.filtersIdle}
               </Badge>
             </CardContent>
           </CardHeader>

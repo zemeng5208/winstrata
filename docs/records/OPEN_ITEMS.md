@@ -73,7 +73,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-061](#oi-061) | Unimplemented | 050 |
 | [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
-| [OI-064](#oi-064) | First automatic notification on merged main | 058 postmerge, before merging 033 |
+| [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -571,6 +571,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-01
 
+- [059](STATUS.md#pr-059) · Encrypted setup, separate scope, restart and baseline passed on Linux. Repeat in native Windows clients with all storage choices.
+
 - Related requirement: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - Source PR: the acceptance plan. No end-to-end run is recorded.
 - Current state: not done
@@ -669,6 +671,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-08
 
+- [059](STATUS.md#pr-059) · Desktop launch samples cover one host process. Measure full Windows process trees and sensors on representative hardware.
+
 - Related requirement: [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08)
 - Source PR: plan 007
 - Current state: not done
@@ -697,6 +701,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-10
 
+- [059](STATUS.md#pr-059) · Linux lock, resume and journal preservation passed. Continue the Windows monitoring, backup and rotation matrix.
+
 - Related requirement: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - Source PR: plans 012 and 013
 - Current state: not done
@@ -710,6 +716,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-11"></a>
 
 ## E2E-11
+
+- [059](STATUS.md#pr-059) · Both languages and all 12 routes passed on Chromium 156. Repeat the dialogs, startup panel and tray in native WebView2.
 
 - Related requirement: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - Source PR: plan 004 measured three components. UI Moments is [OI-009](#oi-009).
@@ -767,6 +775,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-15
 
+- [059](STATUS.md#pr-059) · Repeated Linux desktop launches and unchanged polls measured. Full Windows workload and durability acceptance remain open.
+
 - Related requirement: [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - Source PR: plans 007 and 008
 - Current state: not done
@@ -780,6 +790,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-16"></a>
 
 ## E2E-16
+
+- [059](STATUS.md#pr-059) · Host and cross-target checks cover development only. Reconcile final packages, client runs and CI on merged main.
 
 - Related requirement: [E2E-16](../roadmap/ACCEPTANCE.md#e2e-16)
 - Source PR: the acceptance plan. Plan 000 checked the then-current 61 rules and 51 plans. That historical check is not this scenario.
@@ -1203,8 +1215,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: AG-16, AG-27 and AG-48. [Merge gates](../architecture/MERGE_GATES.md).
 - Source PR: 058, [ERR-037](ERRORS.md#err-037).
-- Current state: hosted activation pending.
-- Reason it is incomplete: GitHub loads the receiving workflow from the default branch. Plan 058 is still under review. [GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+- Current state: Closed on merged main with PR #47. On protected main 7652bdf the automatic policy verified test merge 22b06887eefdaeebb7f109b380be790fd8146b5d and published failure / PR is in draft to b25031cd509e2975d257112dcadab9fc79d09fbb. [Notification](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [Automatic policy](https://github.com/zemeng5208/winstrata/actions/runs/48737531052).
+- Retest history: On retargeting #47, the first evaluation could not verify the test merge and posted no status. Synchronizing the development branch with merged main produced the verified candidate. [Initial evaluation](https://github.com/zemeng5208/winstrata/actions/runs/48737336155).
 - Responsible PR: 058 postmerge, before merging 033.
 - Handoff owner: repository owner zemeng5208 and the 058 developer.
 - Verification environment: the actual protected main and the next open PR against it.

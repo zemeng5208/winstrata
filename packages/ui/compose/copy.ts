@@ -67,6 +67,22 @@ export type Copy = {
   dashboardVisible: string
   dashboardHidden: string
   dashboardEmpty: string
+  unobserved: string
+  stateFailed: string
+  invalidPath: string
+  missingScope: string
+  invalidExtension: string
+  invalidDays: string
+  invalidLock: string
+  invalidPassword: string
+  wrongPassword: string
+  unlockFirst: string
+  firstRecord: string
+  retryEncryption: string
+  storageRetry: string
+  invalidThreshold: string
+  storageSaved: string
+  storageDeleted: string
   widgetsLater: string
   widgetWorkspace: string
   widgetModes: string
@@ -170,6 +186,16 @@ export type Copy = {
   activityCollectorsTitle: string
   activityExportCsv: string
   activityExportJson: string
+  startupTitle: string
+  startupBody: string
+  startupLatency: string
+  startupCpu: string
+  startupRss: string
+  startupPeak: string
+  startupIo: string
+  startupSaved: string
+  startupPending: string
+  startupFailed: string
   telemetryTitle: string
   telemetryBody: string
   telemetryHealthAction: string
@@ -358,7 +384,23 @@ const en: Copy = {
   dashboardVisible: 'Visible',
   dashboardHidden: 'Hidden',
   dashboardEmpty: 'Customize which real host widgets appear on your home console.',
-  widgetsLater: 'All numbers below come directly from the trusted local Core/Desktop bridge — zero mock telemetry.',
+  unobserved: 'Not observed',
+  stateFailed: 'Cannot read the current workspace. Check its location and access, then refresh.',
+  invalidPath: 'Enter the full path to a local folder with an accessible parent.',
+  missingScope: 'Enter at least one folder to monitor. You can change it later in Settings.',
+  invalidExtension: 'Enter one short extension per line, e.g. txt or jpg.',
+  invalidDays: 'Enter whole days from 1 to 4294967295, or leave blank to keep indefinitely.',
+  invalidLock: 'Enter whole seconds from 0 to 604800. Use 0 to turn off auto-lock.',
+  invalidPassword: 'Use a password of 8 to 1024 bytes.',
+  wrongPassword: 'Incorrect password. Try again.',
+  unlockFirst: 'Unlock the vault in Settings to continue.',
+  firstRecord: 'This workspace already has records. To enable encryption, start with an empty workspace.',
+  retryEncryption: 'Use the original password to finish setup. The saved auto-lock time will stay in effect.',
+  storageRetry: 'Check the values and refresh storage status before trying again.',
+  invalidThreshold: 'Enter whole byte counts from 1 to 1,000,000,000,000,000.',
+  storageSaved: 'Thresholds saved.',
+  storageDeleted: 'Confirmed cleanup completed.',
+  widgetsLater: 'Finish setup on the dashboard to use monitoring controls.',
   widgetWorkspace: 'Workspace & Vault',
   widgetModes: 'Capture Modes & Gap Markers',
   widgetPlugins: 'Official 25-Plugin Matrix',
@@ -389,7 +431,7 @@ const en: Copy = {
   languageSelectStepTitle: '1. Select Display Language & Storage Root',
   languageSelectStepBody: 'Choose Simplified Chinese or English first, then enter your workspace directory.',
   useLocation: 'Use This Location',
-  skipLanguage: 'Skip Language Choice',
+  skipLanguage: 'Use Folder with System Language',
   skipStep: 'Skip This Step',
   pluginsBody: 'Batch opt-in updates onboarding preferences only. The GUI never auto-starts collectors or bypasses plugin host permissions.',
   rescue: 'StrataRescue',
@@ -398,7 +440,7 @@ const en: Copy = {
   scopeTitle: 'Collection Scope',
   scopeBody: 'Only selected directories, extensions, processes, software, registry keys, and interfaces are eligible.',
   rootsLabel: 'Directories (one absolute path per line)',
-  typesLabel: 'File extensions (blank for all types)',
+  typesLabel: 'File extensions (one per line, e.g. txt, blank for all)',
   processesLabel: 'Process names',
   softwareLabel: 'Software names',
   registryLabel: 'Current-user registry keys',
@@ -409,7 +451,7 @@ const en: Copy = {
   retentionBody: 'Leave blank for indefinite retention.',
   bootLabel: 'Start at login',
   encryptionLabel: 'Enable Encryption',
-  encryptionBody: 'Choose encryption before the baseline. It cannot be added after the first record.',
+  encryptionBody: 'Choose encryption before any records are saved. Keep your password safe. You need it when you reopen this workspace.',
   encryptionPassword: 'Encryption passphrase',
   autoLock: 'Auto-lock seconds (0 = stay unlocked)',
   mcpLabel: 'Opt in to MCP (StrataMCP)',
@@ -436,7 +478,7 @@ const en: Copy = {
   markerReason: 'Reason',
   markerReleaseDrivers: 'Release Drivers',
   pluginsSearch: 'Filter by id, name, or plan…',
-  pluginsFilterAll: 'All (25)',
+  pluginsFilterAll: 'All except Rescue',
   pluginsFilterImplemented: 'Implemented',
   pluginsFilterPlanned: 'Planned (absent)',
   pluginsFilterOptedIn: 'Opted-In',
@@ -461,6 +503,16 @@ const en: Copy = {
   activityCollectorsTitle: 'Implemented System Observers (PR 018–023)',
   activityExportCsv: 'Export CSV',
   activityExportJson: 'Export JSON',
+  startupTitle: 'Desktop startup',
+  startupBody: 'Measured at the first local state request. CPU time and memory cover the desktop host only. I/O is logical transfer volume.',
+  startupLatency: 'Time to first state',
+  startupCpu: 'CPU time',
+  startupRss: 'Resident memory',
+  startupPeak: 'Peak resident memory',
+  startupIo: 'Reads / writes',
+  startupSaved: 'Saved locally in logs/desktop-startup.log',
+  startupPending: 'In memory until a storage folder is available.',
+  startupFailed: 'Could not save this sample. Check folder permissions and free space.',
   telemetryTitle: 'Pulse, Health & Resource Budget',
   telemetryBody: 'Inspect hardware/system telemetry (strata.pulse), internal Core bus/scheduler health (strata.health), and budget limits (strata.budget).',
   telemetryHealthAction: 'Query Health Counters',
@@ -649,7 +701,23 @@ const zh: Copy = {
   dashboardVisible: '已显示',
   dashboardHidden: '已隐藏',
   dashboardEmpty: '可自由调整各真实数据卡片的显示/隐藏、排列顺序、紧凑度与刷新间隔。',
-  widgetsLater: '所有指标均来自受信任本地 Core / Desktop 桥接真实状态，绝不编造虚假数据或模拟图表。',
+  unobserved: '尚未检测',
+  stateFailed: '无法读取当前工作区。请检查目录及访问权限，然后刷新。',
+  invalidPath: '请填写本地文件夹的完整路径，并确认上一级目录存在且可访问。',
+  missingScope: '请至少填写一个要监视的目录。之后可在设置中修改。',
+  invalidExtension: '请每行填写一个简短的扩展名，例如 txt 或 jpg。',
+  invalidDays: '请填写 1 到 4294967295 之间的整数天数。留空表示无限期保留。',
+  invalidLock: '请填写 0 到 604800 之间的整数秒数。填 0 表示关闭自动锁定。',
+  invalidPassword: '口令长度应为 8 到 1024 字节。',
+  wrongPassword: '口令不正确，请重试。',
+  unlockFirst: '请先在设置中解锁保险库。',
+  firstRecord: '此工作区已有记录。启用加密需要使用空工作区。',
+  retryEncryption: '请用原口令继续完成设置。自动锁定时间将沿用已保存的值。',
+  storageRetry: '请检查输入，刷新存储状态后重试。',
+  invalidThreshold: '请输入 1 到 1,000,000,000,000,000 之间的整数，单位为字节。',
+  storageSaved: '已保存阈值。',
+  storageDeleted: '已完成确认的清理操作。',
+  widgetsLater: '请先在仪表盘完成首次设置，再使用监控功能。',
   widgetWorkspace: '工作区与保险库状态',
   widgetModes: '采集模式与缺口标记',
   widgetPlugins: '官方插件目录统计',
@@ -680,7 +748,7 @@ const zh: Copy = {
   languageSelectStepTitle: '第 1 步：选择界面语言与数据存储位置',
   languageSelectStepBody: '请先确认简体中文或英文界面，然后输入要使用的工作区目录路径。',
   useLocation: '使用此存储位置',
-  skipLanguage: '跳过语言选择',
+  skipLanguage: '使用此目录并跟随系统语言',
   skipStep: '跳过此步',
   pluginsBody: '此处的勾选仅记录启用意向，页面不会越权替你启动采集器或授予系统权限。',
   rescue: 'StrataRescue（救援通道）',
@@ -689,7 +757,7 @@ const zh: Copy = {
   scopeTitle: '采集与监视范围',
   scopeBody: '只有列入以下范围的目录、文件类型、进程、软件、注册表键和网络接口才允许被记录。',
   rootsLabel: '监视目录（每行一个绝对路径）',
-  typesLabel: '文件扩展名过滤（留空表示全部类型）',
+  typesLabel: '文件扩展名（每行一个，如 txt，留空表示全部类型）',
   processesLabel: '进程名称过滤',
   softwareLabel: '软件名称过滤',
   registryLabel: '当前用户注册表键 (HKCU)',
@@ -700,7 +768,7 @@ const zh: Copy = {
   retentionBody: '留空代表无限期保留。',
   bootLabel: '系统登录时自动启动',
   encryptionLabel: '启用工作区加密',
-  encryptionBody: '加密必须在建立首条基线记录前开启；写入记录后不可事后追加。',
+  encryptionBody: '请在写入记录前决定是否加密。请妥善保管口令，重新打开工作区时需要用它解锁。',
   encryptionPassword: '设置加密口令',
   autoLock: '自动锁定秒数（填 0 表示保持解锁）',
   mcpLabel: '启用本地 MCP 接入 (StrataMCP)',
@@ -727,7 +795,7 @@ const zh: Copy = {
   markerReason: '原因',
   markerReleaseDrivers: '是否释放驱动',
   pluginsSearch: '按插件 ID、名称或计划号筛选…',
-  pluginsFilterAll: '全部官方插件 (25)',
+  pluginsFilterAll: '全部（救援插件单列）',
   pluginsFilterImplemented: '已落地实现',
   pluginsFilterPlanned: '待后续计划实现',
   pluginsFilterOptedIn: '已纳入意向',
@@ -752,6 +820,16 @@ const zh: Copy = {
   activityCollectorsTitle: '已落地系统采集器 (PR 018–023)',
   activityExportCsv: '导出 CSV',
   activityExportJson: '导出 JSON',
+  startupTitle: '本次桌面启动',
+  startupBody: '首次读取本地状态时采样。仅统计桌面宿主进程，不含浏览器、WebView 或其他进程。读写为逻辑传输量。',
+  startupLatency: '到首次状态用时',
+  startupCpu: 'CPU 用时',
+  startupRss: '驻留内存',
+  startupPeak: '峰值驻留内存',
+  startupIo: '读取 / 写入',
+  startupSaved: '已保存到本地 logs/desktop-startup.log',
+  startupPending: '目录可用后自动保存，目前仅保存在内存中。',
+  startupFailed: '本次记录保存失败，请检查目录权限和可用空间。',
   telemetryTitle: '性能脉搏、自检诊断与资源预算',
   telemetryBody: '查看硬件/系统遥测 (strata.pulse)、Core 总线与调度器自检计数 (strata.health) 及资源限额调节 (strata.budget)。',
   telemetryHealthAction: '查询健康诊断快照',

@@ -28,7 +28,7 @@ const MAX_THRESHOLD: u64 = 1_000_000_000_000_000;
 const ALERTS: &str = "storage-alerts.json";
 const AUDIT: &str = "storage-audit.jsonl";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Rung {
     first: u64,
     repeat: u64,
@@ -164,7 +164,9 @@ pub(crate) fn unavailable() -> String {
 }
 
 pub(crate) fn notice(user: &Anchor) -> io::Result<String> {
-    let (mut alerts, usage) = prepare(user)?;
+    let mut alerts = load(user)?;
+    let previous = (alerts.capture.clone(), alerts.logs.clone());
+    let usage = evaluate(user, &mut alerts)?;
     if let Some(category) = take_decline(user)? {
         match category.as_str() {
             "capture" => {
@@ -176,7 +178,10 @@ pub(crate) fn notice(user: &Anchor) -> io::Result<String> {
             _ => {}
         }
     }
-    save(user, &alerts)?;
+    // 轮询仍测量实际用量，只有阈值或告警变化才需要原子替换文件。
+    if alerts.capture != previous.0 || alerts.logs != previous.1 {
+        save(user, &alerts)?;
+    }
     Ok(render(&alerts, &usage, false, "notice"))
 }
 
@@ -393,6 +398,11 @@ pub(crate) fn confirm(
 
 fn prepare(user: &Anchor) -> io::Result<(Alerts, Usage)> {
     let mut alerts = load(user)?;
+    let usage = evaluate(user, &mut alerts)?;
+    Ok((alerts, usage))
+}
+
+fn evaluate(user: &Anchor, alerts: &mut Alerts) -> io::Result<Usage> {
     let usage = measure(user)?;
     if let Some(policy) = read_policy(user)? {
         alerts.capture.first = policy.capture_first;
@@ -402,7 +412,7 @@ fn prepare(user: &Anchor) -> io::Result<(Alerts, Usage)> {
     }
     alerts.capture.evaluate(usage.capture);
     alerts.logs.evaluate(usage.logs);
-    Ok((alerts, usage))
+    Ok(usage)
 }
 
 fn check_threshold(value: u64) -> io::Result<()> {

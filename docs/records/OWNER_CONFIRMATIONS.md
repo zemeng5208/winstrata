@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/records/OWNER_CONFIRMATIONS.md) · [Open items](OPEN_ITEMS.md) · [Errors](ERRORS.md) · [Progress](STATUS.md) · [Roadmap](../roadmap/PLAN.md) · [Index](../INDEX.md)
 
-This index covers main `8bdba92` and the scoped retests on plan 058. The [Phase 2 review](STATUS.md#phase-2-review) records the remaining acceptance work.
+This index covers main `7652bdf` and the [059 review](STATUS.md#pr-059). The [Phase 2 review](STATUS.md#phase-2-review) retains historical evidence.
 
 > **Authority boundary**: [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [modules/](modules/core.md), and [PLAN.md §19](../roadmap/PLAN.md#section-19) remain the canonical source registers. This file indexes and groups their current status for owner review and confirmation.
 
@@ -20,8 +20,8 @@ This index covers main `8bdba92` and the scoped retests on plan 058. The [Phase 
 | **OI-026** | Representative hardware/workload benchmark matrix & hardware-overhead budget sign-off | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | Formal support matrix for Windows 10/11 x64 client versions and hardware scope | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | Verified technical proposal for a fully replaceable GUI and its SDK | Owner assigns a roadmap row before implementation | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 Gate** | Review changes to the platform record and roadmap at the candidate SHA. | 058 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR Stack Order** | 057 merged. Owner approved 058 before 033 and the read-only PR notification repair within 058 on December 11. | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
+| **AG-65 Gate** | Review the platform record, roadmap and order test. The owner must confirm the exact PR head under the existing gate. | 059 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR Stack Order** | On 2026-12-11 the owner approved inserting 059 after merged 058, before 033, then added startup resource recording and optimization. | 058 → 059 → 033 | [Plan](../roadmap/PLAN.md#pr-059) |
 
 *(Resolved owner confirmations: [OI-023](OPEN_ITEMS.md#oi-023) closed on `2026-12-01` by owner P0 confirmation — `white-acrylic` initial default theme, OS locale auto-follow + persistent switcher, and full locked `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI primitives + `recharts` stack implemented in PR 056.)*
 
@@ -48,7 +48,7 @@ The owner closed the superseded [PR #11](https://github.com/zemeng5208/winstrata
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | Strict CSP `style-src 'self'` blocked `InkSwitch` Shadow DOM `<style>`, onboarding `step === 'language'` lacked a language selector, and `choose-location` did not persist language to `gui.json` or follow OS locale | Extracted `./moments.css` and `./shell.css` (preserving strict CSP), added Windows/Unix `systemLocale` auto-follow, top header `中文 / EN` toggle, Step 1 onboarding selector, and synchronized `gui.json` persistence in **PR 056** | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` split tokens on `()` dropping Tailwind v4 `w-(--sidebar-width)` / `w-(--sidebar-width-icon)` utilities (causing sidebar overlap & vertical collapsed text clipping), `--radius` collided with Tailwind length utilities, opaque `SidebarInset` hid `.ws-backdrop`, and Win32 window showed white non-client titlebar | Fixed `candidatesFrom` parentheses handling, separated `--ws-radius-px` / `--radius` length units, made surfaces translucent, hid collapsed rail text cleanly, implemented Win11 `WM_NCCALCSIZE` + DWM Acrylic/transparent WebView2 chrome, and shipped Option A Style Studio in **PR 057** | [ERR-033](modules/desktop.md#err-033) |
 
-The [global error register](ERRORS.md) preserves the historical results for ERR-000 through ERR-037.
+The [global error register](ERRORS.md) preserves the historical results for ERR-000 through ERR-037. The [059 review](STATUS.md#pr-059) adds ERR-047 through ERR-056. IDs 038 through 046 are reserved by draft #47.
 
 ---
 

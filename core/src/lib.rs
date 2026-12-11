@@ -10,6 +10,7 @@ mod onboarding;
 mod platform;
 mod plugins;
 mod process;
+mod resources;
 mod runtime;
 mod schedule;
 mod scope;
@@ -51,6 +52,7 @@ pub use process::{
     PROCESS_STARTED, PROCESS_UNRESOLVED, ProcessNode, ProcessTracker, THREAD_EXITED,
     THREAD_STARTED,
 };
+pub use resources::ProcessResources;
 pub use runtime::{
     Limits, MAX_ADMISSION_WAIT, MAX_QUEUE, MAX_SUBSCRIPTIONS, MAX_TASK_TIMEOUT, MAX_WORKERS,
     Runtime, RuntimeError,
@@ -493,11 +495,17 @@ impl Core {
     }
 
     pub fn open_hybrid(&mut self) -> io::Result<Hybrid> {
+        self.open_hybrid_with_activity(true)
+    }
+
+    // 状态轮询从索引回放开始就不能续期，但所有读操作仍会检查共享锁。
+    fn open_hybrid_with_activity(&mut self, refresh_idle: bool) -> io::Result<Hybrid> {
         let (dir, config) = self.active(1)?;
         let opened = if vault::exists(&dir)? {
-            let Some(seal) = self.seal.clone() else {
+            let Some(mut seal) = self.seal.clone() else {
                 return Err(vault::locked_error());
             };
+            seal.refresh_idle = refresh_idle;
             if seal.is_locked() {
                 return Err(vault::locked_error());
             }

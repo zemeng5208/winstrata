@@ -18,7 +18,7 @@
 
 ## 压力
 
-宿主用一份最多 1,024 字节的快照替换调用方载荷。它读取本进程，不采用调用方提供的数字。Linux 上驻留集是 `/proc/self/status` 的 `VmRSS`，CPU 时间是 `/proc/self/stat` 最后一个 `)` 之后的 `utime` 加 `stime`，再除以 `sysconf(_SC_CLK_TCK)`。Windows 上驻留集是 `GetProcessMemoryInfo` 的 `WorkingSetSize`，CPU 时间是 `GetProcessTimes` 的 100 纳秒单位。其他操作系统把这些读数报为 absent。缺席的读数不用 0 代替。
+宿主用一份最多 1,024 字节的快照替换调用方载荷。它读取本进程，不采用调用方提供的数字。Linux 上驻留集是 `/proc/self/status` 的 `VmRSS`，CPU 时间是 进程时钟 `CLOCK_PROCESS_CPUTIME_ID` 返回的纳秒数。Windows 上驻留集是 `GetProcessMemoryInfo` 的 `WorkingSetSize`，CPU 时间是 `GetProcessTimes` 的 100 纳秒单位。其他操作系统把这些读数报为 absent。缺席的读数不用 0 代替。
 
 第一次 CPU 采样是基线，不触发暂停。之后的采样是经过的墙上时间的百万分比。测得值不截断到 1,000,000，因为可以有多个线程同时运行。限额天花板仍是 1,000,000。队列压力是已附着总线队列和已附着调度器队列在该来源存在时的和。缺失的总线或调度器保持 absent，并且不进入这个和。一个插件的限额是该插件的订阅积压，并且只在该插件正在运行时读取。
 
@@ -33,3 +33,11 @@
 ## 验证
 
 证据在[工程记录](../records/STATUS.md)。Linux 编写主机没有运行 Windows 测试。这个缺口是 [OI-050](../records/OPEN_ITEMS.md#oi-050)。它不关闭 [OI-001](../records/OPEN_ITEMS.md#oi-001)。
+
+<a id="desktop-startup"></a>
+
+## 桌面启动
+
+[桌面宿主](../../../apps/desktop/src/startup.rs)在首次经认证的状态请求时采样一次。即使插件全部停用，性能页也能显示结果。工作区可用后，宿主通过 Core 向 `<所选根目录>/<用户标识>/logs/desktop-startup.log` 追加一行 JSON。选择目录前仅在内存保留，选择成功后保存。未选择目录就退出会丢弃样本。写入失败时界面提示，刷新不会重复追加。此文件计入日志阈值，遵循确认清理流程。它是仅含数值和时间戳的本地明文诊断，与加密监测载荷分开。
+
+版本 1 记录 Unix 毫秒时间、从桥接初始化至备好首份状态的微秒数、进程累计 CPU 微秒、驻留和峰值驻留 KiB，以及逻辑读写字节数。缺测值为 null。耗时包含等候浏览器打开页面的时间，无法代表首屏绘制。范围仅含桌面宿主，不含独立 WebView、服务和插件进程。[完整性能验收](../roadmap/ACCEPTANCE.md#section-10)仍需覆盖整个进程树和代表性负载。见[前后对照](../records/STATUS.md#pr-059)。

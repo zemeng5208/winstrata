@@ -2,7 +2,7 @@
 
 [English](../../records/OWNER_CONFIRMATIONS.md) · [未验收事项](OPEN_ITEMS.md) · [全局错误](ERRORS.md) · [工程进度](STATUS.md) · [路线图](../roadmap/PLAN.md) · [索引](../INDEX.md)
 
-本索引覆盖主分支 `8bdba92` 和计划 058 的专项复验。剩余验收工作见[第二阶段核对](STATUS.md#phase-2-review)。
+本索引覆盖主分支 `7652bdf` 和 [059 复核](STATUS.md#pr-059)。[第二阶段核对](STATUS.md#phase-2-review)保留历史证据。
 
 > **权威口径说明**：[OPEN_ITEMS.md](OPEN_ITEMS.md)、[ERRORS.md](ERRORS.md)、[modules/](modules/core.md) 与 [PLAN.md §19](../roadmap/PLAN.md#section-19) 仍各自保留逐条权威定义；本文档作为所有者审阅入口，将分散在各台账中的待确认事项、错误与缺失归类索引并保持同步。
 
@@ -20,8 +20,8 @@
 | **OI-026** | 代表性硬件与负载基准清单、平均/峰值采样窗口及硬件损耗预算签字 | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | 正式支持的 Windows 10/11 客户端版本矩阵、硬件外设覆盖与可支持性边界 | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | 可完整替换 GUI 及其 SDK 的技术方案与实测 | 实现前由所有者指定路线图行 | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 门禁** | 按候选提交 SHA 审阅平台记录与路线图变更。 | 058 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR 合并顺序** | 057 已合并。所有者批准在 033 之前加入 058，并于 12 月 11 日批准在 058 内修复只读 PR 通知。 | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
+| **AG-65 门禁** | 审阅平台记录、路线图与顺序测试。按现有门禁，由所有者对 PR 当前头提交确认。 | 059 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR 合并顺序** | 2026-12-11 所有者批准在已合并的 058 后、033 前加入 059，随后要求记录每次启动的资源占用并优化。 | 058 → 059 → 033 | [计划](../roadmap/PLAN.md#pr-059) |
 
 *（已确认闭合项：[OI-023](OPEN_ITEMS.md#oi-023) 已于 `2026-12-01` 由所有者 P0 拍板关闭——初始默认主题为 `white-acrylic`、语言自动跟随系统并持久化切换、完整引入锁定版 `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI 原语与 `recharts` 并在 PR 056 落地。）*
 
@@ -48,7 +48,7 @@
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 057**） | [ERR-033](modules/desktop.md#err-033) |
 
-[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-037 的全部历史结果。
+[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-037 的全部历史结果。[059 复核](STATUS.md#pr-059)新增 ERR-047 至 ERR-056，038 至 046 由草稿 #47 占用。
 
 ---
 

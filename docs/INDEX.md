@@ -7,7 +7,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Root agent instructions and complete rule index](../AGENTS.md)
 - [Product and plugins](architecture/PRODUCT.md)
 - [System architecture and engineering layout](architecture/SYSTEM.md)
-- [Development toolchain](architecture/DEVELOPMENT_TOOLCHAIN.md)
+- [Development setup, desktop launch and test requirements](architecture/DEVELOPMENT_TOOLCHAIN.md)
 - [Windows x64 cross-build probe](architecture/WINDOWS_CROSS_BUILD.md)
 - [Platform feasibility](architecture/PLATFORM_FEASIBILITY.md)
 - [Event, object, error and version contracts](architecture/PROTOCOLS.md)

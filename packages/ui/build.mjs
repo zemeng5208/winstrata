@@ -291,6 +291,19 @@ try {
     nodePaths: [modules],
     logLevel: 'warning',
     plugins: [{
+      name: 'external-scroll-lock',
+      setup(build) {
+        // 保留上游的滚动锁计数、焦点和事件处理。仅将滚动条样式交给外部 shell.css。
+        build.onResolve({ filter: /^react-style-singleton$/ }, ({ importer }) => {
+          if (/[\\/]react-remove-scroll-bar[\\/]/.test(importer)) {
+            return { path: 'scroll-lock', namespace: 'external-css' }
+          }
+        })
+        build.onLoad({ filter: /^scroll-lock$/, namespace: 'external-css' }, () => ({
+          contents: 'export const styleSingleton = () => () => null',
+        }))
+      },
+    }, {
       name: 'ui-moments-text',
       setup(build) {
         build.onLoad({ filter: /ui-moments[\\/]gallery[\\/]originals[\\/]index\.html$/ }, async (args) => ({

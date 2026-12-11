@@ -246,6 +246,76 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Retest result: `existing_appcontainer_profile_remains_owned_by_its_creator` passed on Windows 11.
 - Current state: fixed on Windows 11 and on PR #46 candidate 0386115. [Windows Server 2022 regression](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174).
 
+<a id="err-048"></a>
+
+## ERR-048
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 013, 017 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+A finite retention rule blocked encryption. Invalid input could become indefinite retention. Enter 30 days, skip boot and enable encryption. The policy was already the first journal commit. Entering 30天 instead produced JSON null after numeric conversion.
+
+Validate whole days before submission. Persist the choice in onboarding, then apply it after encryption or an explicit skip. Preserve the existing first-record check.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The UI rejected 30天, zero, fractions and overflow. Both encrypted and skipped setups kept 30 days after restart. All five classes matched. An interrupted setup required the original password.
+
+<a id="err-049"></a>
+
+## ERR-049
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 017 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+A rejected start still switched the session to live. Reopen an encrypted workspace and click Live before unlocking. The host returned an error but reported live. State changed before writing the mode marker. This evidence does not establish data collection.
+
+Check setup and lock state first. Stop newly started collectors if the start or resume marker cannot be saved.
+
+Fixed and retested on [059](../STATUS.md#pr-059). A direct command received HTTP 400 after restart with state stopped and no markers. Locked resume kept the pause. Correct unlock allowed live, pause, resume, history and stop.
+
+<a id="err-050"></a>
+
+## ERR-050
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 013, 017 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+Automatic dashboard refresh postponed the vault lock. Set a six-second timeout, start and stop, then wait without input. Two markers remained visible after 7.8 seconds. Journal replay and marker reads both counted as user activity.
+
+Apply the same lock check during polling, with no idle timer renewal from the start of replay.
+
+Fixed and retested on [059](../STATUS.md#pr-059). With two-second polling and a six-second timeout the session was locked and both markers were hidden at 7.8 seconds. Core tests recovered them after unlock.
+
+<a id="err-051"></a>
+
+## ERR-051
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 012, 013 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+A denied replay could truncate encrypted history. In a disposable workspace, lock the shared seal between opening the workspace and replaying the first record. The journal shrank from 244 bytes to its 12-byte header because recovery treated all read errors as invalid tails.
+
+Reuse the error classification from the open [PR #47](https://github.com/zemeng5208/winstrata/pull/47) at 1911c18. Propagate access errors before any truncation and recheck the bytes and object after unlocking.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The Core regression checked every journal byte after denied replay and successfully read the original encrypted object after unlocking.
+
+<a id="err-055"></a>
+
+## ERR-055
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 017 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+Saving plugin choices cleared an independently selected Rescue preference. Select Rescue separately, then save the ordinary plugin list. Core::opt_in unconditionally assigned false to the separate field. This lost the preference and did not grant permissions.
+
+Keep the separate preference under set_rescue_opt_in. Continue rejecting Rescue in batch requests and never enable plugins during setup.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The separate choice persisted through a batch save, stayed out of the batch list and enabled no plugin. Explicit reset and rejection of batch Rescue passed in Core.
+
+<a id="err-056"></a>
+
+## ERR-056
+
+Found on 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 030, ordinary Debian 13 x64 user. [Global register](../ERRORS.md)
+
+Twenty unchanged status queries on a selected workspace rewrote the alert file twenty times. `notice` always serialized, synced and replaced it, causing 80 KiB of median physical write accounting even with no pending alerts. The host now evaluates usage every time and persists the threshold and alarm state only when it changes.
+
+Fixed and retested on [059](../STATUS.md#pr-059). Twenty reads produced no data writes. The regression verifies unchanged modification time and a genuine threshold crossing that persists across restart.
+
 <a id="err-036"></a>
 
 ## ERR-036
