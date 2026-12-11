@@ -188,3 +188,9 @@ ERR-005 is the Windows process-exit failure on main `a2471d5fc13f0a307ee39d2629c
 - Fix plan: a PR metadata notification with empty permissions wakes the workflow on protected main. That workflow re-reads the actual PRs, commits, blockers and approvals through the API before publishing any status. The notification supplies no checkout, artifact or approval.
 - Retest result: main workflow_dispatch evaluated real PR #46 and published the expected draft block. Nine local policy tests passed, including stale notifications, empty fork PR lists, wrong trigger, actual candidate parents and owner approval at the exact head. [Protected-main run](https://github.com/zemeng5208/winstrata/actions/runs/48733925612).
 - Current state: Closed on merged main with PR #47. On protected main 7652bdf the automatic policy verified test merge 22b06887eefdaeebb7f109b380be790fd8146b5d and published failure / PR is in draft to b25031cd509e2975d257112dcadab9fc79d09fbb. [Notification](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [Automatic policy](https://github.com/zemeng5208/winstrata/actions/runs/48737531052). [OI-064](OPEN_ITEMS.md#oi-064).
+
+<a id="pr-047-policy-recheck"></a>
+
+### Candidate verification after #49
+
+On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zemeng5208/winstrata/actions/runs/48900621358/job/150390413755) ran but failed to verify the #47 test merge. The PR API still returned `d6e3486` based on `c40e1bf` after main advanced to `552b3dc`. The exact cause of GitHub’s delay is unknown. No new policy status was issued by that run. The parent check correctly rejects stale candidates. The [033 synchronization](STATUS.md#pr-033-after-060) requests a fresh merge candidate with both current parents. Retest status and candidate identity are tracked on [#47](https://github.com/zemeng5208/winstrata/pull/47). The draft block must remain in force. See the prior [OI-064](OPEN_ITEMS.md#oi-064) occurrence.

@@ -314,15 +314,13 @@ pub(crate) fn zone(path: &Path, base: &File) -> Value {
         return json!({"status":"unavailable"});
     }
     let text = if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
-        if rest.len() % 2 != 0 {
+        let (pairs, remainder) = rest.as_chunks::<2>();
+        if !remainder.is_empty() {
             return json!({"status":"unavailable"});
         }
-        String::from_utf16_lossy(
-            &rest
-                .chunks_exact(2)
-                .map(|s| u16::from_le_bytes([s[0], s[1]]))
-                .collect::<Vec<_>>(),
-        )
+        char::decode_utf16(pairs.iter().copied().map(u16::from_le_bytes))
+            .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect::<String>()
     } else {
         String::from_utf8_lossy(&bytes).into_owned()
     };

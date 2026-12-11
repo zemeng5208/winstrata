@@ -43,3 +43,9 @@ Discovered on December 11, 2026 while testing PR #47 merge candidate 8886caa on 
 2026-12-11 23:13 UTC, Debian 13 x64, draft #47, `1911c18` with `c40e1bf`. [Register](../ERRORS.md) · [Retest](../STATUS.md#pr-033-sync)
 
 The scope revocation test configured a directory directly and attempted to clear the scope before setup completed. This correctly returned InvalidInput under 059, so the pending-result assertion never ran. The host fixture now selects a location, sets the first scope and explicitly skips optional steps via onboarding. The pending and subsequent access checks still require permission denial. All six Linux host cases passed.
+
+<a id="after-060"></a>
+
+## Integration after 060
+
+On 2026-12-11 at 23:51 UTC Rust 1.100 Clippy with `--all-targets --no-deps -- -D warnings` rejected constant-size `chunks_exact(2)` in the Windows `Zone.Identifier` decoder. The decoder now reads complete two-byte units directly, retaining replacement characters for unpaired surrogates and reporting an odd-length stream as unavailable. The intermediate vector is gone. Both x64 targets passed the strict recheck. The host test `windows_zone_requires_complete_utf16_code_units` checks an actual UTF-16LE stream and the same stream with a trailing half unit. [Results](../STATUS.md#pr-033-after-060).

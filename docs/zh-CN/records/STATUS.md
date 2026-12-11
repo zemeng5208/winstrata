@@ -58,8 +58,8 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 057 | 已合并 | 所有者合并了 [#45](https://github.com/zemeng5208/winstrata/pull/45) 于 2026-12-08 (`8bdba929481beb9e7f90d1221e7cc4e825292373`). 合并文件树与送审头 `7ba65de` 一致。Linux、Windows、工作区及合并策略检查均已通过。 [CI](https://github.com/zemeng5208/winstrata/actions/runs/48062237841) · [Policy](https://github.com/zemeng5208/winstrata/actions/runs/48062237988) |
 | PR 058 | 已合并 | 所有者将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，main 两个平台作业通过。[自动门禁已验证](OPEN_ITEMS.md#oi-064)。 |
 | PR 059 | [#48 已合并](https://github.com/zemeng5208/winstrata/pull/48) | `c40e1bf` · [复核及测量](#pr-059) · [主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48894513511) |
-| PR 060 | 所有者批准排在 059 后 | 内核复核与回归先于 033。签名驱动验收[未关闭](OPEN_ITEMS.md#oi-007)。 |
-| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | StrataTrust 与共享存储。060 合并后复验方可转审。[准备记录](#pr-033-preflight)。 |
+| PR 060 | [#49 已合并](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [复核](#pr-060) · [合并后验证](#pr-033-after-060) · [驱动待验收](OPEN_ITEMS.md#oi-007) |
+| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
 
@@ -710,3 +710,13 @@ Windows 11 x64 26200 通过 8 项宿主、10 项混合存储、6 项加密备份
 两个 x64 目标均通过 `cargo check --locked --workspace --all-targets --offline --target <triple>`，生产依赖树保持隔离。Debian 完整运行 `cargo test --locked --workspace --offline --no-fail-fast`，通过 247 项，失败的 5 项与本地 main 一致，未忽略测试。本机仍缺少 Landlock、块设备卷和服务可见性。两种语言的 60 个错误编号、82 个事项和场景编号一致。
 
 `7284ac7` 候选在 Windows Server 2022 通过 270 项测试。[Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) 在独立写入方回归中返回 `WouldBlock`。[ERR-060](modules/core.md#err-060) 记录修复。本地 Core 93 项和四方并发重复 30 轮均通过。2026-12-11 所有者批准 060 排在 033 前。#47 保持草稿，集成后在下一合并候选重跑双平台检查。
+
+<a id="pr-033-after-060"></a>
+
+### 计划 033 同步已合并的 060
+
+2026-12-11 23:46 UTC，所有者将 [#49](https://github.com/zemeng5208/winstrata/pull/49) 合并为 `552b3dc50c44422f643ae1b9f00000bc5eb6ef65`。拉取后核对父提交为 `c40e1bf` 和 `3fa9889`，文件树与已审头提交一致。[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48900621404) 在 Linux 通过 253 项、Windows Server 2022 通过 270 项，零忽略，包含生命周期清理与 Windows 缺失映像测试。[OI-007](OPEN_ITEMS.md#oi-007) 和 [OI-014](OPEN_ITEMS.md#oi-014) 仍待验收。
+
+验证前主动阅读 PLATFORM_ISOLATION 修订 `3fa9889602e6b4fb7ebf6f12945aded4c54849b2` 及草稿新增内容 `7284ac719a8b862f0fa6441b67c975bfca6e7e69`。复核两份登记表后，在 `c4221e9` 将 main 无冲突地同步到 `004f496`。文件树与预演一致，内核、服务与门禁文件均与 main 相同。[此前的策略检查](ERRORS.md#pr-047-policy-recheck) 未能验证旧候选。
+
+Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均通过工作区检查及常规依赖树核对。[UTF-16 调整](modules/strata-trust.md#after-060) 后，信任插件、内核和服务均通过严格 Clippy。沿用上文的锁定依赖全量测试命令，通过 260 项，忽略 0 项，受环境限制失败的 5 项与 060 一致。通过项包含 Core 93、桌面 18、内核 34、服务 8、信任宿主 6。Node 策略与首次使用 12 项全部通过。实际候选运行见 [#47 检查](https://github.com/zemeng5208/winstrata/pull/47/checks)。[OI-065](OPEN_ITEMS.md#oi-065) 保留。

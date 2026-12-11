@@ -43,3 +43,9 @@
 2026-12-11 23:13 UTC，Debian 13 x64，草稿 #47，`1911c18` 与 `c40e1bf` 集成。[全局登记](../ERRORS.md) · [复测](../STATUS.md#pr-033-sync)
 
 撤销范围用例直接配置目录，尚未完成引导就清空监测范围。059 正确返回 InvalidInput，导致在途结果断言未执行。宿主测试现通过引导选择目录、设置首次范围、明确跳过可选步骤。仍要求拒绝在途结果与后续访问。Linux 宿主 6 项全部通过。
+
+<a id="after-060"></a>
+
+## 与 060 集成
+
+2026-12-11 23:51 UTC，Rust 1.100 Clippy 在 `--all-targets --no-deps -- -D warnings` 下指出 Windows `Zone.Identifier` 解码器用 `chunks_exact(2)` 处理固定长度分块。现直接读取完整的双字节单元，保留未配对代理项的替换字符，奇数字节流仍报告不可用，去掉中间向量。双平台 x64 严格复验通过。宿主测试 `windows_zone_requires_complete_utf16_code_units` 验证真实 UTF-16LE 流以及末尾多半个代码单元的情况。[结果](../STATUS.md#pr-033-after-060)。

@@ -325,6 +325,29 @@ fn core_activity_and_plugin_history_share_the_current_commit_sequence() {
 
 #[cfg(windows)]
 #[test]
+fn windows_zone_requires_complete_utf16_code_units() {
+    let temp = TestDir::new();
+    let (_core, mut host) = temp.host();
+    let path = temp.chosen().join("origin.bin");
+    fs::write(&path, b"sample").unwrap();
+    let stream = format!("{}:Zone.Identifier", path.display());
+    let mut bytes: Vec<u8> = "\u{feff}[ZoneTransfer]\r\nZoneId=3\r\n"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    fs::write(&stream, &bytes).unwrap();
+    let valid = inspect(&mut host, &path).unwrap();
+    assert_eq!(valid["zone"]["zone_id"], 3);
+    // 即使前面的 ZoneId 完整，也不能忽略末尾的半个代码单元。
+    bytes.push(0);
+    fs::write(&stream, &bytes).unwrap();
+    let truncated = inspect(&mut host, &path).unwrap();
+    assert_eq!(truncated["zone"]["status"], "unavailable");
+    assert!(truncated["zone"].get("zone_id").is_none());
+}
+
+#[cfg(windows)]
+#[test]
 fn windows_authenticode_and_origin_through_the_enabled_plugin() {
     use std::os::windows::fs::OpenOptionsExt;
     let temp = TestDir::new();

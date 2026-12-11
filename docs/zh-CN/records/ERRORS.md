@@ -188,3 +188,9 @@ ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进�
 - 修复计划: 零权限 PR 元数据通知唤醒受保护 main 的工作流。它通过 API 重新读取当前 PR、提交、阻断项与审批，再发布状态。通知不提供检出内容、产物或审批。
 - 重测结果: 实际从 main 手动触发，原策略在 PR #46 正确发布草案阻断。九项本机策略测试通过，覆盖过期通知、fork 通知无 PR 列表、错误触发源、候选父提交及逐 SHA 所有者审批。[受保护 main 实测](https://github.com/zemeng5208/winstrata/actions/runs/48733925612)。
 - 当前状态: 已在合并后的 main 通过 PR #47 验证并关闭。受保护 main 7652bdf 自动验证测试合并提交 22b06887eefdaeebb7f109b380be790fd8146b5d，并向头提交 b25031cd509e2975d257112dcadab9fc79d09fbb 发布 failure / PR is in draft。[只读通知](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [自动策略](https://github.com/zemeng5208/winstrata/actions/runs/48737531052)。 [OI-064](OPEN_ITEMS.md#oi-064).
+
+<a id="pr-047-policy-recheck"></a>
+
+### #49 合并后的候选核验
+
+2026-12-11 23:47 UTC，[主分支策略作业 48900621358](https://github.com/zemeng5208/winstrata/actions/runs/48900621358/job/150390413755) 已执行，但未能验证 #47 的测试合并提交。main 已推进至 `552b3dc`，PR 接口仍返回基于 `c40e1bf` 的 `d6e3486`。GitHub 延迟的具体原因未知。该次作业没有发布新状态。父提交检查按设计拒绝过期候选。[033 同步](STATUS.md#pr-033-after-060) 后重新请求包含当前两个父提交的候选。复验状态及候选身份记录在 [#47](https://github.com/zemeng5208/winstrata/pull/47)。保留草稿阻断。此前同类记录见 [OI-064](OPEN_ITEMS.md#oi-064)。
