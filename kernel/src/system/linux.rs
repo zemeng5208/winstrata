@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::path::Path;
 
 use super::{
@@ -23,8 +23,7 @@ pub(super) fn sample() -> io::Result<HostSample> {
     let mut processes = Vec::new();
     let mut services = Vec::new();
     let mut saw_cgroup = false;
-    let mut entries = fs::read_dir("/proc")?;
-    while let Some(entry) = entries.next() {
+    for entry in fs::read_dir("/proc")? {
         let entry = entry?;
         let name = entry.file_name();
         let Some(pid_text) = name.to_str() else {
@@ -38,7 +37,7 @@ pub(super) fn sample() -> io::Result<HostSample> {
         }
         let dir = entry.path();
         if let Some(row) = read_process(&dir, pid, btime, tick_ns) {
-            if let Some(cgroup) = fs::read_to_string(dir.join("cgroup")).ok() {
+            if let Ok(cgroup) = fs::read_to_string(dir.join("cgroup")) {
                 saw_cgroup = true;
                 for unit in service_units(&cgroup) {
                     if let Some(name) = service_name(&unit) {
@@ -101,8 +100,10 @@ fn read_process(dir: &Path, pid: u32, btime: u64, tick_ns: u64) -> Option<Proces
         .ok()
         .and_then(|path| image_text(&path.to_string_lossy()));
     let (threads, threads_truncated) = read_threads(&dir.join("task"));
-    let (modules, modules_truncated) = read_modules(&dir.join("maps"), image.as_deref());
-    let limited = start_unix_ns.is_none() || image.is_none() || threads.is_empty();
+    let modules = read_modules(&dir.join("maps"), image.as_deref());
+    let limited =
+        start_unix_ns.is_none() || image.is_none() || threads.is_empty() || modules.is_err();
+    let (modules, modules_truncated) = modules.unwrap_or_default();
     Some(ProcessRow {
         pid,
         parent_pid: parsed.parent_pid,
@@ -165,13 +166,16 @@ fn read_threads(dir: &Path) -> (Vec<u32>, bool) {
     (threads, truncated)
 }
 
-fn read_modules(path: &Path, preferred: Option<&str>) -> (Vec<ModuleRow>, bool) {
-    let Ok(text) = fs::read_to_string(path) else {
-        return (Vec::new(), false);
-    };
+fn read_modules(path: &Path, preferred: Option<&str>) -> io::Result<(Vec<ModuleRow>, bool)> {
+    let mut reader = BufReader::new(fs::File::open(path)?);
     let mut bases = BTreeMap::<String, u64>::new();
-    for line in text.lines() {
-        let Some((base, name)) = executable_mapping(line) else {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            break;
+        }
+        let Some((base, name)) = executable_mapping(line.trim_end_matches('\n')) else {
             continue;
         };
         bases
@@ -179,7 +183,7 @@ fn read_modules(path: &Path, preferred: Option<&str>) -> (Vec<ModuleRow>, bool) 
             .and_modify(|current| *current = (*current).min(base))
             .or_insert(base);
     }
-    super::limit_modules(bases, preferred)
+    Ok(super::limit_modules(bases, preferred))
 }
 
 fn executable_mapping(line: &str) -> Option<(u64, String)> {

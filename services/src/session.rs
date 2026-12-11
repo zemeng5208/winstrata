@@ -13,7 +13,7 @@ use crate::protocol::{
 };
 use crate::transport::{self, Connection, Endpoint, Privilege};
 
-pub(crate) struct Session<H> {
+pub(crate) struct Session<H: DriverHost> {
     privilege: Privilege,
     owner: String,
     manager: Manager<H>,
@@ -167,7 +167,7 @@ fn complete<H: DriverHost>(
     reply
 }
 
-fn error_reply<H>(session: &Session<H>, id: &str, error: ProtocolError) -> Reply {
+fn error_reply<H: DriverHost>(session: &Session<H>, id: &str, error: ProtocolError) -> Reply {
     Reply {
         id: id.to_owned(),
         error: Some(error),

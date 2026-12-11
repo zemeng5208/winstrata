@@ -12,6 +12,8 @@
 
 在 Linux 上，启动返回 `unsupported`，并且不发布事件。另一通道保持空闲。
 
+会话退出时，每个仍在运行或先前停止失败的通道各尝试停止一次。首个通道返回错误或发生可展开的 panic 不会阻断第二个通道的清理。需要获取停止错误时应显式释放。[ERR-062](../records/modules/kernel.md#err-062)。
+
 ## Windows 来源
 
 文件线程对目录句柄调用 `ReadDirectoryChangesW`。监视不递归。缓冲区为 4096 个 `u32`，即 16 KiB。过滤器包括文件名、目录名、属性、大小、最后写入时间和安全描述符。不请求最后访问时间。来源提供者为 `windows.read_directory_changes`。

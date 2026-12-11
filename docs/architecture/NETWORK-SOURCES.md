@@ -28,6 +28,8 @@ Direction does not use the port number and does not treat port 443 as encryption
 
 `collect` rejects a wait above one second, more than 64 captured packets, or a caller that asks for either. The endpoint list keeps at most 8,192 rows and records `endpoint_sample_truncated` for the rest. Every endpoint from a connection table has payload reason `table_has_no_payload`.
 
+[060](../records/STATUS.md#pr-060) retains up to 8,192 endpoint rows during collection and indexes TCP listeners by address and port, including listeners beyond the output cap. A wildcard matches only its own address family and a local or loopback address. An unrelated remote host cannot inherit a local wildcard by port number. Ambiguous cases remain unknown. Linux streams each procfs table. Each Windows native table has at most six allocation attempts and a 16 MiB ceiling. Aligned ranges, counts, names and linked lists are checked before use.
+
 ## Encryption and capture gaps
 
 Every snapshot records `driver_image_absent` and `payload_requires_capture`. Connection tables do not contain payload bytes.
@@ -35,6 +37,8 @@ Every snapshot records `driver_image_absent` and `payload_requires_capture`. Con
 Linux may open `AF_PACKET` `SOCK_RAW` for `ETH_P_ALL`. `EPERM` becomes `capture_inaccessible` with the errno. An open socket that returns no payload-bearing frame becomes `capture_no_payload`. A TLS record is content type `0x16`, a version from `0x0301` through `0x0304`, and a length that matches the record. That frame is `PacketBody::Encrypted` with evidence `tls-record-header`. Anything else with a payload is plain. Frames stay in memory. A frame longer than 2,048 bytes is truncated and cannot be persisted as a complete packet. Loopback frames on this path are Ethernet and are duplicated for transmit and receive. A TCP segment with an empty payload, including SYN, is dropped.
 
 Windows may open `SOCK_RAW` with `IPPROTO_IP` and does not set `SIO_RCVALL`. Before reading, it binds to one non-loopback IPv4 address from the interface list, or to `0.0.0.0` when no such address exists. An unbound read returns Winsock error 10022 and must not discard the connection tables; that error, and any later read error, becomes `capture_inaccessible` with the OS code. The socket does not see loopback. Its buffers are IP packets, not Ethernet frames. An administrator can open and bind the socket and still record `capture_no_payload` when no payload arrives. Tests accept a classified TLS record, `capture_inaccessible` with an OS code, or `capture_no_payload`. A run that cannot see the bytes records the gap. It does not invent an encrypted body.
+
+Only complete, directly supported IP datagrams can supply payload evidence. Bound the transport segment to the IPv4 total length or IPv6 payload length and require UDP length to match. Reject IPv4 fragments, unsupported IPv6 extensions, inconsistent lengths and incomplete headers. Link padding alone creates no packet and cannot complete a TLS record. A valid payload retains the original frame subject to the existing 2,048-byte storage cap. A zero wait or zero packet limit skips the 64 KiB receive allocation. A receive failure leaves the endpoint table available with a capture gap. [ERR-063](../records/modules/kernel.md#err-063).
 
 ## Protocol projection
 

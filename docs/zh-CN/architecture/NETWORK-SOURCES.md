@@ -28,6 +28,8 @@ Windows 对 IPv4 和 IPv6 读取 `GetExtendedTcpTable`（`TCP_TABLE_OWNER_PID_AL
 
 `collect` 拒绝超过一秒的等待、超过 64 个采样报文，以及超出这两项上限的调用。端点列表最多保留 8,192 行，其余计入 `endpoint_sample_truncated`。来自连接表的每个端点，其载荷原因都是 `table_has_no_payload`。
 
+[060](../records/STATUS.md#pr-060) 在采集过程中最多保留 8,192 行端点，按地址和端口索引 TCP 监听，包括超出输出上限后出现的监听。通配监听只匹配同地址族的本地或回环地址，其他主机不因端口相同被认作本机监听，歧义情况保持未知。Linux 流式读取各张 procfs 表。Windows 各张原生表最多尝试六次，大小上限为 16 MiB。使用前检查对齐、范围、行数、名称与链表。
+
 ## 加密与采样缺口
 
 每次快照都记录 `driver_image_absent` 和 `payload_requires_capture`。连接表不含载荷字节。
@@ -35,6 +37,8 @@ Windows 对 IPv4 和 IPv6 读取 `GetExtendedTcpTable`（`TCP_TABLE_OWNER_PID_AL
 Linux 可以打开 `AF_PACKET` `SOCK_RAW`，协议为 `ETH_P_ALL`。`EPERM` 成为带 errno 的 `capture_inaccessible`。套接字已打开但没有带载荷的帧时，记录 `capture_no_payload`。TLS 记录的内容类型是 `0x16`，版本在 `0x0301` 到 `0x0304` 之间，并且长度与记录一致。这样的帧是 `PacketBody::Encrypted`，证据为 `tls-record-header`。其余带载荷的帧是明文。帧只留在内存。超过 2,048 字节的帧会被截断，截断后的帧不能作为完整报文落盘。这条路径上的环回帧是以太网帧，发送和接收各出现一次。空载荷的 TCP 段，包括 SYN，会被丢弃。
 
 Windows 可以打开 `IPPROTO_IP` 的 `SOCK_RAW`，并且不设置 `SIO_RCVALL`。读取前，它绑定到接口列表中的一个非环回 IPv4 地址；没有这样的地址时绑定 `0.0.0.0`。未绑定的读取返回 Winsock 错误 10022，这个错误不能丢掉连接表；该错误以及之后的读取错误都成为带操作系统错误码的 `capture_inaccessible`。该套接字看不到环回。缓冲区是 IP 包，不是以太网帧。管理员可以打开并绑定套接字，但在没有载荷到达时仍然记录 `capture_no_payload`。测试接受已分类的 TLS 记录、带操作系统错误码的 `capture_inaccessible`，或 `capture_no_payload`。看不到字节时记录缺口，不编造加密报文。
+
+只有完整且直接支持的 IP 数据报提供载荷证据。传输段以 IPv4 总长或 IPv6 载荷长度为界，UDP 长度必须一致。丢弃 IPv4 分片、不支持的 IPv6 扩展头、矛盾长度与不完整首部。链路填充不能单独形成报文，也不能补足 TLS 记录。有真实载荷时保留原始帧，仍受 2,048 字节存储上限约束。等待时间或报文上限为零时不分配 64 KiB 接收缓冲区。接收失败时保留端点表和采样缺口。[ERR-063](../records/modules/kernel.md#err-063)。
 
 ## 协议投影
 

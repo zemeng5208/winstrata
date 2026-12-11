@@ -14,6 +14,8 @@ On Windows the device id is `MachineGuid` and the boot id is the `BootId` regist
 
 The sample keeps at most 4,096 processes, 1,024 threads and 64 modules per process, and 1,024 service rows. A longer list sets the corresponding truncated flag. An unreadable image, start time, thread list or module list sets `limited` and leaves the missing field empty. The sampler does not invent a start time. If service enumeration fails, `services_unavailable` is set and the service list is empty.
 
+[060](../records/STATUS.md#pr-060) compacts process rows in place. For a repeated PID it keeps the first row with a known start time, or the first row if none has one. Linux streams mappings and marks an unreadable map as limited. Windows moves thread lists into the sample and keeps at most one extra ID per process to detect truncation. Incomplete Toolhelp process enumeration fails the sample. An interrupted module or thread enumeration marks the affected data unavailable. SCM retries grow strictly up to 4 MiB. Each returned name must fit the aligned buffer and terminate within 256 UTF-16 units. Invalid names mark the service source incomplete.
+
 ## Tracker
 
 `ProcessTracker::observe` assigns protocol events on provider `winstrata.process`. The source epoch is the boot id. An instance is the boot id, PID and start time. The v1 observation has no attribute map, so the image, parent and service names remain on `ProcessNode`. Command lines are not read.

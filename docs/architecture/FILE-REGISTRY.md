@@ -12,6 +12,8 @@ Plan 009 observes one chosen directory and one `HKEY_CURRENT_USER` subkey. The w
 
 On Linux, start returns `unsupported` and publishes nothing. The other channel stays idle.
 
+On session exit each running channel, including a channel whose stop failed, receives one final stop attempt. A host error or an unwinding panic in the first channel cannot suppress cleanup of the second. An explicit release remains the way to observe a stop error. [ERR-062](../records/modules/kernel.md#err-062).
+
 ## Windows sources
 
 The file thread calls `ReadDirectoryChangesW` on the directory handle. The watch is not recursive. The buffer is 4096 `u32` values, 16 KiB. The filter is file name, directory name, attributes, size, last write, and security. Last access is not requested. The provider is `windows.read_directory_changes`.

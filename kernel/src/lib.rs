@@ -10,6 +10,8 @@ mod file_registry;
 mod manager;
 mod net;
 mod system;
+#[cfg(any(windows, test))]
+mod windows_buffer;
 
 pub use file_registry::{Channel, ChannelView, CollectError, CollectHost, FileRegistrySession};
 pub use manager::{

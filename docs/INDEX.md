@@ -14,6 +14,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Current-user Core configuration and hybrid storage](architecture/CORE-STORAGE.md)
 - [Core scheduling and event bus](architecture/CORE-RUNTIME.md)
 - [Privileged service, controlled IPC and driver management](architecture/SERVICE-KERNEL.md)
+- [Kernel review, measurements and release blockers](records/STATUS.md#pr-060)
 - [File and registry collection](architecture/FILE-REGISTRY.md)
 - [Registry plugin](architecture/REGISTRY.md)
 - [Environment plugin](architecture/ENV.md)

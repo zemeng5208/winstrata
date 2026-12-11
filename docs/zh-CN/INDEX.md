@@ -14,6 +14,7 @@
 - [Core 当前用户配置与混合存储](architecture/CORE-STORAGE.md)
 - [Core 调度与事件总线](architecture/CORE-RUNTIME.md)
 - [受控服务、受控 IPC 与驱动管理](architecture/SERVICE-KERNEL.md)
+- [内核复核、资源测量与发布阻塞项](records/STATUS.md#pr-060)
 - [文件与注册表采集](architecture/FILE-REGISTRY.md)
 - [注册表插件](architecture/REGISTRY.md)
 - [环境插件](architecture/ENV.md)
