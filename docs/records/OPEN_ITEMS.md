@@ -165,6 +165,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## OI-007
 
+- [060](STATUS.md#pr-060) · The pinned SDK/WDK probe links on Linux. The only `DriverEntry` belongs to a linkage probe. Four catalog entries still refuse missing images. No signed product driver, Secure Boot or HVCI run.
+
 - Related requirement: [AS-001](STATUS.md) and plan 008 acceptance, which requires Windows load and unload
 - Source PR: plans 003, 008, 009, 010, and 011. No signed INF/CAT package was built or loaded. Secure Boot and HVCI were not exercised. `CatalogHost` returns `image_absent`.
 - Current state: deferred locally (unaccepted; owner prohibited system/driver modifications on this host)
@@ -263,6 +265,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## OI-014
 
+- [060](STATUS.md#pr-060) · Session teardown and the SCM missing-image fixture were reviewed. A persistent installed service and recovery across reboot still require an authorized host.
+
 - Related requirement: plan 008 acceptance for the service control plane
 - Source PR: plan 008. `winstrata-service` is not registered with the Service Control Manager.
 - Current state: deferred locally (unaccepted; owner prohibited modifying system services)
@@ -304,6 +308,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="oi-017"></a>
 
 ## OI-017
+
+- [060](STATUS.md#pr-060) · Validated payload lengths and wildcard attribution. This does not supply representative Windows traffic or a signed network driver.
 
 - Related requirement: plan 011 acceptance and [E2E-04](#e2e-04)
 - Source PR: plan 011. Signed `strata-net.sys` load, topology, discovery, and PCAPNG export were not run. Untagged connection metadata is not persisted. `CatalogHost` still returns `image_absent`.
@@ -587,6 +593,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-02
 
+- [060](STATUS.md#pr-060) · Host cleanup and process sampling regressions cover only part of this scenario.
+
 - Related requirement: [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02)
 - Source PR: plans 009 and 010 record that E2E-02 was not run
 - Current state: not done
@@ -614,6 +622,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-04"></a>
 
 ## E2E-04
+
+- [060](STATUS.md#pr-060) · Loopback and parser checks cover direction and payload bounds. The complete Windows GUI workflow remains open.
 
 - Related requirement: [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04)
 - Source PR: plan 011, plan 029, and plan 031
@@ -761,6 +771,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-14
 
+- [060](STATUS.md#pr-060) · Catalog refusal and test-session cleanup do not establish real driver or service deployment.
+
 - Related requirement: [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)
 - Source PR: plan 008
 - Current state: not done
@@ -774,6 +786,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-15"></a>
 
 ## E2E-15
+
+- [060](STATUS.md#pr-060) · Repeated user-mode sampling measured descriptor lifetime. Long runs, abrupt termination and real driver resource use remain unverified.
 
 - [059](STATUS.md#pr-059) · Repeated Linux desktop launches and unchanged polls measured. Full Windows workload and durability acceptance remain open.
 

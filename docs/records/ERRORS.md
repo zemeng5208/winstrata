@@ -19,6 +19,13 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-006 | Resolved | This file |
 | ERR-007 | Resolved | [Kernel](modules/kernel.md#err-007) |
 | ERR-008 | Resolved | [Kernel](modules/kernel.md#err-008) |
+| ERR-061 | Fixed and retested locally | [Kernel](modules/kernel.md#err-061) |
+| ERR-062 | Fixed and retested locally | [Kernel](modules/kernel.md#err-062) |
+| ERR-063 | Fixed and retested locally | [Kernel](modules/kernel.md#err-063) |
+| ERR-064 | Fixed and retested locally | [Kernel](modules/kernel.md#err-064) |
+| ERR-065 | Fixed and retested locally | [Kernel](modules/kernel.md#err-065) |
+| ERR-066 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-066) |
+| ERR-067 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-067) |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

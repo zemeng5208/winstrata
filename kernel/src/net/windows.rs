@@ -24,9 +24,10 @@ use windows_sys::Win32::Networking::WinSock::{
 };
 
 use super::{
-    CapturedPacket, Gap, Interface, InterfaceKind, Snapshot, TableEndpoint, TcpState, Transport,
-    captured_from_ip, finish, materialize, windows_ipv4, windows_port,
+    CapturedPacket, EndpointTable, Gap, Interface, InterfaceKind, Snapshot, TableEndpoint,
+    TcpState, Transport, captured_from_ip, finish, windows_ipv4, windows_port,
 };
+use crate::windows_buffer::{Buffer, invalid};
 
 pub(crate) struct Capture {
     socket: Option<RawSocket>,
@@ -149,12 +150,14 @@ impl RawSocket {
                     })
             })
             .unwrap_or(Ipv4Addr::UNSPECIFIED);
-        let mut local = SOCKADDR_IN::default();
-        local.sin_family = AF_INET;
-        local.sin_addr = IN_ADDR {
-            S_un: IN_ADDR_0 {
-                S_addr: u32::from_ne_bytes(address.octets()),
+        let local = SOCKADDR_IN {
+            sin_family: AF_INET,
+            sin_addr: IN_ADDR {
+                S_un: IN_ADDR_0 {
+                    S_addr: u32::from_ne_bytes(address.octets()),
+                },
             },
+            ..Default::default()
         };
         let code = unsafe {
             bind(
@@ -171,6 +174,9 @@ impl RawSocket {
     }
 
     fn drain(&self, wait: Duration, limit: usize) -> io::Result<Vec<CapturedPacket>> {
+        if wait.is_zero() || limit == 0 {
+            return Ok(Vec::new());
+        }
         let mut packets = Vec::new();
         let deadline = Instant::now() + wait;
         let mut buffer = vec![0u8; 65_536];
@@ -219,21 +225,12 @@ fn read_snapshot() -> io::Result<Snapshot> {
             count: 1,
         });
     }
-    let mut tables = Vec::new();
+    let mut tables = EndpointTable::default();
     read_tcp(AF_INET as u32, false, &mut tables)?;
     read_tcp(AF_INET6 as u32, true, &mut tables)?;
     read_udp(AF_INET as u32, false, &mut tables)?;
     read_udp(AF_INET6 as u32, true, &mut tables)?;
-    let mut endpoints = materialize(tables);
-    if endpoints.len() > super::MAX_ENDPOINTS {
-        let omitted = (endpoints.len() - super::MAX_ENDPOINTS) as u64;
-        endpoints.truncate(super::MAX_ENDPOINTS);
-        gaps.push(Gap {
-            reason: "endpoint_sample_truncated",
-            os_code: None,
-            count: omitted,
-        });
-    }
+    let endpoints = tables.materialize(&mut gaps);
     Ok(Snapshot {
         interfaces,
         endpoints,
@@ -242,12 +239,13 @@ fn read_snapshot() -> io::Result<Snapshot> {
     })
 }
 
-fn read_tcp(family: u32, v6: bool, rows: &mut Vec<TableEndpoint>) -> io::Result<()> {
+fn read_tcp(family: u32, v6: bool, rows: &mut EndpointTable) -> io::Result<()> {
     let buffer = grow(|pointer, size| unsafe {
         GetExtendedTcpTable(pointer, size, 0, family, TCP_TABLE_OWNER_PID_ALL, 0)
     })?;
     if v6 {
-        for row in table_rows::<MIB_TCP6ROW_OWNER_PID>(&buffer)? {
+        // SAFETY: API 与行类型按地址族及协议配对，表只包含整数。
+        for row in unsafe { table_rows::<MIB_TCP6ROW_OWNER_PID>(&buffer)? } {
             rows.push(TableEndpoint {
                 transport: Transport::Tcp,
                 local: SocketAddr::new(
@@ -263,7 +261,8 @@ fn read_tcp(family: u32, v6: bool, rows: &mut Vec<TableEndpoint>) -> io::Result<
             });
         }
     } else {
-        for row in table_rows::<MIB_TCPROW_OWNER_PID>(&buffer)? {
+        // SAFETY: API 与行类型按地址族及协议配对，表只包含整数。
+        for row in unsafe { table_rows::<MIB_TCPROW_OWNER_PID>(&buffer)? } {
             rows.push(TableEndpoint {
                 transport: Transport::Tcp,
                 local: SocketAddr::new(
@@ -282,12 +281,13 @@ fn read_tcp(family: u32, v6: bool, rows: &mut Vec<TableEndpoint>) -> io::Result<
     Ok(())
 }
 
-fn read_udp(family: u32, v6: bool, rows: &mut Vec<TableEndpoint>) -> io::Result<()> {
+fn read_udp(family: u32, v6: bool, rows: &mut EndpointTable) -> io::Result<()> {
     let buffer = grow(|pointer, size| unsafe {
         GetExtendedUdpTable(pointer, size, 0, family, UDP_TABLE_OWNER_PID, 0)
     })?;
     if v6 {
-        for row in table_rows::<MIB_UDP6ROW_OWNER_PID>(&buffer)? {
+        // SAFETY: API 与行类型按地址族及协议配对，表只包含整数。
+        for row in unsafe { table_rows::<MIB_UDP6ROW_OWNER_PID>(&buffer)? } {
             rows.push(TableEndpoint {
                 transport: Transport::Udp,
                 local: SocketAddr::new(
@@ -300,7 +300,8 @@ fn read_udp(family: u32, v6: bool, rows: &mut Vec<TableEndpoint>) -> io::Result<
             });
         }
     } else {
-        for row in table_rows::<MIB_UDPROW_OWNER_PID>(&buffer)? {
+        // SAFETY: API 与行类型按地址族及协议配对，表只包含整数。
+        for row in unsafe { table_rows::<MIB_UDPROW_OWNER_PID>(&buffer)? } {
             rows.push(TableEndpoint {
                 transport: Transport::Udp,
                 local: SocketAddr::new(
@@ -337,32 +338,47 @@ fn interfaces() -> io::Result<Vec<Interface>> {
             size,
         )
     })?;
-    if buffer.is_empty() {
+    if buffer.len() == 0 {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
     let mut cursor = buffer.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
-    let end = unsafe { buffer.as_ptr().add(buffer.len()) };
-    while !cursor.is_null() && (cursor as *const u8) < end {
-        // SAFETY: GetAdaptersAddresses 把链表写进这块缓冲区，Next 要么为空，要么仍指向其中。
-        let adapter = unsafe { &*cursor };
-        let friendly = utf16(adapter.FriendlyName);
+    let mut visited = std::collections::BTreeSet::new();
+    while !cursor.is_null() {
+        if !visited.insert(cursor.addr()) {
+            return Err(invalid());
+        }
+        // SAFETY: 成功的 GetAdaptersAddresses 返回 Win32 数值与指针字段。
+        // 每次访问都重新检查所属缓冲区、地址对齐和完整长度。
+        let adapter = unsafe { buffer.at(cursor)? };
+        let friendly = if adapter.FriendlyName.is_null() {
+            String::new()
+        } else {
+            buffer.wide(adapter.FriendlyName, 256)?
+        };
         let name = if usable(&friendly) {
             friendly
+        } else if !adapter.AdapterName.is_null() {
+            buffer.ascii(adapter.AdapterName, 256)?
         } else {
-            c_string(adapter.AdapterName)
+            String::new()
         };
         if usable(&name) {
             let mut addresses = Vec::new();
             let mut unicast = adapter.FirstUnicastAddress;
             while !unicast.is_null() {
-                let entry = unsafe { &*unicast };
-                if let Some(address) =
-                    sockaddr_ip(entry.Address.lpSockaddr, entry.Address.iSockaddrLength)
+                if !visited.insert(unicast.addr()) {
+                    return Err(invalid());
+                }
+                // SAFETY: 只读取 Win32 单播地址记录，对指针字段单独验证。
+                let entry = unsafe { buffer.at(unicast)? };
+                if let Some(address) = sockaddr_ip(
+                    &buffer,
+                    entry.Address.lpSockaddr,
+                    entry.Address.iSockaddrLength,
+                )? && !addresses.contains(&address)
                 {
-                    if !addresses.contains(&address) {
-                        addresses.push(address);
-                    }
+                    addresses.push(address);
                 }
                 unicast = entry.Next;
             }
@@ -381,28 +397,6 @@ fn interfaces() -> io::Result<Vec<Interface>> {
     Ok(found)
 }
 
-fn utf16(pointer: *const u16) -> String {
-    if pointer.is_null() {
-        return String::new();
-    }
-    let mut length = 0usize;
-    while length < 256 && unsafe { *pointer.add(length) } != 0 {
-        length += 1;
-    }
-    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pointer, length) })
-}
-
-fn c_string(pointer: *const u8) -> String {
-    if pointer.is_null() {
-        return String::new();
-    }
-    let mut length = 0usize;
-    while length < 256 && unsafe { *pointer.add(length) } != 0 {
-        length += 1;
-    }
-    String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(pointer, length) }).into_owned()
-}
-
 fn usable(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 256
@@ -410,24 +404,32 @@ fn usable(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-fn sockaddr_ip(pointer: *const SOCKADDR, length: i32) -> Option<IpAddr> {
+fn sockaddr_ip(
+    buffer: &Buffer,
+    pointer: *const SOCKADDR,
+    length: i32,
+) -> io::Result<Option<IpAddr>> {
     if pointer.is_null() || length < 2 {
-        return None;
+        return Err(invalid());
     }
-    let family = unsafe { (*pointer).sa_family };
-    if family == AF_INET && length as usize >= std::mem::size_of::<SOCKADDR_IN>() {
-        let value = unsafe { &*(pointer.cast::<SOCKADDR_IN>()) };
-        return Some(IpAddr::V4(Ipv4Addr::from(u32::from_be(unsafe {
-            value.sin_addr.S_un.S_addr
-        }))));
+    // SAFETY: 地址族是 u16。仅在声明长度与实际可读范围均足够时读对应的整数结构。
+    let family = unsafe { *buffer.at(pointer.cast::<u16>())? };
+    match family {
+        AF_INET if length as usize >= size_of::<SOCKADDR_IN>() => {
+            let value = unsafe { buffer.at(pointer.cast::<SOCKADDR_IN>())? };
+            Ok(Some(IpAddr::V4(windows_ipv4(unsafe {
+                value.sin_addr.S_un.S_addr
+            }))))
+        }
+        AF_INET6 if length as usize >= size_of::<SOCKADDR_IN6>() => {
+            let value = unsafe { buffer.at(pointer.cast::<SOCKADDR_IN6>())? };
+            Ok(Some(IpAddr::V6(Ipv6Addr::from(unsafe {
+                value.sin6_addr.u.Byte
+            }))))
+        }
+        AF_INET | AF_INET6 => Err(invalid()),
+        _ => Ok(None),
     }
-    if family == AF_INET6 && length as usize >= std::mem::size_of::<SOCKADDR_IN6>() {
-        let value = unsafe { &*(pointer.cast::<SOCKADDR_IN6>()) };
-        return Some(IpAddr::V6(Ipv6Addr::from(unsafe {
-            value.sin6_addr.u.Byte
-        })));
-    }
-    None
 }
 
 fn mac(bytes: [u8; 8], length: u32) -> Option<[u8; 6]> {
@@ -461,32 +463,32 @@ fn operational(status: i32) -> Option<bool> {
     }
 }
 
-fn grow(mut call: impl FnMut(*mut core::ffi::c_void, *mut u32) -> u32) -> io::Result<Vec<u8>> {
-    let mut size = 0u32;
-    let mut buffer = Vec::<u8>::new();
+const MAX_TABLE_BYTES: usize = 16 * 1024 * 1024;
+
+fn grow(mut call: impl FnMut(*mut core::ffi::c_void, *mut u32) -> u32) -> io::Result<Buffer> {
+    let mut buffer = Buffer::new(0);
     for _ in 0..6 {
-        let code = call(
-            if buffer.is_empty() {
-                std::ptr::null_mut()
-            } else {
-                buffer.as_mut_ptr().cast()
-            },
-            &mut size,
-        );
-        if code == NO_ERROR && !buffer.is_empty() {
+        let mut size = buffer.len() as u32;
+        let ptr = if size == 0 {
+            std::ptr::null_mut()
+        } else {
+            buffer.as_mut_ptr().cast()
+        };
+        let code = call(ptr, &mut size);
+        let required = size as usize;
+        if code == NO_ERROR && required <= buffer.len() {
             return Ok(buffer);
         }
-        if code == ERROR_INSUFFICIENT_BUFFER
-            || code == ERROR_BUFFER_OVERFLOW
-            || (code == NO_ERROR && buffer.is_empty())
-        {
-            if size == 0 {
-                return Ok(Vec::new());
-            }
-            buffer.resize(size as usize, 0);
-            continue;
+        if !matches!(
+            code,
+            ERROR_INSUFFICIENT_BUFFER | ERROR_BUFFER_OVERFLOW | NO_ERROR
+        ) {
+            return Err(io::Error::from_raw_os_error(code as i32));
         }
-        return Err(io::Error::from_raw_os_error(code as i32));
+        if required <= buffer.len() || required > MAX_TABLE_BYTES {
+            return Err(invalid());
+        }
+        buffer = Buffer::new(required);
     }
     Err(io::Error::new(
         ErrorKind::InvalidData,
@@ -494,29 +496,34 @@ fn grow(mut call: impl FnMut(*mut core::ffi::c_void, *mut u32) -> u32) -> io::Re
     ))
 }
 
-fn table_rows<R>(buffer: &[u8]) -> io::Result<&[R]> {
-    if buffer.is_empty() {
+/// # Safety
+/// R 仅限四个 Win32 owner-pid 行类型，所有字段均为整数或字节数组。
+unsafe fn table_rows<R>(buffer: &Buffer) -> io::Result<&[R]> {
+    if buffer.len() == 0 {
         return Ok(&[]);
     }
-    if buffer.len() < 4 || std::mem::align_of::<R>() > 4 {
-        return Err(io::Error::new(
-            ErrorKind::InvalidData,
-            "network table header is short",
-        ));
+    // SAFETY: 仅用于四种 owner-pid 整数表。首个 DWORD 是行数，所有行均按 4 字节对齐。
+    let count = unsafe { *buffer.at(buffer.as_ptr().cast::<u32>())? };
+    unsafe { buffer.rows(4, count as usize) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_network_tables_reject_excessive_growth_and_incomplete_rows() {
+        let mut calls = 0;
+        let result = grow(|_, size| {
+            calls += 1;
+            unsafe { *size = (MAX_TABLE_BYTES + 1) as u32 };
+            ERROR_INSUFFICIENT_BUFFER
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+        let mut small = Buffer::new(5);
+        unsafe { small.as_mut_ptr().cast::<u32>().write(1) };
+        assert!(unsafe { table_rows::<MIB_TCPROW_OWNER_PID>(&small) }.is_err());
+        assert!(sockaddr_ip(&small, small.as_ptr().cast(), 1).is_err());
     }
-    let count = u32::from_ne_bytes([buffer[0], buffer[1], buffer[2], buffer[3]]) as usize;
-    let start = 4usize;
-    let bytes = count
-        .checked_mul(std::mem::size_of::<R>())
-        .and_then(|rows| start.checked_add(rows))
-        .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "network table count overflow"))?;
-    if buffer.len() < bytes {
-        return Err(io::Error::new(
-            ErrorKind::InvalidData,
-            "network table is shorter than its row count",
-        ));
-    }
-    // 这些 owner-pid 表的第一行紧跟 dwNumEntries，行对齐不超过 4。
-    let pointer = unsafe { buffer.as_ptr().add(start) as *const R };
-    Ok(unsafe { std::slice::from_raw_parts(pointer, count) })
 }

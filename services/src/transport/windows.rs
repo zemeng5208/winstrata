@@ -277,8 +277,10 @@ fn create_pipe(name: &str, descriptor: *mut c_void) -> io::Result<OwnedHandle> {
 
 fn connect_pipe(handle: HANDLE, stop: &AtomicBool) -> io::Result<()> {
     let event = Event::new()?;
-    let mut overlapped = OVERLAPPED::default();
-    overlapped.hEvent = event.0;
+    let mut overlapped = OVERLAPPED {
+        hEvent: event.0,
+        ..Default::default()
+    };
     let immediate = unsafe { ConnectNamedPipe(handle, &mut overlapped) };
     if immediate != 0 {
         return Ok(());
@@ -327,8 +329,10 @@ fn transfer(handle: HANDLE, bytes: *mut u8, len: usize, write: bool) -> io::Resu
         return Ok(0);
     }
     let event = Event::new()?;
-    let mut overlapped = OVERLAPPED::default();
-    overlapped.hEvent = event.0;
+    let mut overlapped = OVERLAPPED {
+        hEvent: event.0,
+        ..Default::default()
+    };
     let mut transferred = 0u32;
     // 调用方的缓冲和栈上的 OVERLAPPED 在操作完成前保持有效。
     let immediate = unsafe {

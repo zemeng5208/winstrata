@@ -8,6 +8,7 @@
 - 058 复核时主动读取的本规范修订为 544aed58f4c77c6f7fed61d944e6632515394fdb。Windows 启动器在分配作业前接管挂起进程，强制回收时等待内核进程句柄。[ERR-036](../records/modules/core.md#err-036)。
 - 059 在构建和优化前主动阅读修订 `fc2ee948d8517b72675596541c1a6c54dcabdf52`。`core/src/resources.rs` 与预算模块共用进程 CPU 和内存计数器。Windows 使用现有 GetProcessTimes、GetProcessMemoryInfo 和 GetProcessIoCounters 绑定，Linux 使用进程 CPU 时钟与 `/proc/self/{status,io}`。两平台 x64 界面构建统一使用外部样式控制滚动锁。目标依赖未变。[验证和边界](../records/STATUS.md#pr-059)。
 - 提前退出补记工作开始前重读本标准 `24ebd1094f2f2b637e50fdfd85124fb9ae9b03db`。两平台共用现有桥接退出流程和 Core 存储边界。
+- [计划 060](../records/STATUS.md#pr-060) 在构建前主动阅读修订 `87496a49268b2a408e77190d4364f83be08a4f8c`。公共管理器与文件、注册表会话按模块隔离清理。Windows IP Helper 与 SCM 的缓冲区视图共用 `kernel/src/windows_buffer.rs`，Linux 仅为边界测试编译该文件。Linux 流式读取 procfs，采样套接字采用非阻塞模式。`kernel/tests/lifecycle.rs` 分别统计 Windows 进程句柄与 Linux 文件描述符。服务会话与管理器采用同一 `DriverHost` 约束。未新增依赖、ABI、服务安装或驱动包。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

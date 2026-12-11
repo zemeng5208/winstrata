@@ -220,6 +220,29 @@ fn elevated_decision_contains_one_driver_fault_and_a_host_panic() {
 }
 
 #[test]
+fn dropping_a_service_session_releases_each_resident_once() {
+    struct Host<'a>(&'a mut Vec<Driver>);
+    impl DriverHost for Host<'_> {
+        fn load(&mut self, _: Driver) -> Result<(), HostError> {
+            Ok(())
+        }
+        fn unload(&mut self, driver: Driver) -> Result<(), HostError> {
+            self.0.push(driver);
+            Ok(())
+        }
+    }
+    let owner = "uid:7";
+    let mut stopped = Vec::new();
+    let mut session = Session::new(Privilege::WindowsElevated, owner, Host(&mut stopped));
+    for name in ["strata-fs", "strata-fs", "strata-net"] {
+        let reply = dispatch(&mut session, owner, &subscribe(owner, name));
+        assert!(value(&reply).get("error").is_none());
+    }
+    drop(session);
+    assert_eq!(stopped, [Driver::Fs, Driver::Net]);
+}
+
+#[test]
 fn ordinary_and_unmatched_identity_do_not_touch_the_host() {
     let owner = "uid:7";
     let mut session = Session::new(Privilege::WindowsOrdinary, owner, CountingHost::default());

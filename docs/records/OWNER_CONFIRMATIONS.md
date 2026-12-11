@@ -2,7 +2,9 @@
 
 [简体中文](../zh-CN/records/OWNER_CONFIRMATIONS.md) · [Open items](OPEN_ITEMS.md) · [Errors](ERRORS.md) · [Progress](STATUS.md) · [Roadmap](../roadmap/PLAN.md) · [Index](../INDEX.md)
 
-This index covers main `7652bdf` and the [059 review](STATUS.md#pr-059). The [Phase 2 review](STATUS.md#phase-2-review) retains historical evidence.
+The current baseline is `c40e1bf` after [#48](https://github.com/zemeng5208/winstrata/pull/48). On 2026-12-11 the owner approved [060](../roadmap/PLAN.md#pr-060) for kernel review, repair, verification, development-branch push and a PR. The order is **058 → 059 → 060 → 033 → 034**. This supersedes the 059 and 033 ordering entries below. The owner retains exact-commit approval and merge authority. [Evidence and open items](STATUS.md#pr-060).
+
+The platform record, roadmap and order test in 060 require an owner decision on the current PR head. [Kernel records ERR-061 through ERR-067](modules/kernel.md#err-061) retain the implementation and verification boundaries.
 
 > **Authority boundary**: [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [modules/](modules/core.md), and [PLAN.md §19](../roadmap/PLAN.md#section-19) remain the canonical source registers. This file indexes and groups their current status for owner review and confirmation.
 

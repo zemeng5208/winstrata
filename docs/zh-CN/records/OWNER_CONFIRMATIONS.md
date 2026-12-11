@@ -2,7 +2,9 @@
 
 [English](../../records/OWNER_CONFIRMATIONS.md) · [未验收事项](OPEN_ITEMS.md) · [全局错误](ERRORS.md) · [工程进度](STATUS.md) · [路线图](../roadmap/PLAN.md) · [索引](../INDEX.md)
 
-本索引覆盖主分支 `7652bdf` 和 [059 复核](STATUS.md#pr-059)。[第二阶段核对](STATUS.md#phase-2-review)保留历史证据。
+当前基线为 [#48](https://github.com/zemeng5208/winstrata/pull/48) 合并后的 `c40e1bf`。2026-12-11 所有者批准 [060](../roadmap/PLAN.md#pr-060) 单列内核复核、修复与回归，验证后推送开发分支并提交 PR。最新顺序为 **058 → 059 → 060 → 033 → 034**，取代下文 059、033 的先前顺序。指定提交的策略审批与合并仍由所有者执行。[证据及未验收项](STATUS.md#pr-060)。
+
+060 修改平台记录、路线图与顺序测试，当前 PR 头提交需要所有者单独确认。[内核 ERR-061 至 ERR-067](modules/kernel.md#err-061) 保留实现及验证边界。
 
 > **权威口径说明**：[OPEN_ITEMS.md](OPEN_ITEMS.md)、[ERRORS.md](ERRORS.md)、[modules/](modules/core.md) 与 [PLAN.md §19](../roadmap/PLAN.md#section-19) 仍各自保留逐条权威定义；本文档作为所有者审阅入口，将分散在各台账中的待确认事项、错误与缺失归类索引并保持同步。
 

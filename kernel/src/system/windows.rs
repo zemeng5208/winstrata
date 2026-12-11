@@ -9,7 +9,8 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{
-    ERROR_MORE_DATA, ERROR_SUCCESS, FILETIME, GetLastError, INVALID_HANDLE_VALUE,
+    ERROR_MORE_DATA, ERROR_NO_MORE_FILES, ERROR_SUCCESS, FILETIME, GetLastError,
+    INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, PROCESSENTRY32W,
@@ -31,8 +32,9 @@ use super::{
     HostSample, MAX_THREADS, ModuleRow, ProcessRow, ServiceRow, image_text, process_name,
     service_name,
 };
+use crate::windows_buffer::Buffer;
 
-const WINDOWS_EPOCH_100NS: u64 = 11_644_473_600_000_0000;
+const WINDOWS_EPOCH_100NS: u64 = 116_444_736_000_000_000;
 const SERVICE_BUFFER_CAP: usize = 4 * 1024 * 1024;
 
 pub(super) fn sample() -> io::Result<HostSample> {
@@ -90,7 +92,7 @@ fn registry_sz(subkey: &str, value: &str) -> io::Result<String> {
     if status != ERROR_SUCCESS {
         return Err(io::Error::from_raw_os_error(status as i32));
     }
-    if size < 2 || size > 1024 {
+    if !(2..=1024).contains(&size) || !size.is_multiple_of(2) {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
             "machine id has an unexpected size",
@@ -126,14 +128,14 @@ fn read_processes() -> io::Result<Vec<ProcessRow>> {
     if unsafe { Process32FirstW(snap.as_raw_handle(), &mut entry) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let threads_by_pid = read_threads();
+    let mut threads_by_pid = read_threads();
     let mut processes = Vec::new();
     loop {
         let pid = entry.th32ProcessID;
         if pid != 0 {
             let name = wide_slice(&entry.szExeFile);
             let (threads, threads_truncated) =
-                limit_threads(threads_by_pid.get(&pid).cloned().unwrap_or_default());
+                limit_threads(threads_by_pid.remove(&pid).unwrap_or_default());
             let (image, start_unix_ns) = query_process(pid);
             let (modules, module_failed, modules_truncated) = read_modules(pid, image.as_deref());
             let limited =
@@ -152,6 +154,11 @@ fn read_processes() -> io::Result<Vec<ProcessRow>> {
             });
         }
         if unsafe { Process32NextW(snap.as_raw_handle(), &mut entry) } == 0 {
+            // 中途失败的枚举不构成一份完整的进程表，不能让调用方据此推断退出。
+            let error = unsafe { GetLastError() };
+            if error != ERROR_NO_MORE_FILES {
+                return Err(io::Error::from_raw_os_error(error as i32));
+            }
             break;
         }
     }
@@ -175,11 +182,15 @@ fn read_threads() -> BTreeMap<u32, Vec<u32>> {
     }
     let mut threads = BTreeMap::<u32, Vec<u32>>::new();
     loop {
-        threads
-            .entry(entry.th32OwnerProcessID)
-            .or_default()
-            .push(entry.th32ThreadID);
+        let ids = threads.entry(entry.th32OwnerProcessID).or_default();
+        // 保留额外一个元素作为截断信号。
+        if ids.len() <= MAX_THREADS {
+            ids.push(entry.th32ThreadID);
+        }
         if unsafe { Thread32Next(snap.as_raw_handle(), &mut entry) } == 0 {
+            if unsafe { GetLastError() } != ERROR_NO_MORE_FILES {
+                return BTreeMap::new();
+            }
             break;
         }
     }
@@ -267,6 +278,9 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
                 .or_insert(base);
         }
         if unsafe { Module32NextW(snap.as_raw_handle(), &mut entry) } == 0 {
+            if unsafe { GetLastError() } != ERROR_NO_MORE_FILES {
+                return (Vec::new(), true, false);
+            }
             break;
         }
     }
@@ -280,7 +294,7 @@ fn read_services() -> (Vec<ServiceRow>, bool) {
         return (Vec::new(), true);
     }
     let manager = ServiceHandle(manager);
-    let mut buffer = vec![0u64; 32 * 1024 / 8];
+    let mut buffer = Buffer::new(32 * 1024);
     let mut needed = 0u32;
     let mut returned = 0u32;
     loop {
@@ -292,8 +306,8 @@ fn read_services() -> (Vec<ServiceRow>, bool) {
                 SC_ENUM_PROCESS_INFO,
                 SERVICE_WIN32,
                 SERVICE_STATE_ALL,
-                buffer.as_mut_ptr() as *mut u8,
-                (buffer.len() * 8) as u32,
+                buffer.as_mut_ptr(),
+                buffer.len() as u32,
                 &mut needed,
                 &mut returned,
                 &mut resume,
@@ -304,36 +318,40 @@ fn read_services() -> (Vec<ServiceRow>, bool) {
             break;
         }
         let error = unsafe { GetLastError() };
-        if error != ERROR_MORE_DATA || needed as usize > SERVICE_BUFFER_CAP || needed < 8 {
+        if error != ERROR_MORE_DATA
+            || needed == 0
+            || needed as usize > SERVICE_BUFFER_CAP
+            || buffer.len() >= SERVICE_BUFFER_CAP
+        {
             return (Vec::new(), true);
         }
-        buffer.resize((needed as usize / 8) + 1, 0);
+        // needed 表示剩余条目的字节数。从头重试时必须严格增长，否则可能反复缩放。
+        let next = (buffer.len() * 2)
+            .max(needed as usize)
+            .min(SERVICE_BUFFER_CAP);
+        buffer = Buffer::new(next);
     }
+    type Entry = windows_sys::Win32::System::Services::ENUM_SERVICE_STATUS_PROCESSW;
+    // SAFETY: 仅解析成功枚举的 Win32 整数和指针字段，先校验整个数组。
+    let Ok(entries) = (unsafe { buffer.rows::<Entry>(0, returned as usize) }) else {
+        return (Vec::new(), true);
+    };
     let mut services = Vec::new();
-    let count = returned as usize;
-    let entry_size =
-        std::mem::size_of::<windows_sys::Win32::System::Services::ENUM_SERVICE_STATUS_PROCESSW>();
-    if count > 0 && count.saturating_mul(entry_size) <= buffer.len() * 8 {
-        let entries = unsafe {
-            std::slice::from_raw_parts(
-                buffer.as_ptr()
-                    as *const windows_sys::Win32::System::Services::ENUM_SERVICE_STATUS_PROCESSW,
-                count,
-            )
+    let mut unavailable = false;
+    for entry in entries {
+        let pid = entry.ServiceStatusProcess.dwProcessId;
+        if pid == 0 {
+            continue;
+        }
+        let Ok(name) = buffer.wide(entry.lpServiceName, 256) else {
+            unavailable = true;
+            continue;
         };
-        for entry in entries {
-            let pid = entry.ServiceStatusProcess.dwProcessId;
-            if pid == 0 {
-                continue;
-            }
-            let Some(name) = wide_ptr(entry.lpServiceName).and_then(|name| service_name(&name))
-            else {
-                continue;
-            };
+        if let Some(name) = service_name(&name) {
             services.push(ServiceRow { name, pid });
         }
     }
-    (services, false)
+    (services, unavailable)
 }
 
 struct ServiceHandle(SC_HANDLE);
@@ -361,24 +379,6 @@ fn wide_slice(value: &[u16]) -> String {
         .position(|unit| *unit == 0)
         .unwrap_or(value.len());
     String::from_utf16_lossy(&value[..end])
-}
-
-fn wide_ptr(value: *const u16) -> Option<String> {
-    if value.is_null() {
-        return None;
-    }
-    let mut len = 0usize;
-    unsafe {
-        while *value.add(len) != 0 {
-            len += 1;
-            if len > 32_768 {
-                return None;
-            }
-        }
-        Some(String::from_utf16_lossy(std::slice::from_raw_parts(
-            value, len,
-        )))
-    }
 }
 
 #[cfg(test)]

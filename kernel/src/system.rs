@@ -200,29 +200,19 @@ pub(crate) fn service_name(value: &str) -> Option<String> {
 }
 
 fn finish_processes(processes: &mut Vec<ProcessRow>) -> bool {
-    processes.sort_by_key(|row| row.pid);
-    let mut kept: Vec<ProcessRow> = Vec::with_capacity(processes.len());
-    for mut row in processes.drain(..) {
-        if row.pid == 0 {
-            continue;
-        }
+    // 稳定排序，同一 PID 保留首个有启动时间的样本。先裁剪再整理子项。
+    processes.retain(|row| row.pid != 0);
+    processes.sort_by_key(|row| (row.pid, row.start_unix_ns.is_none()));
+    processes.dedup_by_key(|row| row.pid);
+    let truncated = processes.len() > MAX_PROCESSES;
+    processes.truncate(MAX_PROCESSES);
+    processes.shrink_to(MAX_PROCESSES);
+    for row in processes {
         row.threads.sort_unstable();
         row.threads.dedup();
-        row.modules.sort();
+        row.modules.sort_unstable();
         row.modules.dedup();
-        if let Some(previous) = kept.last_mut()
-            && previous.pid == row.pid
-        {
-            if previous.start_unix_ns.is_none() && row.start_unix_ns.is_some() {
-                *previous = row;
-            }
-            continue;
-        }
-        kept.push(row);
     }
-    let truncated = kept.len() > MAX_PROCESSES;
-    kept.truncate(MAX_PROCESSES);
-    *processes = kept;
     truncated
 }
 
@@ -238,6 +228,36 @@ fn finish_services(services: &mut Vec<ServiceRow>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn process_compaction_reuses_storage_and_keeps_the_first_known_start() {
+        let row = |pid, start_unix_ns| ProcessRow {
+            pid,
+            parent_pid: 0,
+            start_unix_ns,
+            name: "sample".into(),
+            image: None,
+            threads: vec![2, 1, 1],
+            modules: Vec::new(),
+            modules_truncated: false,
+            threads_truncated: false,
+            limited: false,
+        };
+        let mut rows = vec![row(7, None), row(0, None), row(7, Some(1)), row(7, Some(2))];
+        let allocation = rows.as_ptr();
+        assert!(!finish_processes(&mut rows));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].start_unix_ns, Some(1));
+        assert_eq!(rows[0].threads, [1, 2]);
+        assert_eq!(rows.as_ptr(), allocation);
+        let mut rows: Vec<_> = (1..=MAX_PROCESSES as u32 + 1)
+            .rev()
+            .map(|pid| row(pid, None))
+            .collect();
+        assert!(finish_processes(&mut rows));
+        assert_eq!(rows.len(), MAX_PROCESSES);
+        assert_eq!(rows.last().unwrap().pid, MAX_PROCESSES as u32);
+    }
 
     #[test]
     fn capture_reads_this_process_and_keeps_identities_stable() {

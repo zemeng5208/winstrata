@@ -57,10 +57,46 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 056 | 已合并 | 所有者已将 [GitHub PR #44](https://github.com/zemeng5208/winstrata/pull/44)（`27dc3a5b3d7bb7134ca9ca805eaa712f52b513e9`）合并入 `main`（`7be379a8245d77e448cc6e2b0f1304e602e9e254`）；合并后 `main` [WinStrata CI 46851485654](https://github.com/zemeng5208/winstrata/actions/runs/46851485654) 与 [WinStrata merge policy 46851485651](https://github.com/zemeng5208/winstrata/actions/runs/46851485651) 全部通过（[OI-023](OPEN_ITEMS.md#oi-023) 已关闭，[ERR-032](modules/desktop.md#err-032) 已解决）。 |
 | PR 057 | 已合并 | 所有者合并了 [#45](https://github.com/zemeng5208/winstrata/pull/45) 于 2026-12-08 (`8bdba929481beb9e7f90d1221e7cc4e825292373`). 合并文件树与送审头 `7ba65de` 一致。Linux、Windows、工作区及合并策略检查均已通过。 [CI](https://github.com/zemeng5208/winstrata/actions/runs/48062237841) · [Policy](https://github.com/zemeng5208/winstrata/actions/runs/48062237988) |
 | PR 058 | 已合并 | 所有者将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，main 两个平台作业通过。[自动门禁已验证](OPEN_ITEMS.md#oi-064)。 |
-| PR 059 | [#48 审查中](https://github.com/zemeng5208/winstrata/pull/48) | [复核及测量](#pr-059)。所有者批准位于 058 后、033 前。 |
-| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | 在 059 合并后重新验证。[先前证据](#pr-033-preflight)。 |
+| PR 059 | [#48 已合并](https://github.com/zemeng5208/winstrata/pull/48) | `c40e1bf` · [复核及测量](#pr-059) · [主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48894513511) |
+| PR 060 | 所有者批准排在 059 后 | 内核复核与回归先于 033。签名驱动验收[未关闭](OPEN_ITEMS.md#oi-007)。 |
+| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | StrataTrust 与共享存储。060 合并后复验方可转审。[准备记录](#pr-033-preflight)。 |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 15 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。其余采集实现仍属于计划 033–047。 |
+
+<a id="pr-060"></a>
+
+## 计划 060 · 内核与服务复核
+
+**范围与验收。** 2026-12-11 所有者批准在已合并的 059 后、草稿 033 前执行 060。基线 `c40e1bf5e8028dc5732184f5ffd501cdc05cda47` 与 #48 已测文件树一致。[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48894513511) 在 Linux 和 Windows 分别通过 241 和 257 项，[策略](https://github.com/zemeng5208/winstrata/actions/runs/48894513562)通过。[草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) 已解决九处冲突，`004f496` 的 [CI](https://github.com/zemeng5208/winstrata/actions/runs/48897428385) 分别通过 253 和 271 项。其改动及截至 ERR-060 的相关错误单独保留。所有者合并 060 并复核实际主分支后才推进 033。
+
+已复核路线图、错误与待项登记、安全及平台边界。改动前主动阅读 [PLATFORM_ISOLATION](../standards/PLATFORM_ISOLATION.md) 修订 `87496a49268b2a408e77190d4364f83be08a4f8c`。检查 `kernel/src` 全部模块、服务分派、SCM 测试与 WDK 探针。依照所有者批准的[顺序](../roadmap/PLAN.md#pr-060)，顺序测试改为 61 项。未改变策略逻辑、依赖、桌面启动日志或权限。管理器类型现在明确沿用其现有操作的 `DriverHost` 约束。工作区所有使用方编译通过。
+
+**发现。** [ERR-061 至 ERR-067](modules/kernel.md#err-061) 覆盖[驱动](../architecture/SERVICE-KERNEL.md)及[采集通道](../architecture/FILE-REGISTRY.md)退出、[载荷与流向](../architecture/NETWORK-SOURCES.md)、[进程内存与枚举](../architecture/PROCESS.md)、Windows 原生范围和 SCM 测试隔离。七个新增回归用例在旧实现上失败。Windows 缓冲区与服务所有权风险来自代码审查。未观察到服务损坏或系统崩溃。
+
+### 本地验证
+
+Debian 13 x64，Rust 和 Cargo 1.100.0，Node 24.22.3，pnpm 11.25.0。使用项目固定工具链。独立测试进程只记录轮次、耗时和句柄数。
+
+- `cargo dev doctor` 与 `cargo dev cross-probe` 通过。已核对 SDK 与 WDK 哈希。两个 PE32+ 映像链接成功。原生探针仅导入 `KeQueryTimeIncrement` 并返回不支持。
+- `cargo test --locked --offline -p winstrata-kernel -p winstrata-service` 及增加 `--release` 的同一命令各通过 33 项内核测试、1 项独立生命周期测试、8 项服务测试。真实主机测试需要本机 IPC 与接口访问。没有忽略测试。
+- `cargo clippy --locked --offline -p winstrata-kernel -p winstrata-service --no-deps --all-targets --target TARGET -- -D warnings` 与 `cargo check --locked --workspace --all-targets --offline --target TARGET` 对 `x86_64-unknown-linux-gnu` 和 `x86_64-pc-windows-msvc` 均通过。用 `cargo tree --locked --offline --target TARGET -e normal` 核对常规依赖树，Linux 图不含 Windows 系统绑定，Windows 图不含 Linux libc 或 OpenSSL。
+- `node --test .github/scripts/merge-policy.test.mjs packages/ui/tests/first-use.test.mjs` 通过全部 12 项。`cargo test --locked --workspace --offline --no-fail-fast` 通过 248 项，失败 5 项，忽略 0 项。与此前相同，缺少 Landlock 影响语言、过滤和脚本测试，缺少块设备影响磁盘测试，缺少典型内核模块及服务可见性影响服务清单测试。托管环境完整结果另见 PR。
+
+### 启动与采样测量
+
+两个版本交替成对启动，各五次。用 `rustc -O`、同一锁定版 libc 及同一 `kernel/tests/lifecycle.rs` 编译。每个进程先预热两轮，再采样进程和网络 32 轮，报文预算和等待时间均为零。父进程每 2 毫秒读取 `VmHWM`，耗时覆盖启动至退出。描述符计数包括读取自身目录的句柄。未记录报文字节或端点身份。
+
+| 轮次 | 主分支峰值 KiB | 060 峰值 KiB | 主分支毫秒 | 060 毫秒 | 两版本描述符初始 / 最大 / 最后 |
+|---|---:|---:|---:|---:|---|
+| 1 | 2080 | 2032 | 192 | 175 | 4 / 4 / 4 |
+| 2 | 2048 | 2048 | 178 | 165 | 4 / 4 / 4 |
+| 3 | 2096 | 2008 | 168 | 166 | 4 / 4 / 4 |
+| 4 | 2100 | 2032 | 311 | 175 | 4 / 4 / 4 |
+| 5 | 2112 | 2048 | 190 | 168 | 4 / 4 / 4 |
+
+两版峰值中位数分别为 2,096 和 2,032 KiB，耗时中位数分别为 190 和 168 毫秒。Linux 小样本无法证明持续提速，也无法推断桌面或内核池占用。320 轮有效测量的描述符均为 4 个。首次沙箱尝试在完成采样前被拒绝枚举接口。对照仅使用具备本机接口访问能力的十次完整启动。
+
+**发布判断。** 签名驱动验收仍阻塞。`CatalogHost` 拒绝全部四个缺失映像。仓库没有产品驱动或已签名 INF/CAT。仍需在授权的 Windows 10/11 x64 矩阵记录防护状态、签名包身份、实际加载、按需订阅、卸载、故障清理、持续和突发资源数据及已安装服务恢复。[OI-007](OPEN_ITEMS.md#oi-007) · [OI-014](OPEN_ITEMS.md#oi-014) · [OI-017](OPEN_ITEMS.md#oi-017) · [E2E-02](OPEN_ITEMS.md#e2e-02) · [E2E-04](OPEN_ITEMS.md#e2e-04) · [E2E-14](OPEN_ITEMS.md#e2e-14) · [E2E-15](OPEN_ITEMS.md#e2e-15)。
 
 <a id="pr-059"></a>
 

@@ -19,6 +19,13 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-006 | 已解决 | 本文件 |
 | ERR-007 | 已解决 | [内核](modules/kernel.md#err-007) |
 | ERR-008 | 已解决 | [内核](modules/kernel.md#err-008) |
+| ERR-061 | 已修复并本地复测 | [内核](modules/kernel.md#err-061) |
+| ERR-062 | 已修复并本地复测 | [内核](modules/kernel.md#err-062) |
+| ERR-063 | 已修复并本地复测 | [内核](modules/kernel.md#err-063) |
+| ERR-064 | 已修复并本地复测 | [内核](modules/kernel.md#err-064) |
+| ERR-065 | 已修复并本地复测 | [内核](modules/kernel.md#err-065) |
+| ERR-066 | 已修正并交叉检查，原生证据见 PR | [内核](modules/kernel.md#err-066) |
+| ERR-067 | 已修正并交叉检查，原生证据见 PR | [内核](modules/kernel.md#err-067) |
 | ERR-009 | 已解决 | [Core](modules/core.md#err-009) |
 | ERR-010 | 已解决 | [Core](modules/core.md#err-010) |
 | ERR-011 | 已解决 | [Core](modules/core.md#err-011) |
