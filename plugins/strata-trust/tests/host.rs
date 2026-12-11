@@ -3,7 +3,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process, thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
 };
 use winstrata_core::{CollectionScope, Core, PluginError, PluginHost};
 const PLUGIN: &str = "strata.trust";
@@ -11,15 +12,16 @@ const PLUGIN: &str = "strata.trust";
 struct TestDir(PathBuf);
 impl TestDir {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "ws-trust-{}-{}",
-            process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&path).unwrap();
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("ws-trust-{}-{serial}", process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create test workspace: {e}"),
+            }
+        };
         for dir in ["locator", "workspace", "chosen"] {
             fs::create_dir(path.join(dir)).unwrap();
         }

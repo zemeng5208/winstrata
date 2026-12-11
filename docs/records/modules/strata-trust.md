@@ -29,3 +29,9 @@ On test merge a638a21 the hosted Linux and Windows host suites delivered complet
 ## ERR-044
 
 Discovered December 11, 2026 in PR #47 on an exact Windows 11 checkout of a638a21. Revoking the active scope cancelled the old request. A new authorized inspection immediately afterwards sometimes returned busy. Seven of eight host tests passed in that run. The collector acknowledged cancellation as soon as it set its stop flag. The old worker could still own the file and occupy the job slot. Explicit cancel and pause now join the worker before acknowledging completion. Disable and stop release the process through the host supervisor. The regression immediately opens the cancelled file for exclusive writing and starts another inspection. All eight host workflows passed eight consecutive times under the ordinary Windows 11 user. [Global register](../ERRORS.md).
+
+<a id="err-046"></a>
+
+## ERR-046
+
+Discovered on December 11, 2026 while testing PR #47 merge candidate 8886caa on Windows 11. One of eight parallel host tests failed in TestDir::new before starting Core, with Windows error 183 (AlreadyExists). The old fixture combined the process ID with the wall clock. Two tests in one process can sample the same tick. Each test now requests an atomic serial and claims its directory using create_dir, retrying an already occupied name. Tests remove only directories they successfully created. Twelve consecutive eight-thread runs passed all 96 host cases. [Global register](../ERRORS.md).

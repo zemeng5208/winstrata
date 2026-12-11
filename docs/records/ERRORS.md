@@ -56,6 +56,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-043 | Resolved and retested through the normal host | [StrataTrust](modules/strata-trust.md#err-043) |
 | ERR-044 | Cancellation race fixed, eight consecutive Windows 11 host runs passed | [StrataTrust](modules/strata-trust.md#err-044) |
 | ERR-045 | Key rotation after a committed segment cleanup fixed and retested | [Core](modules/core.md#err-045) |
+| ERR-046 | Parallel test directory collision fixed and retested | [StrataTrust](modules/strata-trust.md#err-046) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) records [ERR-025](modules/strata-storage.md#err-025), resolved only for head `2b4a20271a626607cdff60f1b97db62de930cda7` and Windows job 140822369803. [OI-058](OPEN_ITEMS.md#oi-058) is closed only for that same head and job. Job 140803723177 does not close it. A later head does not inherit either close. `plugins/strata-script` has [ERR-024](modules/strata-script.md#err-024) resolved for the Windows retest on head `a4f2edd6efd32a504723664f037677f294279592`, job 140790098053. [ERR-022](modules/strata-script.md#err-022) stays resolved. The Windows AppContainer gap is [OI-045](OPEN_ITEMS.md#oi-045), not an error. [ERR-020](modules/strata-services.md#err-020) and [ERR-021](modules/strata-services.md#err-021) belong to `strata.services`.
 
