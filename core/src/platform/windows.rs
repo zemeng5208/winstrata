@@ -1,3 +1,4 @@
+mod desktop;
 mod security;
 
 use std::ffi::{OsStr, OsString};
@@ -33,6 +34,7 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath}
 
 use security::PrivateAccess;
 
+pub(crate) use desktop::PluginDesktop;
 pub(crate) use security::path_security;
 
 fn check(ok: i32) -> io::Result<()> {

@@ -30,7 +30,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-016](#oi-016) | Closed | 021 |
 | [OI-017](#oi-017) | Partially verified (`strata.net` user-mode collection, topology, discovery, PCAPNG); driver `OI-007` & GUI open | 031 |
 | [OI-018](#oi-018) | Closed | 021 |
-| [OI-019](#oi-019) | Partially tested on Windows 11 (Python passed; JS/TS hits [ERR-028](modules/core.md#err-028)) | 015, [OI-062](#oi-062) |
+| [OI-019](#oi-019) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-020](#oi-020) | Untested | 015, 048 |
 | [OI-021](#oi-021) | Closed on branch `pr/054-windows11-remediation` | 054 |
 | [OI-022](#oi-022) | Pending decision | Owner |
@@ -44,7 +44,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-030](#oi-030) | Recorded constraint | Stays until a dependency approval |
 | [OI-031](#oi-031) | Recorded constraint | 038, 042 for REQ-14.03 |
 | [OI-032](#oi-032) | Evidence gap | Next records update |
-| [OI-033](#oi-033) | Open process item | Owner closes GitHub PR #11 |
+| [OI-033](#oi-033) | Closed by the owner on 2026-11-27 | 051, 058 |
 | [OI-034](#oi-034) | Partially verified (`capture_inaccessible` / header TLS classifier verified; elevated live non-loopback capture stays open) | 031 |
 | [OI-035](#oi-035) | Known limitation | 016 |
 | [OI-036](#oi-036) | Register matches this commit; E2E-19 still open | 016, without a new predecessor |
@@ -53,7 +53,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-039](#oi-039) | Closed on Windows Server 2022 (`main` job `141358973597` / PR #43 job `141382471227`) | 049 for [OI-001](#oi-001) |
 | [OI-042](#oi-042) | Closed on Windows Server 2022 | Clients remain [OI-001](#oi-001), plan 049 |
 | [OI-043](#oi-043) | Closed on Windows Server 2022 (`ERR-021` resolved; `main` job `141358973597`) | 049 for [OI-001](#oi-001) |
-| [OI-044](#oi-044) | Untested | 027 |
+| [OI-044](#oi-044) | Windows 11 idle page verified. Interactive editing and execution remain open. | 027, 042 |
 | [OI-045](#oi-045) | Known limitation | 027 |
 | [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
 | [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
@@ -71,7 +71,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-059](#oi-059) | Partially tested on Windows 11 (idle thresholds verified) | 030 |
 | [OI-060](#oi-060) | Unimplemented | 045 |
 | [OI-061](#oi-061) | Unimplemented | 050 |
-| [OI-062](#oi-062) | Untested / open ([ERR-028](modules/core.md#err-028)) | Follow-up |
+| [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
@@ -82,7 +82,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-29.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plans 004 and 006 through 013. Earlier Windows jobs were Windows Server 2022. Plan 054 ran local ordinary-user verification on Windows 11 Home Chinese x64 (10.0.26200, build 26200).
-- Current state: Windows 11 client tested (remaining elevated/JS gaps recorded); Windows 10 x64 deferred locally
+- Current state: Windows 11 client tested. Windows 10 and elevated coverage remain open.
 - Reason it is incomplete: Plan 054 verified Windows 11 Home Chinese x64 (10.0.26200) across `pr004-windows.ps1`, `pr004-appcontainer.ps1`, `pr004-mcp.test.mjs`, Edge WebView2 `158.0.4370.45` official GUI + `winstrata-desktop` real `run_window`, Python AppContainer (`fixture.pywin`), external `TShark`/`Editcap` 4.6.10, and 17 passing workspace crates; 6 targets failed only with Win32 Error 5 under the ordinary unelevated token, and Node AppContainer hit [ERR-028](modules/core.md#err-028). On 2026-11-28 the owner confirmed no Windows 10 machine is available locally, so Windows 10 x64 is deferred locally.
 - Responsible PR: 049 (Windows 10 x64 if external hardware/VM becomes available, plus elevated-machine regression)
 - Handoff owner: repository owner zemeng5208
@@ -265,7 +265,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: plan 008 acceptance for the service control plane
 - Source PR: plan 008. `winstrata-service` is not registered with the Service Control Manager.
 - Current state: deferred locally (unaccepted; owner prohibited modifying system services)
-- Reason it is incomplete: pipe and token tests ran, and unelevated `CreateServiceW` fails with Win32 Error 5 (`ERR-021` open). On 2026-11-28 the owner explicitly prohibited registering system services or modifying OS configuration on this host.
+- Reason it is incomplete: Plan 008 exercised the pipe and token boundary. Registering a real service requires an authorized test host. Server 2022 SCM evidence for ERR-021 is in the [service plugin record](modules/strata-services.md#err-021).
 - Responsible PR: unfinished plan 008 acceptance. The owner schedules the services change. Plan 047 does not replace this item.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: elevated Windows Service Control Manager (not permitted on owner's single bench)
@@ -334,9 +334,9 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: plan 004 isolation evidence and [REQ-21.02](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 004 and plan 015; updated in plan 054 on Windows 11.
-- Current state: partially tested on Windows 11 (`7812697` Python passed; Server 2022 regression tracked in [ERR-029](modules/core.md#err-029); JS/TS hits [ERR-028](modules/core.md#err-028))
-- Reason it is incomplete: Linux plan 015 denied sockets, new programs, files outside the ruleset, and inherited descriptors for real Python and Node processes. On Windows 11 Home Chinese x64 (10.0.26200) at head `78126971cc4b18ef08f9285dc10d04842becd598`, after plan 054 fixed [ERR-026](modules/core.md#err-026), `winstrata-runtime --test languages_windows` passed Python AppContainer isolation (`fixture.pywin`: local/catalog modules, denied host read, denied TCP socket, denied HKCU open, denied `cmd.exe` spawn, private storage `SE_DACL_PROTECTED`, and termination on disable); on Windows Server 2022 CI (`78126971cc4b18ef08f9285dc10d04842becd598`), `languages_windows.rs:208` timed out due to [ERR-029](modules/core.md#err-029) and is fixed on `pr/054-windows11-remediation` (client re-run on Windows 10/11 remains under [OI-001](#oi-001)). Zero-capability AppContainer launch of `node.exe` (`JavaScript`/`TypeScript`) hits `0xC0000142` (`STATUS_DLL_INIT_FAILED`) on `USER32.dll` init under restricted desktop DACLs ([ERR-028](modules/core.md#err-028) / [OI-062](#oi-062)).
-- Responsible PR: 015, plus [OI-062](#oi-062)
+- Current state: Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open.
+- Reason it is incomplete: Plan 054 recorded the original failure. Plan 058 exercises Python, JavaScript and TypeScript in real AppContainers. A Windows 11 Session 0 run on a dedicated host is still required for that environment. See [ERR-028](modules/core.md#err-028) and the [retest](STATUS.md#phase-2-review).
+- Responsible PR: 058 for the runtime fix. 049 for the client/service-session matrix.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows AppContainer (both interactive `WinSta0\Default` and restricted/Session 0 desktops)
 - Acceptance criteria: each named gap is tested across Python, JavaScript, and TypeScript or explicitly bounded with evidence
@@ -529,14 +529,14 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-033
 
 - Related requirement: [AG-12](../standards/GIT_AND_PR.md#ag-12). Closing another PR needs the owner's approval.
-- Source PR: [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11), head `4017bc7aa8219ea317aa27fb2b65c0d2cd8ef9a3`, still open
-- Current state: open process item
-- Reason it is incomplete: plan 051 carries the documentation intent. It does not close PR #11.
-- Responsible PR: the owner closes PR #11
+- Source PR: [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11) (`4017bc7aa8219ea317aa27fb2b65c0d2cd8ef9a3`)
+- Current state: Closed by the owner on 2026-11-27
+- Reason it is incomplete: Owner `zemeng5208` closed [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11) without merging at `2026-11-27T17:26:51Z`. Confirmed from the GitHub issue API in plan 058.
+- Responsible PR: 051 for the documentation, 058 for reconciliation.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: GitHub
 - Acceptance criteria: PR #11 is closed by the owner after the documentation is on main, or the owner keeps it open for a stated reason
-- Close conditions: the owner's action is recorded
+- Close conditions: Met. The owner closed the superseded PR after plan 051 merged.
 
 <a id="oi-034"></a>
 
@@ -573,7 +573,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - Source PR: the acceptance plan. No end-to-end run is recorded.
 - Current state: not done
-- Reason it is incomplete: plan 017 records the onboarding choices, scope, baseline, and mode markers on Linux. No real Windows launch was run. The scenario is not closed.
+- Reason it is incomplete: Plans 017 and 054 exercised onboarding and Windows client startup. A complete run including encryption, all storage choices and baseline creation remains outstanding.
 - Responsible PR: 017
 - Handoff owner: repository owner zemeng5208
 - Verification environment: a real Windows launch with a chosen data location
@@ -629,7 +629,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-05](../roadmap/ACCEPTANCE.md#e2e-05)
 - Source PR: plan 012
 - Current state: not done
-- Reason it is incomplete: retention can be stored. Threshold notices, deletion, and index repair were not run.
+- Reason it is incomplete: Plan 030 tested threshold steps, pending state, cancellation and confirmed cleanup. The full Windows GUI flow at the specified defaults, restart and index integrity still need one integrated run.
 - Responsible PR: 030
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with enough collected data to cross the thresholds, using lower thresholds first if needed
@@ -643,7 +643,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-06](../roadmap/ACCEPTANCE.md#e2e-06)
 - Source PR: the acceptance plan. Plugins are not implemented.
 - Current state: not done
-- Reason it is incomplete: plans 014 through 017 and 043 have not started
+- Reason it is incomplete: Plans 014–017 are merged. Market installation, hot replacement, permission changes and rollback across independent live plugins still require plan 043.
 - Responsible PR: 043
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with real plugins
@@ -713,8 +713,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - Source PR: plan 004 measured three components. UI Moments is [OI-009](#oi-009).
 - Current state: not done
-- Reason it is incomplete: Linux tests persist a theme, reject driver commands, and exercise onboarding, pause, resume, and live/history through the loopback bridge. No real Windows WebView2 session was run. Dashboard drag remains plan 042.
-- Responsible PR: 016
+- Reason it is incomplete: Plans 054, 056 and 057 include Windows WebView2 and Edge layout, locale and theme checks. The complete Windows workflow for tray, layout changes, modes, plugin transitions and performance remains open.
+- Responsible PR: 016, 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: real Windows WebView2
 - Acceptance criteria: the scenario text, including three themes
@@ -811,7 +811,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [REQ-19.06](../roadmap/REQUIREMENTS.md) through [REQ-19.14](../roadmap/REQUIREMENTS.md)
 - Source PR: the 2026-11-28 owner decision, recorded as proposed [AG-64](../../AGENTS.md#ag-64)
 - Current state: unimplemented
-- Reason it is incomplete: main has no GUI. Full replacement, the frontend SDK, decoupling under a second GUI, and the trusted-host prompts were not implemented. Plan 016's existing official-GUI acceptance is unchanged.
+- Reason it is incomplete: The built-in GUI shipped in plans 016/056/057. The frontend SDK, full replacement, independent monitoring and trusted-host prompts still require implementation and E2E-17/18.
 - Responsible PR: no roadmap row. The owner assigns the follow-up. It is not plan 015 or plan 016.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: real Windows, with the official GUI installed and one third-party GUI plugin
@@ -1076,9 +1076,9 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-21.02](../roadmap/REQUIREMENTS.md) and [REQ-21.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 054 (`ERR-028` discovered during Windows 11 expansion of plan 015 AppContainer tests)
-- Current state: untested / open ([ERR-028](modules/core.md#err-028))
-- Reason it is incomplete: `node.exe` (`24.22.3` `win-x64`) statically imports `USER32.dll`, `SHELL32.dll`, and `ole32.dll`, failing with `0xC0000142` (`STATUS_DLL_INIT_FAILED`) inside a zero-capability AppContainer when the inherited desktop DACL grants `ALL APPLICATION PACKAGES` (`AC`) only `CCDTCRRC` (missing `DESKTOP_CREATEWINDOW` / `DESKTOP_WRITEOBJECTS`), such as `WinSta0\exebox-*` or Session 0 service desktops.
-- Responsible PR: unassigned follow-up (requires owner approval of sanctioned desktop/window-station or Node isolation design)
+- Current state: Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open.
+- Reason it is incomplete: Plan 054 recorded the original failure. Plan 058 exercises Python, JavaScript and TypeScript in real AppContainers. A Windows 11 Session 0 run on a dedicated host is still required for that environment. See [ERR-028](modules/core.md#err-028) and the [retest](STATUS.md#phase-2-review).
+- Responsible PR: 058 for the runtime fix. 049 for the client/service-session matrix.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: interactive `WinSta0\Default` desktop and restricted/Session 0 desktop on Windows 11 x64 with Node.js 24.22.3
 - Acceptance criteria: JavaScript and TypeScript language plugins execute inside Windows AppContainer without relaxing containment or tampering with host desktop ACLs, or the host explicitly documents a supported boundary
@@ -1119,7 +1119,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-19](../roadmap/ACCEPTANCE.md#e2e-19)
 - Source PR: the source register created with AG-64. The product table is empty at `0accacb`.
 - Current state: not done
-- Reason it is incomplete: no official GUI file is in this commit
+- Reason it is incomplete: The official GUI and its [source register](GUI_SOURCES.md) are present. The owner has yet to assign the full component and layout source audit to a roadmap row.
 - Responsible PR: the change that adds the files. No new roadmap row.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the commit that contains the official GUI or official plugin presentation

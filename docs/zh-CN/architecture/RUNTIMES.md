@@ -26,8 +26,10 @@ SDK 使用与 `winstrata-runtime` 相同的长度前缀帧。它们用自己的�
 
 ## Windows 隔离
 
-Windows 宿主创建没有额外能力的 AppContainer 配置文件，以及最多一个活动进程并在关闭时终止的作业。它把包 SID 的读取和执行授予解释器前缀、SDK、包和目录，并把读写授予状态目录。这条允许项合并进现有 DACL。受保护的私有目录保持受保护，所有者的允许项也保留。宿主仍然拒绝任何不是该插件 AppContainer 配置文件的额外允许项。解释器在该配置中以挂起状态创建，加入作业后再恢复。Windows 上的 Python 直接启动项目解释器，因为 venv 可执行文件只是启动器，而作业只允许一个进程。环境块来自当前用户令牌。只有标准输入和输出管道被继承。撰写本计划的 Linux 主机没有执行这条路径。Windows 测试是 `runtimes/tests/languages_windows.rs`。
+宿主对经校验的解释器、SDK、插件包、声明的模块目录及私有状态目录授权。子进程在零能力 AppContainer 中挂起创建，加入限一个进程且关闭即终止的作业后恢复。句柄白名单包含标准输入、输出和错误。Python 直接使用绑定的解释器。
+
+宿主为每次 JS/TS 启动在当前窗口站创建独立桌面。受保护的 DACL 指定用户及插件自己的包 SID，包 SID 在该桌面上取得读写对象和创建窗口权限。宿主持有桌面句柄至进程退出，创建失败时终止启动。Windows 通过 `STARTUPINFO.lpDesktop` 接收名称。Node 对主模块和导入采用校验后的 SDK 路径，避免读取卷根目录元数据。`languages_windows` 在普通桌面及另一受限测试宿主中实际运行两种 SDK。见[微软桌面分配文档](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop)与[第二阶段核对](../records/STATUS.md#phase-2-review)。
 
 ## 仍属后续计划的部分
 
-计划 027 提供脚本编辑器、调试、触发器、日志、权限和空预设检查。Windows 脚本页仍是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。这些子进程的 Windows AppContainer 仍是 [OI-045](../records/OPEN_ITEMS.md#oi-045)。统一市场属于计划 043。签名更新属于计划 044。E2E-06、E2E-07 和 E2E-12 未完成。允许目录内已经打开的句柄不会在进程中途被收回。撰写主机没有在 Windows 10 或 11 客户端上运行这套隔离。证据见[工程记录](../records/STATUS.md)。
+计划 027 提供脚本编辑器、调试、触发器、日志、权限和空预设检查。Windows 脚本页仍是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。这些子进程的 Windows AppContainer 仍是 [OI-045](../records/OPEN_ITEMS.md#oi-045)。统一市场属于计划 043。签名更新属于计划 044。E2E-06、E2E-07 和 E2E-12 未完成。允许目录内已经打开的句柄不会在进程中途被收回。Windows 10 客户端覆盖见 [OI-001](../records/OPEN_ITEMS.md#oi-001)。证据见[工程记录](../records/STATUS.md)。

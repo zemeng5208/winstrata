@@ -63,6 +63,8 @@ Before implementation of E2E-17 or E2E-18, a development agent researches and ve
 
 Each record identifies commit, OS and Windows version, hardware, driver and tools, actual command and steps, expected and observed outcome, error, rerun, and evidence. Test changes and existing behavior in the available environment. Required Windows driver and GUI checks stay pending without a Windows environment. Record unrun platforms explicitly. Verify actual main and finish phase acceptance after merges.
 
+The [Phase 2 review](../records/STATUS.md#phase-2-review) links each group of plans to executed checks, outstanding user workflows and their owners.
+
 <a id="section-20"></a>
 
 ## Development build completion

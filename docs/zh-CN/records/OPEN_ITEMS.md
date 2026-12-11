@@ -30,7 +30,7 @@
 | [OI-016](#oi-016) | 已关闭 | 021 |
 | [OI-017](#oi-017) | 部分已验证（`strata.net` 用户态采集、拓扑、发现、PCAPNG）；驱动 `OI-007` 与界面开放 | 031 |
 | [OI-018](#oi-018) | 已关闭 | 021 |
-| [OI-019](#oi-019) | 已在 Windows 11 部分实测（Python 通过；JS/TS 受 [ERR-028](modules/core.md#err-028) 阻断） | 015，[OI-062](#oi-062) |
+| [OI-019](#oi-019) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-020](#oi-020) | 未测试 | 015、048 |
 | [OI-021](#oi-021) | 已在分支 `pr/054-windows11-remediation` 关闭 | 054 |
 | [OI-022](#oi-022) | 待决定 | 所有者 |
@@ -44,7 +44,7 @@
 | [OI-030](#oi-030) | 已记录的约束 | 保持到有依赖批准 |
 | [OI-031](#oi-031) | 已记录的约束 | REQ-14.03 属于 038 和 042 |
 | [OI-032](#oi-032) | 证据缺口 | 下一次记录更新 |
-| [OI-033](#oi-033) | 开放流程事项 | 所有者关闭 GitHub PR #11 |
+| [OI-033](#oi-033) | 所有者于 2026-11-27 UTC 关闭 | 051, 058 |
 | [OI-034](#oi-034) | 部分已验证（已验证 `capture_inaccessible` 与头部 TLS 识别；提权非环回实抓仍开放） | 031 |
 | [OI-035](#oi-035) | 已知限制 | 016 |
 | [OI-036](#oi-036) | 登记与本提交一致；E2E-19 仍开放 | 016，不新增前驱 |
@@ -53,7 +53,7 @@
 | [OI-039](#oi-039) | 已在 Windows Server 2022 关闭（`main` 作业 `141358973597` / PR #43 作业 `141382471227`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
 | [OI-042](#oi-042) | 已在 Windows Server 2022 关闭 | 客户端仍是 [OI-001](#oi-001)，计划 049 |
 | [OI-043](#oi-043) | 已在 Windows Server 2022 关闭（[ERR-021](modules/strata-services.md#err-021) 已解决，`main` 作业 `141358973597`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
-| [OI-044](#oi-044) | 未测试 | 027 |
+| [OI-044](#oi-044) | 已验证 Windows 11 空闲页面，交互编辑和执行待验收。 | 027, 042 |
 | [OI-045](#oi-045) | 已知限制 | 027 |
 | [OI-046](#oi-046) | 未测试 | 024，负载场景属于 048 |
 | [OI-047](#oi-047) | 部分落实（032 已交付 `strata.disk` 磁盘健康；服务/驱动/混合/GUI 整合仍开放） | 022、030、042 |
@@ -71,7 +71,7 @@
 | [OI-059](#oi-059) | 已在 Windows 11 部分实测（已核验空闲阈值页） | 030 |
 | [OI-060](#oi-060) | 未实现 | 045 |
 | [OI-061](#oi-061) | 未实现 | 050 |
-| [OI-062](#oi-062) | 未测试 / 开放（[ERR-028](modules/core.md#err-028)） | 后续计划 |
+| [OI-062](#oi-062) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-063](#oi-063) | 开放（提权 SMART 透传 / USB-RAID 桥接 / GUI `/disks` 页面） | 042、048、049 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
@@ -82,7 +82,7 @@
 
 - 关联需求: [REQ-29.03](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 计划 004 以及 006 至 013。先前记录的 Windows 作业是 Windows Server 2022。计划 054 在 Windows 11 家庭中文版 x64（10.0.26200，内部版本 26200）执行了本机普通用户实测。
-- 当前状态: Windows 11 客户端已实测（剩余提权与 JS 缺口已登记）；Windows 10 x64 本机暂缓
+- 当前状态: Windows 11 客户端已实测，Windows 10 及提权回归仍开放。
 - 未完成原因: 计划 054 已在 Windows 11 家庭中文版 x64（10.0.26200）实测 `pr004-windows.ps1`、`pr004-appcontainer.ps1`、`pr004-mcp.test.mjs`、Edge WebView2 `158.0.4370.45` 官方界面与 `winstrata-desktop` 真实 `run_window`、Python AppContainer（`fixture.pywin`）、外部 `TShark`/`Editcap` 4.6.10，以及 17 个通过的工作区测试目标；其余 6 个测试目标仅因普通用户令牌触发 Win32 Error 5 未通过，Node AppContainer 受 [ERR-028](modules/core.md#err-028) 阻断。2026-11-28 所有者确认本机无 Windows 10 环境，因此 Windows 10 x64 本机暂缓。
 - 负责 PR: 049（如后续取得 Windows 10 外部设备/虚拟机及提权回归环境）
 - 交接负责人: 仓库所有者 zemeng5208
@@ -265,7 +265,7 @@
 - 关联需求: 计划 008 对服务控制面的验收
 - 来源 PR: 计划 008。`winstrata-service` 没有注册到服务控制管理器。
 - 当前状态: 本机暂缓（未验收；所有者禁止修改系统或注册 SCM 服务）
-- 未完成原因: 管道和令牌测试已运行，未提权下的 `CreateServiceW` 返回 Win32 错误 5（[ERR-021](modules/strata-services.md#err-021) 仍未解决）。2026-11-28 所有者明确禁止在本机注册系统服务或修改系统配置。
+- 未完成原因: 计划 008 已验证管道与令牌。注册真实服务需要授权测试机。ERR-021 的 Server 2022 SCM 证据见[服务插件登记](modules/strata-services.md#err-021)。
 - 负责 PR: 未完成的计划 008 验收。所有者安排服务变更。计划 047 不代替本项。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 提权 Windows 服务控制管理器（所有者单机测试台禁止修改）
@@ -334,9 +334,9 @@
 
 - 关联需求: 计划 004 的隔离证据和 [REQ-21.02](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 计划 004 与 015；已在计划 054 于 Windows 11 更新。
-- 当前状态: 已在 Windows 11 部分实测（`7812697` 上 Python 通过；Server 2022 回归跟踪见 [ERR-029](modules/core.md#err-029)；JS/TS 受 [ERR-028](modules/core.md#err-028) 阻断）
-- 未完成原因: Linux 上的计划 015 对真实 Python 和 Node 进程拒绝了套接字、新程序、规则集之外的文件和继承的描述符。在 Windows 11 家庭中文版 x64（10.0.26200）的头 `78126971cc4b18ef08f9285dc10d04842becd598` 上，计划 054 修复 [ERR-026](modules/core.md#err-026) 后，`winstrata-runtime --test languages_windows` 已通过 Python AppContainer 隔离实测（`fixture.pywin`：本地/目录模块、拒绝宿主读取、拒绝 TCP、拒绝 HKCU、拒绝 `cmd.exe` 子进程、`SE_DACL_PROTECTED` 私有目录与禁用退出）；而在 Windows Server 2022 CI（`78126971cc4b18ef08f9285dc10d04842becd598`）上 `languages_windows.rs:208` 触发 [ERR-029](modules/core.md#err-029) 超时，已在 `pr/054-windows11-remediation` 修复（Windows 10/11 客户端全量回归见 [OI-001](#oi-001)）。零能力 AppContainer 启动 `node.exe`（`JavaScript`/`TypeScript`）在受限桌面 DACL 下于 `USER32.dll` 初始化报 `0xC0000142`（`STATUS_DLL_INIT_FAILED`），见 [ERR-028](modules/core.md#err-028) / [OI-062](#oi-062)。
-- 负责 PR: 015，以及 [OI-062](#oi-062)
+- 当前状态: Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。
+- 未完成原因: 计划 054 记录原始故障。058 已实测 Python、JavaScript、TypeScript 的真实 AppContainer。Windows 11 Session 0 仍需专用环境实测。见 [ERR-028](modules/core.md#err-028) 及[复验](STATUS.md#phase-2-review)。
+- 负责 PR: 058 负责运行时修复，049 负责客户端与服务会话矩阵。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: Windows AppContainer（交互桌面 `WinSta0\Default` 与受限/Session 0 桌面）
 - 验收标准: 在 Python、JavaScript 与 TypeScript 中验证每个点名缺口，或附证据标定明确边界
@@ -529,14 +529,14 @@
 ## OI-033
 
 - 关联需求: [AG-12](../standards/GIT_AND_PR.md#ag-12)。关闭另一个 PR 需要所有者批准。
-- 来源 PR: [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11)，头 `4017bc7aa8219ea317aa27fb2b65c0d2cd8ef9a3`，仍然开放
-- 当前状态: 开放流程事项
-- 未完成原因: 计划 051 承接文档意图。它不关闭 PR #11。
-- 负责 PR: 所有者关闭 PR #11
+- 来源 PR: [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11) (`4017bc7aa8219ea317aa27fb2b65c0d2cd8ef9a3`)
+- 当前状态: 所有者于 2026-11-27 UTC 关闭
+- 未完成原因: 所有者 `zemeng5208` 于 `2026-11-27T17:26:51Z` 关闭 [GitHub PR #11](https://github.com/zemeng5208/winstrata/pull/11)。计划 058 通过 GitHub API 核对关闭人和时间。
+- 负责 PR: 051 承接原文档，058 补记核销。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: GitHub
 - 验收标准: 文档进入 main 后由所有者关闭 PR #11，或者所有者说明保留开放的理由
-- 关闭条件: 所有者的行动被记录
+- 关闭条件: 已满足。051 合并后所有者关闭了已被取代的 PR。
 
 <a id="oi-034"></a>
 
@@ -573,7 +573,7 @@
 - 关联需求: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - 来源 PR: 验收计划。没有记录端到端运行。
 - 当前状态: 未完成
-- 未完成原因: 计划 017 在 Linux 上记录了引导选择、范围、基线和模式标记。没有运行真实的 Windows 启动。该场景没有关闭。
+- 未完成原因: 017 和 054 已覆盖引导与 Windows 客户端启动。含加密、存储选择和基线建立的完整流程仍待运行。
 - 负责 PR: 017
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 选择数据位置后的真实 Windows 启动
@@ -629,7 +629,7 @@
 - 关联需求: [E2E-05](../roadmap/ACCEPTANCE.md#e2e-05)
 - 来源 PR: 计划 012
 - 当前状态: 未完成
-- 未完成原因: 可以存储保留期。没有运行阈值通知、删除和索引修复。
+- 未完成原因: 030 已测阈值阶梯、待确认状态、取消和确认清理。默认阈值、重启后索引完整性与 Windows GUI 仍需一次完整流程。
 - 负责 PR: 030
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 有足够采集数据越过阈值的 Windows；必要时先用更低阈值
@@ -643,7 +643,7 @@
 - 关联需求: [E2E-06](../roadmap/ACCEPTANCE.md#e2e-06)
 - 来源 PR: 验收计划。插件尚未实现。
 - 当前状态: 未完成
-- 未完成原因: 计划 014 至 017 和 043 尚未开始
+- 未完成原因: 014–017 已合并。市场安装、热替换、权限变化、其他运行中插件与回退的完整流程仍待 043。
 - 负责 PR: 043
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 带真实插件的 Windows
@@ -713,8 +713,8 @@
 - 关联需求: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - 来源 PR: 计划 004 测量了三个组件。UI Moments 是 [OI-009](#oi-009)。
 - 当前状态: 未完成
-- 未完成原因: Linux 测试保存主题、拒绝驱动命令，并通过环回桥执行引导、暂停、继续和实时/历史。没有运行真实的 Windows WebView2 会话。仪表盘拖拽仍属于计划 042。
-- 负责 PR: 016
+- 未完成原因: 054、056、057 已记录 Windows WebView2 及 Edge 布局、语言和主题验证。包括托盘、布局、模式、插件切换和性能的完整 Windows 流程仍开放。
+- 负责 PR: 016, 042
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 真实的 Windows WebView2
 - 验收标准: 场景文本，包括三个主题
@@ -811,7 +811,7 @@
 - 关联需求: [REQ-19.06](../roadmap/REQUIREMENTS.md) 至 [REQ-19.14](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 2026-11-28 的所有者决定，记为提案 [AG-64](../AGENTS.md#ag-64)
 - 当前状态: 未实现
-- 未完成原因: main 没有 GUI。完整替换、前端 SDK、第二套 GUI 下的解耦，以及可信宿主提示都没有实现。计划 016 既有的官方 GUI 验收未改。
+- 未完成原因: 016/056/057 已实现官方界面。前端 SDK、整套替换、独立监视和可信宿主授权仍需实现并完成 E2E-17/18。
 - 负责 PR: 无路线图行。所有者指定后续。它不是计划 015 或计划 016。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 真实 Windows，官方 GUI 仍安装，并有一个第三方 GUI 插件
@@ -1076,9 +1076,9 @@
 
 - 关联需求: [REQ-21.02](../roadmap/REQUIREMENTS.md) 和 [REQ-21.03](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 计划 054（Windows 11 扩展计划 015 AppContainer 测试时发现的 [ERR-028](modules/core.md#err-028)）
-- 当前状态: 未测试 / 开放（[ERR-028](modules/core.md#err-028)）
-- 未完成原因: `node.exe`（`24.22.3` `win-x64`）静态导入 `USER32.dll`、`SHELL32.dll` 与 `ole32.dll`，当继承的桌面 DACL 仅授予 `ALL APPLICATION PACKAGES`（`AC`）`CCDTCRRC` 权限时（例如 `WinSta0\exebox-*` 或 Session 0 服务桌面），零能力 AppContainer 启动 `node.exe` 会以 `0xC0000142`（`STATUS_DLL_INIT_FAILED`）退出。
-- 负责 PR: 未指派的后续计划（需所有者批准合规桌面/窗口站或 Node 隔离方案）
+- 当前状态: Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。
+- 未完成原因: 计划 054 记录原始故障。058 已实测 Python、JavaScript、TypeScript 的真实 AppContainer。Windows 11 Session 0 仍需专用环境实测。见 [ERR-028](modules/core.md#err-028) 及[复验](STATUS.md#phase-2-review)。
+- 负责 PR: 058 负责运行时修复，049 负责客户端与服务会话矩阵。
 - 交接所有者: 仓库所有者 zemeng5208
 - 验证环境: Windows 11 x64 上的交互式 `WinSta0\Default` 与受限/Session 0 桌面及 Node.js 24.22.3
 - 验收标准: 在不放松隔离、不篡改宿主桌面 ACL 的前提下运行 Windows AppContainer 中的 JavaScript/TypeScript 语言插件，或正式界定受支持边界
@@ -1119,7 +1119,7 @@
 - 关联需求: [E2E-19](../roadmap/ACCEPTANCE.md#e2e-19)
 - 来源 PR: 随 AG-64 建立的来源登记。`0accacb` 上的产品表是空的。
 - 当前状态: 未完成
-- 未完成原因: 本提交没有官方 GUI 文件
+- 未完成原因: 官方 GUI 与[来源登记](GUI_SOURCES.md)已入库。全量组件与布局来源核对仍待所有者指定路线图行。
 - 负责 PR: 加入这些文件的变更。不新增路线图行。
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 包含官方 GUI 或官方插件界面的提交

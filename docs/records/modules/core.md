@@ -178,9 +178,9 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Evidence: `host.enable("fixture.jswin")` failed on first IPC frame read with `unavailable: failed to fill whole buffer` and 0-byte `stderr.log`. Standalone PowerShell/C AppContainer probe returned exit code `0xC0000142` (`STATUS_DLL_INIT_FAILED`) for `node.exe`, `user32`, `ole32`, and `shell32` probes, while `kernel32`, `crypt32`, `winmm`, and `dbghelp` returned `42`. `dumpbin /dependents` confirmed `node.exe` statically imports `USER32.dll`, `SHELL32.dll`, and `ole32.dll`, whereas `python.exe` / `python312.dll` import only `KERNEL32.dll`, `ADVAPI32.dll`, `WS2_32.dll`, `bcrypt.dll`, and `VERSION.dll`. Thread desktop SDDL showed `ALL APPLICATION PACKAGES` (`AC`) granted `CCDTCRRC` only.
 - Root cause: `node.exe` statically links `USER32.dll` / `SHELL32.dll` / `ole32.dll`, whose DLL initialization fails with `STATUS_DLL_INIT_FAILED` (`0xC0000142`) inside a zero-capability AppContainer whenever the inherited Window Station / Desktop DACL denies desktop access required by `USER32.dll` (observed on the restricted execution desktop and applicable to non-interactive Session 0 service desktops).
 - Impact: JavaScript and TypeScript language plugins fail to initialize on Windows hosts/sessions whose inherited desktop DACL does not grant `AC` full user32 desktop initialization rights. Python language plugins are unaffected and pass.
-- Fix plan: unassigned follow-up (requires sanctioned Windows Desktop/Window Station isolation or Node/JS runtime boundary design without weakening containment or tampering with host desktop ACLs). Tracked by [OI-062](../OPEN_ITEMS.md#oi-062).
-- Retest result: untested pending approved design
-- Current state: open
+- Fix plan: Plan 058 uses a private desktop per Node process and preserves host-validated module paths. The desktop, standard-handle list and zero-capability token live through creation of the single-process job member.
+- Retest result: Win11 build 26200 passed all five `languages_windows` tests. Both SDKs ran concurrently on ordinary and restricted host desktops, with positive IPC and negative permission checks. See the [Phase 2 review](../STATUS.md#phase-2-review).
+- Current state: fixed and locally retested, awaiting candidate CI.
 
 <a id="err-029"></a>
 
@@ -213,3 +213,35 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Fix plan: Borrow `if let Some(access) = &access` in `core/src/platform/windows.rs` so `PrivateAccess` remains alive past all `NtCreateFile` calls in `Anchor::open_child`, and normalize `\\?\` verbatim prefixes in `Core::write_plugin_private` via `drive_path`.
 - Retest result: Local Windows 11 `cargo test --locked -p winstrata-strata-disk -- --nocapture` passed 3/3 unit + 3/3 integration tests and `cargo test --locked -p winstrata-runtime --test lifecycle` passed 5/5 under `RUSTFLAGS="-Dwarnings"`. Hosted GitHub Actions on PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75` ([run 46274462593 / windows-2022 job 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)) also passed 81/81 `winstrata-core` tests, 3/3 `winstrata-strata-disk` tests, and 5/5 `lifecycle` tests cleanly.
 - Current state: resolved on branch `pr/032-strata-disk` (verified on Windows 11 local and `windows-2022` PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75`).
+
+<a id="err-034"></a>
+
+## ERR-034
+
+- Error ID: ERR-034
+- Discovery time: 2026-12-11 14:24 +08:00
+- Related PR: Plan 058, based on `8bdba92`. See the [global register](../ERRORS.md).
+- Environment: Windows 11 x64 build 26200, Node 24.22.3, zero-capability AppContainer, project SDK on D:.
+- Reproduction method: Run `windows_node_plugins_start_together_and_enforce_isolation` with the original Windows launcher on a desktop where USER32 initializes.
+- Evidence: `fixture.jswin` exited before its first IPC reply. Node stderr reported `EPERM` in `lstat` on the volume root from `realpathSync`.
+- Root cause: Node resolves the entry path through ancestors outside the scoped read grants. This occurs after DLL initialization and is distinct from [ERR-028](#err-028).
+- Impact: JS/TS plugins can fail at startup even on an accessible desktop.
+- Fix plan: Plan 058 uses a private desktop per Node process and preserves host-validated module paths. The desktop, standard-handle list and zero-capability token live through creation of the single-process job member.
+- Retest result: Win11 build 26200 passed all five `languages_windows` tests. Both SDKs ran concurrently on ordinary and restricted host desktops, with positive IPC and negative permission checks. See the [Phase 2 review](../STATUS.md#phase-2-review).
+- Current state: fixed and locally retested, awaiting candidate CI.
+
+<a id="err-035"></a>
+
+## ERR-035
+
+- Error ID: ERR-035
+- Discovery time: 2026-12-11 14:41 +08:00 during plan 058 review
+- Related PR: 058, Windows language process startup. [Global register](../ERRORS.md).
+- Environment: Windows 11 x64 build 26200, ordinary user.
+- Reproduction method: create one test-owned AppContainer profile and request its name twice more.
+- Evidence: on the base, any failed profile creation calls `DeleteAppContainerProfile` with the requested name and retries creation. In the fixed build both duplicate requests return `0x800700b7`.
+- Root cause: the failure path assumed ownership of an existing profile. PID and elapsed-subsecond naming also permitted reuse.
+- Impact: a colliding launch could remove a profile owned by another launch.
+- Fix plan: allocate a fresh GUID per launch, propagate creation failure, and delete only profiles that this process created.
+- Retest result: `existing_appcontainer_profile_remains_owned_by_its_creator` passed on Windows 11.
+- Current state: fixed and locally retested, awaiting candidate CI.

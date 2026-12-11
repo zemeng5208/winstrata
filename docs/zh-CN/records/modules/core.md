@@ -178,9 +178,9 @@
 - 证据: `host.enable("fixture.jswin")` 在首次 IPC 帧读取失败，报错 `unavailable: failed to fill whole buffer`，`stderr.log` 为 0 字节。独立 PowerShell/C AppContainer 探针显示 `node.exe`、`user32`、`ole32`、`shell32` 均返回退出码 `0xC0000142`（`STATUS_DLL_INIT_FAILED`），而 `kernel32`、`crypt32`、`winmm`、`dbghelp` 正常返回 `42`。`dumpbin /dependents` 确认 `node.exe` 静态导入 `USER32.dll`、`SHELL32.dll` 与 `ole32.dll`，而 `python.exe` / `python312.dll` 仅导入 `KERNEL32.dll`、`ADVAPI32.dll`、`WS2_32.dll`、`bcrypt.dll` 与 `VERSION.dll`。线程桌面 SDDL 显示 `ALL APPLICATION PACKAGES`（`AC`）仅获 `CCDTCRRC`。
 - 根因: `node.exe` 静态链接了 `USER32.dll` / `SHELL32.dll` / `ole32.dll`，当继承的 Window Station / Desktop DACL 未授予 `AC` 所需的桌面创建/写入权限时（在受限执行桌面及非交互式 Session 0 服务桌面均适用），这些 DLL 的初始化会在零能力 AppContainer 内以 `STATUS_DLL_INIT_FAILED`（`0xC0000142`）失败。
 - 影响: 在继承桌面 DACL 未授予 `AC` 完整 `USER32.dll` 初始化权限的 Windows 主机或会话下，JavaScript 和 TypeScript 语言插件无法完成进程初始化。Python 语言插件不受影响并正常通过。
-- 修复计划: 未指派的后续设计事项（需在不削弱隔离、不篡改宿主桌面 ACL 的前提下，研究合规的桌面/窗口站或 Node 运行时隔离方案）。关联 [OI-062](../OPEN_ITEMS.md#oi-062)。
-- 重测结果: 待确定批准方案后测试
-- 当前状态: 未解决
+- 修复计划: 058 为每个 Node 进程分配独立桌面并保留宿主校验的模块路径。创建子进程期间持有桌面、标准流句柄列表及零能力令牌，进程加入单进程作业后再恢复。
+- 重测结果: Windows 11 26200 的五项 `languages_windows` 测试均通过。两种 SDK 在普通与受限宿主桌面并发运行，实际通过 IPC、权限拒绝和退出检查。见[第二阶段核对](../STATUS.md#phase-2-review)。
+- 当前状态: 已修复并通过本机复测，待合并候选 CI。
 
 <a id="err-029"></a>
 
@@ -213,3 +213,35 @@
 - 修复计划: 在 `core/src/platform/windows.rs` 将其改为借用 `if let Some(access) = &access` 以确保 `PrivateAccess` 生命周期覆盖整段 `Anchor::open_child`，并在 `Core::write_plugin_private` 中使用 `drive_path` 去除 `\\?\` 规范化前缀。
 - 重测结果: Windows 11 本机在 `RUSTFLAGS="-Dwarnings"` 下复测 `cargo test --locked -p winstrata-strata-disk -- --nocapture`（3/3 单元 + 3/3 集成）与 `cargo test --locked -p winstrata-runtime --test lifecycle`（5/5）全部通过；随后 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75` 的 GitHub Actions `windows-2022`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）亦通过全部 81/81 `winstrata-core`、3/3 `winstrata-strata-disk` 与 5/5 `lifecycle` 测试。
 - 当前状态: 已在分支 `pr/032-strata-disk` 解决（已完成 Windows 11 本机与 `windows-2022` PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75` 双重实测）。
+
+<a id="err-034"></a>
+
+## ERR-034
+
+- Error ID: ERR-034
+- 发现时间: 2026-12-11 14:24 +08:00
+- 关联 PR: 计划 058，基于 `8bdba92`。见[全局登记](../ERRORS.md)。
+- 环境: Windows 11 x64 内部版本 26200，Node 24.22.3，零能力 AppContainer，项目 SDK 位于 D 盘。
+- 复现方法: 在 USER32 能初始化的桌面上，以原有 Windows 启动路径运行 `windows_node_plugins_start_together_and_enforce_isolation`。
+- 证据: `fixture.jswin` 在首帧回复前退出，Node 标准错误报告 `realpathSync` 对卷根目录执行 `lstat` 时返回 `EPERM`。
+- 根因: Node 对入口求真实路径时逐级读取授权范围之外的父目录。故障发生在 DLL 初始化后，独立于 [ERR-028](#err-028)。
+- 影响: 即使桌面可用，JS/TS 插件仍可能启动失败。
+- 修复计划: 058 为每个 Node 进程分配独立桌面并保留宿主校验的模块路径。创建子进程期间持有桌面、标准流句柄列表及零能力令牌，进程加入单进程作业后再恢复。
+- 重测结果: Windows 11 26200 的五项 `languages_windows` 测试均通过。两种 SDK 在普通与受限宿主桌面并发运行，实际通过 IPC、权限拒绝和退出检查。见[第二阶段核对](../STATUS.md#phase-2-review)。
+- 当前状态: 已修复并通过本机复测，待合并候选 CI。
+
+<a id="err-035"></a>
+
+## ERR-035
+
+- Error ID: ERR-035
+- 发现时间: 2026-12-11 14:41 +08:00，计划 058 自查期间
+- 关联 PR: 058，Windows 语言进程启动。见[全局登记](../ERRORS.md)。
+- 环境: Windows 11 x64 26200，普通用户。
+- 复现方法: 创建由测试持有的 AppContainer 配置文件，再用相同名称请求两次。
+- 证据: 基线代码在创建失败后一律按请求名称调用 `DeleteAppContainerProfile` 并重试。修复后，两次重名请求均返回 `0x800700b7`。
+- 根因: 失败路径错误地假定自己拥有已有配置。使用 PID 与秒内时间生成名称也可能重名。
+- 影响: 名称冲突时，后续启动可能删除其他启动实例的配置。
+- 修复计划: 每次启动生成独立 GUID，创建错误直接返回，仅清理由本次调用成功创建的配置。
+- 重测结果: `existing_appcontainer_profile_remains_owned_by_its_creator` 已在 Windows 11 通过。
+- 当前状态: 已修复并通过本机复测，待合并候选 CI。

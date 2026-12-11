@@ -170,7 +170,7 @@ pub(crate) fn path_security(path: &Path) -> io::Result<ObservedSecurity> {
     })
 }
 
-fn sid_text(sid: PSID) -> io::Result<String> {
+pub(super) fn sid_text(sid: PSID) -> io::Result<String> {
     let mut raw = null_mut();
     unsafe { check(ConvertSidToStringSidW(sid, &mut raw))? };
     let _allocation = LocalBlock(raw.cast());

@@ -241,14 +241,15 @@ mod windows {
         CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
         DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
         GetExitCodeProcess, InitializeProcThreadAttributeList, OpenProcessToken,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread,
-        STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
-        WaitForSingleObject,
+        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+        PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
+        UpdateProcThreadAttribute, WaitForSingleObject,
     };
     use winstrata_protocols::PluginVersion;
 
     use super::super::PluginError;
     use super::super::process::{Live, Reap};
+    use crate::platform::PluginDesktop;
 
     // 串行化共享运行时前缀的读改写 DACL 操作，防止并发测试或多插件启停相互覆盖。
     static ACL_LOCK: Mutex<()> = Mutex::new(());
@@ -269,6 +270,7 @@ mod windows {
         process: OwnedHandle,
         thread: OwnedHandle,
         job: OwnedHandle,
+        _desktop: Option<PluginDesktop>,
         profile: Vec<u16>,
         sid: PSID,
         granted: Vec<GrantRecord>,
@@ -396,25 +398,58 @@ mod windows {
             grant_tree(state, profile.sid, true, &mut profile.granted)?;
         }
         let job = job()?;
-        let (stdin, stdout, child_in, child_out, child_err) = pipes(state)?;
+        let mut desktop = if node_prefix.is_some() {
+            // 配置文件在此处仍持有 SID。新桌面不可用时不允许退回宿主桌面。
+            Some(
+                unsafe { PluginDesktop::create(profile.sid) }.map_err(|error| {
+                    PluginError::new(
+                        "isolation_unavailable",
+                        format!("private Node desktop: {error}"),
+                    )
+                })?,
+            )
+        } else {
+            None
+        };
+        let (stdin, stdout, handles) = pipes(state)?;
+        let inherited = handles.each_ref().map(AsRawHandle::as_raw_handle);
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        if let Some(desktop) = desktop.as_mut() {
+            startup.StartupInfo.lpDesktop = desktop.startup_name();
+        }
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.StartupInfo.hStdInput = child_in;
-        startup.StartupInfo.hStdOutput = child_out;
-        startup.StartupInfo.hStdError = child_err;
+        startup.StartupInfo.hStdInput = inherited[0];
+        startup.StartupInfo.hStdOutput = inherited[1];
+        startup.StartupInfo.hStdError = inherited[2];
         let mut list_size = 0usize;
         unsafe {
-            InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut list_size);
+            InitializeProcThreadAttributeList(null_mut(), 2, 0, &mut list_size);
         }
-        let mut list = vec![0u8; list_size];
+        let mut list = vec![0usize; list_size.div_ceil(size_of::<usize>())];
         if unsafe {
-            InitializeProcThreadAttributeList(list.as_mut_ptr().cast(), 1, 0, &mut list_size)
+            InitializeProcThreadAttributeList(list.as_mut_ptr().cast(), 2, 0, &mut list_size)
         } == 0
         {
             return Err(io_error("process attribute list"));
         }
-        startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        // 继承的桌面句柄优先于 lpDesktop。严格限制为该进程的三个标准流。
+        if unsafe {
+            UpdateProcThreadAttribute(
+                list.as_mut_ptr().cast(),
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                inherited.as_ptr().cast(),
+                size_of_val(&inherited),
+                null_mut(),
+                null(),
+            )
+        } == 0
+        {
+            let error = io_error("standard handle list");
+            unsafe { DeleteProcThreadAttributeList(list.as_mut_ptr().cast()) };
+            return Err(error);
+        }
         let mut capabilities = SECURITY_CAPABILITIES {
             AppContainerSid: profile.sid,
             Capabilities: null_mut(),
@@ -433,8 +468,9 @@ mod windows {
             )
         } == 0
         {
+            let error = io_error("AppContainer attribute");
             unsafe { DeleteProcThreadAttributeList(list.as_mut_ptr().cast()) };
-            return Err(io_error("AppContainer attribute"));
+            return Err(error);
         }
         startup.lpAttributeList = list.as_mut_ptr().cast();
         let mut token = null_mut();
@@ -446,16 +482,18 @@ mod windows {
             )
         } == 0
         {
+            let error = io_error("current user token");
             unsafe { DeleteProcThreadAttributeList(list.as_mut_ptr().cast()) };
-            return Err(io_error("current user token"));
+            return Err(error);
         }
         let mut environment = null_mut();
         // 空令牌配出来的环境会让 CreateProcess 返回 203。计划 004 用当前用户令牌避免了这一点。
         let built = unsafe { CreateEnvironmentBlock(&mut environment, token, 0) };
+        let error = (built == 0).then(|| io_error("process environment"));
         unsafe { CloseHandle(token) };
-        if built == 0 {
+        if let Some(error) = error {
             unsafe { DeleteProcThreadAttributeList(list.as_mut_ptr().cast()) };
-            return Err(io_error("process environment"));
+            return Err(error);
         }
         let program = wide(command.get_program());
         let mut cmdline = command_line(command);
@@ -478,15 +516,14 @@ mod windows {
                 &mut info,
             )
         };
+        let creation_error = (created == 0).then(|| io_error("language process"));
         unsafe {
             DestroyEnvironmentBlock(environment);
             DeleteProcThreadAttributeList(list.as_mut_ptr().cast());
-            CloseHandle(child_in);
-            CloseHandle(child_out);
-            CloseHandle(child_err);
         }
-        if created == 0 {
-            return Err(io_error("language process"));
+        drop(handles);
+        if let Some(error) = creation_error {
+            return Err(error);
         }
         let process = unsafe { OwnedHandle::from_raw_handle(info.hProcess) };
         let thread = unsafe { OwnedHandle::from_raw_handle(info.hThread) };
@@ -503,6 +540,7 @@ mod windows {
             process,
             thread,
             job,
+            _desktop: desktop,
             profile,
             sid,
             granted,
@@ -517,15 +555,16 @@ mod windows {
     }
 
     fn container_profile() -> Result<(Vec<u16>, PSID), PluginError> {
-        let name = format!(
-            "ws015{:x}{:x}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|value| value.subsec_nanos())
-                .unwrap_or(0)
-        );
-        let profile = wide(OsStr::new(&name));
+        let guid = crate::platform::fresh_id().map_err(|e| {
+            PluginError::new(
+                "isolation_unavailable",
+                format!("AppContainer identity: {e}"),
+            )
+        })?;
+        create_profile(wide(OsStr::new(&format!("ws015{guid}"))))
+    }
+
+    fn create_profile(profile: Vec<u16>) -> Result<(Vec<u16>, PSID), PluginError> {
         let mut sid = null_mut();
         let hr = unsafe {
             CreateAppContainerProfile(
@@ -538,23 +577,11 @@ mod windows {
             )
         };
         if hr < 0 {
-            unsafe { DeleteAppContainerProfile(profile.as_ptr()) };
-            let hr = unsafe {
-                CreateAppContainerProfile(
-                    profile.as_ptr(),
-                    profile.as_ptr(),
-                    profile.as_ptr(),
-                    null(),
-                    0,
-                    &mut sid,
-                )
-            };
-            if hr < 0 {
-                return Err(PluginError::new(
-                    "isolation_unavailable",
-                    format!("AppContainer profile was rejected: {hr}"),
-                ));
-            }
+            // 创建失败时调用方不拥有该配置，不能删除其他实例正在使用的同名配置。
+            return Err(PluginError::new(
+                "isolation_unavailable",
+                format!("AppContainer profile was rejected: {hr:#x}"),
+            ));
         }
         Ok((profile, sid))
     }
@@ -1286,7 +1313,7 @@ mod windows {
         Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
     }
 
-    fn pipes(state: &Path) -> Result<(File, File, HANDLE, HANDLE, HANDLE), PluginError> {
+    fn pipes(state: &Path) -> Result<(File, File, [OwnedHandle; 3]), PluginError> {
         let inherit = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: null_mut(),
@@ -1296,14 +1323,21 @@ mod windows {
         let mut parent_write = null_mut();
         let mut parent_read = null_mut();
         let mut child_out = null_mut();
-        if unsafe { CreatePipe(&mut child_in, &mut parent_write, &inherit, 0) } == 0
-            || unsafe { CreatePipe(&mut parent_read, &mut child_out, &inherit, 0) } == 0
-        {
+        if unsafe { CreatePipe(&mut child_in, &mut parent_write, &inherit, 0) } == 0 {
             return Err(io_error("plugin pipes"));
         }
-        unsafe {
-            SetHandleInformation(parent_write, HANDLE_FLAG_INHERIT, 0);
-            SetHandleInformation(parent_read, HANDLE_FLAG_INHERIT, 0);
+        // 每个已创建的句柄立即交给唯一所有者，后续任何失败都能自动关闭。
+        let child_in = unsafe { OwnedHandle::from_raw_handle(child_in) };
+        let stdin = unsafe { File::from_raw_handle(parent_write) };
+        if unsafe { CreatePipe(&mut parent_read, &mut child_out, &inherit, 0) } == 0 {
+            return Err(io_error("plugin pipes"));
+        }
+        let child_out = unsafe { OwnedHandle::from_raw_handle(child_out) };
+        let stdout = unsafe { File::from_raw_handle(parent_read) };
+        if unsafe { SetHandleInformation(parent_write, HANDLE_FLAG_INHERIT, 0) } == 0
+            || unsafe { SetHandleInformation(parent_read, HANDLE_FLAG_INHERIT, 0) } == 0
+        {
+            return Err(io_error("parent pipe flags"));
         }
         let log = wide(state.join("stderr.log").as_os_str());
         let child_err = unsafe {
@@ -1320,13 +1354,8 @@ mod windows {
         if child_err.is_null() || child_err == (-1isize as HANDLE) {
             return Err(io_error("plugin stderr"));
         }
-        Ok((
-            unsafe { File::from_raw_handle(parent_write) },
-            unsafe { File::from_raw_handle(parent_read) },
-            child_in,
-            child_out,
-            child_err,
-        ))
+        let child_err = unsafe { OwnedHandle::from_raw_handle(child_err) };
+        Ok((stdin, stdout, [child_in, child_out, child_err]))
     }
 
     fn wide(value: &OsStr) -> Vec<u16> {
@@ -1362,6 +1391,21 @@ mod windows {
 
         use super::*;
         use crate::platform::path_security;
+
+        #[test]
+        fn existing_appcontainer_profile_remains_owned_by_its_creator() {
+            let (name, sid) = container_profile().unwrap();
+            let owner = Profile {
+                name,
+                sid,
+                granted: Vec::new(),
+            };
+            for _ in 0..2 {
+                let err = create_profile(owner.name.clone()).unwrap_err();
+                assert_eq!(err.code(), "isolation_unavailable");
+                assert!(err.detail().contains("0x800700b7"), "{err}");
+            }
+        }
 
         fn scratch_dir() -> PathBuf {
             static NEXT: AtomicU64 = AtomicU64::new(0);

@@ -4,7 +4,7 @@
 
 WinStrata is a modular, local-first Windows system observability platform. It is designed to trace system changes, analyze software lifecycles, and inspect network activity on Windows 10 and Windows 11 x64.
 
-The project is at the design and engineering foundation stage. PR 000 established the scope, standards, and ordered development plan. A runnable development build will be delivered after the [acceptance plan](docs/roadmap/ACCEPTANCE.md) is met.
+Core, the official desktop GUI and 15 official plugin implementations are in the workspace. The [engineering record](docs/records/STATUS.md#phase-2-review) tracks Phase 2 acceptance and remaining Windows validation. The development release follows the [acceptance plan](docs/roadmap/ACCEPTANCE.md).
 
 - [Documentation index](docs/INDEX.md)
 - [Development toolchain](docs/architecture/DEVELOPMENT_TOOLCHAIN.md)

@@ -38,12 +38,14 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-025 | 已解决 | [StrataStorage](modules/strata-storage.md#err-025) |
 | ERR-026 | 已解决 | [Core](modules/core.md#err-026) |
 | ERR-027 | 已解决 | [Desktop](modules/desktop.md#err-027) |
-| ERR-028 | 未解决 | [Core](modules/core.md#err-028) |
+| ERR-028 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-028) |
 | ERR-029 | 已解决 | [Core](modules/core.md#err-029) |
 | ERR-030 | 已解决 | [网络插件](modules/strata-net.md#err-030) |
 | ERR-031 | 已解决 | [Core](modules/core.md#err-031) |
 | ERR-032 | 已解决 | [Desktop](modules/desktop.md#err-032) |
 | ERR-033 | 已解决 | [Desktop](modules/desktop.md#err-033) |
+| ERR-034 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-034) |
+| ERR-035 | Win11 已修复，候选回归待核验 | [Core](modules/core.md#err-035) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) 记录了 [ERR-025](modules/strata-storage.md#err-025)，只对头 `2b4a20271a626607cdff60f1b97db62de930cda7` 和 Windows 作业 140822369803 解决。[OI-058](OPEN_ITEMS.md#oi-058) 只对同一个头和同一个作业关闭。作业 140803723177 不关闭它。更后的头不沿用这两次关闭。`plugins/strata-script` 的 [ERR-024](modules/strata-script.md#err-024) 已对头 `a4f2edd6efd32a504723664f037677f294279592` 的 Windows 复测解决，作业 140790098053。[ERR-022](modules/strata-script.md#err-022) 保持已解决。Windows AppContainer 缺口是 [OI-045](OPEN_ITEMS.md#oi-045)，不是错误。[ERR-020](modules/strata-services.md#err-020) 和 [ERR-021](modules/strata-services.md#err-021) 属于 `strata.services`。
 
@@ -55,7 +57,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 
 计划 031 的模块登记在[网络插件](modules/strata-net.md)，其中记录的 [ERR-030](modules/strata-net.md#err-030) 已在头 `fc75e7e80abd5602e222fc4a7738536ccd759b3b` 的 Linux 作业 `141355286531` 与 Windows 作业 `141355286845` 解决。[OI-017](OPEN_ITEMS.md#oi-017)、[OI-025](OPEN_ITEMS.md#oi-025)、[OI-034](OPEN_ITEMS.md#oi-034) 与 [E2E-04](OPEN_ITEMS.md#e2e-04) 记录未完成验证与设计待决事项，不是错误编号。
 
-计划 032 的模块登记在[磁盘插件](modules/strata-disk.md)。截至提交，本模块自身无未解决缺陷；在 PR 032 Windows 集成测试期间发现的 Windows `Anchor::open_child` `PrivateAccess` 悬垂指针问题已作为 [ERR-031](modules/core.md#err-031) 在 Core 修复并闭环。在 [ERR-021](modules/strata-services.md#err-021) 获 `windows-2022` CI（`main` 作业 `141358973597` 与 PR #43 作业 `141382471227`）确认解决后，仓库内目前仅剩 [ERR-028](modules/core.md#err-028) 1 项未解决已确认错误，详见[待所有者确认、缺失项与错误汇总登记](OWNER_CONFIRMATIONS.md#section-2)。
+计划 032 的模块登记在[磁盘插件](modules/strata-disk.md)。截至提交，本模块自身无未解决缺陷；在 PR 032 Windows 集成测试期间发现的 Windows `Anchor::open_child` `PrivateAccess` 悬垂指针问题已作为 [ERR-031](modules/core.md#err-031) 在 Core 修复并闭环。计划 058 后续的 Windows 复验见 [Core 登记](modules/core.md#err-028)。
 
 ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进程退出失败。ERR-013 是同一次缺陷。计划 052 是指定的修复，已合并为 `004974215e239f96160b47d3eef40a84c316e802`。该提交的 Windows 工作区检查通过。计划 051 不实现这项修复。
 
