@@ -63,6 +63,7 @@ This section records the actual Windows and Linux platform-specific implementati
 - **Linux / Unix-only (`[target.'cfg(target_os = "linux")'.dependencies]` or `cfg(unix)`)**: `libc = "=0.2.191"` in `core` (`linux`), `kernel` (`linux`), `services` (`linux`), `plugins/strata-disk` (`linux`), `plugins/strata-net` (`linux`), `plugins/strata-pulse` (`linux`), `apps/desktop` (`unix`), `plugins/strata-script` (`unix`), and `plugins/strata-startup` (`unix`); dynamic `libcrypto.so.3` in `core/src/crypto/openssl.rs` (`linux`).
 - Plan 058 moved the runtime tests’ `libc` dependency into the Unix target section. Its Windows tests use the existing pinned `windows-sys` as a Windows-only dev dependency. Core enables the existing Win32 GDI and StationsAndDesktops bindings on Windows.
 - Plan 033 adds the approved target-specific windows-sys WinTrust, Catalog and SIP bindings and Linux-only libc to the native plugin. Core reuses CNG on Windows and libcrypto.so.3 on Linux. AG-65 read revision fc2ee948d8517b72675596541c1a6c54dcabdf52.
+- For the owner-approved shared storage repair, the developer reread this standard at 9de092678c1e6e8af85661147d35045e0c08e0ed. The workspace uses the existing OS file-lock primitive on both targets. Windows retains the anchored directory handle and Linux duplicates its directory descriptor. Both compare their native journal file identity. [ERR-039](../records/modules/core.md#err-039).
 
 ---
 

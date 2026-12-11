@@ -1218,7 +1218,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: PL-22 and [REQ-07.03](../roadmap/REQUIREMENTS.md).
 - Source PR: Plan 033 preparation following 058.
-- Current state: Implemented and tested through the enabled native plugin on Windows 11 build 26200. Candidate runs and environment coverage are recorded in [StrataTrust](../architecture/TRUST.md).
+- Current state: Eight Windows 11 host tests passed through the enabled native plugin, including long authorized paths, concurrent history and vault locking. Hosted and local evidence is recorded in [033 implementation](STATUS.md#pr-033-implementation).
 - Reason it is incomplete: The owner has no local Windows 10 x64 machine. Run the same host tests in the client matrix under [OI-001](#oi-001).
 - Responsible PR: 033 for plugin behavior. E2E-03 and E2E-09 have separate downstream owners.
 - Handoff owner: repository owner zemeng5208 and the plan 033 developer.

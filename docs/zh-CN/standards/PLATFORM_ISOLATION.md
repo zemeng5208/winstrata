@@ -63,6 +63,7 @@
 - **仅 Linux / Unix 依赖（`[target.'cfg(target_os = "linux")'.dependencies]` 或 `cfg(unix)`）**：`libc = "=0.2.191"`，分布于 `core`（`linux`）、`kernel`（`linux`）、`services`（`linux`）、`plugins/strata-disk`（`linux`）、`plugins/strata-net`（`linux`）、`plugins/strata-pulse`（`linux`）、`apps/desktop`（`unix`）、`plugins/strata-script`（`unix`）、`plugins/strata-startup`（`unix`）；以及 `core/src/crypto/openssl.rs` 动态链接 `libcrypto.so.3`（`linux`）。
 - 058 将运行时测试用的 `libc` 调整到 Unix 目标的开发依赖。其 Windows 测试采用现有锁定版本的 `windows-sys`，仅作为 Windows 开发依赖。Core 在 Windows 上启用现有 Win32 GDI 和 StationsAndDesktops 绑定。
 - 计划 033 按目标使用已批准的 windows-sys WinTrust、Catalog、SIP 绑定与仅 Linux 使用的 libc。Core 复用 Windows CNG 与 Linux libcrypto.so.3。AG-65 主动阅读版本为 fc2ee948d8517b72675596541c1a6c54dcabdf52。
+- 所有者批准共享存储修复后，开发者主动重读本标准修订 9de092678c1e6e8af85661147d35045e0c08e0ed。两个目标均复用现有系统文件锁。Windows 保持固定目录句柄，Linux 复制目录描述符，各自按平台文件标识检查日志。[ERR-039](../records/modules/core.md#err-039)。
 
 ---
 

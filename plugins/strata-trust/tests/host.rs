@@ -72,6 +72,9 @@ fn begin(host: &mut PluginHost, path: &Path) -> Result<u64, PluginError> {
 }
 fn inspect(host: &mut PluginHost, path: &Path) -> Result<Value, PluginError> {
     let job = begin(host, path)?;
+    finish(host, path, job)
+}
+fn finish(host: &mut PluginHost, path: &Path, job: u64) -> Result<Value, PluginError> {
     let limit = Instant::now() + Duration::from_secs(45);
     loop {
         let report = call(host, json!({"op":"poll","path":path,"job":job}))?;
@@ -171,6 +174,129 @@ fn scoped_updates_survive_a_host_restart_and_disable_releases_active_work() {
         host.uninstall(PLUGIN).unwrap_err().code(),
         "builtin_retained"
     );
+}
+
+#[test]
+fn long_unicode_paths_use_the_same_permission_checks_and_history() {
+    let temp = TestDir::new();
+    let (_core, mut host) = temp.host();
+    let mut directory = temp.chosen();
+    for n in 0..12 {
+        directory.push(format!("{}-{n}", "本地签名核验".repeat(6)));
+    }
+    fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("sample.bin");
+    fs::write(&file, b"local").unwrap();
+    let report = inspect(&mut host, &file).unwrap();
+    assert_eq!(report["state"], "complete");
+    assert_eq!(inspect(&mut host, &file).unwrap()["hash_reused"], true);
+    host.set_collection_scope(CollectionScope::default())
+        .unwrap();
+    assert_eq!(
+        begin(&mut host, &file).unwrap_err().code(),
+        "permission_denied"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_late_report_does_not_overwrite_a_newer_observation() {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = TestDir::new();
+    let (mut core, mut first_host) = temp.host();
+    let mut second_host = core.open_plugins(&runtime()).unwrap();
+    second_host.start(PLUGIN).unwrap();
+    let path = temp.chosen().join("updated.bin");
+    fs::write(&path, b"first").unwrap();
+    let first = begin(&mut first_host, &path).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        match fs::OpenOptions::new().write(true).share_mode(0).open(&path) {
+            Ok(mut writer) => {
+                writer.write_all(b"second").unwrap();
+                break;
+            }
+            Err(error) if error.raw_os_error() == Some(32) && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(5))
+            }
+            Err(error) => panic!("cannot update completed inspection fixture: {error}"),
+        }
+    }
+    let newest = inspect(&mut second_host, &path).unwrap();
+    assert_eq!(newest["difference"]["kind"], "baseline_missing");
+    let late = finish(&mut first_host, &path, first).unwrap();
+    assert_ne!(newest["sha256"], late["sha256"]);
+    assert_eq!(late["difference"]["kind"], "superseded");
+    let again = inspect(&mut first_host, &path).unwrap();
+    assert_eq!(again["difference"]["kind"], "unchanged");
+    assert_eq!(again["difference"]["before"]["sha256"], newest["sha256"]);
+}
+
+#[test]
+fn encrypted_history_respects_locking_and_resumes_after_unlock() {
+    let temp = TestDir::new();
+    let (mut core, mut plain_host) = temp.host();
+    let password = "trust-test-workspace-key";
+    let path = temp.chosen().join("sealed.bin");
+    fs::write(&path, b"local encrypted history").unwrap();
+    core.enable_encryption(password, 0).unwrap();
+    assert_eq!(begin(&mut plain_host, &path).unwrap_err().code(), "locked");
+    drop(plain_host);
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    host.start(PLUGIN).unwrap();
+    assert_eq!(
+        inspect(&mut host, &path).unwrap()["difference"]["kind"],
+        "baseline_missing"
+    );
+    core.lock().unwrap();
+    assert_eq!(begin(&mut host, &path).unwrap_err().code(), "locked");
+    core.unlock(password).unwrap();
+    assert_eq!(
+        inspect(&mut host, &path).unwrap()["difference"]["kind"],
+        "unchanged"
+    );
+}
+
+#[test]
+fn core_activity_and_plugin_history_share_the_current_commit_sequence() {
+    use winstrata_core::{Batch, Point};
+    use winstrata_protocols::Id;
+    let temp = TestDir::new();
+    let (mut core, mut host) = temp.host();
+    let mut store = core.open_hybrid().unwrap();
+    let file = temp.chosen().join("activity.txt");
+    fs::write(&file, b"observed").unwrap();
+    let report = inspect(&mut host, &file).unwrap();
+    assert_eq!(report["difference"]["kind"], "baseline_missing");
+    let mut activity = Batch::new();
+    activity
+        .append_metrics(
+            Id::new("test.activity").unwrap(),
+            vec![Point {
+                unix_ns: 1,
+                value: 7,
+            }],
+        )
+        .unwrap();
+    core.commit_hybrid(&mut store, activity).unwrap();
+    drop(store);
+    let store = core.open_hybrid().unwrap();
+    let series = store
+        .metrics(&Id::new("test.activity").unwrap(), 0, 2)
+        .unwrap();
+    assert_eq!(
+        series,
+        vec![Point {
+            unix_ns: 1,
+            value: 7
+        }]
+    );
+    assert_eq!(
+        inspect(&mut host, &file).unwrap()["difference"]["kind"],
+        "unchanged"
+    );
+    assert_eq!(core.open_hybrid().unwrap().commits(), store.commits());
 }
 
 #[cfg(windows)]
@@ -295,6 +421,15 @@ fn scope_revocation_cancels_a_pending_result_and_self_storage_stays_private() {
         begin(&mut host, &private).unwrap_err().code(),
         "permission_denied"
     );
+    let locator_file = temp.0.join("locator").join("WinStrata").join("location.json");
+    assert!(locator_file.is_file());
+    assert_eq!(
+        begin(&mut host, &locator_file).unwrap_err().code(),
+        "permission_denied"
+    );
+    let sibling = temp.0.join("workspace").join("sibling.bin");
+    fs::write(&sibling, b"sibling").unwrap();
+    assert_eq!(inspect(&mut host, &sibling).unwrap()["state"], "complete");
     host.set_collection_scope(CollectionScope::default())
         .unwrap();
     assert_eq!(

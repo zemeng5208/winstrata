@@ -5,7 +5,7 @@ mod windows;
 use std::collections::VecDeque;
 use std::fs;
 use std::io::{self, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -31,11 +31,13 @@ struct Session {
     serial: u64,
     paused: bool,
     job: Option<Job>,
+    staged_path: Option<String>,
     cache: VecDeque<(PathBuf, Cached)>,
 }
 
 impl Session {
     fn cancel(&mut self) {
+        self.staged_path = None;
         if let Some(job) = &self.job {
             job.stop.store(true, Ordering::Release);
         }
@@ -51,7 +53,22 @@ impl Session {
             self.cancel();
             return Ok("cancelled".into());
         }
-        if action == "inspect" {
+        if action == "path_start" {
+            self.staged_path = Some(String::new());
+            return Ok("ok".into());
+        }
+        if action == "path_part" {
+            let part = v["text"].as_str().ok_or(Failure("invalid_input"))?;
+            let path = self.staged_path.as_mut().ok_or(Failure("invalid_input"))?;
+            if part.is_empty() || path.len() + part.len() > 128 * 1024 {
+                self.staged_path = None;
+                return Err(Failure("invalid_input"));
+            }
+            path.push_str(part);
+            return Ok("ok".into());
+        }
+        if matches!(action, "inspect" | "inspect_staged") {
+            let staged = self.staged_path.take();
             if self
                 .job
                 .as_ref()
@@ -59,7 +76,12 @@ impl Session {
             {
                 return Err(Failure("busy"));
             }
-            let path = PathBuf::from(v["path"].as_str().ok_or(Failure("invalid_input"))?);
+            let name = if action == "inspect" {
+                v["path"].as_str()
+            } else {
+                staged.as_deref()
+            };
+            let path = PathBuf::from(name.ok_or(Failure("invalid_input"))?);
             if !path.is_absolute() {
                 return Err(Failure("invalid_input"));
             }
@@ -93,9 +115,6 @@ impl Session {
             .filter(|j| Some(j.id) == v["job"].as_u64() && !j.stop.load(Ordering::Acquire))
             .ok_or(Failure("missing"))?;
         if action == "poll" {
-            if v["path"].as_str().map(Path::new) != Some(&job.path) {
-                return Err(Failure("permission_denied"));
-            }
             if let Some(task) = &job.task
                 && !task.is_finished()
             {

@@ -74,7 +74,7 @@ Verify real process, file, registry, environment, service, task, network, select
 
 | PR | Scope | Direct prerequisites | Acceptance evidence |
 |---|---|---|---|
-| <a id="pr-033"></a>033 | plugins/strata-trust | 018,021,028 | Verify actual signatures, certificates, integrity and origin. Keep hashes local and show unsigned status objectively. |
+| <a id="pr-033"></a>033 | plugins/strata-trust, Core host, shared storage | 018,021,028 | Verify actual signatures, certificates, integrity and origin. Keep hashes local and show unsigned status objectively. The owner approved shared commit/recovery repair in #47. [ERR-039](../records/modules/core.md#err-039). |
 | <a id="pr-034"></a>034 | plugins/strata-dependency | 018,021,022,033 | Trace real DLL, runtime and shared dependencies, conflicts, and ownership evidence. |
 | <a id="pr-035"></a>035 | plugins/strata-apps | 019,020,021,022,023,032,033,034 | Install, run, update and uninstall real software. Check manual sessions, reconstructed history, remnants and size attribution. |
 | <a id="pr-036"></a>036 | plugins/strata-update | 021,022,035 | Observe Windows updates, features, drivers, errors and related changes read-only. |

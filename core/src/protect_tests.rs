@@ -183,6 +183,48 @@ const PASSWORD: &str = "pw-013-visible-secret";
 const TOKEN: &str = "token-013-plaintext";
 
 #[test]
+fn a_handle_from_a_previous_session_cannot_append_after_key_rotation() {
+    let temp = Scratch::new();
+    let (mut owner, _, locator) = workspace(&temp);
+    owner.enable_encryption(PASSWORD, 0).unwrap();
+    let mut old = owner.open_hybrid().unwrap();
+    drop(owner);
+    let mut owner = Core::open_at(&locator, None).unwrap();
+    owner.unlock(PASSWORD).unwrap();
+    let mut active = owner.open_hybrid().unwrap();
+    owner.rotate_keys(&mut active, PASSWORD).unwrap();
+    // 空工作区也必须识别旧密钥；此时还没有可供试解密的记录。
+    assert!(vault::is_locked(
+        &owner
+            .commit_hybrid(&mut old, sample_batch("stale", 1))
+            .unwrap_err()
+    ));
+    owner
+        .commit_hybrid(&mut active, sample_batch("current", 1))
+        .unwrap();
+    assert!(vault::is_locked(
+        &owner
+            .commit_hybrid(&mut old, sample_batch("stale", 2))
+            .unwrap_err()
+    ));
+    let mut new_record = Batch::new();
+    new_record
+        .put_object(object("second", "restored-session"))
+        .unwrap();
+    owner.commit_hybrid(&mut active, new_record).unwrap();
+    let reopened = owner.open_hybrid().unwrap();
+    assert_eq!(reopened.commits(), 2);
+    assert_eq!(
+        reopened.get_object(&id("obj-1")).unwrap().unwrap().body["token"],
+        "current"
+    );
+    assert_eq!(
+        reopened.get_object(&id("second")).unwrap().unwrap().body["token"],
+        "restored-session"
+    );
+}
+
+#[test]
 fn encryption_hides_records_and_locking_keeps_monitoring_writes() {
     let temp = Scratch::new();
     let (mut core, root, locator) = workspace(&temp);

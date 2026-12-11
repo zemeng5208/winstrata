@@ -87,3 +87,5 @@ The [global error register](ERRORS.md) preserves the historical results for ERR-
 2. Any resolved architectural decision (`OI-022`..`OI-027`, `OI-038`) or closed environment check (`OI-001`..`OI-004`, `OI-063`) is recorded as an explicit P0 decision and updated in both languages of [OPEN_ITEMS.md](OPEN_ITEMS.md), [ERRORS.md](ERRORS.md), [STATUS.md](STATUS.md), and this summary.
 
 On December 11 the owner confirmed cf95c28 and merged [#46](https://github.com/zemeng5208/winstrata/pull/46) at 7652bdf, then authorized 033 implementation after the [OI-064 retest](OPEN_ITEMS.md#oi-064).
+
+On December 11 the owner explicitly approved repairing and regression-testing the shared hybrid commit and recovery paths in PR #47 after an acknowledged metric disappeared on reopen. Plan 033 includes the Core, vault and backup interactions needed to preserve plugin and Core commits. The owner retains merge authority. [ERR-039](modules/core.md#err-039).

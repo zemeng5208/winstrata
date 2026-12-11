@@ -87,3 +87,5 @@
 2. 您后续逐条确认 `OI-022`–`OI-027`、`OI-038` 或提供提权/Windows 10 测试条件后，按 [AG-60](../AGENTS.md#ag-60) 与 [AG-62](../AGENTS.md#ag-62) 将明确裁决写入 [OPEN_ITEMS.md](OPEN_ITEMS.md)、[STATUS.md](STATUS.md) 与本文件即可。
 
 12 月 11 日，所有者确认 cf95c28 并将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，批准在 [OI-064 实测](OPEN_ITEMS.md#oi-064) 后推进 033 实现。
+
+12 月 11 日，在已确认提交的指标重开后丢失的复现基础上，所有者明确批准在 #47 内修复共享混合存储提交、恢复并做回归。033 涵盖保障插件和 Core 提交一致性所需的 Core、保险库及备份交互。由所有者确认并合并。[ERR-039](modules/core.md#err-039)。

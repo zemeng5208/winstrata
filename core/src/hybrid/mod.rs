@@ -46,6 +46,36 @@ const DIRS: [&str; 6] = [
     "indexes",
 ];
 const JOURNAL: &str = "journal.wsj";
+pub(crate) const WRITER_LOCK: &str = "hybrid.lock";
+
+// 锁由操作系统跨进程持有。等待有界，争用时保留工作区状态供重试。
+pub(crate) fn writer_lock(user: &Anchor) -> io::Result<File> {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match files::lock(user, WRITER_LOCK) {
+            Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            other => return other,
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct JournalRevision {
+    file: (u64, u128),
+    bytes: u64,
+}
+
+impl JournalRevision {
+    fn read(file: &File) -> io::Result<Self> {
+        Ok(Self {
+            file: crate::file_identity(file)?.0,
+            bytes: file.metadata()?.len(),
+        })
+    }
+}
 const MAX_POINTS: usize = 8_192;
 const MAX_ENTRIES: usize = 8_192;
 const MAX_PATH: usize = 4_096;
@@ -433,6 +463,8 @@ struct Buf {
 }
 
 pub struct Hybrid {
+    user: Anchor,
+    revision: Option<JournalRevision>,
     dirs: [Anchor; 6],
     segment_bytes: u32,
     index: Index,
@@ -484,11 +516,16 @@ impl Hybrid {
             .is_some_and(|current| current.same_as(seal))
     }
 
-    pub(crate) fn rotate_dek(&mut self, mut next: [u8; 32]) -> io::Result<()> {
+    // 外层 Core 在重写分段、发布保险库和可能的回滚期间持续持有写锁。
+    pub(crate) fn rotate_dek_locked(&mut self, mut next: [u8; 32]) -> io::Result<()> {
         let Some(seal) = self.seal.clone() else {
             crypto_wipe(&mut next);
             return Err(input("encryption is not enabled"));
         };
+        if let Err(error) = self.refresh_locked() {
+            crypto_wipe(&mut next);
+            return Err(error);
+        }
         let mut previous = match seal.export_dek() {
             Ok(key) => key,
             Err(error) => {
@@ -508,6 +545,7 @@ impl Hybrid {
         crypto_wipe(&mut next);
         let path = self.dirs[INDEXES as usize].io_path().join(JOURNAL);
         let file = open_existing(&path, true)?;
+        self.revision = None;
         let (segment_bytes, recovery, index) =
             recover(&self.dirs, file, Some(self.segment_bytes), Some(&seal))?;
         if segment_bytes != self.segment_bytes {
@@ -516,14 +554,64 @@ impl Hybrid {
         self.segment_bytes = segment_bytes;
         self.recovery = recovery;
         self.index = index;
+        self.revision = Some(JournalRevision::read(&open_existing(&path, false)?)?);
         Ok(())
     }
 
     pub fn commit(&mut self, batch: Batch) -> io::Result<u64> {
+        let _writer = self.current_writer()?;
+        self.commit_locked(batch)
+    }
+
+    fn current_writer(&mut self) -> io::Result<File> {
+        let lock = writer_lock(&self.user)?;
+        self.refresh_locked()?;
+        Ok(lock)
+    }
+
+    fn refresh_locked(&mut self) -> io::Result<()> {
+        vault::check_generation(&self.user, self.seal.as_ref())?;
+        let path = self.dirs[INDEXES as usize].io_path().join(JOURNAL);
+        let journal = open_existing(&path, true)?;
+        let revision = JournalRevision::read(&journal)?;
+        if self.revision.as_ref() != Some(&revision) {
+            let (_, recovery, index) = recover(
+                &self.dirs,
+                journal,
+                Some(self.segment_bytes),
+                self.seal.as_ref(),
+            )?;
+            self.index = index;
+            self.recovery = recovery;
+            self.revision = Some(JournalRevision::read(&open_existing(&path, false)?)?);
+        }
+        Ok(())
+    }
+
+    /// 在同一个写入事务中读取已提交的对象并决定是否更新。
+    pub(crate) fn update_object<T>(
+        &mut self,
+        id: &Id,
+        change: impl FnOnce(Option<ObjectRecord>) -> io::Result<(Option<ObjectRecord>, T)>,
+    ) -> io::Result<T> {
+        let _writer = self.current_writer()?;
+        let (next, result) = change(self.get_object(id)?)?;
+        if let Some(next) = next {
+            let mut batch = Batch::new();
+            batch.put_object(next)?;
+            self.commit_locked(batch)?;
+        }
+        Ok(result)
+    }
+
+    fn commit_locked(&mut self, batch: Batch) -> io::Result<u64> {
         // 锁定只挡住读取。监视写入仍使用进程内的数据密钥，并且不刷新自动锁定计时。
         self.maintaining = true;
         let result = self.commit_while_maintaining(batch);
         self.maintaining = false;
+        if result.is_err() {
+            self.revision = None;
+        }
         result
     }
 
@@ -589,20 +677,22 @@ impl Hybrid {
         if let Err(error) = (|| {
             for buf in &bufs {
                 write_buf(&self.dirs[buf.category as usize], buf)?;
+                written.push(buf);
                 if buf.new_file {
                     sync_dir(&self.dirs[buf.category as usize])?;
                 }
-                written.push(buf);
             }
-            append_journal(&self.dirs[INDEXES as usize], &framed)?;
-            sync_dir(&self.dirs[INDEXES as usize])?;
-            Ok(())
+            // 日志目录项在创建时已持久化。追加并同步成功后即提交，不能再回滚已发布的分段。
+            append_journal(&self.dirs[INDEXES as usize], &framed)
         })() {
             rollback(&self.dirs, &written);
             return Err(error);
         }
         self.index = updated;
         self.recovery.commits = self.index.commit;
+        if let Some(revision) = &mut self.revision {
+            revision.bytes += framed.len() as u64;
+        }
         Ok(self.index.commit)
     }
 
@@ -611,6 +701,11 @@ impl Hybrid {
     /// 只接受五类数据分段。索引目录和日志文件不在这里删除。调用先写日志并同步，再删文件。
     pub fn drop_segments(&mut self, segments: &[(u8, u32)]) -> io::Result<u64> {
         self.user_gate()?;
+        let approved_commit = self.index.commit;
+        let _writer = self.current_writer()?;
+        if self.index.commit != approved_commit {
+            return Err(input("storage changed since the cleanup selection"));
+        }
         if segments.is_empty() || segments.len() > 64 {
             return Err(input("drop one to 64 whole segments"));
         }
@@ -649,7 +744,7 @@ impl Hybrid {
         updated.apply_drop(&record.drops, &record.dropped_objects)?;
         updated.commit = record.seq;
         append_journal(&self.dirs[INDEXES as usize], &framed)?;
-        sync_dir(&self.dirs[INDEXES as usize])?;
+        self.revision = None;
         self.index = updated;
         for &(category, segment) in segments {
             let path = segment_path(&self.dirs[category as usize], segment);
@@ -994,6 +1089,17 @@ impl Hybrid {
     }
 
     fn open_with(user: &Anchor, requested: Option<u32>, seal: Option<Seal>) -> io::Result<Self> {
+        let _writer = writer_lock(user)?;
+        Self::open_locked(user, requested, seal)
+    }
+
+    // 调用者在读取或修复日志期间持有同一用户工作区的 writer_lock。
+    pub(crate) fn open_locked(
+        user: &Anchor,
+        requested: Option<u32>,
+        seal: Option<Seal>,
+    ) -> io::Result<Self> {
+        vault::check_generation(user, seal.as_ref())?;
         let data = user.child(std::ffi::OsStr::new("data"), true, true)?;
         let dirs = [
             data.child(std::ffi::OsStr::new(DIRS[0]), true, true)?,
@@ -1018,6 +1124,8 @@ impl Hybrid {
             Err(error) => return Err(error),
         };
         Ok(Self {
+            user: user.duplicate()?,
+            revision: Some(JournalRevision::read(&open_existing(&path, false)?)?),
             dirs,
             segment_bytes,
             index,
@@ -1238,7 +1346,7 @@ pub(crate) fn suspends(error: &io::Error) -> bool {
     }
     !matches!(
         error.kind(),
-        ErrorKind::InvalidInput | ErrorKind::InvalidData
+        ErrorKind::InvalidInput | ErrorKind::InvalidData | ErrorKind::WouldBlock
     )
 }
 
@@ -1486,7 +1594,15 @@ fn recover(
                 applied = end;
                 break;
             }
-            Err(_) => end -= 1,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::InvalidData | ErrorKind::UnexpectedEof | ErrorKind::NotFound
+                ) =>
+            {
+                end -= 1
+            }
+            Err(e) => return Err(e),
         }
     }
     let rolled_back = (frames.len() - applied) as u64;
@@ -1531,7 +1647,7 @@ fn replay_prefix(
         if record.seq != index.commit + 1 {
             return Err(invalid("commit sequence is not contiguous"));
         }
-        let mut updated = index.clone();
+        let updated = &mut index;
         for &(category, segment, len) in &record.waters {
             if category >= 6 {
                 return Err(invalid("commit names an unknown segment"));
@@ -1552,14 +1668,6 @@ fn replay_prefix(
             let dropped = drops.contains(&(ref_.category, ref_.segment));
             match read_ref(&dirs[ref_.category as usize], ref_) {
                 Ok(stored) => {
-                    let plain = vault::decode_record(
-                        seal,
-                        ref_.category,
-                        ref_.segment,
-                        ref_.offset,
-                        &stored,
-                        true,
-                    )?;
                     let water = record
                         .waters
                         .iter()
@@ -1576,9 +1684,19 @@ fn replay_prefix(
                     {
                         return Err(invalid("commit reference does not match its payload"));
                     }
+                    // 存储字节已通过日志的 CRC。缺少正确密钥不能作为截断健康提交的依据。
+                    let plain = vault::decode_record(
+                        seal,
+                        ref_.category,
+                        ref_.segment,
+                        ref_.offset,
+                        &stored,
+                        false,
+                    )
+                    .map_err(|e| io::Error::new(ErrorKind::PermissionDenied, e))?;
                     updated.apply(ref_, &plain)?;
                 }
-                Err(_) if dropped => {}
+                Err(e) if dropped && e.kind() == ErrorKind::NotFound => {}
                 Err(error) => return Err(error),
             }
         }
@@ -1592,7 +1710,6 @@ fn replay_prefix(
             updated.apply_drop(&record.drops, &record.dropped_objects)?;
         }
         updated.commit = record.seq;
-        index = updated;
     }
     Ok(index)
 }
@@ -2034,16 +2151,16 @@ fn next_segment(water: &BTreeMap<(u8, u32), u64>, bufs: &[Buf], category: u8) ->
 
 fn write_buf(dir: &Anchor, buf: &Buf) -> io::Result<()> {
     let path = segment_path(dir, buf.segment);
+    let mut file = if buf.new_file {
+        create_private(&path)?
+    } else {
+        let file = open_existing(&path, true)?;
+        if file.metadata()?.len() != buf.start {
+            return Err(invalid("segment length changed"));
+        }
+        file
+    };
     let result = (|| {
-        let mut file = if buf.new_file {
-            create_private(&path)?
-        } else {
-            let file = open_existing(&path, true)?;
-            if file.metadata()?.len() != buf.start {
-                return Err(invalid("segment length changed"));
-            }
-            file
-        };
         file.seek(SeekFrom::Start(buf.start))?;
         file.write_all(&buf.bytes)?;
         file.sync_all()?;
@@ -2051,8 +2168,9 @@ fn write_buf(dir: &Anchor, buf: &Buf) -> io::Result<()> {
     })();
     if result.is_err() {
         if buf.new_file {
+            drop(file);
             let _ = fs::remove_file(&path);
-        } else if let Ok(file) = open_existing(&path, true) {
+        } else {
             let _ = file.set_len(buf.start);
             let _ = file.sync_all();
         }

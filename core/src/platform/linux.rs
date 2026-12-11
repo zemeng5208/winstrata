@@ -15,6 +15,10 @@ pub(crate) struct Anchor {
 }
 
 impl Anchor {
+    pub(crate) fn duplicate(&self) -> io::Result<Self> {
+        Ok(Self::from_directory(self.directory.try_clone()?))
+    }
+
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         Self::walk(path, false)
     }

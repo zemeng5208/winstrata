@@ -57,7 +57,7 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 056 | 已合并 | 所有者已将 [GitHub PR #44](https://github.com/zemeng5208/winstrata/pull/44)（`27dc3a5b3d7bb7134ca9ca805eaa712f52b513e9`）合并入 `main`（`7be379a8245d77e448cc6e2b0f1304e602e9e254`）；合并后 `main` [WinStrata CI 46851485654](https://github.com/zemeng5208/winstrata/actions/runs/46851485654) 与 [WinStrata merge policy 46851485651](https://github.com/zemeng5208/winstrata/actions/runs/46851485651) 全部通过（[OI-023](OPEN_ITEMS.md#oi-023) 已关闭，[ERR-032](modules/desktop.md#err-032) 已解决）。 |
 | PR 057 | 已合并 | 所有者合并了 [#45](https://github.com/zemeng5208/winstrata/pull/45) 于 2026-12-08 (`8bdba929481beb9e7f90d1221e7cc4e825292373`). 合并文件树与送审头 `7ba65de` 一致。Linux、Windows、工作区及合并策略检查均已通过。 [CI](https://github.com/zemeng5208/winstrata/actions/runs/48062237841) · [Policy](https://github.com/zemeng5208/winstrata/actions/runs/48062237988) |
 | PR 058 | 已合并 | 所有者将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，main 两个平台作业通过。[自动门禁已验证](OPEN_ITEMS.md#oi-064)。 |
-| PR 033 | 已实现，正在验证 | 通过原生插件宿主按需核验本机签名、完整性和更新前后证据。[StrataTrust](../architecture/TRUST.md) · [OI-065](OPEN_ITEMS.md#oi-065)。 |
+| PR 033 | 已实现，进入所有者评审流程 | 已在 Windows 11 验证原生核验与共享存储修复。当前候选见 [PR #47 检查](https://github.com/zemeng5208/winstrata/pull/47/checks)。[StrataTrust](../architecture/TRUST.md) · [OI-065](OPEN_ITEMS.md#oi-065)。 |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
 
@@ -602,3 +602,11 @@ Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fa
 在 Windows 11 26200 上通过 WinVerifyTrust 检查真实样本，仅使用本机 URL 缓存，本轮关闭吊销检查。已安装的 Python 程序签名有效，发布者为 Python Software Foundation，证书链含四张证书。在测试副本中改动一处文本后，签名校验返回 TRUST_E_BAD_DIGEST（0x80096010），本机 SHA-256 随之改变。工作区内的未签名程序返回 TRUST_E_NOSIGNATURE（0x800B0100）。从测试自建的 Zone.Identifier 数据流读取到 ZoneId=3。临时样本已清理，文件和哈希均保留在本机。这些结果验证了 PL-22 所需的三类输入。目录签名、离线吊销证据、插件生命周期、来源关联及更新前后对比仍需在 033 验证。[WinTrust 标志说明](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)。
 
 在衔接 058 的 033 准备分支中，另以普通用户核验本机 Windows 签名目录。cmd.exe 的嵌入检查返回 TRUST_E_NOSIGNATURE，通过 WinTrust 对打开文件的目录成员验证成功，发布者为 Microsoft Windows，证书链含三张证书。工作区未签名程序在 SHA-256 和 SHA-1 目录中均无成员记录。已主动重读 AG-65，文档修订为 fc2ee948d8517b72675596541c1a6c54dcabdf52。插件实现见 [OI-065](OPEN_ITEMS.md#oi-065)。[033 验收条件](../architecture/TRUST.md)。
+
+<a id="pr-033-implementation"></a>
+
+### 计划 033 实现与共享写入回归
+
+首轮实现 9de0926 已通过[双平台候选检查](https://github.com/zemeng5208/winstrata/actions/runs/48740784777)。随后在本机扩大验收，复现了 Core 指标重开丢失以及中文长路径被拒。所有者批准在 #47 内修复共享混合存储提交和恢复。依 AG-65 重读的平台标准修订为 9de092678c1e6e8af85661147d35045e0c08e0ed。真实宿主启用插件后可核验嵌入签名、目录签名、被改动及未签名文件，读取来源区域和原始文件事件，并按用户的保险库策略持久化更新前后证据。
+
+Windows 11 x64 26200 通过 8 项宿主、10 项混合存储、6 项加密备份、5 项语言运行时和 5 项生命周期测试。原 Core 句柄、四个并发写入端、两份真实核验结果逆序送达、中文长路径、加密数据及过期清理选择均有明确断言。已检查两个目标的生产依赖树。实际 Windows x64 插件导入 wintrust.dll、crypt32.dll 和 bcrypt.dll。[ERR-039](modules/core.md#err-039) · [ERR-040](modules/strata-trust.md#err-040) · [ERR-041](modules/core.md#err-041)。

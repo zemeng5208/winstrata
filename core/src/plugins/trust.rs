@@ -12,7 +12,7 @@ use winstrata_protocols::{Id, Permission, Record};
 
 use super::{PluginError, PluginHost};
 use crate::platform::Anchor;
-use crate::{Batch, Hybrid, ObjectRecord, drive_path, vault};
+use crate::{Hybrid, ObjectRecord, drive_path, vault};
 
 pub(super) const PLUGIN: &str = "strata.trust";
 pub(super) const PROGRAM: &str = "winstrata-strata-trust";
@@ -20,6 +20,7 @@ pub(super) const MANIFEST: &str = include_str!("../../../plugins/strata-trust/ma
 
 pub(crate) struct TrustStorage {
     pub(crate) user: Anchor,
+    pub(crate) locator: PathBuf,
     pub(crate) workspace: String,
     pub(crate) seal: Option<vault::Seal>,
     pub(crate) saved_scope: Option<crate::CollectionScope>,
@@ -181,7 +182,8 @@ impl PluginHost {
             return Err(denied());
         }
         let user = fs::canonicalize(self.trust_storage.user.io_path()).map_err(file_error)?;
-        let own = target.starts_with(user.parent().ok_or_else(denied)?);
+        let locator = fs::canonicalize(&self.trust_storage.locator).map_err(file_error)?;
+        let own = target.starts_with(&user) || target.starts_with(&locator);
         if !self.protect_observation(&json!({"event":"trust.inspect","kind":"ordinary","seq":0,"actor":if own {"self"}else{"other"}}).to_string())? {
             return Err(denied());
         }
@@ -192,7 +194,10 @@ impl PluginHost {
         let storage = &self.trust_storage;
         if crate::vault::exists(&storage.user)? {
             if !storage.seal.as_ref().is_some_and(|s| {
-                !s.is_locked() && s.workspace() == storage.workspace && s.user() == self.user
+                s.workspace() == storage.workspace
+                    && s.user() == self.user
+                    && crate::vault::check_generation(&storage.user, Some(s)).is_ok()
+                    && s.authorize_read().is_ok()
             }) {
                 return Err(PluginError::new(
                     "locked",
@@ -213,7 +218,10 @@ impl PluginHost {
         self.require_grant(caller, Permission::HistoryRead)?;
         self.require_grant(PLUGIN, Permission::HistoryRead)?;
         self.require_grant(PLUGIN, Permission::StoragePrivate)?;
-        if self.live.get(PLUGIN).is_some_and(|p| p.paused) {
+        if [caller, PLUGIN]
+            .iter()
+            .any(|id| self.live.get(*id).is_some_and(|p| p.paused))
+        {
             return Err(PluginError::new("paused", "trust inspection is paused"));
         }
         let request: Request = serde_json::from_str(payload)
@@ -243,11 +251,7 @@ impl PluginHost {
             }) {
                 return Err(PluginError::new("busy", "another inspection is active"));
             }
-            let raw = self.invoke_raw(
-                PLUGIN,
-                "trust.inspect",
-                &json!({"op":"inspect","path":target}).to_string(),
-            )?;
+            let raw = self.begin_trust(&target)?;
             let v: Value = serde_json::from_str(&raw).map_err(|_| invalid())?;
             let ticket = v["job"].as_u64().ok_or_else(invalid)?;
             self.trust_job = Some(Active {
@@ -272,7 +276,7 @@ impl PluginHost {
         let raw = match self.invoke_raw(
             PLUGIN,
             "trust.inspect",
-            &json!({"op":"poll","path":target,"job":job}).to_string(),
+            &json!({"op":"poll","job":job}).to_string(),
         ) {
             Ok(raw) => raw,
             Err(e) => {
@@ -280,10 +284,14 @@ impl PluginHost {
                 return Err(e);
             }
         };
-        let v: Value = serde_json::from_str(&raw).map_err(|_| invalid())?;
+        let v: Value = serde_json::from_str(&raw).map_err(|_| {
+            self.trust_job = None;
+            invalid()
+        })?;
         if v["state"] == "pending" {
             return Ok(raw);
         }
+        self.trust_job = None;
         let n = v["bytes"]
             .as_u64()
             .filter(|n| (1..=256 * 1024).contains(n))
@@ -301,31 +309,87 @@ impl PluginHost {
             text.push_str(&chunk);
         }
         let mut report: Value = serde_json::from_str(&text).map_err(|_| invalid())?;
+        self.trust_scope()?;
+        if self.trust_job.is_none() {
+            return Err(denied());
+        }
         let canonical = drive_path(&target);
         let observed = report["observed_unix_ns"]
             .as_str()
             .and_then(|s| s.parse::<i64>().ok())
             .ok_or_else(invalid)?;
         report["source_observation"] = self.trust_source(path, &canonical, observed);
-        self.save_trust_observation(&canonical, &mut report)?;
-        self.trust_job = None;
+        self.save_trust_observation(&canonical, observed, &mut report)?;
         Ok(report.to_string())
+    }
+
+    fn begin_trust(&mut self, target: &Path) -> Result<String, PluginError> {
+        let mut path = target.to_str().ok_or_else(invalid)?;
+        let request = json!({"op":"inspect","path":path}).to_string();
+        if request.len() <= 1024 {
+            return self.invoke_raw(PLUGIN, "trust.inspect", &request);
+        }
+        self.invoke_raw(PLUGIN, "trust.inspect", r#"{"op":"path_start"}"#)?;
+        while !path.is_empty() {
+            // JSON 对一个 ASCII 控制字符最多使用六个字节。每片仍满足 v1 的 1024 字节上限。
+            let (part, rest) = path.split_at(path.floor_char_boundary(160.min(path.len())));
+            self.invoke_raw(
+                PLUGIN,
+                "trust.inspect",
+                &json!({"op":"path_part","text":part}).to_string(),
+            )?;
+            path = rest;
+        }
+        self.invoke_raw(PLUGIN, "trust.inspect", r#"{"op":"inspect_staged"}"#)
     }
 
     fn trust_source(&self, path: &Path, canonical: &Path, observed: i64) -> Value {
         let Some(trace) = &self.trace else {
             return Value::Null;
         };
-        trace.query().into_iter().rev().find_map(|event| {
-            let Record::Observation{event_type,subject:Some(subject),process,..}=event.record else {return None;};
-            let subject=drive_path(Path::new(subject.id.as_str()));
-            if event.time.unix_ns.get()>observed || (subject!=path && subject!=canonical) {return None;}
-            if process.as_ref().is_some_and(|p|p.pid==std::process::id() || self.live.values().any(|l|l.pid()==p.pid)) {return None;}
-            Some(json!({"association":"observed_at_path","source":event.source,"sequence":event.sequence,"time":event.time,"event_type":event_type,"process":process}))
-        }).unwrap_or(Value::Null)
+        trace
+            .query()
+            .into_iter()
+            .rev()
+            .find_map(|event| {
+                let Record::Observation {
+                    event_type,
+                    subject: Some(subject),
+                    process,
+                    ..
+                } = event.record
+                else {
+                    return None;
+                };
+                let subject = drive_path(Path::new(subject.id.as_str()));
+                if event.time.unix_ns.get() > observed || (subject != path && subject != canonical)
+                {
+                    return None;
+                }
+                if process.as_ref().is_some_and(|process| {
+                    process.pid == std::process::id()
+                        || self.live.values().any(|live| live.pid() == process.pid)
+                }) {
+                    return None;
+                }
+                Some(json!({
+                    "association": "observed_at_path",
+                    "source": event.source,
+                    "sequence": event.sequence,
+                    "time": event.time,
+                    "event_type": event_type,
+                    "process": process
+                }))
+            })
+            .unwrap_or(Value::Null)
     }
 
-    fn save_trust_observation(&self, path: &Path, report: &mut Value) -> Result<(), PluginError> {
+    fn save_trust_observation(
+        &self,
+        path: &Path,
+        observed: i64,
+        report: &mut Value,
+    ) -> Result<(), PluginError> {
         self.trust_unlocked()?;
         let storage = &self.trust_storage;
         let mut store = match &storage.seal {
@@ -339,42 +403,53 @@ impl PluginHost {
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         let id = Id::new(format!("trust.{key}")).map_err(|_| invalid())?;
-        let previous = store
-            .get_object(&id)?
-            .and_then(|o| o.body.get("current").cloned());
+        let object_kind = Id::new("trust.file").map_err(|_| invalid())?;
         let evidence = json!({"identity":report["identity"],"sha256":report["sha256"],"signature":report["signature"],
             "zone":report["zone"],"source_observation":report["source_observation"],"observed_unix_ns":report["observed_unix_ns"]});
-        let kind = match &previous {
-            None => "baseline_missing",
-            Some(p)
-                if p["identity"]["volume"] != evidence["identity"]["volume"]
-                    || p["identity"]["file_id"] != evidence["identity"]["file_id"] =>
+        report["difference"] = store.update_object(&id, |object| {
+            let previous = object.and_then(|o| o.body.get("current").cloned());
+            if previous
+                .as_ref()
+                .and_then(|p| p["observed_unix_ns"].as_str())
+                .and_then(|s| s.parse::<i64>().ok())
+                .is_some_and(|latest| latest > observed)
             {
-                "replaced"
+                return Ok((None, json!({"kind":"superseded","before":null})));
             }
-            Some(p) if p["sha256"] != evidence["sha256"] => "content_changed",
-            Some(p) if p["signature"] != evidence["signature"] || p["zone"] != evidence["zone"] => {
-                "evidence_changed"
+            let kind = match &previous {
+                None => "baseline_missing",
+                Some(p)
+                    if p["identity"]["volume"] != evidence["identity"]["volume"]
+                        || p["identity"]["file_id"] != evidence["identity"]["file_id"] =>
+                {
+                    "replaced"
+                }
+                Some(p) if p["sha256"] != evidence["sha256"] => "content_changed",
+                Some(p)
+                    if p["signature"] != evidence["signature"] || p["zone"] != evidence["zone"] =>
+                {
+                    "evidence_changed"
+                }
+                _ => "unchanged",
+            };
+            let difference = json!({"kind":kind,"before":previous});
+            if kind == "unchanged"
+                && previous.as_ref().is_some_and(|p| {
+                    p["source_observation"] == evidence["source_observation"]
+                        && p["identity"] == evidence["identity"]
+                })
+            {
+                return Ok((None, difference));
             }
-            _ => "unchanged",
-        };
-        if kind != "unchanged"
-            || previous.as_ref().is_some_and(|p| {
-                p["source_observation"] != evidence["source_observation"]
-                    || p["identity"] != evidence["identity"]
-            })
-        {
-            let mut batch = Batch::new();
             let body =
                 json!({"path":path,"current":evidence,"previous":previous,"difference":kind});
-            batch.put_object(ObjectRecord {
-                id,
-                kind: Id::new("trust.file").map_err(|_| invalid())?,
+            let record = ObjectRecord {
+                id: id.clone(),
+                kind: object_kind,
                 body: body.as_object().unwrap().clone(),
-            })?;
-            store.commit(batch)?;
-        }
-        report["difference"] = json!({"kind":kind,"before":previous});
+            };
+            Ok((Some(record), difference))
+        })?;
         Ok(())
     }
 }

@@ -261,3 +261,19 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Fix plan: a single guard owns the suspended process, job, desktop and AppContainer profile from process creation. Save the failing Win32 operation's error before guard destruction and wait for the process handle on forced termination.
 - Retest result: on Windows 11, the real job-assignment and resume failure paths returned Windows error 6 for the original operation. A separate process handle was signalled and reported exit code 1 in both cases before control returned to the test.
 - Current state: fixed on Win11 and verified with all 247 Windows tests on candidate 2e8d20b. [Server 2022 job](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203).
+
+<a id="err-039"></a>
+
+## ERR-039
+
+- Discovered December 11, 2026 in [PR #47](https://github.com/zemeng5208/winstrata/pull/47) after the first Windows and Linux candidate checks passed at head 9de0926. The owner approved the shared commit and recovery change within 033.
+- On Windows 11 x64 build 26200 under an ordinary account, open a Core store, inspect a local file through the enabled trust plugin, then append a metric through the original Core handle. The commit reported success. After reopening, the metric query returned an empty vector instead of the submitted point (time 1, value 7). Four other host tests passed in that run. The new test uses one disposable workspace.
+- Independent handles used their original journal sequences and segment tails. A later append could reuse a committed sequence, and recovery discarded the duplicate tail. Rollback on a failed create or length check could also touch a file that attempt had never written.
+- Core now serializes writers and recovery per workspace using a private OS file lock. It refreshes the index when the journal identity or length changes and checks the vault generation before appending. Rollback applies to this writer's writes. Backups and restores share the same lock. StrataTrust compares and updates its baseline in a single write transaction.
+- Retest on Windows 11 recovered the exact metric alongside the earlier evidence. Four independently opened writers committed 20 distinct objects and every acknowledged object survived reopening. A later-delivered older plugin report retained its own digest and left the newer baseline intact. The original on-disk journal and vault formats are preserved. [Storage design](../../architecture/CORE-STORAGE.md) · [Global register](../ERRORS.md) · [Host tests](../../architecture/TRUST.md).
+
+<a id="err-041"></a>
+
+## ERR-041
+
+On December 11, 2026, an additional PR #47 Windows 11 protection test attempted to open two simultaneous Core sessions from the same locator. Its session.lock returned WouldBlock before reaching rotation. Five other protection tests passed in that run. The corrected fixture keeps a storage handle across a genuine Core shutdown and restart, then rotates the key and checks stale writes on both empty and populated encrypted storage. The original single-session operating rule stays in place. All six protection tests passed, including preservation of the newly committed record. Resolved in 033. [Global register](../ERRORS.md).
