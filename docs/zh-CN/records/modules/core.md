@@ -369,3 +369,11 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 2026-12-11 23:13 UTC，Debian 13 x64，草稿 #47，`1911c18` 与 `c40e1bf` 集成。[全局登记](../ERRORS.md) · [复测](../STATUS.md#pr-033-sync)
 
 033 的写入器刷新逻辑把用户新打开存储也视为内部维护。提交并锁定保险库后，`a_lock_during_replay_preserves_the_encrypted_history` 仍能打开加密存储。现区分打开和维护，在打开前、回放过程中和修复前检查共享锁，并保留代次校验。复测确认日志逐字节不变，解锁后可恢复。旧后台写入器锁定时能提交，不能读出任一对象。
+
+<a id="err-060"></a>
+
+## ERR-060
+
+2026-12-11，#47 的 `7284ac7` 在 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) 运行 `independently_opened_writers_preserve_every_acknowledged_commit`，四个独立句柄同步后各写五个对象，其中一次提交返回 `WouldBlock`。没有证据显示已确认的数据丢失。两秒轮询期间，刚释放锁的写入方可以越过排队者。日志未能确定当时的 I/O 或调度延迟来源。
+
+按已打开的私有锁文件身份排队，每个等待者使用独立条件变量。仅队首轮询系统锁。先关文件再通知下一位，取消时移除排队项。保留两秒总预算、私有文件检查与跨进程互斥。Debian 13 x64 上 `cargo test --locked --offline -p winstrata-core` 通过 93 项，覆盖排队顺序、超时移除和独立键。原四写入方回归额外通过 30 轮，重新打开后读回共 600 个已确认对象。两个 x64 目标的工作区检查均通过。[全局索引](../ERRORS.md)。

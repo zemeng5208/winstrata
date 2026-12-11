@@ -7,6 +7,9 @@
 mod format;
 mod pcap;
 mod series;
+mod writer;
+
+pub(crate) use writer::writer_lock;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -47,20 +50,6 @@ const DIRS: [&str; 6] = [
 ];
 const JOURNAL: &str = "journal.wsj";
 pub(crate) const WRITER_LOCK: &str = "hybrid.lock";
-
-// 锁由操作系统跨进程持有。等待有界，争用时保留工作区状态供重试。
-pub(crate) fn writer_lock(user: &Anchor) -> io::Result<File> {
-    use std::time::{Duration, Instant};
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        match files::lock(user, WRITER_LOCK) {
-            Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            other => return other,
-        }
-    }
-}
 
 #[derive(PartialEq, Eq)]
 struct JournalRevision {
@@ -571,7 +560,7 @@ impl Hybrid {
         self.commit_locked(batch)
     }
 
-    fn current_writer(&mut self) -> io::Result<File> {
+    fn current_writer(&mut self) -> io::Result<writer::Writer> {
         let lock = writer_lock(&self.user)?;
         self.refresh_locked()?;
         Ok(lock)

@@ -369,3 +369,11 @@ Discovered December 11, 2026 while exercising shared journal replay for PR #47 o
 2026-12-11 23:13 UTC, Debian 13 x64, draft #47, `1911c18` with `c40e1bf`. [Register](../ERRORS.md) · [Retest](../STATUS.md#pr-033-sync)
 
 The 033 writer refresh treated a fresh user open as internal maintenance. After a commit and vault lock, `a_lock_during_replay_preserves_the_encrypted_history` unexpectedly opened the sealed store. Separate opening from maintenance, check the shared lock before and during opening and before repair, and preserve the generation check. Retested with unchanged journal bytes, recovery on unlock and a stale background writer that commits under lock without returning either object.
+
+<a id="err-060"></a>
+
+## ERR-060
+
+On 2026-12-11 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) for #47 at `7284ac7` failed at the commit unwrap in `independently_opened_writers_preserve_every_acknowledged_commit`. Four independent handles synchronize and each writes five objects. One commit returned `WouldBlock`. No acknowledged loss was demonstrated. The two-second polling loop allowed a just-released writer to overtake waiting peers. The trace did not identify the slow I/O or scheduling event.
+
+Queue local contenders by the identity of the opened private lock file, with one condition variable per waiter. Only the head polls the OS lock. Close it before notifying the successor. Cancellation removes the ticket. Keep the original two-second budget, private-file checks and cross-process exclusion. On Debian 13 x64 `cargo test --locked --offline -p winstrata-core` passed 93 tests including deterministic queue order, timeout removal and independent keys. The unchanged four-writer test passed 30 additional runs, verifying all 600 acknowledged objects across reopens. Both x64 targets passed workspace checks. [Global register](../ERRORS.md).
