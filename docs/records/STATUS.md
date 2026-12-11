@@ -585,6 +585,10 @@ The follow-up verified Windows desktop input status and the denied switch permis
 
 The follow-up Windows 11 ordinary-user run of `cargo test --workspace --locked --offline --no-fail-fast` executed 247 tests. 235 passed, including all five Windows language tests, five lifecycle tests, 17 desktop tests and the new cleanup test. The other 12 returned access denied at HKLM, SCM or Task Scheduler fixture setup. The isolated Windows job exercises these fixtures on the same source. [PR #46 checks](https://github.com/zemeng5208/winstrata/pull/46/checks).
 
+On test merge 2e8d20b0b33c952b2907ce1882c3cd49abfab1c3 (head fc2ee94), Windows Server 2022 passed all 247 Rust tests, including both failed-launch paths, and Linux passed all 231. Each job reported zero failures and ignored tests. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808503891).
+
+The owner approved the 058 trigger repair on December 11 after the existing PR event was blocked by GitHub. Protected main was dispatched against PR #46 and published the expected draft block. All nine policy regressions passed with the new notification payload. The hosted receipt on merged main is tracked before 033 merges. [ERR-037](ERRORS.md#err-037) · [OI-064](OPEN_ITEMS.md#oi-064).
+
 <a id="pr-033-preflight"></a>
 
 ### Plan 033 acceptance preparation

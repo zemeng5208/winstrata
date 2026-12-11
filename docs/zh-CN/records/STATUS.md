@@ -587,6 +587,10 @@ Windows 11 本地验证 `budget_warnings_pause_gap_hybrid_persist_and_locked_vau
 
 Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fail-fast` 共执行 247 项，235 项通过，其中包含全部 5 项 Windows 语言测试、5 项生命周期、17 项桌面及新增的回收测试。其余 12 项在创建 HKLM、SCM 或计划任务测试对象时被拒绝访问。隔离 Windows 作业在同一版本上执行这些用例。[PR #46 检查](https://github.com/zemeng5208/winstrata/pull/46/checks)。
 
+第二轮合并候选 2e8d20b0b33c952b2907ce1882c3cd49abfab1c3（头提交 fc2ee94）在 Windows Server 2022 上通过全部 247 项 Rust 测试，包含两种启动失败路径。Linux 通过全部 231 项，两端均为零失败、零忽略。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808503891)。
+
+12 月 11 日，GitHub 阻止原 PR 事件后，所有者批准在 058 内修复自动触发。已从受保护 main 对 PR #46 手动运行原策略，实际发布了预期的草案阻断。新的通知载荷通过九项策略回归。在 033 合并前须完成新 main 的托管接收核验。[ERR-037](ERRORS.md#err-037) · [OI-064](OPEN_ITEMS.md#oi-064)。
+
 <a id="pr-033-preflight"></a>
 
 ### 计划 033 验收准备

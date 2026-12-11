@@ -66,7 +66,7 @@ Phase 0 验收：000 正式生效、实际质量门禁和可行性风险明确�
 | <a id="pr-032"></a>032 | `plugins/strata-disk` | 024,025,028,030 | 真实设备健康及 I/O、逻辑/物理计量区别、不支持状态、写入损耗评估 |
 | <a id="pr-056"></a>056 | `apps/desktop`,`packages/ui` 官方桌面前端全面重构、可自定义仪表盘、已落地插件全页面、三套主题及中文语言切换修复（ERR-032） | 032 | 验证遵循严格 CSP 的 InkSwitch 与顶栏/引导中文切换及系统区域自动跟随、默认初始白色圆角亚克力（`OI-023`）、三套主题切换、仪表盘自定义与布局持久化、12 路由绑定真实后端状态、Windows 11 WebView2 实测与零未批准依赖（`AG-64`、`AG-65`） |
 | <a id="pr-057"></a>057 | `apps/desktop`,`packages/ui` 方案 A 内置 MIT 组件槽位工坊、Win11 无边框 DWM 亚克力窗体与侧栏遮挡/折叠修复（ERR-033） | 056 | 验证 Tailwind v4 带括号 `sidebar-width` 工具类编译（`layout.css`）、侧栏展开/折叠几何无遮挡无竖排截断、Win11 `WM_NCCALCSIZE`+DWM 亚克力透明无白边窗体、方案 A 组件槽位注册表与设置工坊（`1C/2C/3C/4C/5C/6C/7C/8A`、`desktop`、`14/18/68`、全部 18 套 UI Moments 原始加载器 + Hold to Confirm）持久化、严格 CSP 零错误及双语台账同步（`AG-64`、`AG-65`） |
-| <a id="pr-058"></a>058 | `core`、`runtimes/tests` Windows Node 插件隔离、路线图测试和记录 | 057 | 复现并修复 [ERR-028](../records/modules/core.md#err-028) 和 [ERR-034](../records/modules/core.md#err-034)。核验普通与受限桌面 JS/TS、零能力、单进程、文件及网络隔离、宿主 DACL 不变、资源回收和第二阶段证据。 |
+| <a id="pr-058"></a>058 | Windows Node 隔离、运行时回归、工程记录与 .github 的 PR 事件通知 | 057 | 复验 [ERR-028](../records/modules/core.md#err-028)、SDK 路径、隔离、普通与受限桌面权限和回收。核对第二阶段。在公开仓库默认保护下恢复策略自动通知，核验候选身份、顺序与逐 SHA 审批。[ERR-037](../records/ERRORS.md#err-037)。 |
 
 Phase 2 验收：真实进程/文件/注册表/环境/服务/任务链路、网络选择性保留、脚本及数据管理、资源控制均通过整体用户流程；无未修复确认问题。
 

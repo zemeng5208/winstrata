@@ -46,7 +46,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-033 | 已解决 | [Desktop](modules/desktop.md#err-033) |
 | ERR-034 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-034) |
 | ERR-035 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-035) |
-| ERR-036 | 已在 Win11 验证修复，见 PR 058 | [Core](modules/core.md#err-036) |
+| ERR-036 | 已在 Win11 和 Server 2022 验证 | [Core](modules/core.md#err-036) |
+| ERR-037 | 058 已修复触发方式，待默认分支启用验证 | [本文件](#err-037) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) 记录了 [ERR-025](modules/strata-storage.md#err-025)，只对头 `2b4a20271a626607cdff60f1b97db62de930cda7` 和 Windows 作业 140822369803 解决。[OI-058](OPEN_ITEMS.md#oi-058) 只对同一个头和同一个作业关闭。作业 140803723177 不关闭它。更后的头不沿用这两次关闭。`plugins/strata-script` 的 [ERR-024](modules/strata-script.md#err-024) 已对头 `a4f2edd6efd32a504723664f037677f294279592` 的 Windows 复测解决，作业 140790098053。[ERR-022](modules/strata-script.md#err-022) 保持已解决。Windows AppContainer 缺口是 [OI-045](OPEN_ITEMS.md#oi-045)，不是错误。[ERR-020](modules/strata-services.md#err-020) 和 [ERR-021](modules/strata-services.md#err-021) 属于 `strata.services`。
 
@@ -141,3 +142,19 @@ ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进�
 - 修复计划: 先把目录放进向量，再在原地址发出读取。完成字节数也留在同一结构里。生产缓冲区仍是 16 KiB。实现于 `dc9d9e378f9f585929f6acfc18944411f1bbcc75`。
 - 重测结果: `dc9d9e378f9f585929f6acfc18944411f1bbcc75` 上的通过不能关闭换基之后的这项缺陷。换基后的头 `2b0ad8d871dad905ea7fae551a2f9f69bb3b8386` 上，Windows Server 2022 的 `cargo test --locked --workspace` 通过。`windows_trace_records_metadata_without_content` 与另外 7 个跟踪测试一起通过。[Windows 作业](https://github.com/zemeng5208/winstrata/actions/runs/46066366972/job/140732532200)。同一作业里 `windows_file_watch_overflow_records_a_lost_gap` 也通过，这不重新打开 OI-018。本文件的 ERR-019 是计划 021 的 `OVERLAPPED` 缺陷。计划 022 把另一项服务控制管理器身份读取被拒绝的缺陷记为 [ERR-020](modules/strata-services.md#err-020)。本记录不替换那项缺陷。
 - 当前状态: 已解决
+
+<a id="err-037"></a>
+
+## ERR-037
+
+- Error ID: ERR-037
+- 发现时间: 2026-12-11 15:07 +08:00，PR #46 复核期间。057 在 12 月 8 日也出现过相同的触发失败。
+- 关联 PR: 计划 002 的合并策略，影响 057 和 058。所有者于 12 月 11 日批准在 058 内修复触发方式。
+- 环境: 本公开仓库的 GitHub Actions，平台默认事件保护已启用。
+- 复现方法: 新建或更新面向 main 的 PR，查看自动合并策略运行及新头提交的策略状态。
+- 证据: PR #46 的运行 48731158931 和 48733590778 均以 startup_failure 结束，作业数为零。运行注解指出公开仓库默认事件保护阻止工作流。手动触发 main 策略前，该头提交没有策略状态。[失败运行](https://github.com/zemeng5208/winstrata/actions/runs/48733590778)。
+- 根因: 原自动入口依赖 pull_request_target，GitHub 已在受影响的公开仓库中默认阻止该事件。[GitHub 事件策略](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)。
+- 影响: PR 更新后可能缺少必需的 winstrata/merge-policy 状态，Windows 和 Linux 工作区测试仍正常运行。
+- 修复计划: 零权限 PR 元数据通知唤醒受保护 main 的工作流。它通过 API 重新读取当前 PR、提交、阻断项与审批，再发布状态。通知不提供检出内容、产物或审批。
+- 重测结果: 实际从 main 手动触发，原策略在 PR #46 正确发布草案阻断。九项本机策略测试通过，覆盖过期通知、fork 通知无 PR 列表、错误触发源、候选父提交及逐 SHA 所有者审批。[受保护 main 实测](https://github.com/zemeng5208/winstrata/actions/runs/48733925612)。
+- 当前状态: 修复已纳入 PR #46。待合并后的下一次真实 PR 事件验证 main 自动发布首个状态。[OI-064](OPEN_ITEMS.md#oi-064)。

@@ -260,4 +260,4 @@ Authoritative error records for `core`. [AG-63](../../../AGENTS.md#ag-63) requir
 - Impact: a failed launch could return and release isolation resources while Windows was still finishing process termination.
 - Fix plan: a single guard owns the suspended process, job, desktop and AppContainer profile from process creation. Save the failing Win32 operation's error before guard destruction and wait for the process handle on forced termination.
 - Retest result: on Windows 11, the real job-assignment and resume failure paths returned Windows error 6 for the original operation. A separate process handle was signalled and reported exit code 1 in both cases before control returned to the test.
-- Current state: fixed and verified locally on the PR 058 branch.
+- Current state: fixed on Win11 and verified with all 247 Windows tests on candidate 2e8d20b. [Server 2022 job](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203).

@@ -73,6 +73,7 @@
 | [OI-061](#oi-061) | 未实现 | 050 |
 | [OI-062](#oi-062) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-063](#oi-063) | 开放（提权 SMART 透传 / USB-RAID 桥接 / GUI `/disks` 页面） | 042、048、049 |
+| [OI-064](#oi-064) | 待合并后首个自动通知验证 | 058 合并后、033 合并前 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
 
@@ -1195,3 +1196,17 @@
 - 验证环境: 搭载真实 NVMe、SATA SSD/HDD 及 USB/虚拟磁盘且具备提权测试能力的 Windows 10/11 测试宿主及 `/disks` 页面
 - 验收标准: 实测提权 SMART 透传、不可用/USB/RAID 边界标记及界面展示且不伪造任何 0 值磨损百分比
 - 关闭条件: 上述实测记录及 `/disks` 页面验收随对应 PR 合入 `main`。普通未提权单机测试不关闭本项。
+
+<a id="oi-064"></a>
+
+## OI-064
+
+- 关联需求: AG-16、AG-27、AG-48。见[合并门禁](../architecture/MERGE_GATES.md)。
+- 来源 PR: 058，[ERR-037](ERRORS.md#err-037)。
+- 当前状态: 待托管环境启用核验。
+- 未完成原因: GitHub 从默认分支加载接收通知的工作流，058 仍在送审。[GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)。
+- 负责 PR: 058 合并后、033 合并前。
+- 交接责任人: 仓库所有者 zemeng5208 和 058 开发者。
+- 验证环境: 实际受保护 main 及面向它的下一个开放 PR。
+- 验收标准: 真实 PR 事件完成只读通知，触发 main 策略，并把符合预期的状态发布到当前头提交。适用时须核验缺少前置计划或逐 SHA 审批仍能阻断。
+- 关闭条件: 记录两次托管运行的链接、候选 SHA 及结果状态，再关闭 ERR-037。

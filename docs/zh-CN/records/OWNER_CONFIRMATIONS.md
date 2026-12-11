@@ -21,7 +21,7 @@
 | **OI-027** | 正式支持的 Windows 10/11 客户端版本矩阵、硬件外设覆盖与可支持性边界 | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | 可完整替换 GUI 及其 SDK 的技术方案与实测 | 实现前由所有者指定路线图行 | [OI-038](OPEN_ITEMS.md#oi-038) |
 | **AG-65 门禁** | 按候选提交 SHA 审阅平台记录与路线图变更。 | 058 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR 合并顺序** | 057 已合并。所有者批准在 033 之前加入 058。 | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
+| **PR 合并顺序** | 057 已合并。所有者批准在 033 之前加入 058，并于 12 月 11 日批准在 058 内修复只读 PR 通知。 | 058 → 033 | [Plan](../roadmap/PLAN.md#pr-058) |
 
 *（已确认闭合项：[OI-023](OPEN_ITEMS.md#oi-023) 已于 `2026-12-01` 由所有者 P0 拍板关闭——初始默认主题为 `white-acrylic`、语言自动跟随系统并持久化切换、完整引入锁定版 `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI 原语与 `recharts` 并在 PR 056 落地。）*
 
@@ -37,7 +37,7 @@
 
 | 错误编号 | 所属模块 | 现象与根因摘要 | 影响与后续要求 | 权威记录 |
 |---|---|---|---|---|
-| **ERR-028**、**ERR-034**、**ERR-035**、**ERR-036** | Core / Node | 桌面初始化、SDK 路径、配置归属与进程回收 | 前三项已通过 Win11 和 Server 2022 验证。Win11 另已验证两种启动失败路径。 | [Core 登记](modules/core.md#err-028)、[PR #46](https://github.com/zemeng5208/winstrata/pull/46) |
+| **ERR-028**、**ERR-034**、**ERR-035**、**ERR-036** | Core / Node | 桌面初始化、SDK 路径、配置归属与进程回收 | 四项修复均已通过 Win11 和 Server 2022 验证，包含两种启动失败路径。 | [Core 登记](modules/core.md#err-028)、[PR #46](https://github.com/zemeng5208/winstrata/pull/46) |
 
 ### 2.2 PR 032 与 PR 056 已修复及核销解决的错误
 
@@ -48,7 +48,7 @@
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 057**） | [ERR-033](modules/desktop.md#err-033) |
 
-[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-036 的全部历史结果。
+[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-037 的全部历史结果。
 
 ---
 
