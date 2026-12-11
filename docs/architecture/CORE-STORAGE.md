@@ -64,3 +64,5 @@ Use `cargo test --locked -p winstrata-core` on Linux and Windows. Check startup,
 ## Concurrent Core and plugin writers
 
 All participating processes acquire the private per-user hybrid.lock for recovery, commit, confirmed segment removal, and backup or restore. An open handle compares the journal identity and length before a write and replays current committed data if another writer advanced or replaced the journal. A stale cleanup selection needs a new confirmation. A busy lock returns a retryable error after two seconds. The vault wrapping nonce identifies the current generation, including an empty encrypted workspace. After another session changes the key, the stale writer unlocks again before appending. Backup packages omit the live lock. The existing crash-during-key-rotation limitation remains tracked in [OI-008](../records/OPEN_ITEMS.md#oi-008). [ERR-039](../records/modules/core.md#err-039).
+
+Key rotation processes retained records after confirmed segment removal. It uses the recovered committed lengths to identify the historical references that were explicitly removed. [ERR-045](../records/modules/core.md#err-045).

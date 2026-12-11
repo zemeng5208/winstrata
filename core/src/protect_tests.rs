@@ -183,6 +183,36 @@ const PASSWORD: &str = "pw-013-visible-secret";
 const TOKEN: &str = "token-013-plaintext";
 
 #[test]
+fn rotating_after_confirmed_cleanup_preserves_the_retained_records() {
+    let temp = Scratch::new();
+    let (mut core, _, _) = workspace(&temp);
+    core.enable_encryption(PASSWORD, 0).unwrap();
+    let mut store = core.open_hybrid().unwrap();
+    core.commit_hybrid(&mut store, sample_batch(TOKEN, 1))
+        .unwrap();
+    let removed = store
+        .pieces()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == "obj-1")
+        .unwrap();
+    store
+        .drop_segments(&[(removed.category, removed.segment)])
+        .unwrap();
+    core.rotate_keys(&mut store, PASSWORD).unwrap();
+    drop(store);
+    let reopened = core.open_hybrid().unwrap();
+    assert!(reopened.get_object(&id("obj-1")).unwrap().is_none());
+    assert_eq!(
+        reopened.metrics(&id("cpu.percent"), 0, 20).unwrap(),
+        vec![Point {
+            unix_ns: 10,
+            value: 5
+        }]
+    );
+}
+
+#[test]
 fn a_handle_from_a_previous_session_cannot_append_after_key_rotation() {
     let temp = Scratch::new();
     let (mut owner, _, locator) = workspace(&temp);

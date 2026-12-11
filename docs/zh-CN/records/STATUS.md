@@ -612,3 +612,5 @@ Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fa
 Windows 11 x64 26200 通过 8 项宿主、10 项混合存储、6 项加密备份、5 项语言运行时和 5 项生命周期测试。原 Core 句柄、四个并发写入端、两份真实核验结果逆序送达、中文长路径、加密数据及过期清理选择均有明确断言。已检查两个目标的生产依赖树。实际 Windows x64 插件导入 wintrust.dll、crypt32.dll 和 bcrypt.dll。[ERR-039](modules/core.md#err-039) · [ERR-040](modules/strata-trust.md#err-040) · [ERR-041](modules/core.md#err-041)。
 
 测试合并提交 0875848 的两个托管平台均发现新增分段样本的权限断言失败。Windows 11 在相同提交上还发现最终授权复核误拒已完成结果。修复保留私有文件要求与调用者范围检查。[ERR-042](modules/core.md#err-042) · [ERR-043](modules/strata-trust.md#err-043) · [候选检查](https://github.com/zemeng5208/winstrata/pull/47/checks)。
+
+候选 a638a217eab62125d54b2b492a2ee22fecc752a3 通过 [Windows 258 项](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846372294)与 [Linux 240 项](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846371864)。单独的 Windows 11 实测发现取消竞态，额外的加密清理场景复现换钥失败。两处修复后，本机宿主连续八轮各通过 8/8，保护测试通过 7/7。最终头提交、经过核实的合并父提交、运行和计数见 [PR #47](https://github.com/zemeng5208/winstrata/pull/47)。[ERR-044](modules/strata-trust.md#err-044) · [ERR-045](modules/core.md#err-045)。

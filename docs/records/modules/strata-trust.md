@@ -21,3 +21,11 @@ Discovered December 11, 2026 on Windows 11 x64 build 26200, PR #47 head 9de0926.
 ## ERR-043
 
 On December 11, 2026, all eight ordinary-user Windows 11 host tests failed at test merge 0875848. An authorized inspection reached its result but the host returned permission_denied. Completed native jobs consume their active ticket before result decoding. The final scope check incorrectly treated the consumed ticket as revocation. The host now compares the actual persisted scope before and after result transfer, separately from ticket lifetime. A changed scope still denies the result. The host regression suite exercises both a successful delivery and a genuinely revoked scope. [Candidate runs](https://github.com/zemeng5208/winstrata/pull/47/checks) · [Global register](../ERRORS.md).
+
+On test merge a638a21 the hosted Linux and Windows host suites delivered completed observations and denied revoked scope. The separate timing failure below was found on Windows 11. [CI run](https://github.com/zemeng5208/winstrata/actions/runs/48745020834).
+
+<a id="err-044"></a>
+
+## ERR-044
+
+Discovered December 11, 2026 in PR #47 on an exact Windows 11 checkout of a638a21. Revoking the active scope cancelled the old request. A new authorized inspection immediately afterwards sometimes returned busy. Seven of eight host tests passed in that run. The collector acknowledged cancellation as soon as it set its stop flag. The old worker could still own the file and occupy the job slot. Explicit cancel and pause now join the worker before acknowledging completion. Disable and stop release the process through the host supervisor. The regression immediately opens the cancelled file for exclusive writing and starts another inspection. All eight host workflows passed eight consecutive times under the ordinary Windows 11 user. [Global register](../ERRORS.md).

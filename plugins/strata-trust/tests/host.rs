@@ -162,6 +162,22 @@ fn scoped_updates_survive_a_host_restart_and_disable_releases_active_work() {
             Some(32)
         );
     }
+    assert_eq!(
+        call(&mut host, json!({"op":"cancel","path":big,"job":job})).unwrap()["state"],
+        "cancelled"
+    );
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        drop(
+            fs::OpenOptions::new()
+                .write(true)
+                .share_mode(0)
+                .open(&big)
+                .unwrap(),
+        );
+    }
+    let job = begin(&mut host, &big).unwrap();
     assert_eq!(host.disable(PLUGIN).unwrap().phase, "disabled");
     assert_eq!(
         call(&mut host, json!({"op":"poll","path":big,"job":job}))
@@ -421,7 +437,11 @@ fn scope_revocation_cancels_a_pending_result_and_self_storage_stays_private() {
         begin(&mut host, &private).unwrap_err().code(),
         "permission_denied"
     );
-    let locator_file = temp.0.join("locator").join("WinStrata").join("location.json");
+    let locator_file = temp
+        .0
+        .join("locator")
+        .join("WinStrata")
+        .join("location.json");
     assert!(locator_file.is_file());
     assert_eq!(
         begin(&mut host, &locator_file).unwrap_err().code(),

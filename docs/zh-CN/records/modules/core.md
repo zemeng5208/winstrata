@@ -283,3 +283,11 @@
 ## ERR-042
 
 12 月 11 日 08:24 UTC，PR #47 测试合并提交 0875848 的 Windows Server 2022 和 Ubuntu 24.04 作业均发现此问题。failed_segment_preconditions_preserve_the_existing_file 使用普通文件写入创建分段，继承了运行器的默认权限。私有分段打开逻辑先返回 PermissionDenied，未进入本应返回 InvalidData 的长度检查。测试现通过生产代码的 create_private 创建样本，继续断言相同的错误以及原始字节完整保留。生产权限检查保持原样。[Windows 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Linux 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [候选复测](https://github.com/zemeng5208/winstrata/pull/47/checks) · [全局台账](../ERRORS.md)。
+
+a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846372294) 和 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846371864) 均通过原有两项回滚断言。
+
+<a id="err-045"></a>
+
+## ERR-045
+
+2026 年 12 月 11 日在 Windows 11 x64 验证 PR #47 共享日志重放时发现。在临时加密工作区提交多类记录，确认清理包含一个对象的分段，然后轮换密钥，系统返回错误 2（NotFound）。日志保留了已确认删除分段的历史引用，换钥时却尝试逐一重新打开。现根据已恢复的提交长度跳过明确标记为已清理的分段，并核对每个保留分段。回归成功换钥，重开后确认对象仍已删除，并读回保留指标（时间 10、值 5）。七项保护测试全部通过。[全局台账](../ERRORS.md) · [既有崩溃恢复限制](../OPEN_ITEMS.md#oi-008)。

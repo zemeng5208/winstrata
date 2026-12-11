@@ -535,7 +535,14 @@ impl Hybrid {
         };
         let user = seal.user();
         let workspace = seal.workspace();
-        if let Err(error) = rewrite_sealed(&self.dirs, &user, &workspace, &previous, &next) {
+        if let Err(error) = rewrite_sealed(
+            &self.dirs,
+            &self.index.water,
+            &user,
+            &workspace,
+            &previous,
+            &next,
+        ) {
             crypto_wipe(&mut previous);
             crypto_wipe(&mut next);
             return Err(error);
@@ -1352,6 +1359,7 @@ pub(crate) fn suspends(error: &io::Error) -> bool {
 
 fn rewrite_sealed(
     dirs: &[Anchor; 6],
+    committed_lengths: &BTreeMap<(u8, u32), u64>,
     user: &str,
     workspace: &str,
     previous: &[u8; 32],
@@ -1373,6 +1381,10 @@ fn rewrite_sealed(
         let mut record = decode_commit(payload)?;
         for ref_ in &mut record.refs {
             let key = (ref_.category, ref_.segment);
+            // 只有经过已提交清理的分段长度才为零。其他文件缺失仍应报告错误。
+            if committed_lengths.get(&key) == Some(&0) {
+                continue;
+            }
             if !files.contains_key(&key) {
                 files.insert(
                     key,

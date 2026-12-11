@@ -38,8 +38,12 @@ struct Session {
 impl Session {
     fn cancel(&mut self) {
         self.staged_path = None;
-        if let Some(job) = &self.job {
+        if let Some(job) = self.job.take() {
             job.stop.store(true, Ordering::Release);
+            if let Some(task) = job.task {
+                // 确认取消前释放旧文件，允许下一次已授权核验立即开始。
+                let _ = task.join();
+            }
         }
     }
 
@@ -212,7 +216,7 @@ fn main() -> io::Result<()> {
                 Ok("running".into())
             }
             "stop" | "disable" | "fault" => {
-                session.cancel();
+                // 退出由宿主等待进程句柄；阻塞中的系统文件调用随进程终止。
                 exit = Some(if request.op == "fault" { 7 } else { 0 });
                 Ok("stopped".into())
             }

@@ -283,3 +283,11 @@ On December 11, 2026, an additional PR #47 Windows 11 protection test attempted 
 ## ERR-042
 
 Discovered December 11 at 08:24 UTC in the Windows Server 2022 and Ubuntu 24.04 jobs of PR #47, test merge 0875848. In failed_segment_preconditions_preserve_the_existing_file a regular filesystem write created the existing segment using the runner’s default permissions. Opening it as a private segment returned PermissionDenied before checking its length. The test expected InvalidData for the length mismatch. The test now creates the segment with the production create_private helper and preserves both the expected error and the byte-for-byte preservation assertions. The production permission check is unchanged. [Initial Windows failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Initial Linux failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [Current candidate retest](https://github.com/zemeng5208/winstrata/pull/47/checks) · [Global register](../ERRORS.md).
+
+The corrected guard assertions passed on both [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846372294) and [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846371864) at a638a21.
+
+<a id="err-045"></a>
+
+## ERR-045
+
+Discovered December 11, 2026 while exercising shared journal replay for PR #47 on Windows 11 x64. In an encrypted temporary workspace commit several record classes, confirm removal of the segment holding one object, then rotate the key. Rotation failed with Windows error 2 (NotFound). The journal retains references to deliberately removed segments. Rotation had tried to reopen every historical reference. It now uses the recovered committed lengths to skip segments explicitly marked removed, and verifies each retained segment. The regression rotated the key, reopened the workspace, confirmed the removed object stayed absent and recovered the retained metric (time 10, value 5). All seven protection tests passed. [Global register](../ERRORS.md) · [Existing crash-recovery limitation](../OPEN_ITEMS.md#oi-008).

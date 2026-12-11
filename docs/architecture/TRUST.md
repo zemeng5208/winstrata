@@ -35,3 +35,5 @@ The samples establish native source behavior. Normal plugin calls and lifecycle 
 ## Concurrent history and long paths
 
 The public inspect and poll requests use the full caller path. For an authorized long path the host sends bounded UTF-8 chunks over the existing native frames and holds the parent through the final open acknowledgement. Under the per-user writer lock the host compares each observation against the latest durable baseline. An older result delivered after a newer one reports superseded and leaves the baseline intact. Evidence timestamps, Core metrics and trust records survive independent writers and reopen. Windows 11 host tests also cover an encrypted workspace across lock and unlock. [ERR-039](../records/modules/core.md#err-039) · [ERR-040](../records/modules/strata-trust.md#err-040).
+
+The collector acknowledges cancel and pause after the active worker releases its file. An authorized caller can immediately start the next inspection. [ERR-044](../records/modules/strata-trust.md#err-044).
