@@ -7,7 +7,7 @@ use std::thread;
 
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SERVICE_DOES_NOT_EXIST,
-    ERROR_SERVICE_EXISTS, ERROR_SERVICE_MARKED_FOR_DELETE, GetLastError, LocalFree,
+    ERROR_SERVICE_MARKED_FOR_DELETE, GetLastError, LocalFree,
 };
 use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows_sys::Win32::Security::{
@@ -16,16 +16,13 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::System::Services::{
     CloseServiceHandle, CreateServiceW, DeleteService, EnumServicesStatusExW, OpenSCManagerW,
-    OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW, SC_ENUM_PROCESS_INFO,
-    SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE, SC_MANAGER_ENUMERATE_SERVICE,
-    SERVICE_DEMAND_START, SERVICE_DRIVER, SERVICE_ERROR_IGNORE, SERVICE_KERNEL_DRIVER,
-    SERVICE_QUERY_CONFIG, SERVICE_START, SERVICE_STATE_ALL, StartServiceW,
+    OpenServiceW, SC_ENUM_PROCESS_INFO, SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE,
+    SC_MANAGER_ENUMERATE_SERVICE, SERVICE_DEMAND_START, SERVICE_DRIVER, SERVICE_ERROR_IGNORE,
+    SERVICE_KERNEL_DRIVER, SERVICE_START, SERVICE_STATE_ALL, StartServiceW,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 const SERVICE_DELETE: u32 = 0x0001_0000;
-const PROBE_NAME: &str = "WinStrata008MissingImage";
-const PROBE_IMAGE: &str = r"C:\Windows\Temp\WinStrata008-missing.sys";
 
 fn check(ok: i32) -> io::Result<()> {
     if ok != 0 {
@@ -64,49 +61,27 @@ fn open_manager(access: u32) -> io::Result<Manager> {
     }
 }
 
-fn create_missing_image_probe(
-    manager: windows_sys::Win32::System::Services::SC_HANDLE,
-    name: &[u16],
-) -> windows_sys::Win32::System::Services::SC_HANDLE {
-    let path = wide(PROBE_IMAGE);
-    let created = unsafe { create_probe(manager, name, &path) };
-    if !created.is_null() {
-        return created;
+// 仅持有本次成功创建的条目。重名直接失败，绝不接管已有服务。
+struct Probe {
+    handle: windows_sys::Win32::System::Services::SC_HANDLE,
+    deleted: bool,
+}
+
+impl Probe {
+    fn remove(&mut self) -> io::Result<()> {
+        check(unsafe { DeleteService(self.handle) })?;
+        self.deleted = true;
+        Ok(())
     }
-    let error = unsafe { GetLastError() };
-    assert_eq!(
-        error, ERROR_SERVICE_EXISTS,
-        "CreateServiceW failed: {error}"
-    );
-    let existing = unsafe {
-        OpenServiceW(
-            manager,
-            name.as_ptr(),
-            SERVICE_QUERY_CONFIG | SERVICE_DELETE,
-        )
-    };
-    assert!(
-        !existing.is_null(),
-        "probe name exists but cannot be opened: {}",
-        unsafe { GetLastError() }
-    );
-    let configured = service_binary_path(existing);
-    let matches = is_probe_path(&configured);
-    if matches {
-        let deleted = unsafe { DeleteService(existing) };
-        unsafe { CloseServiceHandle(existing) };
-        assert_ne!(deleted, 0, "could not remove the previous probe service");
-    } else {
-        unsafe { CloseServiceHandle(existing) };
-        panic!("service {PROBE_NAME} exists with a different image: {configured}");
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        if !self.deleted {
+            let _ = self.remove();
+        }
+        unsafe { CloseServiceHandle(self.handle) };
     }
-    let created = unsafe { create_probe(manager, name, &path) };
-    assert!(
-        !created.is_null(),
-        "CreateServiceW failed after removing the previous probe: {}",
-        unsafe { GetLastError() }
-    );
-    created
 }
 
 unsafe fn create_probe(
@@ -133,51 +108,15 @@ unsafe fn create_probe(
     }
 }
 
-fn service_binary_path(service: windows_sys::Win32::System::Services::SC_HANDLE) -> String {
-    let mut needed = 0u32;
-    unsafe { QueryServiceConfigW(service, null_mut(), 0, &mut needed) };
-    assert!(needed > 0, "QueryServiceConfigW returned no size");
-    let mut buffer = vec![0u8; needed as usize];
-    let ok = unsafe {
-        QueryServiceConfigW(
-            service,
-            buffer.as_mut_ptr().cast(),
-            buffer.len() as u32,
-            &mut needed,
-        )
-    };
-    assert_ne!(ok, 0, "QueryServiceConfigW failed: {}", unsafe {
-        GetLastError()
-    });
-    let configured = unsafe { &*buffer.as_ptr().cast::<QUERY_SERVICE_CONFIGW>() };
-    wide_text(configured.lpBinaryPathName)
-}
-
-fn is_probe_path(path: &str) -> bool {
-    path.eq_ignore_ascii_case(PROBE_IMAGE)
-        || path.eq_ignore_ascii_case(r"\??\C:\Windows\Temp\WinStrata008-missing.sys")
-}
-
-fn wide_text(value: *const u16) -> String {
-    assert!(!value.is_null(), "service configuration string is null");
-    let mut len = 0usize;
-    unsafe {
-        while *value.add(len) != 0 {
-            len += 1;
-        }
-        String::from_utf16_lossy(std::slice::from_raw_parts(value, len))
-    }
-}
-
 #[test]
 fn service_control_manager_lists_existing_driver_services() {
     let manager = open_manager(SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE)
         .expect("opening SCM for enumeration");
     let mut needed = 0u32;
     let mut returned = 0u32;
-    let mut resume = 0u32;
-    let mut buffer = vec![0u8; 64 * 1024];
+    let mut buffer = crate::windows_buffer::Buffer::new(64 * 1024);
     loop {
+        let mut resume = 0u32;
         let ok = unsafe {
             EnumServicesStatusExW(
                 manager.0,
@@ -199,34 +138,51 @@ fn service_control_manager_lists_existing_driver_services() {
         if error != windows_sys::Win32::Foundation::ERROR_MORE_DATA {
             panic!("EnumServicesStatusExW failed: {error}");
         }
-        if needed as usize > 1024 * 1024 {
-            panic!("driver service list exceeds 1 MiB");
-        }
-        buffer.resize(needed as usize, 0);
+        let next = (buffer.len() * 2).max(needed as usize);
+        assert!(next <= 1024 * 1024, "driver service list exceeds 1 MiB");
+        buffer = crate::windows_buffer::Buffer::new(next);
     }
     assert!(returned > 0, "Windows reported no driver services");
 }
 
 #[test]
 fn service_control_manager_refuses_to_start_a_missing_kernel_image_and_the_entry_is_removed() {
-    let image = Path::new(PROBE_IMAGE);
-    assert!(!image.exists(), "probe image must not exist");
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let id = format!("WinStrata008MissingImage-{}-{nonce}", std::process::id());
+    let image = format!(r"C:\Windows\Temp\{id}\missing.sys");
+    assert!(
+        !Path::new(&image).try_exists().unwrap(),
+        "probe image must not exist"
+    );
     let manager = open_manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)
         .expect("opening SCM to create a probe service");
-    let name = wide(PROBE_NAME);
-    let service = create_missing_image_probe(manager.0, &name);
-    let started = unsafe { StartServiceW(service, 0, null()) };
+    let name = wide(&id);
+    let handle = unsafe { create_probe(manager.0, &name, &wide(&image)) };
+    assert!(
+        !handle.is_null(),
+        "cannot create private probe: {}",
+        io::Error::last_os_error()
+    );
+    let mut service = Probe {
+        handle,
+        deleted: false,
+    };
+    assert!(
+        !Path::new(&image).try_exists().unwrap(),
+        "probe image must still be absent"
+    );
+    let started = unsafe { StartServiceW(service.handle, 0, null()) };
     let start_error = unsafe { GetLastError() };
-    let deleted = unsafe { DeleteService(service) };
-    unsafe { CloseServiceHandle(service) };
+    service.remove().expect("DeleteService failed");
+    drop(service);
     assert_eq!(started, 0, "a missing kernel image must not start");
     assert!(
         start_error == ERROR_FILE_NOT_FOUND || start_error == ERROR_PATH_NOT_FOUND,
         "missing image returned Win32 error {start_error}"
     );
-    assert_ne!(deleted, 0, "DeleteService failed: {}", unsafe {
-        GetLastError()
-    });
     // DeleteService 只标记删除。句柄关闭后，SCM 还要等失败的启动和并发枚举结束才去掉条目。
     // 等待期间如果还能打开，必须立刻关掉，不能把句柄留住。最多等 2 秒，消失后的错误仍必须是不存在。
     assert_probe_removed(manager.0, &name);

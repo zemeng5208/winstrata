@@ -262,10 +262,12 @@ pub(crate) fn decode_reply(input: &str, expected_id: &str) -> Result<Reply, Prot
         Some(items) => Some(driver_states(items)?),
         None => None,
     };
-    if let Some(records) = &wire.audit {
-        if records.len() > AUDIT_CAP {
-            return Err(invalid("Audit page exceeds its limit"));
-        }
+    if wire
+        .audit
+        .as_ref()
+        .is_some_and(|records| records.len() > AUDIT_CAP)
+    {
+        return Err(invalid("Audit page exceeds its limit"));
     }
     Ok(Reply {
         id: wire.id,
@@ -288,10 +290,12 @@ fn driver_states(items: Vec<DriverState>) -> Result<[DriverState; 4], ProtocolEr
             .find(|item| item.driver == driver.as_str())
             .ok_or_else(|| invalid("Driver status is missing a catalog module"))?;
         parse_phase(&item.phase)?;
-        if let Some(code) = &item.failure {
-            if !known_failure(code) {
-                return Err(invalid("Unknown driver failure code"));
-            }
+        if item
+            .failure
+            .as_ref()
+            .is_some_and(|code| !known_failure(code))
+        {
+            return Err(invalid("Unknown driver failure code"));
         }
         ordered.push(item.clone());
     }
@@ -339,13 +343,13 @@ pub(crate) fn driver_state(view: &DriverView) -> DriverState {
 
 pub(crate) fn host_error(error: &HostError) -> ProtocolError {
     let mut protocol = service_error(error.code(), &error.detail());
-    if let HostError::Os(code) = error {
-        if let (Ok(domain), Ok(native)) = (Id::new("os"), Id::new(code.to_string())) {
-            protocol.native = Some(NativeError {
-                domain,
-                code: native,
-            });
-        }
+    if let HostError::Os(code) = error
+        && let (Ok(domain), Ok(native)) = (Id::new("os"), Id::new(code.to_string()))
+    {
+        protocol.native = Some(NativeError {
+            domain,
+            code: native,
+        });
     }
     protocol
 }

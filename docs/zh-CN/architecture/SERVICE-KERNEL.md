@@ -30,7 +30,9 @@ Windows 使用重叠 I/O 的命名管道。临时名为 `\\.\pipe\winstrata-<pid
 
 `CatalogHost` 是 `listen_catalog` 使用的宿主。它的加载和卸载都返回 `image_absent`。它不调用服务控制管理器，也不改变驱动签名、Secure Boot 或 HVCI。用 `Privilege::WindowsElevated` 构造 `Session` 的单元测试只检查决策，不是已提升的 Windows 进程。这些测试中的 `ready` 只表示测试宿主返回了成功。
 
-在 Windows 主机上，服务控制管理器测试会枚举现有驱动服务，为不存在的文件 `C:\Windows\Temp\WinStrata008-missing.sys` 创建 `WinStrata008MissingImage`，要求 `StartService` 以 Win32 错误 2 或 3 失败，然后删除该服务。若名称已存在，只有 `QueryServiceConfig` 报告同一映像时才删除。受限令牌必须在非受限打开已经成功之后，无法以创建权限打开管理器。另一项 Windows 测试要求同类受限令牌打开服务管道时得到拒绝访问，而普通客户端仍能查询状态。这些测试不启动已存在的文件，也不关闭签名检查。
+服务会话退出时释放 `Manager<H: DriverHost>`。每个处于 `ready` 或 `unload_failed` 的模块只做最后一次卸载尝试，与订阅数无关。跳过空闲模块和加载失败的模块。某个模块返回错误或发生可展开的 panic 时，继续清理其余模块。显式释放仍向调用者报告失败。析构仅尽力清理，进程异常中止或宿主返回错误后无法据此证明已卸载。
+
+Windows SCM 测试枚举驱动服务。每次负向测试使用独立服务名和不存在的映像路径，重名直接失败。清理仅使用本次成功创建返回的句柄。启动必须返回 Win32 错误 2 或 3，删除必须成功，条目必须在两秒内消失。受限令牌仍须无法取得创建权限或访问管道，普通客户端仍可查询状态。[复核记录](../records/STATUS.md#pr-060)。
 
 `winstrata-service` 可执行文件监听默认端点，从标准输入读取一个字节后关闭。它不会被安装为 Windows 服务。
 

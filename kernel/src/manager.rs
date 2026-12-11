@@ -152,7 +152,7 @@ impl Module {
     }
 }
 
-pub struct Manager<H> {
+pub struct Manager<H: DriverHost> {
     host: H,
     modules: [Module; 4],
 }
@@ -248,6 +248,23 @@ impl<H: DriverHost> Manager<H> {
     }
 }
 
+impl<H: DriverHost> Drop for Manager<H> {
+    fn drop(&mut self) {
+        // 显式释放仍向调用方报告错误。退出时每个可能驻留的模块只补做一次，
+        // 单个宿主的错误或栈展开不能阻止其余模块的清理。
+        for driver in Driver::ALL {
+            if matches!(
+                self.modules[driver.index()].phase,
+                Phase::Ready | Phase::UnloadFailed
+            ) {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    self.host.unload(driver)
+                }));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +293,44 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn drop_drains_residents_once_even_after_failed_release_or_panicking_unload() {
+        use std::cell::RefCell;
+        struct Host<'a>(&'a RefCell<Vec<Driver>>);
+        impl DriverHost for Host<'_> {
+            fn load(&mut self, _: Driver) -> Result<(), HostError> {
+                Ok(())
+            }
+            fn unload(&mut self, driver: Driver) -> Result<(), HostError> {
+                self.0.borrow_mut().push(driver);
+                match driver {
+                    Driver::Fs => panic!("host stopped"),
+                    Driver::Reg => Err(HostError::Os(5)),
+                    _ => Ok(()),
+                }
+            }
+        }
+        let calls = RefCell::new(Vec::new());
+        let mut manager = Manager::new(Host(&calls));
+        for driver in Driver::ALL {
+            manager.subscribe(driver).unwrap();
+        }
+        manager.subscribe(Driver::Net).unwrap();
+        manager.release(Driver::Proc).unwrap();
+        assert_eq!(manager.release(Driver::Reg), Err(HostError::Os(5)));
+        drop(manager);
+        assert_eq!(
+            calls.into_inner(),
+            [
+                Driver::Proc,
+                Driver::Reg,
+                Driver::Fs,
+                Driver::Reg,
+                Driver::Net
+            ]
+        );
     }
 
     #[test]

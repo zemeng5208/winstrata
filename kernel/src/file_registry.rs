@@ -223,7 +223,10 @@ impl<H: CollectHost> Drop for FileRegistrySession<H> {
                 self.modules[channel.index()].phase,
                 Phase::Ready | Phase::UnloadFailed
             ) {
-                let _ = self.host.stop(channel);
+                // 即使一个采集宿主在退出时展开栈，也要继续停止其他通道。
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    self.host.stop(channel)
+                }));
             }
         }
     }
@@ -387,6 +390,31 @@ mod tests {
         );
         assert_eq!(session.view()[Channel::Files.index()].phase, Phase::Idle);
         assert_eq!(session.view()[Channel::Files.index()].generation, 0);
+    }
+
+    #[test]
+    fn drop_continues_after_the_first_collector_panics() {
+        struct Host<'a>(&'a mut Vec<Channel>);
+        impl CollectHost for Host<'_> {
+            fn start(&mut self, _: Channel) -> Result<(), CollectError> {
+                Ok(())
+            }
+            fn stop(&mut self, channel: Channel) -> Result<(), CollectError> {
+                self.0.push(channel);
+                assert_ne!(channel, Channel::Files, "collector stopped");
+                Ok(())
+            }
+            fn health(&self, _: Channel) -> Option<CollectError> {
+                None
+            }
+        }
+        let mut stopped = Vec::new();
+        let mut session = FileRegistrySession::new(Host(&mut stopped));
+        for channel in Channel::ALL {
+            session.subscribe(channel).unwrap();
+        }
+        drop(session);
+        assert_eq!(stopped, Channel::ALL);
     }
 
     #[test]

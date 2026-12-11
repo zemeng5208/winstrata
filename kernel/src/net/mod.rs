@@ -3,6 +3,7 @@
 //! 这里不加载 `strata-net`，也不把报文写入磁盘。连接表没有载荷；
 //! 只有采样套接字实际读到的帧才会进入内存中的 `packets`。
 
+use std::collections::BTreeSet;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -252,12 +253,14 @@ pub(crate) fn finish(
     snapshot
 }
 
-pub(crate) fn direction_for(
+type Listeners = BTreeSet<(IpAddr, u16)>;
+
+fn direction_for(
     transport: Transport,
     state: Option<TcpState>,
     local: SocketAddr,
     remote: SocketAddr,
-    listeners: &[(IpAddr, u16)],
+    listeners: &Listeners,
 ) -> Direction {
     if transport != Transport::Tcp {
         return Direction::Unknown;
@@ -268,7 +271,9 @@ pub(crate) fn direction_for(
         Some(TcpState::SynRecv) => Direction::Inbound(Basis::Observed),
         Some(TcpState::Established | TcpState::Other) => {
             let local_listen = listener_covers(listeners, local);
-            let remote_listen = listener_covers(listeners, remote);
+            // 本机的通配监听端口不能证明另一台主机也在监听。
+            let remote_listen = listeners.contains(&(remote.ip(), remote.port()))
+                || (remote.ip().is_loopback() && listener_covers(listeners, remote));
             match (local_listen, remote_listen) {
                 (true, false) => Direction::Inbound(Basis::Inferred),
                 (false, true) => Direction::Outbound(Basis::Inferred),
@@ -279,38 +284,64 @@ pub(crate) fn direction_for(
     }
 }
 
-fn listener_covers(listeners: &[(IpAddr, u16)], endpoint: SocketAddr) -> bool {
-    listeners.iter().any(|(address, port)| {
-        *port == endpoint.port() && (address.is_unspecified() || *address == endpoint.ip())
-    })
+fn listener_covers(listeners: &Listeners, endpoint: SocketAddr) -> bool {
+    let wildcard = match endpoint.ip() {
+        IpAddr::V4(_) => IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        IpAddr::V6(_) => IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED),
+    };
+    listeners.contains(&(endpoint.ip(), endpoint.port()))
+        || listeners.contains(&(wildcard, endpoint.port()))
 }
 
-pub(crate) fn materialize(tables: Vec<TableEndpoint>) -> Vec<Endpoint> {
-    let listeners: Vec<(IpAddr, u16)> = tables
-        .iter()
-        .filter(|endpoint| endpoint.state == Some(TcpState::Listen))
-        .map(|endpoint| (endpoint.local.ip(), endpoint.local.port()))
-        .collect();
-    tables
-        .into_iter()
-        .map(|endpoint| {
-            let direction = direction_for(
-                endpoint.transport,
-                endpoint.state,
-                endpoint.local,
-                endpoint.remote,
-                &listeners,
-            );
-            Endpoint {
-                transport: endpoint.transport,
-                local: endpoint.local,
-                remote: endpoint.remote,
-                direction,
-                pid: endpoint.pid,
-                payload: "table_has_no_payload",
-            }
-        })
-        .collect()
+#[derive(Default)]
+struct EndpointTable {
+    rows: Vec<TableEndpoint>,
+    listeners: Listeners,
+    omitted: u64,
+}
+
+impl EndpointTable {
+    fn push(&mut self, row: TableEndpoint) {
+        // 超出输出上限的监听记录仍可能为前面的连接提供方向证据。
+        if row.transport == Transport::Tcp && row.state == Some(TcpState::Listen) {
+            self.listeners.insert((row.local.ip(), row.local.port()));
+        }
+        if self.rows.len() < MAX_ENDPOINTS {
+            self.rows.push(row);
+        } else {
+            self.omitted += 1;
+        }
+    }
+
+    fn materialize(self, gaps: &mut Vec<Gap>) -> Vec<Endpoint> {
+        if self.omitted > 0 {
+            gaps.push(Gap {
+                reason: "endpoint_sample_truncated",
+                os_code: None,
+                count: self.omitted,
+            });
+        }
+        self.rows
+            .into_iter()
+            .map(|endpoint| {
+                let direction = direction_for(
+                    endpoint.transport,
+                    endpoint.state,
+                    endpoint.local,
+                    endpoint.remote,
+                    &self.listeners,
+                );
+                Endpoint {
+                    transport: endpoint.transport,
+                    local: endpoint.local,
+                    remote: endpoint.remote,
+                    direction,
+                    pid: endpoint.pid,
+                    payload: "table_has_no_payload",
+                }
+            })
+            .collect()
+    }
 }
 
 #[cfg_attr(windows, allow(dead_code))]
@@ -370,7 +401,7 @@ mod tests {
 
     #[test]
     fn established_flows_follow_the_observed_listener() {
-        let listeners = [(IpAddr::V4(Ipv4Addr::LOCALHOST), 80)];
+        let listeners = Listeners::from([(IpAddr::V4(Ipv4Addr::LOCALHOST), 80)]);
         assert_eq!(
             direction_for(
                 Transport::Tcp,
@@ -397,7 +428,7 @@ mod tests {
                 Some(TcpState::SynSent),
                 addr(40_000),
                 addr(80),
-                &[]
+                &Listeners::new()
             ),
             Direction::Outbound(Basis::Observed)
         );
@@ -419,7 +450,7 @@ mod tests {
 
     #[test]
     fn a_wildcard_listener_covers_a_concrete_local_address() {
-        let listeners = [(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 443)];
+        let listeners = Listeners::from([(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 443)]);
         assert_eq!(
             direction_for(
                 Transport::Tcp,
@@ -430,6 +461,95 @@ mod tests {
             ),
             Direction::Inbound(Basis::Inferred)
         );
+    }
+
+    #[test]
+    fn wildcard_listeners_do_not_claim_other_families_or_remote_hosts() {
+        let listeners = Listeners::from([(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 443)]);
+        for (local, remote) in [
+            ("[::1]:443", "[::1]:50000"),
+            ("192.0.2.1:50000", "192.0.2.2:443"),
+        ] {
+            assert_eq!(
+                direction_for(
+                    Transport::Tcp,
+                    Some(TcpState::Established),
+                    local.parse().unwrap(),
+                    remote.parse().unwrap(),
+                    &listeners
+                ),
+                Direction::Unknown
+            );
+        }
+    }
+
+    #[test]
+    fn padding_cannot_turn_an_empty_tcp_segment_into_a_capture() {
+        let mut frame = [0_u8; 60];
+        frame[12..14].copy_from_slice(&0x0800_u16.to_be_bytes());
+        frame[14] = 0x45;
+        frame[17] = 40;
+        frame[23] = 6;
+        frame[46] = 0x50;
+        frame[54..].copy_from_slice(&[0x16, 3, 3, 0, 1, 0]);
+        assert!(captured_from_frame(&frame).is_none());
+        frame[17] = 41;
+        assert!(matches!(
+            captured_from_frame(&frame).unwrap().body,
+            PacketBody::Plain { .. }
+        ));
+        frame[17] = 46;
+        assert!(matches!(
+            captured_from_frame(&frame).unwrap().body,
+            PacketBody::Encrypted { .. }
+        ));
+    }
+
+    #[test]
+    fn capture_caps_keep_original_length_and_reject_oversized_requests() {
+        let mut bytes = vec![0u8; MAX_FRAME_BYTES + 1];
+        let total = bytes.len() as u16;
+        bytes[0] = 0x45;
+        bytes[2..4].copy_from_slice(&total.to_be_bytes());
+        bytes[9] = 17;
+        bytes[24..26].copy_from_slice(&(total - 20).to_be_bytes());
+        let packet = captured_from_ip(&bytes).unwrap();
+        assert!(packet.body.truncated());
+        assert_eq!(packet.body.original_len(), bytes.len());
+        assert_eq!(packet.body.frame(), &bytes[..MAX_FRAME_BYTES]);
+        for (wait, count) in [
+            (MAX_CAPTURE_WAIT + Duration::from_nanos(1), 1),
+            (Duration::ZERO, MAX_CAPTURE_PACKETS + 1),
+        ] {
+            let error = Observer::open().collect(wait, count).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn endpoint_cap_preserves_late_listener_evidence_and_exact_gap_count() {
+        let mut table = EndpointTable::default();
+        for i in 0..MAX_ENDPOINTS + 4 {
+            table.push(TableEndpoint {
+                transport: Transport::Tcp,
+                local: addr(80),
+                remote: addr(40_000),
+                state: Some(if i == MAX_ENDPOINTS + 3 {
+                    TcpState::Listen
+                } else {
+                    TcpState::Established
+                }),
+                pid: Some(1),
+            });
+        }
+        assert_eq!(table.rows.len(), MAX_ENDPOINTS);
+        let mut gaps = Vec::new();
+        let endpoints = table.materialize(&mut gaps);
+        assert_eq!(endpoints.len(), MAX_ENDPOINTS);
+        assert_eq!(endpoints[0].direction, Direction::Inbound(Basis::Inferred));
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].reason, "endpoint_sample_truncated");
+        assert_eq!(gaps[0].count, 4);
     }
 
     #[test]

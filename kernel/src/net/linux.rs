@@ -2,14 +2,14 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::{
-    CapturedPacket, Gap, Interface, InterfaceKind, Snapshot, TableEndpoint, TcpState, Transport,
-    captured_from_frame, finish, materialize,
+    CapturedPacket, EndpointTable, Gap, Interface, InterfaceKind, Snapshot, TableEndpoint,
+    TcpState, Transport, captured_from_frame, finish,
 };
 
 pub(crate) struct Capture {
@@ -38,11 +38,21 @@ impl Capture {
 
 pub(crate) fn collect(capture: Capture, wait: Duration, limit: usize) -> io::Result<Snapshot> {
     let opened = capture.socket.is_some();
-    let packets = match &capture.socket {
-        Some(socket) => socket.drain(wait, limit)?,
-        None => Vec::new(),
+    let (packets, failure) = match &capture.socket {
+        Some(socket) => match socket.drain(wait, limit) {
+            Ok(packets) => (packets, None),
+            Err(error) => (
+                Vec::new(),
+                Some(Gap {
+                    reason: "capture_inaccessible",
+                    os_code: error.raw_os_error(),
+                    count: 1,
+                }),
+            ),
+        },
+        None => (Vec::new(), capture.failure),
     };
-    let failure = capture_gap(capture.failure, opened, packets.is_empty());
+    let failure = capture_gap(failure, opened, packets.is_empty());
     let snapshot = read_snapshot()?;
     Ok(finish(snapshot, packets, failure))
 }
@@ -70,7 +80,7 @@ impl PacketSocket {
         let fd = unsafe {
             libc::socket(
                 libc::AF_PACKET,
-                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
                 protocol,
             )
         };
@@ -92,6 +102,9 @@ impl PacketSocket {
     }
 
     fn drain(&self, wait: Duration, limit: usize) -> io::Result<Vec<CapturedPacket>> {
+        if wait.is_zero() || limit == 0 {
+            return Ok(Vec::new());
+        }
         let mut packets = Vec::new();
         let deadline = Instant::now() + wait;
         let mut buffer = vec![0u8; 65_536];
@@ -154,59 +167,24 @@ fn read_snapshot() -> io::Result<Snapshot> {
     }
     let (owners, owner_gaps) = socket_owners();
     gaps.extend(owner_gaps);
-    let mut tables = Vec::new();
-    read_proc_table(
-        "/proc/net/tcp",
-        false,
-        Transport::Tcp,
-        &mut tables,
-        &mut gaps,
-        true,
-    )?;
-    read_proc_table(
-        "/proc/net/tcp6",
-        true,
-        Transport::Tcp,
-        &mut tables,
-        &mut gaps,
-        false,
-    )?;
-    read_proc_table(
-        "/proc/net/udp",
-        false,
-        Transport::Udp,
-        &mut tables,
-        &mut gaps,
-        false,
-    )?;
-    read_proc_table(
-        "/proc/net/udp6",
-        true,
-        Transport::Udp,
-        &mut tables,
-        &mut gaps,
-        false,
-    )?;
-    for endpoint in &mut tables {
-        match owners.get(&endpoint.inode) {
-            Some(Owner::One(pid)) => endpoint.pid = Some(*pid),
-            Some(Owner::Shared) => {
-                endpoint.pid = None;
-                push_count(&mut gaps, "shared_socket_inode");
-            }
-            None => endpoint.pid = None,
-        }
+    let mut tables = EndpointTable::default();
+    for (path, v6, transport, required) in [
+        ("/proc/net/tcp", false, Transport::Tcp, true),
+        ("/proc/net/tcp6", true, Transport::Tcp, false),
+        ("/proc/net/udp", false, Transport::Udp, false),
+        ("/proc/net/udp6", true, Transport::Udp, false),
+    ] {
+        read_proc_table(
+            path,
+            v6,
+            transport,
+            &mut tables,
+            &owners,
+            &mut gaps,
+            required,
+        )?;
     }
-    let mut endpoints = materialize(tables.into_iter().map(TableEndpoint::from).collect());
-    if endpoints.len() > super::MAX_ENDPOINTS {
-        let omitted = (endpoints.len() - super::MAX_ENDPOINTS) as u64;
-        endpoints.truncate(super::MAX_ENDPOINTS);
-        gaps.push(Gap {
-            reason: "endpoint_sample_truncated",
-            os_code: None,
-            count: omitted,
-        });
-    }
+    let endpoints = tables.materialize(&mut gaps);
     Ok(Snapshot {
         interfaces,
         endpoints,
@@ -240,12 +218,13 @@ fn read_proc_table(
     path: &str,
     v6: bool,
     transport: Transport,
-    rows: &mut Vec<ProcRow>,
+    rows: &mut EndpointTable,
+    owners: &HashMap<u64, Owner>,
     gaps: &mut Vec<Gap>,
     required: bool,
 ) -> io::Result<()> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
+    let mut reader = match fs::File::open(path) {
+        Ok(file) => BufReader::new(file),
         Err(error) if error.kind() == ErrorKind::NotFound && !required => {
             gaps.push(Gap {
                 reason: "transport_table_absent",
@@ -256,12 +235,25 @@ fn read_proc_table(
         }
         Err(error) => return Err(error),
     };
-    for (index, line) in text.lines().enumerate() {
-        if index == 0 || line.trim().is_empty() {
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            break;
+        }
+        if line.trim().is_empty() {
             continue;
         }
-        match parse_proc_line(line, v6, transport) {
-            Some(row) => rows.push(row),
+        match parse_proc_line(&line, v6, transport) {
+            Some(mut row) => {
+                match owners.get(&row.inode) {
+                    Some(Owner::One(pid)) => row.pid = Some(*pid),
+                    Some(Owner::Shared) => push_count(gaps, "shared_socket_inode"),
+                    None => {}
+                }
+                rows.push(row.into());
+            }
             None => push_count(gaps, "malformed_endpoint"),
         }
     }
@@ -269,18 +261,17 @@ fn read_proc_table(
 }
 
 fn parse_proc_line(line: &str, v6: bool, transport: Transport) -> Option<ProcRow> {
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    if fields.len() < 10 {
-        return None;
-    }
-    let local = parse_socket(fields[1], v6)?;
-    let remote = parse_socket(fields[2], v6)?;
+    let mut fields = line.split_whitespace();
+    let local = parse_socket(fields.nth(1)?, v6)?;
+    let remote = parse_socket(fields.next()?, v6)?;
+    let code = fields.next()?;
     let state = if transport == Transport::Tcp {
-        Some(linux_state(fields[3])?)
+        Some(linux_state(code)?)
     } else {
         None
     };
-    let inode = fields[9].parse().ok()?;
+    // state 是第 4 列，inode 是第 10 列。
+    let inode = fields.nth(5)?.parse().ok()?;
     Some(ProcRow {
         local,
         remote,
@@ -311,7 +302,7 @@ fn parse_ipv4(hex: &str) -> Option<Ipv4Addr> {
 }
 
 fn parse_ipv6(hex: &str) -> Option<Ipv6Addr> {
-    if hex.len() != 32 {
+    if hex.len() != 32 || !hex.is_ascii() {
         return None;
     }
     let mut bytes = [0u8; 16];
@@ -431,10 +422,10 @@ fn interfaces() -> io::Result<Vec<Interface>> {
                     });
                     grouped.last_mut().expect("the interface was just inserted")
                 };
-                if let Some(address) = interface_address(node.ifa_addr) {
-                    if !interface.addresses.contains(&address) {
-                        interface.addresses.push(address);
-                    }
+                if let Some(address) = interface_address(node.ifa_addr)
+                    && !interface.addresses.contains(&address)
+                {
+                    interface.addresses.push(address);
                 }
                 if interface.mac.is_none() {
                     interface.mac = mac_address(node.ifa_addr);
@@ -559,5 +550,6 @@ mod tests {
         assert_eq!(row.local, SocketAddr::from((Ipv6Addr::LOCALHOST, 443)));
         assert_eq!(row.state, Some(TcpState::Established));
         assert!(parse_proc_line("not a row", false, Transport::Tcp).is_none());
+        assert!(super::parse_ipv6(&format!("0000000é{}", "0".repeat(23))).is_none());
     }
 }
