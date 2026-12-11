@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
@@ -105,10 +105,14 @@ import {
   emptyState,
   fetchHostState,
   formatBytes,
+  implemented,
   linesFromText,
   normalizeDashboard,
   normalizeUiStyle,
   postCommand,
+  retentionDays,
+  runningPhase,
+  wholeNumber,
 } from './api'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
@@ -134,7 +138,25 @@ function effectiveTheme(theme: ThemeName | null): ThemeName {
   return theme ?? 'white-acrylic'
 }
 
+function commandMessage(error: string | null, copy: Copy) {
+  switch (error) {
+    case 'host_unavailable': return copy.stateFailed
+    case 'not_found':
+    case 'expected a local drive path':
+    case 'expected an absolute path without parent traversal': return copy.invalidPath
+    case 'select at least one monitoring scope': return copy.missingScope
+    case 'file type is not a short extension': return copy.invalidExtension
+    case 'password must be 8 to 1024 bytes': return copy.invalidPassword
+    case 'password is not valid': return copy.wrongPassword
+    case 'storage is locked': return copy.unlockFirst
+    case 'enable encryption before the first stored record': return copy.firstRecord
+    default: return error
+  }
+}
+
 function useCommandRunner() {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
   const refresh = useRefreshState()
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -144,14 +166,14 @@ function useCommandRunner() {
       setBusy(true)
       try {
         const result = await postCommand(body)
-        setNotice(result.error)
+        setNotice(commandMessage(result.error, copy))
         await refresh()
         return result
       } finally {
         setBusy(false)
       }
     },
-    [refresh],
+    [refresh, copy],
   )
 
   return { notice, setNotice, busy, run }
@@ -430,31 +452,42 @@ export function Shell() {
   const glass = glassSurface(state.theme, uiStyle)
   const refreshMs = normalizeDashboard(state.dashboard).refreshMs
 
+  const [unavailable, setUnavailable] = useState(false)
+  const request = useRef(0)
+  const applied = useRef(0)
+  const previous = useRef<string | null>(null)
   const refresh = useCallback(async () => {
+    const id = ++request.current
     const next = await fetchHostState().catch(() => null)
-    if (next) setState(next)
+    // 忽略晚到的旧状态，避免锁定或保存后又显示旧数据。
+    if (id < applied.current) return
+    applied.current = id
+    setUnavailable(!next || next.run === 'not_observed')
+    // 常见的空闲响应完全相同。仅缓存较小的比较值，避免重复渲染或常驻大段历史。
+    const snapshot = next ? JSON.stringify(next) : null
+    if (next && snapshot !== previous.current) setState(next)
+    previous.current = snapshot && snapshot.length <= 65536 ? snapshot : null
   }, [])
 
   useEffect(() => {
-    let stop = false
-    const pull = async () => {
-      const next = await fetchHostState().catch(() => null)
-      if (!stop && next) setState(next)
-    }
-    void pull()
-    if (refreshMs === 0) {
-      return () => {
-        stop = true
+    let stopped = false
+    let timer: number | undefined
+    async function poll() {
+      window.clearTimeout(timer)
+      if (document.hidden || stopped) return
+      await refresh()
+      if (!stopped && !document.hidden && refreshMs > 0) {
+        timer = window.setTimeout(poll, refreshMs)
       }
     }
-    const timer = window.setInterval(() => {
-      void pull()
-    }, refreshMs)
+    void poll()
+    document.addEventListener('visibilitychange', poll)
     return () => {
-      stop = true
-      window.clearInterval(timer)
+      stopped = true
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', poll)
     }
-  }, [refreshMs])
+  }, [refresh, refreshMs])
 
   useEffect(() => {
     const root = document.documentElement
@@ -737,7 +770,14 @@ export function Shell() {
             ) : null}
           </FadeIn>
           <MotionEntrance key={pathname} entrance={uiStyle.entrance}>
-            <Outlet />
+            {unavailable ? (
+              <Alert variant='destructive'>
+                <AlertDescription>
+                  {copy.stateFailed}
+                  <Button variant='outline' size='sm' onClick={() => void refresh()}>{copy.refresh}</Button>
+                </AlertDescription>
+              </Alert>
+            ) : <Outlet />}
           </MotionEntrance>
         </Main>
       </AuthenticatedLayout>
@@ -762,16 +802,6 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
   const [registry, setRegistry] = useState(scope.registry.join('\n'))
   const [interfaces, setInterfaces] = useState(scope.interfaces.join('\n'))
   const [watch, setWatch] = useState(scope.watchProcesses)
-
-  useEffect(() => {
-    setRoots(scope.roots.join('\n'))
-    setTypes(scope.fileTypes.join('\n'))
-    setProcesses(scope.processes.join('\n'))
-    setSoftware(scope.software.join('\n'))
-    setRegistry(scope.registry.join('\n'))
-    setInterfaces(scope.interfaces.join('\n'))
-    setWatch(scope.watchProcesses)
-  }, [scope])
 
   return (
     <div className='flex flex-col gap-3'>
@@ -817,7 +847,7 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
             void run({
               command: 'set-scope',
               roots: linesFromText(roots),
-              fileTypes: linesFromText(types),
+              fileTypes: linesFromText(types).map((item) => item.replace(/^\*?\./, '')),
               processes: linesFromText(processes),
               software: linesFromText(software),
               registry: linesFromText(registry),
@@ -829,7 +859,7 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
           {copy.saveScope}
         </Button>
       </div>
-      {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+      {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </div>
   )
 }
@@ -837,7 +867,7 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
 function OnboardingPanel({ state }: { state: HostState }) {
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
-  const { notice, busy, run } = useCommandRunner()
+  const { notice, setNotice, busy, run } = useCommandRunner()
   const [selectedLang, setSelectedLang] = useState<Language>(activeLang)
   const [root, setRoot] = useState(state.selectedRoot ?? '')
   const [days, setDays] = useState('')
@@ -847,7 +877,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
   const [mcp, setMcp] = useState(state.onboarding.mcp)
   const [chosen, setChosen] = useState<string[]>(state.onboarding.optedIn)
   const card = cardSurface(state.theme)
-  const step = state.onboarding.step
+  const step = state.onboarding.step === 'location' ? 'language' : state.onboarding.step
   const dark = effectiveTheme(state.theme) === 'black-acrylic'
 
   useEffect(() => {
@@ -856,6 +886,24 @@ function OnboardingPanel({ state }: { state: HostState }) {
 
   const steps = ['language', 'plugins', 'scope', 'retention', 'boot', 'encryption', 'mcp', 'baseline']
   const stepIdx = Math.max(0, steps.indexOf(step))
+
+  function confirmRetention() {
+    const value = retentionDays(days)
+    if (value === undefined) {
+      setNotice(copy.invalidDays)
+      return
+    }
+    void run({ command: 'confirm-retention', days: value })
+  }
+
+  function encrypt() {
+    const seconds = wholeNumber(lock, 0, 604800)
+    if (seconds === undefined) {
+      setNotice(copy.invalidLock)
+      return
+    }
+    void run({ command: 'enable-encryption', password, autoLockSeconds: seconds })
+  }
 
   return (
     <Card className={card.className} data-kind={card.kind}>
@@ -866,7 +914,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
             <CardDescription>{copy.onboardingBody}</CardDescription>
           </div>
           <Badge variant='outline'>
-            {copy.onboardingProgress}: {stepIdx + 1} / {steps.length} ({step})
+            {copy.onboardingProgress}: {stepIdx + 1} / {steps.length}
           </Badge>
         </div>
       </CardHeader>
@@ -1010,25 +1058,20 @@ function OnboardingPanel({ state }: { state: HostState }) {
           </div>
         ) : null}
 
-        {step === 'scope' ? <ScopeForm copy={copy} scope={state.onboarding.scope} dark={dark} /> : null}
+        {step === 'scope' ? <ScopeForm key={JSON.stringify(state.onboarding.scope)} copy={copy} scope={state.onboarding.scope} dark={dark} /> : null}
 
         {step === 'retention' ? (
           <div className='flex flex-col gap-3'>
             <p className='text-sm text-muted-foreground'>{copy.retentionBody}</p>
             <label className='flex flex-col gap-1.5 text-sm max-w-xs'>
               <span className='font-medium'>{copy.retentionLabel}</span>
-              <Input value={days} onChange={(event) => setDays(event.target.value)} />
+              <Input inputMode='numeric' value={days} onChange={(event) => setDays(event.target.value)} />
             </label>
             <div className='flex flex-wrap gap-2'>
               <Button
                 type='button'
                 disabled={busy}
-                onClick={() =>
-                  void run({
-                    command: 'confirm-retention',
-                    days: days.trim() === '' ? null : Number(days),
-                  })
-                }
+                onClick={confirmRetention}
               >
                 {copy.retentionLabel}
               </Button>
@@ -1072,7 +1115,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
 
         {step === 'encryption' ? (
           <div className='flex flex-col gap-3'>
-            <p className='text-sm text-muted-foreground'>{copy.encryptionBody}</p>
+            <p className='text-sm text-muted-foreground'>{state.protection?.encrypted ? copy.retryEncryption : copy.encryptionBody}</p>
             <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
               <label className='flex flex-col gap-1.5 text-sm'>
                 <span className='font-medium'>{copy.encryptionPassword}</span>
@@ -1084,27 +1127,26 @@ function OnboardingPanel({ state }: { state: HostState }) {
               </label>
               <label className='flex flex-col gap-1.5 text-sm'>
                 <span className='font-medium'>{copy.autoLock}</span>
-                <Input value={lock} onChange={(event) => setLock(event.target.value)} />
+                <Input
+                  inputMode='numeric'
+                  disabled={state.protection?.encrypted}
+                  value={state.protection?.encrypted ? state.protection.autoLockSecs : lock}
+                  onChange={(event) => setLock(event.target.value)}
+                />
               </label>
             </div>
             <div className='flex flex-wrap gap-2'>
               <Button
                 type='button'
                 disabled={busy}
-                onClick={() =>
-                  void run({
-                    command: 'enable-encryption',
-                    password,
-                    autoLockSeconds: Number(lock),
-                  })
-                }
+                onClick={encrypt}
               >
                 {copy.encryptionLabel}
               </Button>
               <Button
                 type='button'
                 variant='outline'
-                disabled={busy}
+                disabled={busy || state.protection?.encrypted}
                 onClick={() => void run({ command: 'skip-onboarding', step: 'encryption' })}
               >
                 {copy.skipStep}
@@ -1163,7 +1205,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
           </div>
         ) : null}
 
-        {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+        {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
       </CardContent>
     </Card>
   )
@@ -1172,9 +1214,22 @@ function OnboardingPanel({ state }: { state: HostState }) {
 function ModeControlPanel({ state }: { state: HostState }) {
   const copy = copyFor(state.language, state.systemLocale)
   const { notice, busy, run } = useCommandRunner()
+  if (!state.onboarding.complete) {
+    return <Link className='text-sm underline' to='/'>{copy.widgetsLater}</Link>
+  }
+  const locked = state.protection?.locked
+  const blocked = busy || !state.protection || !!locked
+  const live = state.run === 'live'
+  const noScope = state.settings.monitoredRoots.length === 0
   return (
     <div className='flex flex-col gap-3'>
       <p className='text-sm text-muted-foreground'>{copy.modeBody}</p>
+      {!state.protection ? <p role='alert'>{copy.stateFailed}</p> : null}
+      {locked || noScope ? (
+        <Link className='text-sm underline' to='/settings'>
+          {locked ? copy.unlockFirst : copy.missingScope}
+        </Link>
+      ) : null}
       <div className='flex flex-wrap gap-2'>
         <Badge variant='outline'>
           {copy.run}: {state.run || copy.stopped}
@@ -1190,25 +1245,25 @@ function ModeControlPanel({ state }: { state: HostState }) {
         </Badge>
       </div>
       <div className='flex flex-wrap gap-2'>
-        <Button type='button' size='sm' disabled={busy} onClick={() => void run({ command: 'start-live' })}>
+        <Button type='button' size='sm' disabled={blocked || live || noScope} onClick={() => void run({ command: 'start-live' })}>
           {copy.live}
         </Button>
-        <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void run({ command: 'pause' })}>
+        <Button type='button' size='sm' variant='outline' disabled={busy || !live || state.paused} onClick={() => void run({ command: 'pause' })}>
           {copy.pause}
         </Button>
-        <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void run({ command: 'resume' })}>
+        <Button type='button' size='sm' variant='outline' disabled={blocked || !live || !state.paused || noScope} onClick={() => void run({ command: 'resume' })}>
           {copy.resume}
         </Button>
-        <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void run({ command: 'enter-history' })}>
+        <Button type='button' size='sm' variant='outline' disabled={blocked || state.run === 'history'} onClick={() => void run({ command: 'enter-history' })}>
           {copy.history}
         </Button>
-        <Button type='button' size='sm' variant='destructive' disabled={busy} onClick={() => void run({ command: 'stop' })}>
+        <Button type='button' size='sm' variant='destructive' disabled={busy || state.run === 'stopped'} onClick={() => void run({ command: 'stop' })}>
           {copy.stopCollection}
         </Button>
       </div>
       <p className='text-xs text-muted-foreground'>{copy.noLossButton}</p>
-      {state.markersNote ? <p className='text-xs text-destructive'>{state.markersNote}</p> : null}
-      {state.markers.length === 0 ? (
+      {state.markersNote && !locked ? <p className='text-xs text-destructive'>{state.markersNote}</p> : null}
+      {locked || state.markersNote ? null : state.markers.length === 0 ? (
         <p className='text-sm text-muted-foreground'>{copy.emptyMarkers}</p>
       ) : (
         <Table>
@@ -1232,7 +1287,7 @@ function ModeControlPanel({ state }: { state: HostState }) {
           </TableBody>
         </Table>
       )}
-      {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+      {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </div>
   )
 }
@@ -1242,7 +1297,6 @@ export function OverviewPage() {
   const refresh = useRefreshState()
   const copy = copyFor(state.language, state.systemLocale)
   const card = cardSurface(state.theme)
-  const located = state.settings.monitoredRoots.length > 0 || state.onboarding.complete
   const [editing, setEditing] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
   const layout = normalizeDashboard(state.dashboard)
@@ -1281,31 +1335,27 @@ export function OverviewPage() {
   }
 
   const pluginStats = useMemo(() => {
-    const ready = state.plugins.filter(
-      (p) => p.availability === 'ready' || p.availability === 'running' || p.availability === 'paused',
-    ).length
-    const running = state.plugins.filter(
-      (p) => p.phase === 'running' || p.phase === 'paused',
-    ).length
+    const ready = state.plugins.filter(implemented).length
+    const running = state.plugins.filter(runningPhase).length
     const absent = state.plugins.filter((p) => p.availability === 'implementation_absent').length
-    const unobserved = Math.max(0, state.plugins.length - ready - absent)
+    const unobserved = state.plugins.length - ready - absent
     return {
       total: state.plugins.length,
-      ready,
-      running,
-      absent,
+      ready: unobserved ? '—' : ready,
+      running: unobserved ? '—' : running,
+      unobserved,
       optedIn: state.onboarding.optedIn.length,
       chart: [
         { name: copy.pluginsCountImplemented, value: ready },
         { name: copy.pluginsCountRunning, value: running },
         { name: copy.pluginsCountOptedIn, value: state.onboarding.optedIn.length },
-        { name: copy.pluginsFilterPlanned, value: absent + unobserved },
+        { name: copy.pluginsFilterPlanned, value: absent },
       ],
     }
   }, [state.plugins, state.onboarding.optedIn, copy])
 
-  const captureUsage = state.storageSummary?.capture?.usage ?? 0
-  const logsUsage = state.storageSummary?.logs?.usage ?? 0
+  const captureUsage = state.storageSummary?.capture?.usage
+  const logsUsage = state.storageSummary?.logs?.usage
   const compact = layout.density === 'compact'
 
   const widgetTitle = (id: string) => {
@@ -1436,7 +1486,7 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {state.onboarding.complete ? null : <OnboardingPanel state={state} />}
+      {state.onboarding.complete ? null : <OnboardingPanel key={state.onboarding.step} state={state} />}
 
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         {visibleWidgets.map((id) => {
@@ -1510,32 +1560,26 @@ export function OverviewPage() {
                         <div className='col-span-2'>
                           <div className='text-xs text-muted-foreground'>{copy.selectedRootLabel}</div>
                           <div className='ws-mono text-xs break-all'>
-                            {state.selectedRoot ?? (state.storage || copy.storageIdle)}
+                            {state.selectedRoot ?? copy.storageIdle}
                           </div>
                         </div>
                         <div className='col-span-2 flex flex-wrap items-center gap-2'>
                           <Badge variant='outline'>
                             {copy.vaultLabel}:{' '}
-                            {state.protection?.encrypted
+                            {!state.protection ? copy.unobserved : state.protection.encrypted
                               ? state.protection.locked
                                 ? copy.vaultLocked
                                 : copy.vaultUnlocked
                               : copy.vaultUnencrypted}
                           </Badge>
-                          <Badge variant='secondary'>{state.storage || copy.storageIdle}</Badge>
+                          <Badge variant='secondary'>{state.selectedRoot ? state.storage : copy.storageIdle}</Badge>
                         </div>
                       </div>
                       <p className='text-xs text-muted-foreground'>{copy.recovery}</p>
                     </>
                   ) : null}
 
-                  {id === 'modes' ? (
-                    located ? (
-                      <ModeControlPanel state={state} />
-                    ) : (
-                      <p className='text-sm text-muted-foreground'>{copy.widgetsLater}</p>
-                    )
-                  ) : null}
+                  {id === 'modes' ? <ModeControlPanel state={state} /> : null}
 
                   {id === 'plugins-summary' ? (
                     <>
@@ -1557,7 +1601,9 @@ export function OverviewPage() {
                           <div className='ws-num text-lg font-semibold'>{pluginStats.optedIn}</div>
                         </div>
                       </div>
-                      {pluginStats.total > 0 ? (
+                      {pluginStats.unobserved ? (
+                        <p className='text-sm text-muted-foreground'>{copy.unobserved}</p>
+                      ) : pluginStats.total > 0 ? (
                         <div className='h-40 w-full'>
                           <ResponsiveContainer width='100%' height='100%'>
                             <BarChart data={pluginStats.chart} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -1582,7 +1628,7 @@ export function OverviewPage() {
                     <div className='flex flex-col gap-3'>
                       <div className='flex flex-wrap gap-2'>
                         <Badge variant={state.storageSummary?.pending ? 'destructive' : 'secondary'}>
-                          {state.storageSummary?.pending ? copy.storagePending : copy.storageQuiet}
+                          {!state.storageSummary ? copy.unobserved : state.storageSummary.pending ? copy.storagePending : copy.storageQuiet}
                         </Badge>
                         <Badge variant='outline'>
                           {copy.storageUsage}: {formatBytes(captureUsage)} / {formatBytes(logsUsage)}
@@ -1660,7 +1706,7 @@ export function PluginsPage() {
         return false
       }
       if (tab === 'implemented') {
-        return plugin.availability !== 'implementation_absent'
+        return implemented(plugin)
       }
       if (tab === 'planned') {
         return plugin.availability === 'implementation_absent'
@@ -1796,7 +1842,7 @@ export function PluginsPage() {
           />
         </AlertDescription>
       </Alert>
-      {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+      {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </section>
   )
 }
@@ -1861,7 +1907,8 @@ export function SettingsPage() {
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const dark = isDarkAppearance(state.theme, uiStyle)
-  const { notice, busy, run } = useCommandRunner()
+  const { notice, run } = useCommandRunner()
+  const vault = useCommandRunner()
   const [vaultPassword, setVaultPassword] = useState('')
   const isZh = activeLang === 'zh-CN'
 
@@ -2107,9 +2154,9 @@ export function SettingsPage() {
                 </label>
                 <Button
                   type='button'
-                  disabled={busy || !vaultPassword}
+                  disabled={vault.busy || !vaultPassword}
                   onClick={async () => {
-                    const res = await run({ command: 'vault-unlock', password: vaultPassword })
+                    const res = await vault.run({ command: 'vault-unlock', password: vaultPassword })
                     if (res.ok) setVaultPassword('')
                   }}
                 >
@@ -2118,19 +2165,20 @@ export function SettingsPage() {
                 </Button>
               </>
             ) : (
-              <Button type='button' variant='outline' onClick={() => void run({ command: 'vault-lock' })}>
+              <Button type='button' variant='outline' disabled={vault.busy} onClick={() => void vault.run({ command: 'vault-lock' })}>
                 <Lock className='size-4' />
                 {copy.vaultLockAction}
               </Button>
             )}
+            {vault.notice ? <p role='alert' className='text-sm text-destructive'>{vault.notice}</p> : null}
           </CardContent>
         </Card>
       ) : null}
 
-      {state.settings.monitoredRoots.length > 0 ? (
+      {state.selectedRoot && (state.onboarding.complete || ['retention', 'boot', 'encryption', 'mcp', 'baseline'].includes(state.onboarding.step)) ? (
         <Card className={card.className} data-kind={card.kind}>
           <CardContent className='pt-6'>
-            <ScopeForm copy={copy} scope={state.onboarding.scope} dark={dark} />
+            <ScopeForm key={JSON.stringify(state.onboarding.scope)} copy={copy} scope={state.onboarding.scope} dark={dark} />
           </CardContent>
         </Card>
       ) : null}
@@ -2343,7 +2391,7 @@ export function SettingsPage() {
           {copy.dashboardReset}
         </Button>
       </div>
-      {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+      {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </section>
   )
 }

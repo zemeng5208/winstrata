@@ -1,4 +1,4 @@
-import type { DashboardLayout, HostState, OnboardingState, ScopeState, UiStyle } from './types'
+import type { DashboardLayout, HostState, OnboardingState, PluginInfo, ScopeState, UiStyle } from './types'
 
 export const DEFAULT_UI_STYLE: UiStyle = {
   titlebar: '1C',
@@ -88,6 +88,7 @@ export const emptyOnboarding: OnboardingState = {
 }
 
 export const emptyState: HostState = {
+  startup: null,
   theme: null,
   language: null,
   systemLocale: null,
@@ -139,7 +140,8 @@ export async function postCommand<T = Record<string, unknown>>(
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }).catch(() => null)
+  if (!response) return { ok: false, error: 'host_unavailable', data: {} as T }
   const data = (await response.json().catch(() => ({}))) as T & { error?: string }
   if (!response.ok) {
     return {
@@ -166,6 +168,28 @@ export function normalizeDashboard(raw: DashboardLayout | null): DashboardLayout
   }
 }
 
+// 先验证文本，避免无效数字序列化为 null，意外变成无限期保留。
+export function wholeNumber(text: string, min: number, max: number): number | undefined {
+  const value = text.trim()
+  if (!/^\d+$/.test(value)) return undefined
+  const number = Number(value)
+  return Number.isSafeInteger(number) && number >= min && number <= max ? number : undefined
+}
+
+export function retentionDays(text: string) {
+  return text.trim() === '' ? null : wholeNumber(text, 1, 0xffffffff)
+}
+
+export function implemented(plugin: PluginInfo) {
+  return ['ready', 'faulted', 'unavailable'].includes(plugin.availability)
+}
+
+export function runningPhase(plugin: PluginInfo | undefined) {
+  return plugin?.enabled && (plugin.phase === 'running' || plugin.phase === 'paused')
+    ? plugin.phase
+    : null
+}
+
 export function linesFromText(value: string): string[] {
   return value
     .split(/\r?\n/)
@@ -174,7 +198,7 @@ export function linesFromText(value: string): string[] {
 }
 
 export function formatBytes(bytes: number | undefined | null): string {
-  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return '0 B'
+  if (bytes === undefined || bytes === null || !Number.isFinite(bytes)) return '—'
   if (bytes < 1024) return `${bytes} B`
   const units = ['KiB', 'MiB', 'GiB', 'TiB']
   let value = bytes / 1024

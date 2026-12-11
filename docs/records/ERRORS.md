@@ -57,6 +57,19 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-044 | Cancellation race fixed, eight consecutive Windows 11 host runs passed | [StrataTrust](modules/strata-trust.md#err-044) |
 | ERR-045 | Key rotation after a committed segment cleanup fixed and retested | [Core](modules/core.md#err-045) |
 | ERR-046 | Parallel test directory collision fixed and retested | [StrataTrust](modules/strata-trust.md#err-046) |
+| ERR-047 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-047) |
+| ERR-048 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-048) |
+| ERR-049 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-049) |
+| ERR-050 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-050) |
+| ERR-051 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-051) |
+| ERR-052 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-052) |
+| ERR-053 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-053) |
+| ERR-054 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-054) |
+| ERR-055 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-055) |
+| ERR-056 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-056) |
+| ERR-057 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-057) |
+| ERR-058 | Fixed and retested on Linux | [Core](modules/core.md#err-058) |
+| ERR-059 | Corrected fixture and retested on Linux | [StrataTrust](modules/strata-trust.md#err-059) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) records [ERR-025](modules/strata-storage.md#err-025), resolved only for head `2b4a20271a626607cdff60f1b97db62de930cda7` and Windows job 140822369803. [OI-058](OPEN_ITEMS.md#oi-058) is closed only for that same head and job. Job 140803723177 does not close it. A later head does not inherit either close. `plugins/strata-script` has [ERR-024](modules/strata-script.md#err-024) resolved for the Windows retest on head `a4f2edd6efd32a504723664f037677f294279592`, job 140790098053. [ERR-022](modules/strata-script.md#err-022) stays resolved. The Windows AppContainer gap is [OI-045](OPEN_ITEMS.md#oi-045), not an error. [ERR-020](modules/strata-services.md#err-020) and [ERR-021](modules/strata-services.md#err-021) belong to `strata.services`.
 

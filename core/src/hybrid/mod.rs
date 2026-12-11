@@ -553,8 +553,9 @@ impl Hybrid {
         let path = self.dirs[INDEXES as usize].io_path().join(JOURNAL);
         let file = open_existing(&path, true)?;
         self.revision = None;
-        let (segment_bytes, recovery, index) =
-            recover(&self.dirs, file, Some(self.segment_bytes), Some(&seal))?;
+        let (segment_bytes, recovery, index) = recover(
+            &self.dirs, file, Some(self.segment_bytes), Some(&seal), Replay::Maintenance,
+        )?;
         if segment_bytes != self.segment_bytes {
             return Err(invalid("segment size changed while rotating keys"));
         }
@@ -587,6 +588,7 @@ impl Hybrid {
                 journal,
                 Some(self.segment_bytes),
                 self.seal.as_ref(),
+                Replay::Maintenance,
             )?;
             self.index = index;
             self.recovery = recovery;
@@ -1107,6 +1109,9 @@ impl Hybrid {
         seal: Option<Seal>,
     ) -> io::Result<Self> {
         vault::check_generation(user, seal.as_ref())?;
+        if seal.as_ref().is_some_and(Seal::is_locked) {
+            return Err(vault::locked_error());
+        }
         let data = user.child(std::ffi::OsStr::new("data"), true, true)?;
         let dirs = [
             data.child(std::ffi::OsStr::new(DIRS[0]), true, true)?,
@@ -1118,7 +1123,7 @@ impl Hybrid {
         ];
         let path = dirs[INDEXES as usize].io_path().join(JOURNAL);
         let (segment_bytes, recovery, index) = match open_existing(&path, true) {
-            Ok(file) => recover(&dirs, file, requested, seal.as_ref())?,
+            Ok(file) => recover(&dirs, file, requested, seal.as_ref(), Replay::Open)?,
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 let segment_bytes = requested.unwrap_or(format::DEFAULT_SEGMENT_BYTES);
                 check_segment_bytes(segment_bytes)?;
@@ -1566,11 +1571,19 @@ fn journal_exists(user: &Anchor) -> io::Result<bool> {
     }
 }
 
+// 新打开的工作区必须在回放中持续检查锁。已打开的写入器仍可维护索引，不向用户返回数据。
+#[derive(Clone, Copy)]
+enum Replay {
+    Open,
+    Maintenance,
+}
+
 fn recover(
     dirs: &[Anchor; 6],
     mut journal: File,
     requested: Option<u32>,
     seal: Option<&Seal>,
+    access: Replay,
 ) -> io::Result<(u32, Recovery, Index)> {
     let mut bytes = Vec::new();
     journal.read_to_end(&mut bytes)?;
@@ -1600,7 +1613,7 @@ fn recover(
     let mut end = decoded.len();
     while end > 0 {
         let drops = drop_set(&decoded[..end]);
-        match replay_prefix(dirs, &decoded[..end], &drops, seal) {
+        match replay_prefix(dirs, &decoded[..end], &drops, seal, access) {
             Ok(next) => {
                 index = next;
                 applied = end;
@@ -1616,6 +1629,9 @@ fn recover(
             }
             Err(e) => return Err(e),
         }
+    }
+    if matches!(access, Replay::Open) && seal.is_some_and(Seal::is_locked) {
+        return Err(vault::locked_error());
     }
     let rolled_back = (frames.len() - applied) as u64;
     let accepted_end = if applied == 0 {
@@ -1653,6 +1669,7 @@ fn replay_prefix(
     commits: &[CommitRec],
     drops: &BTreeSet<(u8, u32)>,
     seal: Option<&Seal>,
+    access: Replay,
 ) -> io::Result<Index> {
     let mut index = Index::default();
     for record in commits {
@@ -1703,7 +1720,7 @@ fn replay_prefix(
                         ref_.segment,
                         ref_.offset,
                         &stored,
-                        false,
+                        matches!(access, Replay::Open),
                     )
                     .map_err(|e| io::Error::new(ErrorKind::PermissionDenied, e))?;
                     updated.apply(ref_, &plain)?;

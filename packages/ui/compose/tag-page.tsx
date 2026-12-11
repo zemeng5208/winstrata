@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
+import { runningPhase } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
 import type { TagResult } from './types'
@@ -54,9 +55,7 @@ export function TagPage() {
     setResult(await tagApply(JSON.stringify(body)))
   }
 
-  const running =
-    plugin?.enabled === true &&
-    (plugin.availability === 'running' || plugin.availability === 'paused')
+  const running = runningPhase(plugin)
 
   return (
     <section className='flex flex-col gap-4'>
@@ -68,7 +67,7 @@ export function TagPage() {
       <div className='flex flex-wrap items-center gap-2'>
         <Badge variant='outline'>{copy.tagsSafety}</Badge>
         <Badge variant={running ? 'default' : 'secondary'}>
-          {running ? plugin?.availability ?? 'ready' : copy.tagsIdle}
+          {running ?? copy.tagsIdle}
         </Badge>
       </div>
 

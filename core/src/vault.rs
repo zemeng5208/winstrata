@@ -43,6 +43,15 @@ struct SealInner {
     last_activity: Instant,
 }
 
+impl SealInner {
+    fn check_idle(&mut self) -> bool {
+        if !self.auto_lock.is_zero() && self.last_activity.elapsed() >= self.auto_lock {
+            self.locked = true;
+        }
+        self.locked
+    }
+}
+
 impl Drop for SealInner {
     fn drop(&mut self) {
         wipe(&mut self.dek);
@@ -52,6 +61,7 @@ impl Drop for SealInner {
 #[derive(Clone)]
 pub(crate) struct Seal {
     inner: Arc<Mutex<SealInner>>,
+    pub(crate) refresh_idle: bool,
 }
 
 impl Seal {
@@ -77,7 +87,7 @@ impl Seal {
         self.inner
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .locked
+            .check_idle()
     }
 
     pub(crate) fn user(&self) -> String {
@@ -138,13 +148,12 @@ impl Seal {
     fn key_for(&self, user_facing: bool) -> io::Result<[u8; 32]> {
         let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         if user_facing {
-            if !guard.auto_lock.is_zero() && guard.last_activity.elapsed() >= guard.auto_lock {
-                guard.locked = true;
-            }
-            if guard.locked {
+            if guard.check_idle() {
                 return Err(locked_error());
             }
-            guard.last_activity = Instant::now();
+            if self.refresh_idle {
+                guard.last_activity = Instant::now();
+            }
         }
         Ok(guard.dek)
     }
@@ -481,6 +490,7 @@ fn install(
     generation: [u8; 12],
 ) -> Seal {
     Seal {
+        refresh_idle: true,
         inner: Arc::new(Mutex::new(SealInner {
             dek,
             generation,

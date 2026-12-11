@@ -6,8 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-#[cfg(target_os = "linux")]
-use std::fs;
+use crate::resources::{memory_kib, process_cpu};
 
 use winstrata_protocols::{
     Counter, Event, EventTime, GapReason, Id, Record, SignedNanos, Source, Version,
@@ -374,7 +373,7 @@ pub(super) fn sample_cpu(previous: Option<&CpuBase>) -> (CpuView, Option<CpuBase
 }
 
 pub(super) fn rss_kib() -> Option<u64> {
-    read_rss_kib()
+    memory_kib().0
 }
 
 fn limit_token(name: &str, value: Option<u64>) -> String {
@@ -425,97 +424,6 @@ fn valid_plugin_id(value: &str) -> bool {
         })
         && !value.contains("..")
         && !value.ends_with('.')
-}
-
-#[cfg(target_os = "linux")]
-fn process_cpu() -> Option<(u64, u64)> {
-    let text = fs::read_to_string("/proc/self/stat").ok()?;
-    let rest = text.rsplit_once(')')?.1.trim_start();
-    let mut fields = rest.split_whitespace();
-    let utime: u64 = fields.nth(11)?.parse().ok()?;
-    let stime: u64 = fields.next()?.parse().ok()?;
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if hz <= 0 {
-        return None;
-    }
-    Some((utime.saturating_add(stime), u64::try_from(hz).ok()?))
-}
-
-#[cfg(target_os = "linux")]
-fn read_rss_kib() -> Option<u64> {
-    let text = fs::read_to_string("/proc/self/status").ok()?;
-    for line in text.lines() {
-        let Some(rest) = line.strip_prefix("VmRSS:") else {
-            continue;
-        };
-        return parse_u64(rest.split_whitespace().next()?);
-    }
-    None
-}
-
-#[cfg(target_os = "windows")]
-fn process_cpu() -> Option<(u64, u64)> {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-
-    let mut created = zero_filetime();
-    let mut exited = zero_filetime();
-    let mut kernel = zero_filetime();
-    let mut user = zero_filetime();
-    let ok = unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            &mut created,
-            &mut exited,
-            &mut kernel,
-            &mut user,
-        )
-    };
-    if ok == 0 {
-        return None;
-    }
-    let ticks = filetime_u64(kernel).saturating_add(filetime_u64(user));
-    Some((ticks, 10_000_000))
-}
-
-#[cfg(target_os = "windows")]
-fn read_rss_kib() -> Option<u64> {
-    use std::mem::{size_of, zeroed};
-
-    use windows_sys::Win32::System::ProcessStatus::{
-        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-    };
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-
-    let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { zeroed() };
-    counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
-    if ok == 0 {
-        return None;
-    }
-    u64::try_from(counters.WorkingSetSize / 1024).ok()
-}
-
-#[cfg(target_os = "windows")]
-fn zero_filetime() -> windows_sys::Win32::Foundation::FILETIME {
-    windows_sys::Win32::Foundation::FILETIME {
-        dwLowDateTime: 0,
-        dwHighDateTime: 0,
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn filetime_u64(value: windows_sys::Win32::Foundation::FILETIME) -> u64 {
-    (u64::from(value.dwHighDateTime) << 32) | u64::from(value.dwLowDateTime)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
-fn process_cpu() -> Option<(u64, u64)> {
-    None
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
-fn read_rss_kib() -> Option<u64> {
-    None
 }
 
 #[cfg(test)]

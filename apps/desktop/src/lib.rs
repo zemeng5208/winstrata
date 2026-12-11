@@ -7,6 +7,7 @@ mod bridge;
 mod observe;
 mod prefs;
 mod session;
+mod startup;
 
 #[cfg(windows)]
 mod host;

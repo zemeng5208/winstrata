@@ -104,24 +104,26 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 
 | ID | 产品路径 | 上游仓库 | 版本 | 源码路径 | 许可证 | 复用方式 | 修改内容 | 引入计划 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| winstrata-types | `packages/ui/compose/types.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 共享 TypeScript 宿主桥接类型定义。 | 056 | in-product |
-| winstrata-api | `packages/ui/compose/api.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 强类型 `/state` 与 `/command` 请求封装及 CSV/JSON 格式化辅助函数。 | 056 | in-product |
-| winstrata-shell-css | `packages/ui/compose/shell.css` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 符合严格 CSP 的外链样式表，用于绑定三套核准主题的 Glasswork/shadcn-admin 变量及响应式栅格工具类。 | 056 | in-product |
-| winstrata-copy | `packages/ui/compose/copy.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 覆盖全部 12 路由的中英文完整词条，并通过 `resolveLanguage` 在未指定时自动跟随操作系统区域（`zh*` -> `zh-CN`）。 | 016 | in-product |
+| winstrata-types | `packages/ui/compose/types.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 共享 TypeScript 宿主桥接类型定义。 声明启动读数和当前清理提案 ID。 | 056, 059 | in-product |
+| winstrata-api | `packages/ui/compose/api.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 强类型 `/state` 与 `/command` 请求封装及 CSV/JSON 格式化辅助函数。 校验整数，区分缺测、可用性和运行阶段。 | 056, 059 | in-product |
+| winstrata-shell-css | `packages/ui/compose/shell.css` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 符合严格 CSP 的外链样式表，用于绑定三套核准主题的 Glasswork/shadcn-admin 变量及响应式栅格工具类。 使用原弹窗计数锁定根滚动区。 | 056, 059 | in-product |
+| winstrata-copy | `packages/ui/compose/copy.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 覆盖全部 12 路由的中英文完整词条，并通过 `resolveLanguage` 在未指定时自动跟随操作系统区域（`zh*` -> `zh-CN`）。 补充双语输入提示、不可用状态及启动用量。 | 016, 059 | in-product |
 | winstrata-entry | `packages/ui/compose/entry.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 注册 `/`、`/plugins`、`/activity`、`/telemetry`、`/network`、`/disks`、`/filters`、`/tags`、`/scripts`、`/storage`、`/service`、`/settings` 12 条内存路由。 | 016 | in-product |
-| winstrata-shell | `packages/ui/compose/shell.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 完整重构 shadcn-admin 应用外壳、顶栏 `中文/EN` 与主题切换、无白边窗口控制按钮、`Ctrl+K` 面板、8 步首次引导、Recharts 自定义仪表盘、25 插件清单表、服务模式控制及内置“外观与组件工坊”设置页。 | 016 | in-product |
+| winstrata-shell | `packages/ui/compose/shell.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 完整重构 shadcn-admin 应用外壳、顶栏 `中文/EN` 与主题切换、无白边窗口控制按钮、`Ctrl+K` 面板、8 步首次引导、Recharts 自定义仪表盘、25 插件清单表、服务模式控制及内置“外观与组件工坊”设置页。 刷新保留草稿，检查引导和锁定状态，避免不变数据重复渲染。 | 016, 059 | in-product |
 | winstrata-slots | `packages/ui/compose/slots.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 内置 MIT 组件槽位注册器，按用户选择渲染 Amicro 入场/悬停、UI Moments InkSwitch / 18 款原创加载器 / 长按确认及 shadcn Switch。 | 056 | in-product |
 | winstrata-activity-page | `packages/ui/compose/activity-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Badge/Button 呈现 `018–023` 系统活动采集器状态与作用域导出。 | 056 | in-product |
-| winstrata-telemetry-page | `packages/ui/compose/telemetry-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 呈现 `strata.pulse`/`strata.health`/`strata.budget` 实时计数与诚实空闲状态。 | 056 | in-product |
+| winstrata-telemetry-page | `packages/ui/compose/telemetry-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 呈现 `strata.pulse`/`strata.health`/`strata.budget` 实时计数与诚实空闲状态。 显示桌面宿主启动用量和本地日志状态。 | 056, 059 | in-product |
 | winstrata-network-page | `packages/ui/compose/network-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 绑定 `strata.net` 查询而不在空闲时越权启用插件。 | 056 | in-product |
-| winstrata-disks-page | `packages/ui/compose/disks-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 与 Recharts 卷容量分布图绑定 `strata.disk`。 | 056 | in-product |
-| winstrata-script-page | `packages/ui/compose/script-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Textarea/Input/Button/Badge 重构。不启用插件，也不授予权限。 | 027 | in-product |
-| winstrata-filter-page | `packages/ui/compose/filter-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 | 028 | in-product |
-| winstrata-tag-page | `packages/ui/compose/tag-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 | 029 | in-product |
-| winstrata-storage-page | `packages/ui/compose/storage-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Dialog/Button/Input/Badge 与 Recharts 容量对照图重构，删除仍需受信任宿主弹窗确认。 | 030 | in-product |
+| winstrata-disks-page | `packages/ui/compose/disks-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 与 Recharts 卷容量分布图绑定 `strata.disk`。 容量图排除不完整的卷读数。 | 056, 059 | in-product |
+| winstrata-script-page | `packages/ui/compose/script-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Textarea/Input/Button/Badge 重构。不启用插件，也不授予权限。 按实际观测显示预设数量和插件阶段。 | 027, 059 | in-product |
+| winstrata-filter-page | `packages/ui/compose/filter-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 空闲时标注指标缺测，读取插件运行阶段。 | 028, 059 | in-product |
+| winstrata-tag-page | `packages/ui/compose/tag-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 按实际运行阶段显示状态。 | 029, 059 | in-product |
+| winstrata-storage-page | `packages/ui/compose/storage-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Dialog/Button/Input/Badge 与 Recharts 容量对照图重构，删除仍需受信任宿主弹窗确认。 回读阈值，仅确认当前已审阅的目标。 | 030, 059 | in-product |
 | winstrata-moments | `packages/ui/compose/moments.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Ink Switch 在 Shadow DOM 内改用外链 `./moments.css` 满足 CSP 严格模式，服务离线时显示 Signal Return。 | 016 | in-product |
 | winstrata-ink-switch | `packages/ui/compose/ink-switch.js` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 行为块是上游 `standalone:ink-switch-script` 段落。查询范围限定在挂载节点。 | 016 | in-product |
 
 三套主题共用这个外壳。白色圆角亚克力使用 shadcn 浅色令牌和 Glasswork `data-kind=light`，并经所有者于 2026-12-01 正式确认为默认初始主题（`OI-023`）。黑色圆角亚克力使用 shadcn `html.dark` 令牌和 Glasswork `data-kind=dark`。液态玻璃使用浅色玻璃面板，并只在带 `data-lens` 的按钮上调用 `liquidGlass()`。Ink Switch 使用 UI Moments 的浅色令牌；黑色亚克力主题只在开关内部使用该来源的深色令牌。用户明确选择或切换后将偏好保存至 `gui.json`。
 
 整体布局仍是 shadcn-admin。该 UI Moments 修订里的 Fluent UI 和 Astryx 示例树不是产品文件。没有入库 Geist 字体文件；控件保留上游字体栈及其系统回退。该修订的 WebView2 和性能测量仍是 [OI-009](OPEN_ITEMS.md#oi-009)。
+
+059 保持锁定组件来源和许可不变。`packages/ui/build.mjs` 仅把 `react-remove-scroll-bar` 引用的内联样式渲染替换为 `shell.css` 外部滚动锁。Radix 弹窗保留计数、键盘操作和焦点限制。重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`。[回归证据](STATUS.md#pr-059)。

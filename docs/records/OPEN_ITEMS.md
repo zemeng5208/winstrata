@@ -572,6 +572,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-01
 
+- [059](STATUS.md#pr-059) · Encrypted setup, separate scope, restart and baseline passed on Linux. Repeat in native Windows clients with all storage choices.
+
 - Related requirement: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - Source PR: the acceptance plan. No end-to-end run is recorded.
 - Current state: not done
@@ -670,6 +672,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-08
 
+- [059](STATUS.md#pr-059) · Desktop launch samples cover one host process. Measure full Windows process trees and sensors on representative hardware.
+
 - Related requirement: [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08)
 - Source PR: plan 007
 - Current state: not done
@@ -698,6 +702,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-10
 
+- [059](STATUS.md#pr-059) · Linux lock, resume and journal preservation passed. Continue the Windows monitoring, backup and rotation matrix.
+
 - Related requirement: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - Source PR: plans 012 and 013
 - Current state: not done
@@ -711,6 +717,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-11"></a>
 
 ## E2E-11
+
+- [059](STATUS.md#pr-059) · Both languages and all 12 routes passed on Chromium 156. Repeat the dialogs, startup panel and tray in native WebView2.
 
 - Related requirement: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - Source PR: plan 004 measured three components. UI Moments is [OI-009](#oi-009).
@@ -768,6 +776,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## E2E-15
 
+- [059](STATUS.md#pr-059) · Repeated Linux desktop launches and unchanged polls measured. Full Windows workload and durability acceptance remain open.
+
 - Related requirement: [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - Source PR: plans 007 and 008
 - Current state: not done
@@ -781,6 +791,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="e2e-16"></a>
 
 ## E2E-16
+
+- [059](STATUS.md#pr-059) · Host and cross-target checks cover development only. Reconcile final packages, client runs and CI on merged main.
 
 - Related requirement: [E2E-16](../roadmap/ACCEPTANCE.md#e2e-16)
 - Source PR: the acceptance plan. Plan 000 checked the then-current 61 rules and 51 plans. That historical check is not this scenario.

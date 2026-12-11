@@ -35,3 +35,11 @@ Discovered December 11, 2026 in PR #47 on an exact Windows 11 checkout of a638a2
 ## ERR-046
 
 Discovered on December 11, 2026 while testing PR #47 merge candidate 8886caa on Windows 11. One of eight parallel host tests failed in TestDir::new before starting Core, with Windows error 183 (AlreadyExists). The old fixture combined the process ID with the wall clock. Two tests in one process can sample the same tick. Each test now requests an atomic serial and claims its directory using create_dir, retrying an already occupied name. Tests remove only directories they successfully created. Twelve consecutive eight-thread runs passed all 96 host cases. [Global register](../ERRORS.md).
+
+<a id="err-059"></a>
+
+## ERR-059
+
+2026-12-11 23:13 UTC, Debian 13 x64, draft #47, `1911c18` with `c40e1bf`. [Register](../ERRORS.md) · [Retest](../STATUS.md#pr-033-sync)
+
+The scope revocation test configured a directory directly and attempted to clear the scope before setup completed. This correctly returned InvalidInput under 059, so the pending-result assertion never ran. The host fixture now selects a location, sets the first scope and explicitly skips optional steps via onboarding. The pending and subsequent access checks still require permission denial. All six Linux host cases passed.

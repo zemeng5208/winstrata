@@ -32,12 +32,18 @@ impl TestDir {
     }
     fn host(&self) -> (Core, PluginHost) {
         let mut core = Core::open_at(&self.0.join("locator"), None).unwrap();
-        core.select_directory(&self.0.join("workspace")).unwrap();
+        core.choose_location(&self.0.join("workspace"), None, true).unwrap();
+        core.skip_onboarding("plugins").unwrap();
         core.set_collection_scope(CollectionScope {
             roots: vec![self.chosen()],
             ..Default::default()
         })
         .unwrap();
+        // 通过真实引导完成首次选择，之后才允许清空范围来撤销授权。
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        assert!(core.onboarding().unwrap().complete);
         let mut host = core.open_plugins(&runtime()).unwrap();
         let report = host.report(PLUGIN).unwrap();
         assert!(!report.enabled);

@@ -113,7 +113,7 @@ impl Core {
     ) -> io::Result<Onboarding> {
         // 调用方必须给出目录。这里不会在失败时改选 C: 或其他盘。
         self.select_directory(root)?;
-        let mut record = self.read_onboarding().unwrap_or_default();
+        let mut record = self.read_onboarding()?;
         if let Some(language) = language {
             record.language = Some(normalize_language(language)?);
             record.skipped.retain(|step| step != "language");
@@ -137,6 +137,14 @@ impl Core {
         match step {
             "language" | "plugins" | "retention" | "boot" | "encryption" | "mcp" | "baseline" => {}
             _ => return Err(invalid_input("location and scope cannot be skipped")),
+        }
+        if step == "encryption" {
+            if self.protection()?.encrypted {
+                return Err(invalid_input("encryption is already enabled"));
+            }
+            if !record.skipped.iter().any(|step| step == "retention") {
+                self.apply_retention(record.retention_days)?;
+            }
         }
         push_skip(&mut record, step);
         record.step = next_step(step).to_owned();
@@ -174,7 +182,7 @@ impl Core {
         }
         record.opted_in = chosen;
         record.mcp = record.opted_in.iter().any(|id| id == MCP);
-        record.rescue = false;
+        // 批量选择不能更改独立的救援意向，也不能启动插件。
         record.skipped.retain(|step| step != "plugins");
         if record.step == "plugins" {
             record.step = "scope".into();
@@ -194,6 +202,10 @@ impl Core {
     pub fn set_collection_scope(&mut self, scope: CollectionScope) -> io::Result<Onboarding> {
         scope.validate()?;
         let mut record = self.require_record()?;
+        // 首次引导需要可建立基线的范围。完成后仍可主动清空范围并停止采集。
+        if !record.complete && scope.roots.is_empty() {
+            return Err(invalid_input("select at least one monitoring scope"));
+        }
         let mut settings = self.settings()?;
         settings.monitored_roots = scope.roots.clone();
         self.update_settings(&settings)?;
@@ -214,19 +226,9 @@ impl Core {
             ));
         }
         let mut record = self.require_record()?;
-        if let Some(days) = days {
-            let mut store = self.open_hybrid()?;
-            let mut batch = Batch::new();
-            for class in [
-                DataClass::Structured,
-                DataClass::Events,
-                DataClass::Metrics,
-                DataClass::Captures,
-                DataClass::Snapshots,
-            ] {
-                batch.set_retention(class, Some(days))?;
-            }
-            self.commit_hybrid(&mut store, batch)?;
+        // 保留策略本身也占用一次提交。首次引导先保存选择，等用户决定是否加密再提交。
+        if record.complete || matches!(record.step.as_str(), "mcp" | "baseline") {
+            self.apply_retention(days)?;
         }
         record.retention_days = days;
         record.skipped.retain(|step| step != "retention");
@@ -235,6 +237,28 @@ impl Core {
         }
         self.write_onboarding(&record)?;
         Ok(record)
+    }
+
+    fn apply_retention(&mut self, days: Option<u32>) -> io::Result<()> {
+        let mut store = self.open_hybrid()?;
+        let mut batch = Batch::new();
+        let mut changed = false;
+        for class in [
+            DataClass::Structured,
+            DataClass::Events,
+            DataClass::Metrics,
+            DataClass::Captures,
+            DataClass::Snapshots,
+        ] {
+            if store.retention(class) != days {
+                batch.set_retention(class, days)?;
+                changed = true;
+            }
+        }
+        if changed {
+            self.commit_hybrid(&mut store, batch)?;
+        }
+        Ok(())
     }
 
     pub fn set_boot_preference(&mut self, start_at_login: bool) -> io::Result<Onboarding> {
@@ -255,13 +279,22 @@ impl Core {
         password: &str,
         auto_lock_secs: u32,
     ) -> io::Result<Onboarding> {
-        self.enable_encryption(password, auto_lock_secs)?;
         let mut record = self.require_record()?;
+        if record.step != "encryption" {
+            return Err(invalid_input("that onboarding step is not current"));
+        }
+        // 保险库已创建但引导写回中断时，只能验证原口令继续，不能覆盖原密钥。
+        if self.protection()?.encrypted {
+            self.unlock(password)?;
+        } else {
+            self.enable_encryption(password, auto_lock_secs)?;
+        }
+        if !record.skipped.iter().any(|step| step == "retention") {
+            self.apply_retention(record.retention_days)?;
+        }
         record.encryption = true;
         record.skipped.retain(|step| step != "encryption");
-        if record.step == "encryption" {
-            record.step = "mcp".into();
-        }
+        record.step = "mcp".into();
         self.write_onboarding(&record)?;
         Ok(record)
     }
@@ -341,11 +374,29 @@ impl Core {
         Ok(record)
     }
 
+    fn check_mode_access(&mut self) -> io::Result<()> {
+        if !self.require_record()?.complete {
+            return Err(invalid_input("finish onboarding first"));
+        }
+        if self.protection()?.locked {
+            return Err(crate::vault::locked_error());
+        }
+        Ok(())
+    }
+
     pub fn begin_live(&mut self) -> io::Result<ModeMarker> {
+        self.check_mode_access()?;
+        if self.run_state() == RunState::Live {
+            return Err(invalid_input("monitoring is already live"));
+        }
         self.start_live()?;
         let note = self.start_collectors();
         self.collector_note = note.clone();
-        self.record_marker(&note, "live", false)
+        self.record_marker(&note, "live", false).inspect_err(|_| {
+            // 写入失败时不能让调用者收到错误却留下运行中的采集器。
+            self.stop();
+            self.collector_note.clear();
+        })
     }
 
     pub fn pause_monitoring(&mut self) -> io::Result<ModeMarker> {
@@ -361,13 +412,18 @@ impl Core {
         if self.run_state() != RunState::Live || !self.paused {
             return Err(invalid_input("resume applies to paused monitoring"));
         }
-        let note = self.start_collectors();
-        self.collector_note = note;
+        self.check_mode_access()?;
+        self.collector_note = self.start_collectors();
         self.paused = false;
-        self.record_marker("resumed", "resume", false)
+        self.record_marker("resumed", "resume", false).inspect_err(|_| {
+            self.stop_collectors();
+            self.collector_note.clear();
+            self.paused = self.run_state() == RunState::Live;
+        })
     }
 
     pub fn switch_to_history(&mut self) -> io::Result<ModeMarker> {
+        self.check_mode_access()?;
         let was_live = self.run_state() == RunState::Live;
         self.stop_collectors();
         self.enter_history();
@@ -409,7 +465,15 @@ impl Core {
             return Ok(Vec::new());
         }
         let record = self.read_onboarding()?;
-        let store = self.open_hybrid()?;
+        if record.marker_count == 0 {
+            // 空列表不需要每次刷新都回放完整存储。
+            return if self.protection()?.locked {
+                Err(crate::vault::locked_error())
+            } else {
+                Ok(Vec::new())
+            };
+        }
+        let store = self.open_hybrid_with_activity(false)?;
         let mut markers = Vec::new();
         for sequence in 1..=record.marker_count {
             let id = Id::new(format!("mode-{sequence}"))
@@ -802,8 +866,147 @@ mod tests {
         let rescue = core.set_rescue_opt_in(true).unwrap();
         assert!(rescue.rescue);
         assert!(!rescue.opted_in.iter().any(|id| id == RESCUE));
+        let updated = core.opt_in(&["strata.trace".into()]).unwrap();
+        assert!(updated.rescue);
+        assert!(!updated.opted_in.iter().any(|id| id == RESCUE));
+        assert!(!core.set_rescue_opt_in(false).unwrap().rescue);
         let skipped = core.skip_onboarding("scope");
         assert!(skipped.is_err());
+    }
+
+    #[test]
+    fn first_scope_requires_a_directory_and_can_be_cleared_after_setup() {
+        let (temp, mut core, _) = opened();
+        core.skip_onboarding("plugins").unwrap();
+        assert!(core.set_collection_scope(CollectionScope::default()).is_err());
+        assert_eq!(core.onboarding().unwrap().step, "scope");
+        assert!(core.begin_live().is_err());
+        assert!(core.switch_to_history().is_err());
+        core.set_collection_scope(CollectionScope {
+            roots: vec![temp.directory("watch")],
+            ..CollectionScope::default()
+        }).unwrap();
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        core.begin_live().unwrap();
+        core.set_collection_scope(CollectionScope::default()).unwrap();
+        assert_eq!(core.run_state(), RunState::Stopped);
+        assert!(core.settings().unwrap().monitored_roots.is_empty());
+    }
+
+    fn pending_encryption(temp: &Scratch, core: &mut Core, days: Option<u32>) {
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(CollectionScope {
+            roots: vec![temp.directory("watched")],
+            ..CollectionScope::default()
+        }).unwrap();
+        core.confirm_retention(days).unwrap();
+        core.skip_onboarding("boot").unwrap();
+    }
+
+    #[test]
+    fn unreadable_onboarding_is_not_replaced_on_reselection() {
+        let (_temp, mut core, root) = opened();
+        let path = root.join(core.current_user()).join(FILE_NAME);
+        fs::write(&path, b"{").unwrap();
+        assert!(core.choose_location(&root, Some("en"), false).is_err());
+        assert_eq!(fs::read(path).unwrap(), b"{");
+    }
+
+    #[test]
+    fn interrupted_encryption_requires_the_existing_password_to_finish_setup() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, Some(30));
+        core.enable_encryption("private test key", 60).unwrap();
+        drop(core);
+        let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+        assert!(core.skip_onboarding("encryption").is_err());
+        assert!(core.enable_onboarding_encryption("different key", 0).is_err());
+        assert!(core.protection().unwrap().locked);
+        core.enable_onboarding_encryption("private test key", 0).unwrap();
+        assert_eq!(core.protection().unwrap().auto_lock_secs, 60);
+        let store = core.open_hybrid().unwrap();
+        assert_eq!(store.retention(DataClass::Events), Some(30));
+        assert_eq!(store.commits(), 1);
+    }
+
+    #[test]
+    fn retention_survives_restart_and_waits_for_encryption_or_explicit_skip() {
+        for encrypt in [false, true] {
+            let (temp, mut core, _) = opened();
+            pending_encryption(&temp, &mut core, Some(30));
+            assert_eq!(core.open_hybrid().unwrap().commits(), 0);
+            assert!(core.begin_live().is_err());
+            assert!(core.switch_to_history().is_err());
+            assert_eq!(core.run_state(), RunState::Stopped);
+            drop(core);
+            let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+            assert_eq!(core.onboarding().unwrap().retention_days, Some(30));
+            if encrypt {
+                assert!(core.enable_onboarding_encryption("weak", 0).is_err());
+                assert_eq!(core.open_hybrid().unwrap().commits(), 0);
+                core.enable_onboarding_encryption("private test key", 0).unwrap();
+            } else {
+                core.skip_onboarding("encryption").unwrap();
+            }
+            assert_eq!(core.protection().unwrap().encrypted, encrypt);
+            assert_eq!(core.onboarding().unwrap().step, "mcp");
+            core.skip_onboarding("mcp").unwrap();
+            core.build_baseline().unwrap();
+            let store = core.open_hybrid().unwrap();
+            for class in [DataClass::Structured, DataClass::Events, DataClass::Metrics,
+                          DataClass::Captures, DataClass::Snapshots] {
+                assert_eq!(store.retention(class), Some(30));
+            }
+        }
+    }
+
+    #[test]
+    fn locked_workspace_cannot_start_collectors_or_resume_a_pause() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 0).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        drop(core);
+        let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+        assert!(core.begin_live().is_err());
+        assert_eq!(core.run_state(), RunState::Stopped);
+        assert!(core.collectors.is_empty());
+        assert!(core.switch_to_history().is_err());
+        assert_eq!(core.run_state(), RunState::Stopped);
+        core.unlock("private test key").unwrap();
+        core.begin_live().unwrap();
+        core.pause_monitoring().unwrap();
+        core.lock().unwrap();
+        assert!(core.resume_monitoring().is_err());
+        assert!(core.paused());
+        assert!(core.collectors.is_empty());
+        core.unlock("private test key").unwrap();
+        core.resume_monitoring().unwrap();
+        core.stop_monitoring().unwrap();
+    }
+
+    #[test]
+    fn status_polls_do_not_renew_the_vault_idle_timeout() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 2).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        core.begin_live().unwrap();
+        core.stop_monitoring().unwrap();
+        for _ in 0..5 {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            if let Err(error) = core.markers() {
+                assert!(crate::vault::is_locked(&error));
+            }
+        }
+        assert!(core.protection().unwrap().locked);
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        core.unlock("private test key").unwrap();
+        assert_eq!(core.markers().unwrap().len(), 2);
     }
 
     #[test]

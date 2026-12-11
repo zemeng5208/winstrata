@@ -51,3 +51,63 @@
 - 修复计划: 修复 `packages/ui/build.mjs` `candidatesFrom` 以完整编译 `--sidebar-width`/`--sidebar-width-icon` 布局规则；分离 `--ws-radius-px` 与长度 `--radius`；使主容器透明展示 `.ws-backdrop` 并清理折叠态文字；在 `host.rs` 落地 Win11 `WM_NCCALCSIZE` + `WM_NCHITTEST` + `DwmExtendFrameIntoClientArea` / `DWMSBT_TRANSIENTWINDOW` 亚克力 + `ICoreWebView2Controller2::put_DefaultBackgroundColor(0)` + 顶栏拖拽与 `— □ ×` 按钮；并落地所有者确认的方案 A（四套 MIT 源码槽位工坊与默认预设 `1C/2C/3C/4C/5C/6C/7C/8A`、`desktop`、`14/18/68`）。
 - 重测结果: 已在分支 `pr/057-style-studio-and-chrome` 全部复测通过：`node packages/ui/build.mjs` 退出码 `0`（`layout.css` `96870 B` 已含 `--sidebar-width` / `sidebar-width-icon`，`moments.css` `27000 B`）；`RUSTFLAGS="-Dwarnings" cargo test --locked -p winstrata-desktop -- --nocapture` **17/17 通过**（耗时 `2.23s`，含 `layout_css_compiles_sidebar_width_utilities`、`ui_style_persists_validates_and_window_commands_respond` 与 Windows 11 WebView2 实机测试）；无头 Edge CDP 实测展开态侧栏 `sbRight=256 <= mainLeft=256`、`headerLeft=268`，折叠态 `sbWidth=66 <= 84`、`sbRight=66 <= mainLeft=72`、`labelWidth=0`，样式工坊切换 `1B` 与 `paper-fold` 真实写入 `gui.json` 并可重置回 `1C`，3 主题与 12 路由正常，`480×700` 无溢出且运行时/控制台/CSP 错误均为 `0`。
 - 当前状态: 已在分支 `pr/057-style-studio-and-chrome` 解决
+
+<a id="err-047"></a>
+
+## ERR-047
+
+2026-12-11 UTC，计划 [059](../../roadmap/PLAN.md#pr-059) 复核 017, 056，基线 `7652bdf`，Debian 13 x86_64 普通用户。[全局登记](../ERRORS.md)
+
+刷新会清掉范围输入。首次保存空范围后向导仍前进，之后还会隐藏编辑入口。填写目录和扩展名，等待下一轮两秒刷新再保存。表单用每次响应覆盖草稿，Core 又接受了空列表。
+
+仅在已保存范围变化时重置草稿，首次要求选择目录，主动清空后仍可从设置恢复。
+
+已在 [059](../STATUS.md#pr-059) 修复并复测。目录和 *.txt 经两次刷新仍保留，首次空目录停在范围页。完成后清空可停止监控，并能重新添加。重选目录时损坏的引导文件保持原样。
+
+<a id="err-052"></a>
+
+## ERR-052
+
+2026-12-11 UTC，计划 [059](../../roadmap/PLAN.md#pr-059) 复核 016, 030, 056，基线 `7652bdf`，Debian 13 x86_64 普通用户。[全局登记](../ERRORS.md)
+
+没有工作区时，仪表盘显示“容量正常”和零字节。用全新用户配置启动。保险库、插件及容量未取得观测数据时显示了默认值，插件筛选将未观测条目算作已实现。
+
+区分未观测与真实零值，无样本时隐藏图表，按实际插件状态筛选。
+
+已在 [059](../STATUS.md#pr-059) 修复并复测。空白配置不再显示容量正常或零字节，已实现筛选不包含未观测项。选定存储后检测到 15 项就绪，启用 0 项。单测区分实测零与缺测。
+
+<a id="err-053"></a>
+
+## ERR-053
+
+2026-12-11 UTC，计划 [059](../../roadmap/PLAN.md#pr-059) 复核 030, 056，基线 `7652bdf`，Debian 13 x86_64 普通用户。[全局登记](../ERRORS.md)
+
+返回存储页后阈值框显示默认值，改选清理对象时旧提案仍可确认，可删除项也漏算了日志。设置 12345 字节，离开并返回时宿主返回 12345，表单显示 1000000000。生成提案后编辑 ID，确认按钮仍绑定旧 ID。原因是本地硬编码初始值，且单个缓存结果替代宿主状态，可能误确认先前的选择。
+
+以实测阈值初始化，并将已审阅提案与实时状态分开。改选、手动刷新、锁定或提案 ID 不符时使确认失效。列出目标、计入日志，空提案禁止确认。
+
+已在 [059](../STATUS.md#pr-059) 修复并复测。12345 字节阈值通过页面切换和进程重启。用两份临时日志实测，取消保留两份，改选撤销旧预览，再次明确确认只移除预览中的一份。
+
+<a id="err-054"></a>
+
+## ERR-054
+
+2026-12-11 UTC，计划 [059](../../roadmap/PLAN.md#pr-059) 复核 016, 030, 056，基线 `7652bdf`，Debian 13 x86_64 普通用户。[全局登记](../ERRORS.md)
+
+弹窗的滚动锁样式被官方内容安全策略拦截。在 Chromium 156 中打开快捷搜索或清理确认，每次都有一个内联样式元素和一次 style-src 报错。上游滚动条辅助库依赖内联样式锁定弹窗背景。
+
+保留上游滚动锁计数、焦点与事件处理，仅在构建时去掉这一处动态样式注入。由外部 shell.css 管理根滚动区，保持原有严格策略。
+
+已在 [059](../STATUS.md#pr-059) 修复并复测。1100 和 1366 像素宽度下，快捷搜索锁定根滚动区，Esc 可恢复。搜索和清理弹窗使用原安全策略，未出现 CSP 错误。
+
+<a id="err-057"></a>
+
+## ERR-057
+
+2026-12-11 UTC，[059](../../roadmap/PLAN.md#pr-059) 提交 `24ebd10`，Debian 13 x86_64 普通用户。[全局登记](../ERRORS.md)
+
+已选工作区时，在首个经认证的状态请求到达前关闭桌面会漏记资源样本。先提前关闭再正常启动，两次启动只有一条记录。原实现依赖页面先向宿主发出请求。
+
+正常退出时，若此前尚未采样，桥接线程在结束前补采一次。Core 复用已选位置，不提供默认目录。提前退出只记录 `closedBeforeStateUs`，`elapsedUs` 为空，避免计入成功启动耗时。采样前被强制终止的进程无法执行此清理。
+
+已在 [059](../STATUS.md#pr-059) 修复并复测。原回归用例只读到一条，现能区分两条记录。未配置工作区时既不写日志，也不代选目录。
