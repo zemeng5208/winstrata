@@ -18,24 +18,33 @@ import {
   DialogTitle,
 } from '../vendor/shadcn-admin/src/components/ui/dialog'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
-import { formatBytes } from './api'
+import { formatBytes, normalizeUiStyle, postCommand, runningPhase, wholeNumber } from './api'
 import { copyFor } from './copy'
 import { HoldConfirmButton } from './moments'
-import { normalizeUiStyle } from './api'
-import { useHost } from './shell'
-import type { StorageResult } from './types'
+import { useHost, useRefreshState } from './shell'
 
-async function storageCommand(body: Record<string, unknown>): Promise<StorageResult> {
-  const response = await fetch('/command', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  return response.json().catch(() => ({}))
+type Proposal = {
+  id: string
+  deletable: { category: string; segment: number }[]
+  logs: string[]
+  held: unknown[]
 }
 
 export function StoragePage() {
   const state = useHost()
+  const current = state.storageSummary
+  const policy = [state.selectedRoot, current?.capture?.first, current?.capture?.repeat,
+    current?.logs?.first, current?.logs?.repeat]
+  const [notice, setNotice] = useState<string | null>(null)
+  return <StorageEditor key={JSON.stringify(policy)} notice={notice} setNotice={setNotice} />
+}
+
+function StorageEditor({ notice, setNotice }: {
+  notice: string | null
+  setNotice: (message: string | null) => void
+}) {
+  const state = useHost()
+  const refreshState = useRefreshState()
   const copy = copyFor(state.language, state.systemLocale)
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const cardKind =
@@ -43,71 +52,83 @@ export function StoragePage() {
       ? 'dark'
       : 'light'
   const plugin = state.plugins.find((item) => item.id === 'strata.storage')
-  const [captureFirst, setCaptureFirst] = useState('1000000000')
-  const [captureRepeat, setCaptureRepeat] = useState('1000000000')
-  const [logFirst, setLogFirst] = useState('2000000000')
-  const [logRepeat, setLogRepeat] = useState('500000000')
-  const [selection, setSelection] = useState('')
-  const [result, setResult] = useState<StorageResult | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-
-  const current = result ?? state.storageSummary
-
-  async function refresh() {
-    setResult(await storageCommand({ command: 'storage-status' }))
-  }
-
-  async function save() {
-    setResult(
-      await storageCommand({
-        command: 'storage-configure',
-        capture_first: Number(captureFirst),
-        capture_repeat: Number(captureRepeat),
-        log_first: Number(logFirst),
-        log_repeat: Number(logRepeat),
-      }),
-    )
-  }
-
-  async function decline(category: 'capture' | 'logs') {
-    setResult(await storageCommand({ command: 'storage-decline', category }))
-  }
-
-  async function propose() {
-    const ids = selection
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean)
-    setResult(
-      await storageCommand({
-        command: 'storage-propose',
-        payload: JSON.stringify({ op: 'selection', ids }),
-      }),
-    )
-  }
-
-  async function confirm() {
-    if (!current?.id) return
-    setResult(
-      await storageCommand({
-        command: 'storage-confirm',
-        proposal: current.id,
-        confirm: true,
-      }),
-    )
-    setConfirmOpen(false)
-  }
-
-  const running =
-    plugin?.enabled === true &&
-    (plugin.availability === 'running' || plugin.availability === 'paused')
+  const current = state.storageSummary
   const capture = current?.capture
   const logs = current?.logs
+  const [captureFirst, setCaptureFirst] = useState(String(capture?.first ?? ''))
+  const [captureRepeat, setCaptureRepeat] = useState(String(capture?.repeat ?? ''))
+  const [logFirst, setLogFirst] = useState(String(logs?.first ?? ''))
+  const [logRepeat, setLogRepeat] = useState(String(logs?.repeat ?? ''))
+  const [selection, setSelection] = useState('')
+  const [proposal, setProposal] = useState<Proposal | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const measured = !!capture && !!logs
+  const canPropose = measured && state.protection?.locked === false
+  const reviewed = canPropose && proposal?.id === current?.proposal ? proposal : null
+  const count = reviewed ? reviewed.deletable.length + reviewed.logs.length : 0
+  const canConfirm = !busy && count > 0
 
-  const chartData = [
-    { name: 'Capture', usage: capture?.usage ?? 0, armed: capture?.armed ?? 0 },
-    { name: 'Logs', usage: logs?.usage ?? 0, armed: logs?.armed ?? 0 },
-  ]
+  async function send(command: string, args: Record<string, unknown> = {}) {
+    setBusy(true)
+    setNotice(null)
+    setProposal(null)
+    setConfirmOpen(false)
+    try {
+      const result = await postCommand<Partial<Proposal> & { deleted?: boolean; code?: string }>({ command, ...args })
+      if (!result.ok) {
+        setNotice(copy.storageRetry)
+      } else if (command === 'storage-propose') {
+        const preview = result.data
+        if (preview.id && Array.isArray(preview.deletable) && Array.isArray(preview.logs) && Array.isArray(preview.held)) {
+          setProposal(preview as Proposal)
+        } else {
+          setNotice(copy.storageRetry)
+        }
+      } else if (command === 'storage-confirm') {
+        setNotice(result.data.deleted ? copy.storageDeleted : copy.storageRetry)
+      } else if (command === 'storage-configure') {
+        setNotice(result.data.code === 'configured' ? copy.storageSaved : copy.storageRetry)
+      }
+      await refreshState()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save() {
+    const values = [captureFirst, captureRepeat, logFirst, logRepeat]
+    if (values.some((v) => wholeNumber(v, 1, 1e15) === undefined)) {
+      setNotice(copy.invalidThreshold)
+      return
+    }
+    void send('storage-configure', {
+      capture_first: Number(captureFirst),
+      capture_repeat: Number(captureRepeat),
+      log_first: Number(logFirst),
+      log_repeat: Number(logRepeat),
+    })
+  }
+
+  function propose() {
+    const ids = selection.split(',').map((item) => item.trim()).filter(Boolean)
+    void send('storage-propose', { payload: JSON.stringify({ op: 'selection', ids }) })
+  }
+
+  function confirm() {
+    if (canConfirm && reviewed) void send('storage-confirm', { proposal: reviewed.id, confirm: true })
+  }
+
+  const running = runningPhase(plugin)
+  const chartData = measured ? [
+    { name: 'Capture', usage: capture.usage, armed: capture.armed },
+    { name: 'Logs', usage: logs.usage, armed: logs.armed },
+  ] : []
+
+  const targets = reviewed ? [
+    ...reviewed.deletable.map((entry) => entry.category + ' #' + entry.segment),
+    ...reviewed.logs,
+  ].join(', ') : ''
 
   return (
     <section className='flex flex-col gap-4'>
@@ -117,20 +138,20 @@ export function StoragePage() {
       </div>
 
       <div className='flex flex-wrap items-center gap-2'>
-        <Badge variant='outline'>{current?.storage ?? copy.storageIdle}</Badge>
+        <Badge variant='outline'>{current?.storage ?? (state.selectedRoot ? copy.unobserved : copy.storageIdle)}</Badge>
         <Badge variant={current?.pending ? 'destructive' : 'secondary'}>
-          {current?.pending ? copy.storagePending : copy.storageQuiet}
+          {!measured ? copy.unobserved : current?.pending ? copy.storagePending : copy.storageQuiet}
         </Badge>
         <Badge variant={running ? 'default' : 'secondary'}>
-          {running ? plugin?.availability ?? 'ready' : copy.storagePlugin}
+          {running ?? copy.storagePlugin}
         </Badge>
       </div>
 
-      {running ? null : (
+      {notice || state.protection?.locked ? (
         <Alert>
-          <AlertDescription>{copy.storageBody}</AlertDescription>
+          <AlertDescription>{notice ?? copy.unlockFirst}</AlertDescription>
         </Alert>
-      )}
+      ) : null}
 
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         <Card className='glass ws-card-glass' data-kind={cardKind}>
@@ -154,7 +175,7 @@ export function StoragePage() {
               <div>
                 <div className='text-xs text-muted-foreground'>{copy.storageCrossed}</div>
                 <div className='ws-mono font-medium'>
-                  {capture?.crossed ?? 0} / {logs?.crossed ?? 0}
+                  {capture?.crossed ?? '—'} / {logs?.crossed ?? '—'}
                 </div>
               </div>
               <div>
@@ -165,7 +186,7 @@ export function StoragePage() {
               </div>
             </div>
 
-            <div className='h-40 w-full'>
+            {measured ? <div className='h-40 w-full'>
               <ResponsiveContainer width='100%' height='100%'>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
@@ -176,7 +197,7 @@ export function StoragePage() {
                   <Bar dataKey='armed' fill='var(--chart-2)' radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </div> : null}
           </CardContent>
         </Card>
 
@@ -188,26 +209,26 @@ export function StoragePage() {
             <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
               <label className='flex flex-col gap-1 text-xs'>
                 <span>{copy.storageCaptureFirst}</span>
-                <Input value={captureFirst} onChange={(event) => setCaptureFirst(event.target.value)} />
+                <Input inputMode='numeric' disabled={busy || !measured} value={captureFirst} onChange={(event) => setCaptureFirst(event.target.value)} />
               </label>
               <label className='flex flex-col gap-1 text-xs'>
                 <span>{copy.storageCaptureRepeat}</span>
-                <Input value={captureRepeat} onChange={(event) => setCaptureRepeat(event.target.value)} />
+                <Input inputMode='numeric' disabled={busy || !measured} value={captureRepeat} onChange={(event) => setCaptureRepeat(event.target.value)} />
               </label>
               <label className='flex flex-col gap-1 text-xs'>
                 <span>{copy.storageLogFirst}</span>
-                <Input value={logFirst} onChange={(event) => setLogFirst(event.target.value)} />
+                <Input inputMode='numeric' disabled={busy || !measured} value={logFirst} onChange={(event) => setLogFirst(event.target.value)} />
               </label>
               <label className='flex flex-col gap-1 text-xs'>
                 <span>{copy.storageLogRepeat}</span>
-                <Input value={logRepeat} onChange={(event) => setLogRepeat(event.target.value)} />
+                <Input inputMode='numeric' disabled={busy || !measured} value={logRepeat} onChange={(event) => setLogRepeat(event.target.value)} />
               </label>
             </div>
             <div className='flex flex-wrap gap-2'>
-              <Button type='button' size='sm' onClick={() => void save()}>{copy.storageSave}</Button>
-              <Button type='button' size='sm' variant='outline' onClick={() => void decline('capture')}>{copy.storageDeclineCapture}</Button>
-              <Button type='button' size='sm' variant='outline' onClick={() => void decline('logs')}>{copy.storageDeclineLogs}</Button>
-              <Button type='button' size='sm' variant='outline' onClick={() => void refresh()}>{copy.storageRefresh}</Button>
+              <Button type='button' size='sm' disabled={busy || !measured} onClick={save}>{copy.storageSave}</Button>
+              <Button type='button' size='sm' variant='outline' disabled={busy || !capture?.pending} onClick={() => void send('storage-decline', { category: 'capture' })}>{copy.storageDeclineCapture}</Button>
+              <Button type='button' size='sm' variant='outline' disabled={busy || !logs?.pending} onClick={() => void send('storage-decline', { category: 'logs' })}>{copy.storageDeclineLogs}</Button>
+              <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void send('storage-status')}>{copy.storageRefresh}</Button>
             </div>
           </CardContent>
         </Card>
@@ -219,33 +240,39 @@ export function StoragePage() {
         </CardHeader>
         <CardContent className='flex flex-col gap-3'>
           <div className='flex flex-wrap items-center gap-2 text-sm'>
-            <Badge variant='outline'>ID: {current?.id || copy.none}</Badge>
+            <Badge variant='outline'>ID: {reviewed?.id || copy.none}</Badge>
             <Badge variant='outline'>
-              {copy.storageDeletable}: {current?.deletable?.length ?? 0}
+              {copy.storageDeletable}: {reviewed ? count : '—'}
             </Badge>
             <Badge variant='outline'>
-              {copy.storageHeld}: {current?.held?.length ?? 0}
+              {copy.storageHeld}: {reviewed?.held.length ?? '—'}
             </Badge>
           </div>
+          {targets ? <p className='ws-mono break-all text-sm'>{targets}</p> : null}
           <label className='flex flex-col gap-1.5 text-sm max-w-lg'>
             <span>{copy.storageSelection}</span>
-            <Input value={selection} onChange={(event) => setSelection(event.target.value)} />
+            <Input disabled={busy || !canPropose} value={selection} onChange={(event) => {
+              setSelection(event.target.value)
+              setProposal(null)
+              setConfirmOpen(false)
+              setNotice(null)
+            }} />
           </label>
           <div className='flex flex-wrap items-center gap-2'>
-            <Button type='button' variant='outline' onClick={() => void propose()}>{copy.storagePropose}</Button>
+            <Button type='button' variant='outline' disabled={busy || !canPropose || !selection.trim()} onClick={propose}>{copy.storagePropose}</Button>
             {uiStyle.confirmStyle === 'hold-to-confirm' ? (
               <HoldConfirmButton
                 label={copy.storageHoldToConfirm}
                 doneLabel={copy.storageHoldConfirmed}
                 dark={cardKind === 'dark'}
-                disabled={!current?.id}
-                onConfirm={() => void confirm()}
+                disabled={!canConfirm}
+                onConfirm={confirm}
               />
             ) : (
               <Button
                 type='button'
                 variant='destructive'
-                disabled={!current?.id}
+                disabled={!canConfirm}
                 onClick={() => setConfirmOpen(true)}
               >
                 {copy.storageConfirm}
@@ -255,17 +282,17 @@ export function StoragePage() {
         </CardContent>
       </Card>
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog open={confirmOpen && canConfirm} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{copy.storageConfirmDialogTitle}</DialogTitle>
-            <DialogDescription>{copy.storageConfirmDialogBody}</DialogDescription>
+            <DialogDescription>{copy.storageConfirmDialogBody} {targets}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type='button' variant='outline' onClick={() => setConfirmOpen(false)}>
               {copy.storageCancel}
             </Button>
-            <Button type='button' variant='destructive' onClick={() => void confirm()}>
+            <Button type='button' variant='destructive' disabled={!canConfirm} onClick={confirm}>
               {copy.storageConfirm}
             </Button>
           </DialogFooter>

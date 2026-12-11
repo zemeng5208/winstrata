@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { postCommand } from './api'
+import { formatBytes, postCommand } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
 import type { PluginQueryResult } from './types'
@@ -28,6 +28,10 @@ export function TelemetryPage() {
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
   const [health, setHealth] = useState<PluginQueryResult | null>(null)
   const [budget, setBudget] = useState<PluginQueryResult | null>(null)
+
+  const startup = state.startup
+  const duration = (us: number | null) => us == null ? '—' : (us / 1000).toFixed(2) + ' ms'
+  const memory = (kib: number | null) => kib == null ? '—' : formatBytes(kib * 1024)
 
   const pulsePlugin = state.plugins.find((item) => item.id === 'strata.pulse')
   const healthPlugin = state.plugins.find((item) => item.id === 'strata.health')
@@ -49,6 +53,36 @@ export function TelemetryPage() {
         <h1 className='text-2xl font-semibold'>{copy.telemetryTitle}</h1>
         <p className='text-sm text-muted-foreground'>{copy.telemetryBody}</p>
       </div>
+
+      {startup ? (
+        <Card className='glass ws-card-glass' data-kind={cardKind}>
+          <CardHeader>
+            <CardTitle>{copy.startupTitle}</CardTitle>
+            <CardDescription>{copy.startupBody}</CardDescription>
+          </CardHeader>
+          <CardContent className='flex flex-col gap-3'>
+            <dl className='grid grid-cols-2 gap-3 lg:grid-cols-5'>
+              {[
+                [copy.startupLatency, duration(startup.elapsedUs)],
+                [copy.startupCpu, duration(startup.cpuUs)],
+                [copy.startupRss, memory(startup.rssKiB)],
+                [copy.startupPeak, memory(startup.peakRssKiB)],
+                [copy.startupIo, formatBytes(startup.readBytes) + ' / ' + formatBytes(startup.writeBytes)],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className='text-xs text-muted-foreground'>{label}</dt>
+                  <dd className='ws-num font-medium'>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {startup.status === 'failed'
+              ? <p role='alert' className='text-sm text-destructive'>{copy.startupFailed}</p>
+              : <p className='text-sm text-muted-foreground'>
+                  {startup.status === 'saved' ? copy.startupSaved : copy.startupPending}
+                </p>}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Alert>
         <AlertDescription>{copy.telemetryIdleHint}</AlertDescription>

@@ -10,6 +10,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { Textarea } from '../vendor/shadcn-admin/src/components/ui/textarea'
+import { runningPhase } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
 import type { ScriptResult } from './types'
@@ -89,8 +90,8 @@ export function ScriptPage() {
     setResult(await workbench(JSON.stringify(payload)))
   }
 
-  const presets = result?.presets ?? 0
-  const running = result?.enabled === true
+  const running = runningPhase(plugin)
+  const presets = running && result?.enabled ? result.presets ?? '—' : '—'
   return (
     <section className='flex flex-col gap-4'>
       <div>
@@ -103,7 +104,7 @@ export function ScriptPage() {
           {copy.scriptsPresets} {presets}
         </Badge>
         <Badge variant={running ? 'default' : 'secondary'}>
-          {running ? plugin?.availability ?? 'ready' : copy.scriptsIdle}
+          {running ?? copy.scriptsIdle}
         </Badge>
       </div>
 

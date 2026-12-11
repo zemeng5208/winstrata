@@ -73,7 +73,7 @@
 | [OI-061](#oi-061) | 未实现 | 050 |
 | [OI-062](#oi-062) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-063](#oi-063) | 开放（提权 SMART 透传 / USB-RAID 桥接 / GUI `/disks` 页面） | 042、048、049 |
-| [OI-064](#oi-064) | 待合并后首个自动通知验证 | 058 合并后、033 合并前 |
+| [OI-064](#oi-064) | 已在合并后的 main 通过 PR #47 验证并关闭 | 058 合并后、033 合并前 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
 
@@ -571,6 +571,8 @@
 
 ## E2E-01
 
+- [059](STATUS.md#pr-059) · Linux 通过加密引导、独立范围、重启和基线检查。需在 Windows 客户端复测所有存储选择。
+
 - 关联需求: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - 来源 PR: 验收计划。没有记录端到端运行。
 - 当前状态: 未完成
@@ -669,6 +671,8 @@
 
 ## E2E-08
 
+- [059](STATUS.md#pr-059) · 本轮仅覆盖桌面宿主的启动样本。仍需在代表性硬件上测量 Windows 全进程树和传感器。
+
 - 关联需求: [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08)
 - 来源 PR: 计划 007
 - 当前状态: 未完成
@@ -697,6 +701,8 @@
 
 ## E2E-10
 
+- [059](STATUS.md#pr-059) · Linux 的锁定、恢复和日志保全已验证。继续 Windows 监测、备份及轮换矩阵。
+
 - 关联需求: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - 来源 PR: 计划 012 和 013
 - 当前状态: 未完成
@@ -710,6 +716,8 @@
 <a id="e2e-11"></a>
 
 ## E2E-11
+
+- [059](STATUS.md#pr-059) · Chromium 156 的两种语言和 12 个路由已通过。需在原生 WebView2 复测弹窗、启动面板和托盘。
 
 - 关联需求: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - 来源 PR: 计划 004 测量了三个组件。UI Moments 是 [OI-009](#oi-009)。
@@ -767,6 +775,8 @@
 
 ## E2E-15
 
+- [059](STATUS.md#pr-059) · 已测 Linux 重复启动和不变轮询。完整 Windows 负载及耐久验收待做。
+
 - 关联需求: [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - 来源 PR: 计划 007 和 008
 - 当前状态: 未完成
@@ -780,6 +790,8 @@
 <a id="e2e-16"></a>
 
 ## E2E-16
+
+- [059](STATUS.md#pr-059) · 本轮宿主及跨目标验证仅覆盖开发阶段。仍需核对最终包、客户端运行和合并后 CI。
 
 - 关联需求: [E2E-16](../roadmap/ACCEPTANCE.md#e2e-16)
 - 来源 PR: 验收计划。计划 000 核对的是当时的 61 项规范和 51 个计划。那次历史核对不是本场景。
@@ -1203,8 +1215,8 @@
 
 - 关联需求: AG-16、AG-27、AG-48。见[合并门禁](../architecture/MERGE_GATES.md)。
 - 来源 PR: 058，[ERR-037](ERRORS.md#err-037)。
-- 当前状态: 待托管环境启用核验。
-- 未完成原因: GitHub 从默认分支加载接收通知的工作流，058 仍在送审。[GitHub workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)。
+- 当前状态: 已在合并后的 main 通过 PR #47 验证并关闭。受保护 main 7652bdf 自动验证测试合并提交 22b06887eefdaeebb7f109b380be790fd8146b5d，并向头提交 b25031cd509e2975d257112dcadab9fc79d09fbb 发布 failure / PR is in draft。[只读通知](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [自动策略](https://github.com/zemeng5208/winstrata/actions/runs/48737531052)。
+- 复测记录：首次调整 #47 目标分支时，门禁无法验证测试合并提交，未发布状态。开发分支同步实际 main 后产生已核验的候选。[首次运行](https://github.com/zemeng5208/winstrata/actions/runs/48737336155)。
 - 负责 PR: 058 合并后、033 合并前。
 - 交接责任人: 仓库所有者 zemeng5208 和 058 开发者。
 - 验证环境: 实际受保护 main 及面向它的下一个开放 PR。

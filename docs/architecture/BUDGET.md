@@ -18,7 +18,7 @@ A caller of `budget.regulate` may send `cpu_ppm`, `mem_kib`, `queue`, `plugin`, 
 
 ## Pressure
 
-The host replaces the caller payload with one snapshot of at most 1,024 bytes. It reads this process, not a number supplied by the caller. On Linux the resident set is `VmRSS` from `/proc/self/status`, and CPU time is `utime` plus `stime` from `/proc/self/stat` after the last `)`, divided by `sysconf(_SC_CLK_TCK)`. On Windows the resident set is `GetProcessMemoryInfo` `WorkingSetSize`, and CPU time is `GetProcessTimes` in 100 ns units. Any other operating system reports those readings absent. An absent reading is not replaced with zero.
+The host replaces the caller payload with one snapshot of at most 1,024 bytes. It reads this process, not a number supplied by the caller. On Linux the resident set is `VmRSS` from `/proc/self/status`, and CPU time is measured in nanoseconds with `CLOCK_PROCESS_CPUTIME_ID`. On Windows the resident set is `GetProcessMemoryInfo` `WorkingSetSize`, and CPU time is `GetProcessTimes` in 100 ns units. Any other operating system reports those readings absent. An absent reading is not replaced with zero.
 
 The first CPU sample is a baseline and does not pause. A later sample is parts per million of elapsed wall time. The measured value is not capped at 1,000,000, because more than one thread can run at once. The limit ceiling stays 1,000,000. Queue pressure is the sum of the attached bus queue and the attached scheduler queue when that source is present. A missing bus or scheduler stays absent and is left out of the sum. One plugin budget is that plugin's subscription backlog, and only while that plugin is running.
 
@@ -33,3 +33,13 @@ Disk I/O, network, storage, and GUI refresh budgets are not implemented and are 
 ## Verification
 
 The evidence is in the [engineering record](../records/STATUS.md). The Windows tests were not run on the Linux authoring host. That gap is [OI-050](../records/OPEN_ITEMS.md#oi-050). It does not close [OI-001](../records/OPEN_ITEMS.md#oi-001).
+
+<a id="desktop-startup"></a>
+
+## Desktop startup
+
+On the first authenticated state request the [desktop host](../../apps/desktop/src/startup.rs) captures one sample. The performance page also works with all plugins disabled. With an available workspace the host appends one line of JSON to `<selected-root>/<user-id>/logs/desktop-startup.log` through Core. Before selection the sample stays in memory and is saved after a successful choice. Exiting without a choice discards it. Failed writes are visible and do not trigger repeated appends. The file counts toward log thresholds and follows confirmed cleanup. It is a local plaintext diagnostic containing only numeric counters and timestamps, separate from encrypted monitoring payloads.
+
+Version 1 records Unix milliseconds, elapsed microseconds from bridge initialization through first state preparation, process CPU microseconds, resident and peak resident KiB and logical read/write bytes. Unavailable readings are null. The elapsed time includes waiting for the browser to open the page. It does not measure first paint. The sample excludes separate WebView, services and plugins. [Full performance acceptance](../roadmap/ACCEPTANCE.md#section-10) still requires measuring the complete process tree and representative workloads. [Before and after](../records/STATUS.md#pr-059).
+
+An orderly exit before the first state or location request records `closedBeforeStateUs` with `elapsedUs` set to null if an existing workspace is available. This duration includes the close path. Exclude it from successful startup comparisons. Forced termination before the first sample can leave no record. [Regression](../records/modules/desktop.md#err-057).

@@ -15,6 +15,16 @@
   --ws-code-bg: rgb(15 23 42 / 0.05);
 }
 
+/* 由上游组件维护嵌套弹窗计数。锁住根滚动区，保留固定标题栏的布局。 */
+html {
+  scrollbar-gutter: stable;
+}
+
+html:has(> body[data-scroll-locked]) {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 html,
 body,
 #root,

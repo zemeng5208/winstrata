@@ -415,6 +415,54 @@ fn backup_and_restore_keep_ciphertext_integrity() {
 }
 
 #[test]
+fn unchanged_notices_leave_thresholds_untouched_and_crossings_survive_restart() {
+    let temp = Scratch::new();
+    let (mut core, root, locator) = workspace(&temp);
+    core.configure_storage(10, 10, 4, 4).unwrap();
+    let path = root.join(core.current_user()).join("storage-alerts.json");
+    let before = fs::metadata(&path).unwrap().modified().unwrap();
+    thread::sleep(Duration::from_millis(30));
+    for _ in 0..3 {
+        let state: Value = serde_json::from_str(&core.storage_notice().unwrap()).unwrap();
+        assert_eq!(state["logs"]["pending"], false);
+    }
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+    core.append_saved_log("review.log", b"1234").unwrap();
+    let state: Value = serde_json::from_str(&core.storage_notice().unwrap()).unwrap();
+    assert_eq!(state["logs"]["pending"], true);
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["log_pending"], true);
+    drop(core);
+    let mut core = Core::open_at(&locator, None).unwrap();
+    let state: Value = serde_json::from_str(&core.storage_notice().unwrap()).unwrap();
+    assert_eq!(state["logs"]["pending"], true);
+}
+
+#[test]
+fn a_lock_during_replay_preserves_the_encrypted_history() {
+    let temp = Scratch::new();
+    let (mut core, root, _) = workspace(&temp);
+    core.enable_encryption(PASSWORD, 0).unwrap();
+    let mut store = core.open_hybrid().unwrap();
+    core.commit_hybrid(&mut store, sample_batch(TOKEN, 1)).unwrap();
+    drop(store);
+    let journal = root.join(core.current_user()).join("data/indexes/journal.wsj");
+    let before = fs::read(&journal).unwrap();
+    // 模拟打开文件后、回放首条加密记录前保险库锁定。
+    let (dir, _) = core.ready_dir().unwrap();
+    let seal = core.seal.clone().unwrap();
+    core.lock().unwrap();
+    let replay = Hybrid::open_sealed(&dir, seal);
+    assert_eq!(fs::read(&journal).unwrap().len(), before.len());
+    assert!(matches!(replay, Err(ref error) if vault::is_locked(error)));
+    assert_eq!(fs::read(&journal).unwrap(), before);
+    core.unlock(PASSWORD).unwrap();
+    let store = core.open_hybrid().unwrap();
+    assert_eq!(store.commits(), 1);
+    assert!(store.get_object(&id("obj-1")).unwrap().is_some());
+}
+
+#[test]
 fn auto_lock_blocks_reads_without_blocking_the_next_commit() {
     let temp = Scratch::new();
     let (mut core, _, _) = workspace(&temp);

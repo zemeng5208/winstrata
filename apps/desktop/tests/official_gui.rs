@@ -232,6 +232,109 @@ fn gui_client_reads_status_without_taking_the_service() {
 }
 
 #[test]
+fn desktop_exit_before_first_state_is_recorded_only_for_a_selected_workspace() {
+    let root = scratch("closed-during-startup");
+    let locator = root.join("state");
+    let store = root.join("data");
+    std::fs::create_dir_all(&locator).unwrap();
+    std::fs::create_dir_all(&store).unwrap();
+    let start = || Bridge::start(root.join("prefs"), root.join("assets"), locator.clone(), None).unwrap();
+    drop(start());
+    assert!(!locator.join("WinStrata/location.json").exists());
+    assert!(!locator.join("WinStrata/logs").exists());
+    let log = {
+        let mut core = winstrata_core::Core::open_at(&locator, None).unwrap();
+        core.select_directory(&store).unwrap();
+        store.join(core.current_user()).join("logs/desktop-startup.log")
+    };
+    drop(start());
+    let bridge = start();
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["startup"]["status"], "saved");
+    drop(bridge);
+    let history = std::fs::read_to_string(log).unwrap();
+    let records: Vec<serde_json::Value> = history.lines()
+        .map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(records.len(), 2);
+    assert!(records[0]["closedBeforeStateUs"].is_u64());
+    assert!(records[0]["elapsedUs"].is_null());
+    assert!(records[0]["peakRssKiB"].is_u64());
+    assert!(records[1].get("closedBeforeStateUs").is_none());
+    assert!(records[1]["elapsedUs"].is_u64());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bridge_checks_setup_inputs_and_keeps_an_encrypted_workspace_stopped_on_restart() {
+    let root = scratch("retention-and-lock");
+    let locator = root.join("state");
+    let chosen = root.join("data");
+    let watched = root.join("watched");
+    for dir in [&locator, &chosen, &watched] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let start = || Bridge::start(root.join("prefs"), assets.clone(), locator.clone(), None).unwrap();
+    let bridge = start();
+    let send = |body: serde_json::Value, code: &str| {
+        let reply = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(reply.starts_with(code), "{reply}");
+    };
+    use serde_json::json;
+    let initial = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert!(initial["storageSummary"].is_null());
+    assert_eq!(initial["startup"]["status"], "pending");
+    assert!(!locator.join("WinStrata/logs").exists());
+    assert!(initial["protection"].is_null());
+    assert_eq!(initial["plugins"].as_array().unwrap().len(), OFFICIAL.len());
+    assert!(initial["plugins"].as_array().unwrap().iter().all(|p| p["availability"] == "not_observed"));
+    send(json!({"command":"choose-location","root":chosen}), "HTTP/1.1 200");
+    let saved = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(saved["startup"]["status"], "saved");
+    assert_eq!(saved["startup"]["elapsedUs"], initial["startup"]["elapsedUs"]);
+    let log = chosen.join(saved["user"].as_str().unwrap()).join("logs/desktop-startup.log");
+    send(json!({"command":"skip-onboarding","step":"plugins"}), "HTTP/1.1 200");
+    send(json!({"command":"set-scope","roots":[]}), "HTTP/1.1 400");
+    send(json!({"command":"set-scope","roots":[watched]}), "HTTP/1.1 200");
+    send(json!({"command":"start-live"}), "HTTP/1.1 400");
+    for days in [json!(0), json!(-1), json!(1.5), json!("30天"), json!(4294967296_u64)] {
+        send(json!({"command":"confirm-retention","days":days}), "HTTP/1.1 400");
+    }
+    send(json!({"command":"confirm-retention","days":30}), "HTTP/1.1 200");
+    send(json!({"command":"skip-onboarding","step":"boot"}), "HTTP/1.1 200");
+    send(json!({"command":"enable-encryption","password":"test-only-key","autoLockSeconds":0}), "HTTP/1.1 200");
+    send(json!({"command":"skip-onboarding","step":"mcp"}), "HTTP/1.1 200");
+    send(json!({"command":"build-baseline"}), "HTTP/1.1 200");
+    drop(bridge);
+
+    let bridge = start();
+    let reply = http(&bridge, "POST", "/command", Some(r#"{"command":"start-live"}"#), true);
+    assert!(reply.starts_with("HTTP/1.1 400"), "{reply}");
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["onboarding"]["retentionDays"], 30);
+    assert_eq!(state["protection"]["locked"], true);
+    assert_eq!(state["run"], "stopped");
+    assert_eq!(state["markers"], json!([]));
+    assert_eq!(state["startup"]["status"], "saved");
+    let again = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(again["startup"], state["startup"]);
+    let history = std::fs::read_to_string(log).unwrap();
+    assert_eq!(history.lines().count(), 2);
+    for line in history.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(record["version"], 1);
+        assert!(record["startedUnixMs"].is_u64());
+        assert!(record["elapsedUs"].is_u64());
+        assert!(record["rssKiB"].as_u64().is_some_and(|n| n > 0));
+        assert!(record["peakRssKiB"].as_u64().is_some_and(|n| n > 0));
+        assert!(record["cpuUs"].is_u64());
+        assert!(record.as_object().unwrap().values().all(|value| value.is_null() || value.is_u64()));
+    }
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
     let root = scratch("onboard");
     let _ = std::fs::remove_dir_all(&root);
@@ -963,6 +1066,11 @@ fn index_html_keeps_strict_csp_without_unsafe_inline_and_links_external_css() {
     assert!(html.contains("./shell.css"), "{html}");
     assert!(root.join("packages/ui/dist/shell.css").is_file());
     assert!(root.join("packages/ui/dist/moments.css").is_file());
+    let css = std::fs::read_to_string(root.join("packages/ui/dist/shell.css")).unwrap();
+    assert!(css.contains("html:has(> body[data-scroll-locked])"));
+    let bundle = std::fs::read_to_string(root.join("packages/ui/dist/shell.js")).unwrap();
+    assert!(bundle.contains("data-scroll-locked"));
+    assert!(!bundle.contains(".with-scroll-bars-hidden {"));
 
     let moments_src = std::fs::read_to_string(root.join("packages/ui/compose/moments.tsx")).unwrap();
     assert!(moments_src.contains("./moments.css"), "{moments_src}");

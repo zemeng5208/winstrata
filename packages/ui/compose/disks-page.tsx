@@ -51,13 +51,15 @@ export function DisksPage() {
   const running =
     plugin?.enabled === true && (plugin.phase === 'running' || plugin.phase === 'paused')
   const volumes = Array.isArray(result?.volumes) ? (result.volumes as DiskVolume[]) : []
-  const volumeChartData = volumes
-    .filter((v) => typeof v.total_bytes === 'number' && v.total_bytes > 0)
-    .map((v) => ({
-      name: v.mount ?? '-',
-      usedGiB: Number((((v.total_bytes ?? 0) - (v.free_bytes ?? 0)) / 1073741824).toFixed(2)),
-      freeGiB: Number(((v.free_bytes ?? 0) / 1073741824).toFixed(2)),
-    }))
+  const volumeChartData = volumes.flatMap(({ total_bytes, free_bytes, mount }) => {
+    if (typeof total_bytes !== 'number' || typeof free_bytes !== 'number' ||
+        total_bytes <= 0 || free_bytes < 0 || free_bytes > total_bytes) return []
+    return [{
+      name: mount ?? '-',
+      usedGiB: Number(((total_bytes - free_bytes) / 1073741824).toFixed(2)),
+      freeGiB: Number((free_bytes / 1073741824).toFixed(2)),
+    }]
+  })
 
   return (
     <section className='flex flex-col gap-4'>

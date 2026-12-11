@@ -51,3 +51,63 @@ Authoritative error records for `apps/desktop`. [AG-63](../../../AGENTS.md#ag-63
 - Fix plan: preserve parentheses in `packages/ui/build.mjs` `candidatesFrom` so `--sidebar-width` / `--sidebar-width-icon` layout classes compile; separate `--ws-radius-px` from length `--radius`; make surfaces translucent; hide collapsed sidebar labels and footers cleanly; implement frameless Win11 `WM_NCCALCSIZE` + `WM_NCHITTEST` + `DwmExtendFrameIntoClientArea` / `DWMSBT_TRANSIENTWINDOW` Acrylic + `ICoreWebView2Controller2::put_DefaultBackgroundColor(0)` + custom header `— □ ×` controls; and add the Option A MIT component slot registry & Settings Style Studio (`1C/2C/3C/4C/5C/6C/7C/8A`, `desktop`, `14/18/68`).
 - Retest result: verified on branch `pr/057-style-studio-and-chrome`: `node packages/ui/build.mjs` exited `0` (`layout.css` `96870 B` containing `--sidebar-width` / `sidebar-width-icon`, `moments.css` `27000 B`); `RUSTFLAGS="-Dwarnings" cargo test --locked -p winstrata-desktop -- --nocapture` passed **17/17** in `2.23s` (including `layout_css_compiles_sidebar_width_utilities`, `ui_style_persists_validates_and_window_commands_respond`, and live Windows 11 WebView2 `windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits`); live headless Edge CDP probe confirmed expanded sidebar `sbRight=256 <= mainLeft=256` / `headerLeft=268`, collapsed sidebar `sbWidth=66 <= 84` / `sbRight=66 <= mainLeft=72` / `labelWidth=0`, Style Studio slot switch (`1B`, `paper-fold`) persisted to `gui.json` and reset cleanly, 3 themes & 12 routes verified, `480×700` layout fit (`480 <= 480`), and `0` runtime/console/CSP errors.
 - Current state: resolved on branch `pr/057-style-studio-and-chrome`
+
+<a id="err-047"></a>
+
+## ERR-047
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 017, 056 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+Scope edits disappeared on refresh. Saving an empty scope advanced the wizard and later hid the editor. Enter a folder and extension, wait for the next two-second poll, then save. The form copied each new response into the draft and Core accepted an empty list.
+
+Keep the draft until the saved scope changes, require an initial root and keep settings accessible after clearing.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The folder and *.txt survived two polls. Empty setup stayed on Scope. After setup, clearing stopped monitoring and the editor could restore the folder. A malformed onboarding file also stayed unchanged on reselection.
+
+<a id="err-052"></a>
+
+## ERR-052
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 016, 030, 056 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+The dashboard reported healthy, zero-byte storage before a workspace existed. Open a fresh profile. Missing protection, plugin and capacity observations fell through to default values and the plugin filter treated unobserved entries as implemented.
+
+Distinguish unobserved data from observed zero values. Hide charts without samples and use the reported plugin status.
+
+Fixed and retested on [059](../STATUS.md#pr-059). An empty profile showed neither healthy capacity nor zero bytes. No unobserved entries passed the Implemented filter. A configured host reported 15 ready and zero enabled. Unit checks distinguish zero and missing samples.
+
+<a id="err-053"></a>
+
+## ERR-053
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 030, 056 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+The thresholds editor showed defaults after navigation and an old cleanup proposal survived selection changes. Logs were omitted from the deletable count. Set 12345 bytes, leave Storage and return. The form showed 1000000000 although the host returned 12345. After proposing one selection, edit the IDs. The confirmation remained bound to the first ID. Local defaults and a single cached response replaced the host summary. This risks confirming an unintended selection.
+
+Use measured thresholds and separate the reviewed proposal from live status. Invalidate it on edit, refresh, lock or ID mismatch. Display the actual targets, count logs and keep confirmation disabled for an empty proposal.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The 12345-byte threshold survived navigation and restart. On two disposable logs, cancel retained both, editing invalidated the preview, and a fresh confirmation removed only the reviewed log.
+
+<a id="err-054"></a>
+
+## ERR-054
+
+Found 2026-12-11 UTC during [059](../../roadmap/PLAN.md#pr-059) review of 016, 030, 056 on `7652bdf`, Debian 13 x86_64 as an ordinary user. [Global register](../ERRORS.md)
+
+Modal scroll styles were refused under the official content security policy. Open Quick Search or a cleanup confirmation in Chromium 156. Each open inserted a style element and raised a style-src violation. The upstream scrollbar helper relied on an inline rule for background scroll locking.
+
+Keep the upstream lock counter, focus handling and event handlers. Supply the lock through shell.css and omit just that dynamic stylesheet at bundle time. Preserve the strict policy.
+
+Fixed and retested on [059](../STATUS.md#pr-059). Quick Search locked the root scroll area at 1100 and 1366 px and Escape restored it. Search and cleanup showed zero CSP errors with the original policy.
+
+<a id="err-057"></a>
+
+## ERR-057
+
+2026-12-11 UTC, [059](../../roadmap/PLAN.md#pr-059) at `24ebd10`, Debian 13 x86_64, ordinary user. [Register](../ERRORS.md)
+
+With a previously selected workspace, closing the desktop before the first authenticated state request left no resource sample. One early close followed by a normal launch produced one entry for two starts. Recording depended on the page reaching the host.
+
+On orderly shutdown the bridge now samples once if no request has done so. Core reuses the selected location without supplying a default. An interrupted startup has `closedBeforeStateUs` and null `elapsedUs` so it cannot be counted as a completed startup. A forced termination before sampling cannot run this cleanup.
+
+Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with one entry. It now finds two distinct records and no log or location selection on an unconfigured profile.

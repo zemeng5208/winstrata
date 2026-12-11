@@ -71,6 +71,8 @@ The concrete approach is researched, verified, and proposed for owner approval b
 
 ## User flows
 
+[059](../records/STATUS.md#pr-059) keeps edits through unchanged polls, skips hidden-page polling and refreshes on return. Unobserved capacity and plugin readings show an unavailable state. The storage editor uses measured thresholds and separates the preview from the status summary. Editing the selection invalidates confirmation. The UI shows log names and segment IDs and the trusted host revalidates the proposal. Dialog scroll locking uses external CSS under the existing content security policy. [Startup diagnostics](BUDGET.md#desktop-startup) require no enabled plugins.
+
 Separate backend behavior and state from presentation. Use actual backends and honest status states. Provide complete Simplified Chinese and English, English fallback, plugin language resources, and runtime switching.
 
 First launch chooses language, valid location, enabled plugins, collection scope, retention (indefinite default), start at boot (off), optional encryption, MCP, and the initial baseline. Allow skipping nonessential steps and resuming. Exclude rescue from batch enablement. Keep preset scripts and automatic snapshots off. Baseline only the selected scope and start only selected sources.

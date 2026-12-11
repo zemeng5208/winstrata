@@ -6,15 +6,15 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "d24bae5653d4e16e031b9136202b3ef6702693913b656496ae9273feced79a5c"
+      "sha256": "baf954081574ac527c1900f54d723d4b157bf75d30a85a5461ea723aaae66ce6"
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "0cd2c7bc26b23f99341e481a81482147e6a9be56da1af54613e4269dc17f271c"
+      "sha256": "a4be3ebb5c1a0327e362de5aa4aaa780936280ceba0b1a9003b13e77f333d9dd"
     },
     {
       "path": "compose/disks-page.tsx",
-      "sha256": "f89914ce955a6f65840229a5fe2cb425e8b54ef521c92b4da5e6da4d526b472b"
+      "sha256": "9f95d603b519bda8fb0e95fadf77840b2f25d77771592f5223dc23d9831af345"
     },
     {
       "path": "compose/entry.tsx",
@@ -22,7 +22,7 @@
     },
     {
       "path": "compose/filter-page.tsx",
-      "sha256": "780a42eb9dc6b071d8cee86884ae5448b1ecb1afa20207d9375ae168f3f8f829"
+      "sha256": "b758dc16dc5e4b84a75aa3beeb1cebf31d4d78f93e41bb011c932c8d64700dbb"
     },
     {
       "path": "compose/ink-switch.js",
@@ -38,15 +38,15 @@
     },
     {
       "path": "compose/script-page.tsx",
-      "sha256": "5ad8e95b72a9275a4767b600f82e4cc2122ab66d624b14f4eefb33ba326077f1"
+      "sha256": "e35f8392f71652fbf4a697bc3e45845122b375c97fe686bbc23361811253bf0c"
     },
     {
       "path": "compose/shell.css",
-      "sha256": "8ca80bc90d95861b0d1afa8d87479e383683e792bc8de5f89fc553186d92fb23"
+      "sha256": "dcb938fd6c296ab62c9627e9001fc7a625b1b2d8b1435aa0dffe814c924a1b03"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "9568cba6abbf46d5586d2cb65a15386023f77e925c4e4fe45dbcbc732e5e6b8d"
+      "sha256": "08b2169110fe7258a44144ac2adddbc2e43e1cf56fe0a05e364fddde913eae97"
     },
     {
       "path": "compose/slots.tsx",
@@ -54,19 +54,19 @@
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "1cfd47f1ec95e8ef11ca8bbb26c749514ecbd86cb6f63a536d5895841fefc8fd"
+      "sha256": "a2899be333a6e80a61b2122ffbb30ab29946e0888d98bdbadb21425bfef9547c"
     },
     {
       "path": "compose/tag-page.tsx",
-      "sha256": "f72f549ad05a50c1cb34aedf1cd2f6629976e2d395fcfadbdb7d79a85e424212"
+      "sha256": "fbdad47f4e792a1248ab916e9903cf3dd128c279fbdc4f5980c9e6e2db5acc94"
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "8ae77f264b5bc551bc1fabb73b7f36b5d7fd87ca9905f0ae08f9e6380a46b92d"
+      "sha256": "2163d2debb8df991ca1b4ca0a91d159dc411e5401abdcc3310dd959b195117fb"
     },
     {
       "path": "compose/types.ts",
-      "sha256": "4ebb9bb7f11b3486160c7b8593cab8c29bba1f97d9704abed9b67a15d647b59d"
+      "sha256": "e372b2565768435366de86237b17cb4c493bc01ec10d3af57d701e75af8a0b57"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",
