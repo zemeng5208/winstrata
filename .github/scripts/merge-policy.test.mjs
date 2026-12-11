@@ -38,7 +38,7 @@ const input = {
 
 test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
   assert.deepEqual(repoPlan.slice(0, 4), ['000', '001', '002', '003']);
-  assert.equal(repoPlan.length, 58);
+  assert.equal(repoPlan.length, 59);
   const at = (id) => repoPlan.indexOf(id);
   assert.deepEqual(repoPlan.slice(at('013'), at('013') + 4), ['013', '052', '051', '014']);
   const from014 = repoPlan.slice(at('014'));
@@ -51,6 +51,7 @@ test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
     '032',
     '056',
     '057',
+    '058',
     ...Array.from({ length: 18 }, (_, index) => String(index + 33).padStart(3, '0')),
   ]);
   assert.throws(() => roadmapOrder('| <a id="pr-002"></a>002 |\n| <a id="pr-002"></a>002 |'));
@@ -161,7 +162,7 @@ test('policy verifies the actual merge candidate and rejects a stale base', () =
   assert.match(policyDecision({ ...input, upToDate: false }), /current main commit/);
 });
 
-test('policy posts acceptance and blockers on the same head as the workspace check', async () => {
+test('PR notifications recheck the current API head and blockers, independently of the triggering run', async () => {
   const actualBase = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const current = { ...pull, number: 9, base: { ref: 'main', sha: actualBase } };
   const posts = [];
@@ -195,12 +196,19 @@ test('policy posts acceptance and blockers on the same head as the workspace che
   const directory = await mkdtemp(join(tmpdir(), 'winstrata-merge-policy.'));
   try {
     const eventPath = join(directory, 'event.json');
-    await writeFile(eventPath, JSON.stringify({ pull_request: current }));
     await new Promise((resolve, reject) => {
       github.once('error', reject);
       github.listen(0, '127.0.0.1', resolve);
     });
-    for (const blocked of [false, true]) {
+    const notification = '.github/workflows/pr-notification.yml';
+    for (const [source, path, blocked] of [
+      ['push', notification, false], ['pull_request', '.github/workflows/other.yml', false],
+      ['pull_request', notification, false], ['pull_request', notification, true],
+    ]) {
+      // 即使通知已过期、上游失败且没有 PR 列表（例如来自 fork），也只检查实际候选。
+      await writeFile(eventPath, JSON.stringify({
+        workflow_run: { event: source, path, head_sha: base, conclusion: 'failure', pull_requests: [] },
+      }));
       hasIssue = blocked;
       posts.length = 0;
       const child = spawn(process.execPath, ['.github/scripts/merge-policy.mjs'], {
@@ -208,7 +216,7 @@ test('policy posts acceptance and blockers on the same head as the workspace che
         env: {
           ...process.env,
           GITHUB_API_URL: `http://127.0.0.1:${github.address().port}`,
-          GITHUB_EVENT_NAME: 'pull_request_target',
+          GITHUB_EVENT_NAME: 'workflow_run',
           GITHUB_EVENT_PATH: eventPath,
           GITHUB_REPOSITORY: 'test/winstrata',
           GITHUB_RUN_ID: '1',
@@ -221,6 +229,10 @@ test('policy posts acceptance and blockers on the same head as the workspace che
         child.once('close', resolve);
       });
       assert.equal(result, 0);
+      if (source !== 'pull_request' || path !== notification) {
+        assert.deepEqual(posts, []);
+        continue;
+      }
       assert.deepEqual(posts.map(([path, data]) => [path, data.context, data.state]), [
         [`/statuses/${head}`, 'winstrata/merge-policy', 'pending'],
         [`/statuses/${head}`, 'winstrata/merge-policy', blocked ? 'failure' : 'success'],
@@ -296,7 +308,9 @@ test('policy reads an added plan from the test merge and rejects a damaged roadm
   const directory = await mkdtemp(join(tmpdir(), 'winstrata-merge-policy-plan.'));
   try {
     const eventPath = join(directory, 'event.json');
-    await writeFile(eventPath, JSON.stringify({ pull_request: current }));
+    await writeFile(eventPath, JSON.stringify({
+      workflow_run: { event: 'pull_request', path: '.github/workflows/pr-notification.yml', pull_requests: [] },
+    }));
     await new Promise((resolve, reject) => {
       github.once('error', reject);
       github.listen(0, '127.0.0.1', resolve);
@@ -310,7 +324,7 @@ test('policy reads an added plan from the test merge and rejects a damaged roadm
         env: {
           ...process.env,
           GITHUB_API_URL: `http://127.0.0.1:${github.address().port}`,
-          GITHUB_EVENT_NAME: 'pull_request_target',
+          GITHUB_EVENT_NAME: 'workflow_run',
           GITHUB_EVENT_PATH: eventPath,
           GITHUB_REPOSITORY: 'test/winstrata',
           GITHUB_RUN_ID: '1',

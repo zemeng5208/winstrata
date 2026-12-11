@@ -1,0 +1,16 @@
+name: WinStrata PR notification
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Notify merge policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo 'PR metadata changed'

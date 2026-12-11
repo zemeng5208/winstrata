@@ -1,9 +1,9 @@
 name: WinStrata merge policy
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
+  workflow_run:
+    workflows: [WinStrata PR notification]
+    types: [completed]
   issues:
     types: [opened, reopened, closed, labeled, unlabeled]
   issue_comment:

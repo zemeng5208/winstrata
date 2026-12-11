@@ -9,6 +9,14 @@ publish = false
 winstrata-protocols = { path = "../protocols" }
 
 [dev-dependencies]
-libc.workspace = true
 serde_json.workspace = true
 winstrata-core = { path = "../core" }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization",
+    "Win32_System_StationsAndDesktops", "Win32_System_Threading",
+] }

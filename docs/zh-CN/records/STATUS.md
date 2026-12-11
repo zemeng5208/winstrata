@@ -55,9 +55,11 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 031 | 已合并 | 所有者于 `2026-11-29T13:20:45Z` 将 [GitHub PR #42](https://github.com/zemeng5208/winstrata/pull/42) 合并为 `96503e3a5b870c658f7fcbf04610a6a2efabb7c4`；合并后主分支 [WinStrata CI 46266963465](https://github.com/zemeng5208/winstrata/actions/runs/46266963465) 与 [WinStrata merge policy 46266963552](https://github.com/zemeng5208/winstrata/actions/runs/46266963552) 全部通过（[ERR-030](modules/strata-net.md#err-030) 已解决；[OI-025](OPEN_ITEMS.md#oi-025)、[OI-034](OPEN_ITEMS.md#oi-034)、[E2E-04](OPEN_ITEMS.md#e2e-04) 仍开放）。 |
 | PR 032 | 已合并 | 所有者已将 [GitHub PR #43](https://github.com/zemeng5208/winstrata/pull/43) 合并入 `main`（`1cea6963225f72a93056bdb78758ac637d80a44c`），合入后 `main` [WinStrata CI 46655414356](https://github.com/zemeng5208/winstrata/actions/runs/46655414356) 与 [WinStrata merge policy 46655414422](https://github.com/zemeng5208/winstrata/actions/runs/46655414422) 全数通过（`ERR-021`、`ERR-031` 已解决；`OI-039`、`OI-043`、`OI-050` 在 Server 2022 关闭）。 |
 | PR 056 | 已合并 | 所有者已将 [GitHub PR #44](https://github.com/zemeng5208/winstrata/pull/44)（`27dc3a5b3d7bb7134ca9ca805eaa712f52b513e9`）合并入 `main`（`7be379a8245d77e448cc6e2b0f1304e602e9e254`）；合并后 `main` [WinStrata CI 46851485654](https://github.com/zemeng5208/winstrata/actions/runs/46851485654) 与 [WinStrata merge policy 46851485651](https://github.com/zemeng5208/winstrata/actions/runs/46851485651) 全部通过（[OI-023](OPEN_ITEMS.md#oi-023) 已关闭，[ERR-032](modules/desktop.md#err-032) 已解决）。 |
-| PR 057 | 待审查 | 方案 A 内置 MIT 组件槽位注册表与设置样式工坊（`1C/2C/3C/4C/5C/6C/7C/8A`、`desktop`、`14/18/68`、全部 18 套 UI Moments 原始加载器 + Hold to Confirm）、Win11 `WM_NCCALCSIZE`+`WM_NCHITTEST`+DWM 亚克力透明无白边窗体以及 Tailwind v4 侧栏宽度与折叠修复（[ERR-033](modules/desktop.md#err-033)），分支 `pr/057-style-studio-and-chrome`，基线 `main` `7be379a8245d77e448cc6e2b0f1304e602e9e254`。同步更新双语 [PLAN.md](../roadmap/PLAN.md#pr-057)、[PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md)、[FRONTEND.md](../architecture/FRONTEND.md)、[GUI_SOURCES.md](GUI_SOURCES.md)、[OWNER_CONFIRMATIONS.md](OWNER_CONFIRMATIONS.md)、[ERRORS.md](ERRORS.md) 与 `.github/scripts/merge-policy.test.mjs`（合入前需发表 `Approve gate policy at <full head SHA>`）。 |
-| PR 033–050 | 规划中 | 本次变更不开始它们。 |
-| Core 与 PL-01 至 PL-25 | 仅目录 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。其余采集实现仍属于计划 033–047。 |
+| PR 057 | 已合并 | 所有者合并了 [#45](https://github.com/zemeng5208/winstrata/pull/45) 于 2026-12-08 (`8bdba929481beb9e7f90d1221e7cc4e825292373`). 合并文件树与送审头 `7ba65de` 一致。Linux、Windows、工作区及合并策略检查均已通过。 [CI](https://github.com/zemeng5208/winstrata/actions/runs/48062237841) · [Policy](https://github.com/zemeng5208/winstrata/actions/runs/48062237988) |
+| PR 058 | 草案送审中 | Windows 语言隔离、配置归属和进程回收。[PR #46](https://github.com/zemeng5208/winstrata/pull/46) · [第二阶段核对](#phase-2-review)。 |
+| PR 033 | 验收准备 | 已验证签名有效、已修改、未签名三类客户端样本。待第二阶段核对与 058 合并。[实测记录](#pr-033-preflight)。 |
+| PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
+| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 15 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。其余采集实现仍属于计划 033–047。 |
 
 ## PR 000 验证
 
@@ -562,3 +564,35 @@ Windows 11 本地验证 `budget_warnings_pause_gap_hybrid_persist_and_locked_vau
 - **`RUSTFLAGS="-Dwarnings" cargo check --locked --workspace --all-targets`**：工作区全目标零警告通过。
 - **`node --test --test-isolation=none .github/scripts/merge-policy.test.mjs`**：**9/9 通过**（路线图数量同步更新为 58 项，`057` 位于 `056` 与 `033` 之间）。
 - **无头 Microsoft Edge CDP 实测临时 `Bridge`**：`ok: true`，初始 `lang: "zh-CN"`、`theme: "white-acrylic"`，展开态侧栏 `sbLeft: 0, sbRight: 256, sbWidth: 256, mainLeft: 256, headerLeft: 268`、折叠态 `sbWidth: 66, sbRight: 66, mainLeft: 72, labelWidth: 0`，样式工坊切换 `1B` 与 `paper-fold` 写入 `gui.json` 并正常重置回 `1C`，顶栏 `EN` -> `"en"` 与 `中文` -> `"zh-CN"` 切换并持久化到 `gui.json`，3 套主题切换与落盘通过，12/12 路由正常渲染，`480×700` 下设置页与总览页均满足 `480 <= 480` 无横向溢出，且运行时异常 `0`、控制台错误 `0`、CSP 拦截错误 `0`。因本 PR 修改了 `PLAN.md`、`PLATFORM_ISOLATION.md` 与 `.github/scripts/merge-policy.test.mjs`，合并前须由所有者发表 `Approve gate policy at <full head SHA>` 评论审批。
+
+<a id="phase-2-review"></a>
+
+## 2026-12-11 第二阶段验收核对
+
+所有者将[计划 058](../roadmap/PLAN.md#pr-058)排在 057 与 033 之间。本次以主分支 `8bdba92` 为基线，核对[需求矩阵](../roadmap/REQUIREMENTS.md)、[验收场景](../roadmap/ACCEPTANCE.md#section-15)和每项[开放记录](OPEN_ITEMS.md)。实施前主动阅读了 [AG-65 平台隔离规范](../standards/PLATFORM_ISOLATION.md)，文档修订为 `61674543ba510d3a7d8e354559d3b2c64ef6f083`。基线上已按序合并 40 项计划，19 项完整端到端场景均待验收。
+
+| 计划与能力 | 已有证据 | 尚需验收 |
+|---|---|---|
+| 018–023 进程、注册表、环境、文件、服务和启动项 | 已记录真实进程生命周期、注册表与 PATH 事件、文件元数据、SCM 读取与启动项探测。见[进程](../architecture/PROCESS.md)、[文件追踪](../architecture/TRACE.md)和[服务](../architecture/SERVICES.md)。 | E2E-02/03/14 仍需验证关联后的 GUI 历史和客户端覆盖。签名驱动加载与服务注册需要专用 Windows 环境，见 OI-001/007/014/015/049。 |
+| 024–026 资源计数、健康和预算 | 已有实际计数与预算调节记录，见[资源采样](../architecture/PULSE.md)和[资源预算](../architecture/BUDGET.md)。 | E2E-08/15 仍需代表性持续负载、内存与 I/O 计量及恢复验证。GPU、温度、综合健康和界面刷新预算见 OI-046/047/048/051。 |
+| 027–030 脚本、过滤、标记和存储 | SDK 执行、事件过滤、标记留存和确认清理已有模块证据，见[脚本](../architecture/SCRIPT.md)和[存储](../architecture/STORAGE.md)。 | E2E-05/06/07 仍需真实用户流程、重启与完整阈值验证。Windows 用户脚本子进程隔离（OI-045）、界面流程和 MCP 联动仍待实现或验收。 |
+| 031–032 网络和磁盘 | 已有用户态拓扑、外部工具读取选择性 PCAPNG、磁盘 I/O 及 SMART 不支持状态的记录。见[网络](../architecture/NET.md)和[磁盘](../architecture/DISK.md)。 | E2E-04/08 仍需获授权的非环回抓包、提权及指定硬件 SMART 和交互界面，见 OI-034/063。 |
+| 055、054、056–058 平台和桌面 | 已批准平台隔离规范，已有 Win11 WebView2、语言、主题、布局持久化和侧栏验证。计划 058 增加真实 JS/TS 插件测试。 | E2E-11 仍需完整 Windows GUI 流程。E2E-17–19 仍需替换 GUI、可信授权和来源核对的证据，并由所有者指定计划位置。运行时环境覆盖见 OI-019/062。 |
+
+**第二阶段仍待整体验收。** 下一顺序计划是 033，直接前置 018、021、028 均已合并。按 AG-49，所有者核对 058 合并候选和阶段验收证据后推进。033 对应 PL-22，负责本机签名、证书链、完整性和来源核查。完整软件生命周期和跨插件搜索场景还依赖后续计划。核对基线上尚无 `plugins/strata-trust` 实现。
+
+在 PR #46 首轮合并候选 03861153921f3431d280c4fe1750c2e23a6bb641（头提交 544aed5）上，Windows Server 2022 通过 246 项 Rust 测试，Linux 通过 231 项，两端均为零失败、零忽略。Windows 完整执行了需要机器注册表、SCM 或计划任务权限的 12 项用例，五项语言测试覆盖普通与受限桌面的 JS/TS。两种目标的生产依赖树、九项合并策略回归及禁止编译警告的全目标检查通过。[Windows 作业](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800562174) · [Linux 作业](https://github.com/zemeng5208/winstrata/actions/runs/48731159098/job/149800561671)。
+
+后续复测通过 Windows 桌面对象确认两个独立桌面均未接收用户输入，申请切换权限均被拒绝。作业分配和恢复线程失败时，已验证先回收进程，再返回原始 Windows 错误。[ERR-036](modules/core.md#err-036)。
+
+Windows 11 普通用户复跑 `cargo test --workspace --locked --offline --no-fail-fast` 共执行 247 项，235 项通过，其中包含全部 5 项 Windows 语言测试、5 项生命周期、17 项桌面及新增的回收测试。其余 12 项在创建 HKLM、SCM 或计划任务测试对象时被拒绝访问。隔离 Windows 作业在同一版本上执行这些用例。[PR #46 检查](https://github.com/zemeng5208/winstrata/pull/46/checks)。
+
+第二轮合并候选 2e8d20b0b33c952b2907ce1882c3cd49abfab1c3（头提交 fc2ee94）在 Windows Server 2022 上通过全部 247 项 Rust 测试，包含两种启动失败路径。Linux 通过全部 231 项，两端均为零失败、零忽略。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808503891)。
+
+12 月 11 日，GitHub 阻止原 PR 事件后，所有者批准在 058 内修复自动触发。已从受保护 main 对 PR #46 手动运行原策略，实际发布了预期的草案阻断。新的通知载荷通过九项策略回归。在 033 合并前须完成新 main 的托管接收核验。[ERR-037](ERRORS.md#err-037) · [OI-064](OPEN_ITEMS.md#oi-064)。
+
+<a id="pr-033-preflight"></a>
+
+### 计划 033 验收准备
+
+在 Windows 11 26200 上通过 WinVerifyTrust 检查真实样本，仅使用本机 URL 缓存，本轮关闭吊销检查。已安装的 Python 程序签名有效，发布者为 Python Software Foundation，证书链含四张证书。在测试副本中改动一处文本后，签名校验返回 TRUST_E_BAD_DIGEST（0x80096010），本机 SHA-256 随之改变。工作区内的未签名程序返回 TRUST_E_NOSIGNATURE（0x800B0100）。从测试自建的 Zone.Identifier 数据流读取到 ZoneId=3。临时样本已清理，文件和哈希均保留在本机。这些结果验证了 PL-22 所需的三类输入。目录签名、离线吊销证据、插件生命周期、来源关联及更新前后对比仍需在 033 验证。[WinTrust 标志说明](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)。

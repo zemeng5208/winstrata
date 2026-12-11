@@ -156,6 +156,11 @@ async function main() {
     GITHUB_EVENT_PATH: eventFile, GITHUB_RUN_ID: runId } = process.env;
   if (!repo || !token || !eventFile || !runId) throw new Error('Missing GitHub Actions environment');
   const event = JSON.parse(readFileSync(eventFile, 'utf8'));
+  // PR 通知只唤醒检查。用 main 和 GitHub 当前状态重算，通知里的 SHA、PR 列表和结论不参与审批。
+  if (eventName === 'workflow_run' && (
+    event.workflow_run?.event !== 'pull_request' ||
+    event.workflow_run.path !== '.github/workflows/pr-notification.yml'
+  )) return;
   if (eventName === 'issues' && event.label?.name !== BLOCK_LABEL &&
       !event.issue.labels.some(({ name }) => name === BLOCK_LABEL)) return;
   if (eventName === 'issue_comment' && (
@@ -170,7 +175,6 @@ async function main() {
   const baseOrder = roadmapOrder(readFileSync(PLAN_FILE, 'utf8'));
   const open = await list(api, 'pulls?state=open&base=main');
   let related = null;
-  if (eventName === 'pull_request_target') related = event.pull_request;
   if (eventName === 'issue_comment') {
     related = open.find(({ number }) => number === event.issue.number);
     if (!related) return;

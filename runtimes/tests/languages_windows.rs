@@ -8,6 +8,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use winstrata_core::{Core, EventBus, LanguageRequirement, Limits};
 
+#[path = "windows/desktop.rs"]
+mod desktop;
+
+// 受限宿主是独立测试进程，不能和本进程并发改写同一份 SDK 目录的临时授权。
+static SDK: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 const PYTHON_PROBE: &str = r#"
 def invoke(capability, payload):
     operation, _, payload = payload.partition(" ")
@@ -113,8 +119,149 @@ fn on_path(names: &[&str]) -> PathBuf {
     panic!("project interpreter was not found: {names:?}");
 }
 
+// 真实监听器排除“端口无人监听”造成的假拒绝。子进程直接启动可读的同一解释器。
+const NODE_PROBE: &str = r#"
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { connect } from "node:net";
+
+export async function invoke(capability, payload) {
+  if (payload.startsWith("read ")) {
+    try { return readFileSync(payload.slice(5), "utf8"); }
+    catch (error) { return error.code; }
+  }
+  if (payload.startsWith("net ")) {
+    return await new Promise((resolve) => {
+      const socket = connect(Number(payload.slice(4)), "127.0.0.1");
+      socket.on("connect", () => { socket.destroy(); resolve("connected"); });
+      socket.on("error", error => resolve(error.code));
+      socket.setTimeout(1500, () => { socket.destroy(); resolve("timeout"); });
+    });
+  }
+  if (payload === "child") {
+    const child = spawnSync(process.execPath, ["-e", "process.exit(42)"],
+                            {timeout: 1000, stdio: "ignore", windowsHide: true});
+    // Windows 作业拒绝创建进程时 libuv 也会给出 UNKNOWN，核对 spawn 阶段和进程状态。
+    return child.error?.syscall?.startsWith("spawnSync ") && !child.pid && child.status === null
+      ? "blocked" : JSON.stringify([child.error?.code, child.pid, child.status]);
+  }
+  return String(process.pid);
+}
+"#;
+
+#[test]
+fn windows_node_plugins_start_together_and_enforce_isolation() {
+    let _sdk = SDK.read().unwrap();
+    let original = desktop::host_security();
+    let root = scratch();
+    let locator = root.join("locator");
+    let data = root.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    let plugins = data.join(core.current_user()).join("plugins");
+    let mut host = core
+        .open_plugins(Path::new(env!("CARGO_BIN_EXE_winstrata-runtime")))
+        .unwrap();
+    host.bind_languages(
+        &on_path(&["python.exe", "python3.exe"]),
+        &on_path(&["node.exe"]),
+        &workspace().join("sdk"),
+        &requirement(),
+    )
+    .unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let port = address.port();
+    let control = std::net::TcpStream::connect(address).unwrap();
+    drop(listener.accept().unwrap());
+    drop(control);
+    listener.set_nonblocking(true).unwrap();
+    let secret = root.join("secret.txt");
+    fs::write(&secret, "not granted").unwrap();
+    let mut processes = Vec::new();
+    for (id, runtime, entry, types) in [
+        ("fixture.jswin", "javascript", "plugin.mjs", ""),
+        (
+            "fixture.tswin",
+            "typescript",
+            "plugin.ts",
+            "type ProbeId = string;\n",
+        ),
+    ] {
+        let package = root.join(runtime);
+        fs::create_dir(&package).unwrap();
+        fs::write(
+            package.join("manifest.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "version": {"major": 1, "minor": 0},
+                "id": id, "name": id, "kind": "third_party", "runtime": runtime,
+                "plugin_version": {"major": 1, "minor": 0, "patch": 0},
+                "capabilities": [id], "permissions": ["storage.private"],
+                "dependencies": [], "events": [], "rescue": false
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(package.join(entry), format!("{types}{NODE_PROBE}")).unwrap();
+        host.install(&package).unwrap();
+        if let Err(error) = host.enable(id) {
+            let log = fs::read_to_string(plugins.join("state").join(id).join("stderr.log"))
+                .unwrap_or_default();
+            panic!("{id}: {error}\n{log}");
+        }
+        let pid = host.report(id).unwrap().pid.unwrap();
+        processes.push(desktop::check_container(pid));
+        assert_eq!(host.call(id, id, "pid").unwrap(), pid.to_string());
+        host.pause(id).unwrap();
+        host.resume(id).unwrap();
+        let read = host
+            .call(id, id, &format!("read {}", secret.display()))
+            .unwrap();
+        assert!(matches!(read.as_str(), "EPERM" | "EACCES"), "{id}: {read}");
+        let net = host.call(id, id, &format!("net {port}")).unwrap();
+        // Windows 过滤平台也可能直接丢弃连接，Node 返回 ETIMEDOUT。服务端必须未收到连接。
+        assert!(
+            matches!(net.as_str(), "EPERM" | "EACCES" | "ETIMEDOUT"),
+            "{id}: {net}"
+        );
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        let child = host.call(id, id, "child").unwrap();
+        assert_eq!(child, "blocked", "{id}");
+    }
+    host.disable("fixture.jswin").unwrap();
+    desktop::check_exited(&processes[0]);
+    assert!(host.report("fixture.jswin").unwrap().pid.is_none());
+    let ts = "fixture.tswin";
+    let pid = host.report(ts).unwrap().pid.unwrap();
+    assert_eq!(host.call(ts, ts, "pid").unwrap(), pid.to_string());
+    host.disable(ts).unwrap();
+    desktop::check_exited(&processes[1]);
+    assert!(host.report(ts).unwrap().pid.is_none());
+    assert_eq!(original, desktop::host_security(), "宿主桌面权限发生改变");
+    drop(host);
+    drop(core);
+    fs::remove_dir_all(root).unwrap();
+    desktop::signal_restricted_host();
+}
+
+#[test]
+fn windows_restricted_desktop_runs_node_plugins() {
+    let _sdk = SDK.write().unwrap();
+    let root = scratch();
+    let core = Core::open_at(&root, None).unwrap();
+    desktop::run_restricted(core.current_user());
+    drop(core);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn windows_language_plugins_enforce_the_container_boundary() {
+    let _sdk = SDK.read().unwrap();
     let root = scratch();
     let locator = root.join("locator");
     let data = root.join("data");
@@ -306,6 +453,7 @@ def invoke(capability, payload):
 
 #[test]
 fn windows_python_appcontainer_reads_stdlib_bytecode_and_denies_sockets() {
+    let _sdk = SDK.read().unwrap();
     let py_bin = on_path(&["python.exe", "python3.exe"]);
     let inspect_out = Command::new(&py_bin)
         .args([
