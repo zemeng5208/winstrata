@@ -21,6 +21,47 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn bridge_rejects_incomplete_commands_and_reaps_slow_connections() {
+    use std::time::{Duration, Instant};
+
+    let root = scratch("incomplete");
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(root.join("prefs"), assets, root.join("state"), None).unwrap();
+    let cookie = cookie_value(&first_page(&bridge));
+    let body = r#"{"command":"set-theme","theme":"black-acrylic"}"#;
+    let mut stream = TcpStream::connect(bridge.address()).unwrap();
+    write!(stream, "POST /command HTTP/1.1\r\nCookie: winstrata_gui={cookie}\r\nContent-Length: {}\r\n\r\n{body}", body.len()+1).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(response.is_empty(), "{response}");
+    assert!(Preferences::load(&root.join("prefs")).unwrap().theme.is_none());
+
+    let mut clients = Vec::new();
+    for _ in 0..16 {
+        let mut client = TcpStream::connect(bridge.address()).unwrap();
+        client.write_all(b"GET /state HTTP/1.1\r\n").unwrap();
+        clients.push(client);
+    }
+    let mut excess = TcpStream::connect(bridge.address()).unwrap();
+    excess.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    let closed = |socket: &mut TcpStream| match socket.read(&mut [0u8; 1]) {
+        Ok(0) => true,
+        Err(e) => matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted),
+        _ => false,
+    };
+    assert!(closed(&mut excess));
+    let now = Instant::now();
+    drop(bridge);
+    assert!(now.elapsed() < Duration::from_secs(1));
+    for mut client in clients {
+        client.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        assert!(closed(&mut client));
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn preferences_round_trip_and_reject_corruption() {
     let directory = scratch("gui");
     let _ = std::fs::remove_dir_all(&directory);

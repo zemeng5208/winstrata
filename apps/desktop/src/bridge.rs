@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use winstrata_core::{Core, StorageState};
@@ -167,6 +167,9 @@ fn accept_loop(
     action: Arc<AtomicU8>,
     appearance: Arc<AtomicU8>,
 ) {
+    // 浏览器只需少量并发连接。弱引用让完成的套接字立刻关闭，退出时仍能打断未完成的请求。
+    const MAX_CLIENTS: usize = 16;
+    let mut workers: Vec<(JoinHandle<()>, std::sync::Weak<TcpStream>)> = Vec::new();
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -174,16 +177,34 @@ fn accept_loop(
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
+                workers.retain(|(worker, _)| !worker.is_finished());
+                if workers.len() >= MAX_CLIENTS {
+                    continue;
+                }
                 let shared = Arc::clone(&shared);
                 let action = Arc::clone(&action);
                 let appearance = Arc::clone(&appearance);
-                thread::spawn(move || {
-                    let _ = handle(stream, &shared, &action, &appearance);
-                });
+                let socket = Arc::new(stream);
+                let weak = Arc::downgrade(&socket);
+                if let Ok(worker) = thread::Builder::new().spawn(move || {
+                    if let Ok(stream) = socket.try_clone() {
+                        let _ = handle(stream, &shared, &action, &appearance);
+                    }
+                }) {
+                    workers.push((worker, weak));
+                }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
+    }
+    for (_, socket) in &workers {
+        if let Some(socket) = socket.upgrade() {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
+    }
+    for (worker, _) in workers {
+        let _ = worker.join();
     }
     if stop.load(Ordering::Acquire) && let Ok(mut guard) = shared.lock() {
         let Shared { startup, core, locator, .. } = &mut *guard;
@@ -197,13 +218,21 @@ fn handle(
     action: &AtomicU8,
     appearance: &AtomicU8,
 ) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let read_chunk = |stream: &mut TcpStream, bytes: &mut [u8]| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::Error::from(ErrorKind::TimedOut));
+        }
+        stream.set_read_timeout(Some(left))?;
+        stream.read(bytes)
+    };
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 1024];
     let header_end;
     loop {
-        let read = stream.read(&mut chunk)?;
+        let read = read_chunk(&mut stream, &mut chunk)?;
         if read == 0 {
             return Ok(());
         }
@@ -222,12 +251,17 @@ fn handle(
     let mut parts = request.split(' ');
     let method = parts.next().unwrap_or("");
     let target = parts.next().unwrap_or("/");
-    let length = content_length(&head);
+    let Some(length) = content_length(&head) else {
+        return write_status(&mut stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+    };
+    if length > 16 * 1024 {
+        return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+    }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
-        let read = stream.read(&mut chunk)?;
+        let read = read_chunk(&mut stream, &mut chunk)?;
         if read == 0 {
-            break;
+            return Ok(());
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
@@ -919,17 +953,21 @@ fn write_header(stream: &mut TcpStream, status: u16, content_type: &str, length:
     stream.write_all(header.as_bytes())
 }
 
-fn content_length(head: &str) -> usize {
-    head.lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            if name.eq_ignore_ascii_case("content-length") {
-                value.trim().parse().ok()
-            } else {
-                None
+fn content_length(head: &str) -> Option<usize> {
+    let mut length = None;
+    for line in head.lines().skip(1) {
+        let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("content-length") {
+            if length.is_some() {
+                return None;
             }
-        })
-        .unwrap_or(0)
+            length = Some(value.trim().parse().ok()?);
+        }
+    }
+    Some(length.unwrap_or(0))
 }
 
 fn cookie_token(head: &str) -> Option<String> {
