@@ -331,8 +331,7 @@ fn editor_languages_debug_triggers_logs_permissions_and_empty_presets() {
     let revoked = call(&mut host, json!({"op": "run", "id": python, "emit": "script.finished"}));
     assert_eq!(revoked["code"], "permission_denied");
 
-    // Linux 子进程有 Landlock。Windows 的 AppContainer 仍是 OI-045，这里不把它记成通过。
-    #[cfg(unix)]
+    // 真实解释器只在授权期间能写 private，任何时候都不能写 presets。
     {
         call(&mut host, json!({"op": "grant", "id": python, "permission": "storage.private"}));
         call(
@@ -343,6 +342,26 @@ fn editor_languages_debug_triggers_logs_permissions_and_empty_presets() {
         assert!(text_of(&kept).contains("kept"), "{kept}");
         assert!(fs::read_dir(state.join("presets")).unwrap().next().is_none());
         assert_eq!(call(&mut host, json!({"op": "empty"}))["presets"], 0);
+        let write = b"try:\n    open('permit.txt','w').write('ok')\n    print('saved')\nexcept OSError:\n    print('blocked')\n";
+        call(
+            &mut host,
+            json!({"op":"edit","id":python,"data":encode(write)}),
+        );
+        let allowed = call(&mut host, json!({"op":"run","id":python}));
+        assert!(text_of(&allowed).contains("saved"), "{allowed}");
+        let private = state.join("private").join("permit.txt");
+        assert_eq!(fs::read(&private).unwrap(), b"ok");
+        fs::remove_file(&private).unwrap();
+        call(
+            &mut host,
+            json!({"op":"revoke","id":python,"permission":"storage.private"}),
+        );
+        let refused = call(&mut host, json!({"op":"run","id":python}));
+        assert!(text_of(&refused).contains("blocked"), "{refused}");
+        assert!(!private.exists());
+    }
+    #[cfg(unix)]
+    {
         call(
             &mut host,
             json!({"op": "edit", "id": python, "data": encode(b"try:\n    print(open('/etc/passwd').read(16))\nexcept OSError:\n    print('denied')\n")}),

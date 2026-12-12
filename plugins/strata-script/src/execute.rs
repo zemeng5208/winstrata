@@ -5,12 +5,17 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(unix)]
+use std::process::Child;
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+#[cfg(windows)]
+use winstrata_core::ScriptChild as Child;
 
 use serde_json::json;
 
+#[cfg(unix)]
 use crate::contain;
 
 pub(crate) const RUN_LIMIT: Duration = Duration::from_millis(1200);
@@ -21,6 +26,7 @@ pub(crate) struct Tools {
     pub python_prefix: Option<PathBuf>,
     pub node: Option<PathBuf>,
     pub node_prefix: Option<PathBuf>,
+    #[cfg(unix)]
     pub shim: Option<PathBuf>,
 }
 
@@ -81,6 +87,18 @@ pub(crate) fn spawn_debug(
 }
 
 pub(crate) fn wait_pause(state: &Path, child: &mut Child) -> Result<Pause, String> {
+    let result = wait_pause_with(state, || child.try_wait());
+    if result.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    result
+}
+
+fn wait_pause_with(
+    state: &Path,
+    mut poll: impl FnMut() -> io::Result<Option<std::process::ExitStatus>>,
+) -> Result<Pause, String> {
     let pause = state.join("debug").join("pause.json");
     let started = Instant::now();
     let mut saw_partial = false;
@@ -91,12 +109,10 @@ pub(crate) fn wait_pause(state: &Path, child: &mut Child) -> Result<Pause, Strin
                 None => saw_partial = true,
             }
         }
-        if let Some(status) = child.try_wait().map_err(|_| "faulted".to_owned())? {
+        if let Some(status) = poll().map_err(|_| "faulted".to_owned())? {
             return Ok(Pause::Exited(status.code().unwrap_or(1)));
         }
         if started.elapsed() > DEBUG_WAIT {
-            let _ = child.kill();
-            let _ = child.wait();
             return Err(if saw_partial { "faulted" } else { "not_paused" }.to_owned());
         }
         thread::sleep(Duration::from_millis(20));
@@ -118,14 +134,12 @@ pub(crate) fn signal_debug(state: &Path, action: &str) -> io::Result<()> {
 pub(crate) fn read_captured(child: &ChildIo, code: i32) -> Captured {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    if let Ok(mut file) = File::open(&child.output) {
-        let _ = file.read_to_end(&mut stdout);
+    if let Ok(file) = File::open(&child.output) {
+        let _ = file.take(4096).read_to_end(&mut stdout);
     }
-    if let Ok(mut file) = File::open(&child.error) {
-        let _ = file.read_to_end(&mut stderr);
+    if let Ok(file) = File::open(&child.error) {
+        let _ = file.take(4096).read_to_end(&mut stderr);
     }
-    stdout.truncate(4096);
-    stderr.truncate(4096);
     Captured { code, stdout, stderr }
 }
 
@@ -165,7 +179,7 @@ fn spawn_command(
     tools: &Tools,
     state: &Path,
     language: &str,
-    mut command: Command,
+    command: Command,
     allow_private: bool,
     debug: bool,
 ) -> Result<ChildIo, String> {
@@ -173,77 +187,95 @@ fn spawn_command(
     let debug_dir = state.join("debug");
     fs::create_dir_all(&private).map_err(|_| "faulted")?;
     fs::create_dir_all(&debug_dir).map_err(|_| "faulted")?;
-    let output = debug_dir.join("stdout.txt");
-    let error = debug_dir.join("stderr.txt");
-    if command.get_program().is_empty() {
-        return Err("toolchain_missing".to_owned());
+    #[cfg(windows)]
+    {
+        let python = language == "python";
+        let prefix = if python {
+            tools.python_prefix.as_deref()
+        } else {
+            tools.node_prefix.as_deref()
+        }
+        .ok_or("toolchain_missing")?;
+        let child = Child::spawn(&command, state, prefix, python, allow_private, debug)
+            .map_err(|_| "isolation_unavailable".to_owned())?;
+        Ok(ChildIo {
+            child,
+            output: state.join("script-stdout.log"),
+            error: state.join("script-stderr.log"),
+        })
     }
-    // 模块探测已经把标准流设成 null。其余启动在这里接私有日志，避免写入插件帧。
-    if debug || output_unset(&command) {
-        let stdout = File::create(&output).map_err(|_| "faulted")?;
-        let stderr = File::create(&error).map_err(|_| "faulted")?;
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(stdout))
-            .stderr(Stdio::from(stderr));
-    }
-    command.current_dir(&private);
-    // Unix 上清掉插件环境，避免把宿主路径传进用户脚本。Windows 仍需要系统环境才能启动解释器。
     #[cfg(unix)]
-    command.env_clear().env("LC_ALL", "C.UTF-8");
-    let mut read = vec![state.to_path_buf()];
-    if let Some(prefix) = if language == "python" {
-        tools.python_prefix.clone()
-    } else {
-        tools.node_prefix.clone()
-    } {
-        read.push(prefix);
-    }
-    // 解释器本体可能在前缀目录之外。目录规则才带执行权限。
-    for program in [&tools.python, &tools.node] {
-        if let Some(directory) = program.as_ref().and_then(|path| path.parent()) {
-            read.push(directory.to_path_buf());
+    {
+        let mut command = command;
+        let output = debug_dir.join("stdout.txt");
+        let error = debug_dir.join("stderr.txt");
+        if command.get_program().is_empty() {
+            return Err("toolchain_missing".to_owned());
         }
-    }
-    for optional in [
-        "/lib",
-        "/lib64",
-        "/usr/lib",
-        "/usr/lib64",
-        "/lib/x86_64-linux-gnu",
-        "/usr/lib/x86_64-linux-gnu",
-        "/dev/urandom",
-        "/dev/null",
-        "/etc/ld.so.cache",
-        "/etc/ssl",
-    ] {
-        let path = PathBuf::from(optional);
-        if path.exists() {
-            read.push(path);
+        // 私有日志与工作台的通信流隔离。
+        {
+            let stdout = File::create(&output).map_err(|_| "faulted")?;
+            let stderr = File::create(&error).map_err(|_| "faulted")?;
+            command
+                .stdin(Stdio::null())
+                .stdout(Stdio::from(stdout))
+                .stderr(Stdio::from(stderr));
         }
-    }
-    let mut write = Vec::new();
-    if debug {
-        write.push(debug_dir);
-    }
-    if allow_private {
-        write.push(private);
-    }
-    let child = contain::spawn_contained(&mut command, &read, &write, tools.shim.as_deref()).map_err(
-        |error| {
-            if error.to_string().contains("isolation_unavailable") {
-                "isolation_unavailable".to_owned()
-            } else {
-                "faulted".to_owned()
+        command.current_dir(&private);
+        // 清掉插件环境，避免把宿主路径传进用户脚本。
+        command.env_clear().env("LC_ALL", "C.UTF-8");
+        let mut read = vec![state.to_path_buf()];
+        if let Some(prefix) = if language == "python" {
+            tools.python_prefix.clone()
+        } else {
+            tools.node_prefix.clone()
+        } {
+            read.push(prefix);
+        }
+        // 解释器本体可能在前缀目录之外。目录规则才带执行权限。
+        for program in [&tools.python, &tools.node] {
+            if let Some(directory) = program.as_ref().and_then(|path| path.parent()) {
+                read.push(directory.to_path_buf());
             }
-        },
-    )?;
-    Ok(ChildIo { child, output, error })
-}
-
-fn output_unset(command: &Command) -> bool {
-    let _ = command;
-    true
+        }
+        for optional in [
+            "/lib",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib64",
+            "/lib/x86_64-linux-gnu",
+            "/usr/lib/x86_64-linux-gnu",
+            "/dev/urandom",
+            "/dev/null",
+            "/etc/ld.so.cache",
+            "/etc/ssl",
+        ] {
+            let path = PathBuf::from(optional);
+            if path.exists() {
+                read.push(path);
+            }
+        }
+        let mut write = Vec::new();
+        if debug {
+            write.push(debug_dir);
+        }
+        if allow_private {
+            write.push(private);
+        }
+        let child = contain::spawn_contained(&mut command, &read, &write, tools.shim.as_deref())
+            .map_err(|error| {
+                if error.to_string().contains("isolation_unavailable") {
+                    "isolation_unavailable".to_owned()
+                } else {
+                    "faulted".to_owned()
+                }
+            })?;
+        Ok(ChildIo {
+            child,
+            output,
+            error,
+        })
+    }
 }
 
 fn direct_command(tools: &Tools, language: &str, source: &Path) -> Result<Command, String> {
@@ -424,7 +456,7 @@ mod tests {
         let mut child = linger();
         let state = root.clone();
         let reader = thread::spawn(move || {
-            let result = wait_pause(&state, &mut child);
+            let result = wait_pause_with(&state, || child.try_wait());
             let _ = child.kill();
             let _ = child.wait();
             result
@@ -440,7 +472,7 @@ mod tests {
         }
     }
 
-    fn linger() -> Child {
+    fn linger() -> std::process::Child {
         let mut command = if cfg!(windows) {
             let mut command = Command::new("ping");
             command.args(["-n", "6", "127.0.0.1"]);

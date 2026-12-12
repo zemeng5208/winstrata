@@ -40,6 +40,7 @@ struct Paths {
     python_prefix: Option<PathBuf>,
     node: Option<PathBuf>,
     node_prefix: Option<PathBuf>,
+    #[cfg(unix)]
     shim: Option<PathBuf>,
 }
 
@@ -51,6 +52,7 @@ fn run() -> io::Result<u8> {
         python_prefix: None,
         node: None,
         node_prefix: None,
+        #[cfg(unix)]
         shim: None,
     };
     let mut args = env::args().skip(1);
@@ -68,6 +70,7 @@ fn run() -> io::Result<u8> {
             "--python-prefix" => &mut paths.python_prefix,
             "--node" => &mut paths.node,
             "--node-prefix" => &mut paths.node_prefix,
+            #[cfg(unix)]
             "--shim" => &mut paths.shim,
             _ => return Ok(1),
         };
@@ -103,6 +106,7 @@ fn run() -> io::Result<u8> {
         python_prefix: absolute_dir(paths.python_prefix)?,
         node: absolute_file(paths.node)?,
         node_prefix: absolute_dir(paths.node_prefix)?,
+        #[cfg(unix)]
         shim: absolute_file(paths.shim)?,
     };
     let session = Session::start(&state_path, tools)?;

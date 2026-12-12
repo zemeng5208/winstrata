@@ -22,6 +22,8 @@ mod net;
 mod process;
 mod registry;
 mod sandbox;
+#[cfg(windows)]
+pub use sandbox::ScriptChild;
 mod storage;
 mod tag;
 mod trace;
@@ -2259,7 +2261,9 @@ impl PluginHost {
             command.arg("--node").arg(&tools.node);
             command.arg("--node-prefix").arg(&tools.node_prefix);
         }
+        #[cfg(unix)]
         let shim = shim_beside(&self.runtime);
+        #[cfg(unix)]
         if shim.is_file() {
             command.arg("--shim").arg(shim);
         }

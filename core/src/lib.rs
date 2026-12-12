@@ -45,6 +45,9 @@ pub use network::{
     flow_event, interface_event,
 };
 pub use onboarding::{ModeMarker, Onboarding};
+#[cfg(windows)]
+#[doc(hidden)]
+pub use plugins::ScriptChild;
 pub use plugins::{
     DependencyStatus, LanguageRequirement, OFFICIAL, OfficialPlugin, PluginError, PluginHost,
     PluginReport,

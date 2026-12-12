@@ -3,28 +3,10 @@
 //! 用户脚本子进程的隔离。
 //!
 //! Linux 复用计划 015 的 Landlock 和预加载库。规则无法建立时不启动脚本。
-//! Windows 的 AppContainer 仍由宿主的语言插件路径持有，本进程不复制那套实现。
+//! Windows 复用 Core 的 AppContainer 启动器，隔离建立失败时禁止退回普通进程。
 
-use std::io;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-
-pub(crate) fn spawn_contained(
-    command: &mut Command,
-    read: &[PathBuf],
-    write: &[PathBuf],
-    shim: Option<&Path>,
-) -> io::Result<Child> {
-    #[cfg(unix)]
-    {
-        unix::spawn(command, read, write, shim)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (read, write, shim);
-        command.spawn()
-    }
-}
+#[cfg(unix)]
+pub(crate) use unix::spawn as spawn_contained;
 
 #[cfg(unix)]
 mod unix {
@@ -76,7 +58,7 @@ mod unix {
         }
     }
 
-    pub(super) fn spawn(
+    pub(crate) fn spawn(
         command: &mut Command,
         read: &[PathBuf],
         write: &[PathBuf],
