@@ -29,6 +29,8 @@ use storage::{
 };
 
 pub use backup::{BackupKind, BackupReport, RestoreReport};
+pub use crypto::sha256_reader;
+pub use migration::file_identity;
 pub use bus::{BusStats, EventBus, Filter, PublishError, PublishOutcome, Subscription};
 pub use file_registry::{
     Channel, ChannelView, CollectError, FILE_PROVIDER, FileRegistry, REGISTRY_PROVIDER,
@@ -424,13 +426,25 @@ impl Core {
 
     // 在已选择的用户目录下打开插件宿主。尚未选择存储时拒绝。
     pub fn open_plugins(&mut self, runtime: &Path) -> Result<PluginHost, PluginError> {
-        let (dir, _) = self
+        let (dir, config) = self
             .active(0)
             .map_err(|error| PluginError::new("storage_unavailable", error.to_string()))?;
         let plugins = dir
             .child(OsStr::new("plugins"), true, true)
             .map_err(|error| PluginError::new("storage_unavailable", error.to_string()))?;
-        PluginHost::open(plugins, runtime, &self.user)
+        PluginHost::open(
+            plugins,
+            runtime,
+            &self.user,
+            plugins::TrustStorage {
+                user: dir,
+                locator: self.locator_path.clone(),
+                workspace: config.workspace_id().to_owned(),
+                seal: self.seal.clone(),
+                saved_scope: None,
+                host_restricted: false,
+            },
+        )
     }
 
     // 在当前用户目录打开混合存储。卷错误会暂停会话；记录内容错误不会。
@@ -696,13 +710,14 @@ impl Core {
         vault::check_password(password)?;
         vault::check_auto_lock(auto_lock_secs)?;
         let (dir, config) = self.ready_dir()?;
+        let _writer = hybrid::writer_lock(&dir)?;
         if vault::exists(&dir)? {
             return Err(io::Error::new(
                 ErrorKind::InvalidInput,
                 "encryption is already enabled",
             ));
         }
-        let store = Hybrid::open(&dir)?;
+        let store = Hybrid::open_locked(&dir, None, None)?;
         if store.commits() != 0 {
             return Err(io::Error::new(
                 ErrorKind::InvalidInput,
@@ -724,6 +739,7 @@ impl Core {
 
     pub fn unlock(&mut self, password: &str) -> io::Result<()> {
         let (dir, config) = self.ready_dir()?;
+        let _writer = hybrid::writer_lock(&dir)?;
         if !vault::exists(&dir)? {
             return Err(io::Error::new(
                 ErrorKind::InvalidInput,
@@ -735,6 +751,7 @@ impl Core {
             if current.user() == opened.user() && current.workspace() == opened.workspace() {
                 let mut dek = opened.export_dek()?;
                 current.replace_dek(dek);
+                current.set_generation(opened.generation());
                 crypto::wipe(&mut dek);
                 return Ok(());
             }
@@ -764,6 +781,8 @@ impl Core {
         let Some(seal) = self.seal.clone() else {
             return Err(vault::locked_error());
         };
+        let _writer = hybrid::writer_lock(&dir)?;
+        vault::check_generation(&dir, Some(&seal))?;
         vault::change_password(
             &dir,
             &seal,
@@ -788,6 +807,8 @@ impl Core {
                 "hybrid store does not belong to this session",
             ));
         }
+        let _writer = hybrid::writer_lock(&dir)?;
+        let device = vault::device_id(&dir, &self.user, config.workspace_id())?;
         let mut next = [0u8; 32];
         crypto::random_bytes(&mut next)?;
         let mut previous = match seal.export_dek() {
@@ -797,14 +818,13 @@ impl Core {
                 return Err(error);
             }
         };
-        let device = vault::device_id(&dir, &self.user, config.workspace_id())?;
         let seconds = seal.auto_lock_secs();
-        if let Err(error) = store.rotate_dek(next) {
+        if let Err(error) = store.rotate_dek_locked(next) {
             crypto::wipe(&mut next);
             crypto::wipe(&mut previous);
             return Err(error);
         }
-        if let Err(error) = vault::rewrap(
+        match vault::rewrap(
             &dir,
             &self.user,
             config.workspace_id(),
@@ -813,10 +833,13 @@ impl Core {
             seconds,
             device,
         ) {
-            crypto::wipe(&mut next);
-            let rolled = store.rotate_dek(previous);
-            crypto::wipe(&mut previous);
-            return Err(rolled.err().unwrap_or(error));
+            Ok(generation) => seal.set_generation(generation),
+            Err(error) => {
+                crypto::wipe(&mut next);
+                let rolled = store.rotate_dek_locked(previous);
+                crypto::wipe(&mut previous);
+                return Err(rolled.err().unwrap_or(error));
+            }
         }
         crypto::wipe(&mut next);
         crypto::wipe(&mut previous);

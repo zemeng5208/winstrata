@@ -139,14 +139,17 @@ pub(crate) fn verify_session(dir: &Anchor, held: &File) -> io::Result<()> {
 }
 
 pub(crate) fn lock(dir: &Anchor, name: &str) -> io::Result<File> {
-    let path = control_path(dir, name)?;
-    let file = match create_private(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => open_existing(&path, true)?,
-        Err(error) => return Err(error),
-    };
+    let file = open_lock(dir, name)?;
     file.try_lock()?;
     Ok(file)
+}
+
+pub(crate) fn open_lock(dir: &Anchor, name: &str) -> io::Result<File> {
+    let path = control_path(dir, name)?;
+    match create_private(&path) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => open_existing(&path, true),
+        other => other,
+    }
 }
 
 struct Temporary {

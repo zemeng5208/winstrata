@@ -34,6 +34,7 @@ pub struct Protection {
 
 struct SealInner {
     dek: [u8; 32],
+    generation: [u8; 12],
     user: String,
     workspace: String,
     locked: bool,
@@ -64,6 +65,19 @@ pub(crate) struct Seal {
 }
 
 impl Seal {
+    pub(crate) fn generation(&self) -> [u8; 12] {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .generation
+    }
+
+    pub(crate) fn set_generation(&self, generation: [u8; 12]) {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .generation = generation;
+    }
     pub(crate) fn lock(&self) {
         let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         guard.locked = true;
@@ -242,6 +256,15 @@ pub(crate) fn exists(dir: &Anchor) -> io::Result<bool> {
     }
 }
 
+// 使用已经持久化的随机封装 nonce 识别密钥代次，迁移、备份和旧保险库格式均可沿用。
+pub(crate) fn check_generation(dir: &Anchor, seal: Option<&Seal>) -> io::Result<()> {
+    match seal {
+        Some(seal) if read_vault(dir)?.nonce == seal.generation() => Ok(()),
+        None if !exists(dir)? => Ok(()),
+        _ => Err(locked_error()),
+    }
+}
+
 pub(crate) fn peek(dir: &Anchor) -> io::Result<Option<Header>> {
     if !exists(dir)? {
         return Ok(None);
@@ -270,8 +293,7 @@ pub(crate) fn create(
     }
     let mut dek = [0u8; 32];
     random_bytes(&mut dek)?;
-    let seal = install(user, config.workspace_id(), dek, auto_lock_secs)?;
-    if let Err(error) = write_vault(
+    let seal = write_vault(
         dir,
         user,
         config.workspace_id(),
@@ -279,12 +301,10 @@ pub(crate) fn create(
         auto_lock_secs,
         &dek,
         device_id,
-    ) {
-        wipe(&mut dek);
-        return Err(error);
-    }
+    )
+    .map(|generation| install(user, config.workspace_id(), dek, auto_lock_secs, generation));
     wipe(&mut dek);
-    Ok(seal)
+    seal
 }
 
 pub(crate) fn unlock(
@@ -308,7 +328,13 @@ pub(crate) fn unlock(
     }
     let mut dek = unwrap_dek(&keys.kek, &vault)?;
     wipe(&mut keys.kek);
-    let seal = install(user, config.workspace_id(), dek, vault.auto_lock_secs)?;
+    let seal = install(
+        user,
+        config.workspace_id(),
+        dek,
+        vault.auto_lock_secs,
+        vault.nonce,
+    );
     wipe(&mut dek);
     Ok(seal)
 }
@@ -333,7 +359,7 @@ pub(crate) fn change_password(
         .device_id;
     let result = write_vault(dir, user, workspace, next, seconds, &dek, device);
     wipe(&mut dek);
-    result
+    result.map(|generation| seal.set_generation(generation))
 }
 
 pub(crate) fn rewrap(
@@ -344,7 +370,7 @@ pub(crate) fn rewrap(
     dek: &[u8; 32],
     auto_lock_secs: u32,
     device_id: [u8; 16],
-) -> io::Result<()> {
+) -> io::Result<[u8; 12]> {
     check_password(password)?;
     let vault = read_vault(dir)?;
     if vault.user != user || vault.workspace != workspace {
@@ -456,11 +482,18 @@ pub(crate) fn unpack_with(
     aead_open(dek, &nonce, &aad, &stored[16..])
 }
 
-fn install(user: &str, workspace: &str, dek: [u8; 32], auto_lock_secs: u32) -> io::Result<Seal> {
-    Ok(Seal {
+fn install(
+    user: &str,
+    workspace: &str,
+    dek: [u8; 32],
+    auto_lock_secs: u32,
+    generation: [u8; 12],
+) -> Seal {
+    Seal {
         refresh_idle: true,
         inner: Arc::new(Mutex::new(SealInner {
             dek,
+            generation,
             user: user.to_owned(),
             workspace: workspace.to_owned(),
             locked: false,
@@ -468,7 +501,7 @@ fn install(user: &str, workspace: &str, dek: [u8; 32], auto_lock_secs: u32) -> i
             auto_lock_secs,
             last_activity: Instant::now(),
         })),
-    })
+    }
 }
 
 struct Derived {
@@ -538,7 +571,7 @@ fn write_vault(
     auto_lock_secs: u32,
     dek: &[u8; 32],
     device_id: [u8; 16],
-) -> io::Result<()> {
+) -> io::Result<[u8; 12]> {
     let mut salt = [0u8; 16];
     let mut nonce = [0u8; 12];
     random_bytes(&mut salt)?;
@@ -563,7 +596,8 @@ fn write_vault(
     bytes.extend_from_slice(&device_id);
     put_str(&mut bytes, user)?;
     put_str(&mut bytes, workspace)?;
-    files::write_encoded(dir, VAULT_NAME, &bytes)
+    files::write_encoded(dir, VAULT_NAME, &bytes)?;
+    Ok(nonce)
 }
 
 fn read_vault(dir: &Anchor) -> io::Result<VaultFile> {

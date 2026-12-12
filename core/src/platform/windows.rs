@@ -313,6 +313,10 @@ fn volume_root(handle: HANDLE) -> io::Result<(PathBuf, bool)> {
 }
 
 impl Anchor {
+    pub(crate) fn duplicate(&self) -> io::Result<Self> {
+        Ok(self.clone())
+    }
+
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let units: Vec<_> = path.as_os_str().encode_wide().collect();
         let separator = |c: &u16| matches!(*c, 47 | 92);

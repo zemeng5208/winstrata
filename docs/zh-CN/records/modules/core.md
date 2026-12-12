@@ -331,3 +331,49 @@
 - 修复计划: 创建进程后立即由同一守卫持有挂起的进程、作业、桌面及 AppContainer 配置。先保存失败调用的错误，强制终止后等待进程句柄发出信号。
 - 重测结果: Windows 11 上分别使分配作业和恢复主线程失败。两次都保留了原操作的 Windows 错误 6，测试拿回控制权时，通过独立句柄均观察到退出信号和退出码 1。
 - 当前状态: 已在 Win11 修复，并在候选 2e8d20b 的全部 247 项 Windows 测试中验证。[Server 2022 作业](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203)。
+
+<a id="err-039"></a>
+
+## ERR-039
+
+- 2026 年 12 月 11 日在 [PR #47](https://github.com/zemeng5208/winstrata/pull/47) 首轮双平台候选检查通过后发现，分支头为 9de0926。所有者批准在 033 内修复共享提交和恢复逻辑。
+- Windows 11 x64 26200 普通用户先打开 Core 存储，再让已启用的核验插件检查本地文件，最后通过原 Core 句柄提交指标。提交报告成功，重开后查询返回空数组，应当读到时间 1、值 7 的样本。同轮另四项宿主测试通过。复现使用独立临时工作区。
+- 不同句柄沿用各自打开时的日志序号和分段末尾，后写入的提交可能重复使用序号，恢复时便丢弃重复尾部。创建文件或长度校验失败时，旧回滚逻辑还可能修改本次根本没有写入的文件。
+- Core 以用户工作区的私有系统文件锁串行化提交和恢复。日志文件标识或长度变化时刷新索引，追加前检查保险库密钥代次。回滚只撤销当前写入。备份和恢复共用此锁。StrataTrust 在同一写事务内读取并更新基线。
+- Windows 11 复测重开后同时读回原指标与核验记录。四个独立打开的写入端提交了 20 个不同对象，重开后逐个读回。延迟返回的旧核验保留了自己的哈希，最新基线仍正确。沿用现有日志与保险库存储格式。[存储设计](../../architecture/CORE-STORAGE.md) · [全局错误台账](../ERRORS.md) · [宿主测试](../../architecture/TRUST.md)。
+
+<a id="err-041"></a>
+
+## ERR-041
+
+2026 年 12 月 11 日，PR #47 的 Windows 11 保护回归用例尝试从同一定位目录同时打开两个 Core 会话，session.lock 返回 WouldBlock，测试未进入换钥步骤。同轮其余五项保护测试通过。已改为保留存储句柄、真正关闭并重启 Core，然后轮换密钥，分别验证空库和已有记录的加密库拒绝陈旧写入。沿用原有单会话约束。更正后六项保护测试全部通过，且重开能读回新提交。已在 033 解决。[全局错误台账](../ERRORS.md)。
+
+<a id="err-042"></a>
+
+## ERR-042
+
+12 月 11 日 08:24 UTC，PR #47 测试合并提交 0875848 的 Windows Server 2022 和 Ubuntu 24.04 作业均发现此问题。failed_segment_preconditions_preserve_the_existing_file 使用普通文件写入创建分段，继承了运行器的默认权限。私有分段打开逻辑先返回 PermissionDenied，未进入本应返回 InvalidData 的长度检查。测试现通过生产代码的 create_private 创建样本，继续断言相同的错误以及原始字节完整保留。生产权限检查保持原样。[Windows 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Linux 首次失败](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [候选复测](https://github.com/zemeng5208/winstrata/pull/47/checks) · [全局台账](../ERRORS.md)。
+
+a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846372294) 和 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846371864) 均通过原有两项回滚断言。
+
+<a id="err-045"></a>
+
+## ERR-045
+
+2026 年 12 月 11 日在 Windows 11 x64 验证 PR #47 共享日志重放时发现。在临时加密工作区提交多类记录，确认清理包含一个对象的分段，然后轮换密钥，系统返回错误 2（NotFound）。日志保留了已确认删除分段的历史引用，换钥时却尝试逐一重新打开。现根据已恢复的提交长度跳过明确标记为已清理的分段，并核对每个保留分段。回归成功换钥，重开后确认对象仍已删除，并读回保留指标（时间 10、值 5）。七项保护测试全部通过。[全局台账](../ERRORS.md) · [既有崩溃恢复限制](../OPEN_ITEMS.md#oi-008)。
+
+<a id="err-058"></a>
+
+## ERR-058
+
+2026-12-11 23:13 UTC，Debian 13 x64，草稿 #47，`1911c18` 与 `c40e1bf` 集成。[全局登记](../ERRORS.md) · [复测](../STATUS.md#pr-033-sync)
+
+033 的写入器刷新逻辑把用户新打开存储也视为内部维护。提交并锁定保险库后，`a_lock_during_replay_preserves_the_encrypted_history` 仍能打开加密存储。现区分打开和维护，在打开前、回放过程中和修复前检查共享锁，并保留代次校验。复测确认日志逐字节不变，解锁后可恢复。旧后台写入器锁定时能提交，不能读出任一对象。
+
+<a id="err-060"></a>
+
+## ERR-060
+
+2026-12-11，#47 的 `7284ac7` 在 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) 运行 `independently_opened_writers_preserve_every_acknowledged_commit`，四个独立句柄同步后各写五个对象，其中一次提交返回 `WouldBlock`。没有证据显示已确认的数据丢失。两秒轮询期间，刚释放锁的写入方可以越过排队者。日志未能确定当时的 I/O 或调度延迟来源。
+
+按已打开的私有锁文件身份排队，每个等待者使用独立条件变量。仅队首轮询系统锁。先关文件再通知下一位，取消时移除排队项。保留两秒总预算、私有文件检查与跨进程互斥。Debian 13 x64 上 `cargo test --locked --offline -p winstrata-core` 通过 93 项，覆盖排队顺序、超时移除和独立键。原四写入方回归额外通过 30 轮，重新打开后读回共 600 个已确认对象。两个 x64 目标的工作区检查均通过。[全局索引](../ERRORS.md)。

@@ -59,6 +59,11 @@ unsafe extern "C" {
     fn EVP_CIPHER_CTX_ctrl(ctx: *mut EvpCipherCtx, op: i32, arg: i32, ptr: *mut u8) -> i32;
     fn EVP_aes_256_gcm() -> *const EvpCipher;
     fn EVP_sha256() -> *const EvpMd;
+    fn EVP_MD_CTX_new() -> *mut core::ffi::c_void;
+    fn EVP_MD_CTX_free(ctx: *mut core::ffi::c_void);
+    fn EVP_DigestInit_ex(ctx: *mut core::ffi::c_void, md: *const EvpMd, engine: *mut ()) -> i32;
+    fn EVP_DigestUpdate(ctx: *mut core::ffi::c_void, data: *const u8, size: usize) -> i32;
+    fn EVP_DigestFinal_ex(ctx: *mut core::ffi::c_void, out: *mut u8, size: *mut u32) -> i32;
     fn PKCS5_PBKDF2_HMAC(
         password: *const u8,
         password_len: i32,
@@ -82,6 +87,39 @@ unsafe extern "C" {
 }
 
 struct Context(*mut EvpCipherCtx);
+
+pub(super) struct Sha256(*mut core::ffi::c_void);
+
+impl Sha256 {
+    pub(super) fn new() -> io::Result<Self> {
+        // 上下文仅由此对象持有，初始化失败也通过 Drop 释放。
+        let ctx = unsafe { EVP_MD_CTX_new() };
+        if ctx.is_null() {
+            return Err(crypto_error("OpenSSL could not allocate a digest context"));
+        }
+        let hash = Self(ctx);
+        ok(unsafe { EVP_DigestInit_ex(hash.0, EVP_sha256(), ptr::null_mut()) })?;
+        Ok(hash)
+    }
+    pub(super) fn update(&mut self, bytes: &[u8]) -> io::Result<()> {
+        ok(unsafe { EVP_DigestUpdate(self.0, bytes.as_ptr(), bytes.len()) })
+    }
+    pub(super) fn finish(self) -> io::Result<[u8; 32]> {
+        let mut out = [0u8; 32];
+        let mut len = 0;
+        ok(unsafe { EVP_DigestFinal_ex(self.0, out.as_mut_ptr(), &mut len) })?;
+        if len != 32 {
+            return Err(crypto_error("unexpected SHA-256 length"));
+        }
+        Ok(out)
+    }
+}
+
+impl Drop for Sha256 {
+    fn drop(&mut self) {
+        unsafe { EVP_MD_CTX_free(self.0) };
+    }
+}
 
 impl Context {
     fn new() -> io::Result<Self> {

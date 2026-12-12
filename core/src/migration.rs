@@ -125,14 +125,14 @@ fn directory_at(root: &Anchor, relative: &Path, private: bool) -> io::Result<Opt
 }
 
 #[cfg(target_os = "linux")]
-fn file_identity(file: &File) -> io::Result<(FileKey, u64)> {
+pub fn file_identity(file: &File) -> io::Result<(FileKey, u64)> {
     use std::os::unix::fs::MetadataExt;
     let metadata = file.metadata()?;
     Ok(((metadata.dev(), metadata.ino().into()), metadata.nlink()))
 }
 
 #[cfg(windows)]
-fn file_identity(file: &File) -> io::Result<(FileKey, u64)> {
+pub fn file_identity(file: &File) -> io::Result<(FileKey, u64)> {
     use std::mem::MaybeUninit;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::GetFileInformationByHandle;

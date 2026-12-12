@@ -339,7 +339,7 @@ fn is_public_profile(name: &str) -> bool {
         .any(|item| name.eq_ignore_ascii_case(item))
 }
 
-fn under_root(path: &Path, root: &Path) -> bool {
+pub(crate) fn under_root(path: &Path, root: &Path) -> bool {
     let mut path_parts = path.components();
     for part in root.components() {
         match path_parts.next() {

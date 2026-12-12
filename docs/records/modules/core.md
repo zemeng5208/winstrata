@@ -331,3 +331,49 @@ Fixed and retested on [059](../STATUS.md#pr-059). Twenty reads produced no data 
 - Fix plan: a single guard owns the suspended process, job, desktop and AppContainer profile from process creation. Save the failing Win32 operation's error before guard destruction and wait for the process handle on forced termination.
 - Retest result: on Windows 11, the real job-assignment and resume failure paths returned Windows error 6 for the original operation. A separate process handle was signalled and reported exit code 1 in both cases before control returned to the test.
 - Current state: fixed on Win11 and verified with all 247 Windows tests on candidate 2e8d20b. [Server 2022 job](https://github.com/zemeng5208/winstrata/actions/runs/48733594670/job/149808504203).
+
+<a id="err-039"></a>
+
+## ERR-039
+
+- Discovered December 11, 2026 in [PR #47](https://github.com/zemeng5208/winstrata/pull/47) after the first Windows and Linux candidate checks passed at head 9de0926. The owner approved the shared commit and recovery change within 033.
+- On Windows 11 x64 build 26200 under an ordinary account, open a Core store, inspect a local file through the enabled trust plugin, then append a metric through the original Core handle. The commit reported success. After reopening, the metric query returned an empty vector instead of the submitted point (time 1, value 7). Four other host tests passed in that run. The new test uses one disposable workspace.
+- Independent handles used their original journal sequences and segment tails. A later append could reuse a committed sequence, and recovery discarded the duplicate tail. Rollback on a failed create or length check could also touch a file that attempt had never written.
+- Core now serializes writers and recovery per workspace using a private OS file lock. It refreshes the index when the journal identity or length changes and checks the vault generation before appending. Rollback applies to this writer's writes. Backups and restores share the same lock. StrataTrust compares and updates its baseline in a single write transaction.
+- Retest on Windows 11 recovered the exact metric alongside the earlier evidence. Four independently opened writers committed 20 distinct objects and every acknowledged object survived reopening. A later-delivered older plugin report retained its own digest and left the newer baseline intact. The original on-disk journal and vault formats are preserved. [Storage design](../../architecture/CORE-STORAGE.md) · [Global register](../ERRORS.md) · [Host tests](../../architecture/TRUST.md).
+
+<a id="err-041"></a>
+
+## ERR-041
+
+On December 11, 2026, an additional PR #47 Windows 11 protection test attempted to open two simultaneous Core sessions from the same locator. Its session.lock returned WouldBlock before reaching rotation. Five other protection tests passed in that run. The corrected fixture keeps a storage handle across a genuine Core shutdown and restart, then rotates the key and checks stale writes on both empty and populated encrypted storage. The original single-session operating rule stays in place. All six protection tests passed, including preservation of the newly committed record. Resolved in 033. [Global register](../ERRORS.md).
+
+<a id="err-042"></a>
+
+## ERR-042
+
+Discovered December 11 at 08:24 UTC in the Windows Server 2022 and Ubuntu 24.04 jobs of PR #47, test merge 0875848. In failed_segment_preconditions_preserve_the_existing_file a regular filesystem write created the existing segment using the runner’s default permissions. Opening it as a private segment returned PermissionDenied before checking its length. The test expected InvalidData for the length mismatch. The test now creates the segment with the production create_private helper and preserves both the expected error and the byte-for-byte preservation assertions. The production permission check is unchanged. [Initial Windows failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284062) · [Initial Linux failure](https://github.com/zemeng5208/winstrata/actions/runs/48744397339/job/149844284570) · [Current candidate retest](https://github.com/zemeng5208/winstrata/pull/47/checks) · [Global register](../ERRORS.md).
+
+The corrected guard assertions passed on both [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846372294) and [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/48745020834/job/149846371864) at a638a21.
+
+<a id="err-045"></a>
+
+## ERR-045
+
+Discovered December 11, 2026 while exercising shared journal replay for PR #47 on Windows 11 x64. In an encrypted temporary workspace commit several record classes, confirm removal of the segment holding one object, then rotate the key. Rotation failed with Windows error 2 (NotFound). The journal retains references to deliberately removed segments. Rotation had tried to reopen every historical reference. It now uses the recovered committed lengths to skip segments explicitly marked removed, and verifies each retained segment. The regression rotated the key, reopened the workspace, confirmed the removed object stayed absent and recovered the retained metric (time 10, value 5). All seven protection tests passed. [Global register](../ERRORS.md) · [Existing crash-recovery limitation](../OPEN_ITEMS.md#oi-008).
+
+<a id="err-058"></a>
+
+## ERR-058
+
+2026-12-11 23:13 UTC, Debian 13 x64, draft #47, `1911c18` with `c40e1bf`. [Register](../ERRORS.md) · [Retest](../STATUS.md#pr-033-sync)
+
+The 033 writer refresh treated a fresh user open as internal maintenance. After a commit and vault lock, `a_lock_during_replay_preserves_the_encrypted_history` unexpectedly opened the sealed store. Separate opening from maintenance, check the shared lock before and during opening and before repair, and preserve the generation check. Retested with unchanged journal bytes, recovery on unlock and a stale background writer that commits under lock without returning either object.
+
+<a id="err-060"></a>
+
+## ERR-060
+
+On 2026-12-11 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) for #47 at `7284ac7` failed at the commit unwrap in `independently_opened_writers_preserve_every_acknowledged_commit`. Four independent handles synchronize and each writes five objects. One commit returned `WouldBlock`. No acknowledged loss was demonstrated. The two-second polling loop allowed a just-released writer to overtake waiting peers. The trace did not identify the slow I/O or scheduling event.
+
+Queue local contenders by the identity of the opened private lock file, with one condition variable per waiter. Only the head polls the OS lock. Close it before notifying the successor. Cancellation removes the ticket. Keep the original two-second budget, private-file checks and cross-process exclusion. On Debian 13 x64 `cargo test --locked --offline -p winstrata-core` passed 93 tests including deterministic queue order, timeout removal and independent keys. The unchanged four-writer test passed 30 additional runs, verifying all 600 acknowledged objects across reopens. Both x64 targets passed workspace checks. [Global register](../ERRORS.md).

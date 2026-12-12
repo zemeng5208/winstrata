@@ -2,9 +2,9 @@
 
 [English](../../records/OWNER_CONFIRMATIONS.md) · [未验收事项](OPEN_ITEMS.md) · [全局错误](ERRORS.md) · [工程进度](STATUS.md) · [路线图](../roadmap/PLAN.md) · [索引](../INDEX.md)
 
-当前基线为 [#48](https://github.com/zemeng5208/winstrata/pull/48) 合并后的 `c40e1bf`。2026-12-11 所有者批准 [060](../roadmap/PLAN.md#pr-060) 单列内核复核、修复与回归，验证后推送开发分支并提交 PR。最新顺序为 **058 → 059 → 060 → 033 → 034**，取代下文 059、033 的先前顺序。指定提交的策略审批与合并仍由所有者执行。[证据及未验收项](STATUS.md#pr-060)。
+所有者已将 [060 的 #49](https://github.com/zemeng5208/winstrata/pull/49) 合并为 `552b3dc`，要求同步并复验草稿 #47。[合并后记录](STATUS.md#pr-033-after-060)。
 
-060 修改平台记录、路线图与顺序测试，当前 PR 头提交需要所有者单独确认。[内核 ERR-061 至 ERR-067](modules/kernel.md#err-061) 保留实现及验证边界。
+033 的策略确认与合并仍由所有者执行。[内核 ERR-061 至 ERR-067](modules/kernel.md#err-061) 保留验证边界。
 
 > **权威口径说明**：[OPEN_ITEMS.md](OPEN_ITEMS.md)、[ERRORS.md](ERRORS.md)、[modules/](modules/core.md) 与 [PLAN.md §19](../roadmap/PLAN.md#section-19) 仍各自保留逐条权威定义；本文档作为所有者审阅入口，将分散在各台账中的待确认事项、错误与缺失归类索引并保持同步。
 
@@ -22,8 +22,8 @@
 | **OI-026** | 代表性硬件与负载基准清单、平均/峰值采样窗口及硬件损耗预算签字 | PR 048 | [OI-026](OPEN_ITEMS.md#oi-026) |
 | **OI-027** | 正式支持的 Windows 10/11 客户端版本矩阵、硬件外设覆盖与可支持性边界 | PR 049 | [OI-027](OPEN_ITEMS.md#oi-027) |
 | **OI-038** | 可完整替换 GUI 及其 SDK 的技术方案与实测 | 实现前由所有者指定路线图行 | [OI-038](OPEN_ITEMS.md#oi-038) |
-| **AG-65 门禁** | 审阅平台记录、路线图与顺序测试。按现有门禁，由所有者对 PR 当前头提交确认。 | 059 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
-| **PR 合并顺序** | 2026-12-11 所有者批准在已合并的 058 后、033 前加入 059，随后要求记录每次启动的资源占用并优化。 | 058 → 059 → 033 | [计划](../roadmap/PLAN.md#pr-059) |
+| **AG-65 门禁** | 按候选提交 SHA 审阅平台记录与路线图变更。 | 033 | [AG-65](../standards/PLATFORM_ISOLATION.md#section-3) |
+| **PR 合并顺序** | 059 与 060 已合并，#47 保持草稿并复验。 | 058 → 059 → 060 → 033 → 034 | [路线图](../roadmap/PLAN.md#pr-033) |
 
 *（已确认闭合项：[OI-023](OPEN_ITEMS.md#oi-023) 已于 `2026-12-01` 由所有者 P0 拍板关闭——初始默认主题为 `white-acrylic`、语言自动跟随系统并持久化切换、完整引入锁定版 `satnaing/shadcn-admin@a156d9b90519348c4d71f0f0e6fcea179c49a43f` UI 原语与 `recharts` 并在 PR 056 落地。）*
 
@@ -50,7 +50,7 @@
 | **ERR-032** | `winstrata-desktop` / `packages/ui` | 严格 CSP `style-src 'self'` 拦截 `InkSwitch` Shadow DOM 内联 `<style>`、引导 `language` 步骤无选择器、`choose-location` 未同步写入 `gui.json` 且首次启动不跟随系统语言 | 抽离外部 `./moments.css` 与 `./shell.css`（保持严格 CSP）、新增 Windows/Unix `systemLocale` 自动跟随、顶部全局 `中文 / EN` 切换、引导第 1 步语言按钮及同步持久化（**PR 056**） | [ERR-032](modules/desktop.md#err-032) |
 | **ERR-033** | `winstrata-desktop` / `packages/ui` | `packages/ui/build.mjs` 按括号分割丢失 Tailwind v4 `w-(--sidebar-width)`/`w-(--sidebar-width-icon)` 导致左侧遮挡与折叠竖排截断、`--radius` 与圆角长度单位冲突、不透明表面盖住 `.ws-backdrop` 且 Win32 默认显示白色标题栏 | 修复 `candidatesFrom` 括号保留、分离 `--ws-radius-px` 与长度 `--radius`、透明表面+折叠文字隐藏、实现 Win11 `WM_NCCALCSIZE`+DWM 亚克力透明窗体与方案 A 外观组件槽位工坊（**PR 057**） | [ERR-033](modules/desktop.md#err-033) |
 
-[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-037 的全部历史结果。[059 复核](STATUS.md#pr-059)新增 ERR-047 至 ERR-057，038 至 046 由草稿 #47 占用。
+[全局错误登记](ERRORS.md)保留 ERR-000 至 ERR-037 的全部历史结果。[059 复核](STATUS.md#pr-059)新增 ERR-047 至 ERR-057，草稿 #47 涵盖 ERR-038 至 ERR-046 及集成回归 ERR-058 至 ERR-060。
 
 ---
 
@@ -87,3 +87,7 @@
 1. 若本轮仅先检视与合并代码而不立即拍板上述开放项，**可直接对本 PR（及后续涉 `PLATFORM_ISOLATION.md` 的 PR）发表评论**：
    `Approve gate policy at <full head SHA>`
 2. 您后续逐条确认 `OI-022`–`OI-027`、`OI-038` 或提供提权/Windows 10 测试条件后，按 [AG-60](../AGENTS.md#ag-60) 与 [AG-62](../AGENTS.md#ag-62) 将明确裁决写入 [OPEN_ITEMS.md](OPEN_ITEMS.md)、[STATUS.md](STATUS.md) 与本文件即可。
+
+12 月 11 日，所有者确认 cf95c28 并将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，批准在 [OI-064 实测](OPEN_ITEMS.md#oi-064) 后推进 033 实现。
+
+12 月 11 日，在已确认提交的指标重开后丢失的复现基础上，所有者明确批准在 #47 内修复共享混合存储提交、恢复并做回归。033 涵盖保障插件和 Core 提交一致性所需的 Core、保险库及备份交互。由所有者确认并合并。[ERR-039](modules/core.md#err-039)。

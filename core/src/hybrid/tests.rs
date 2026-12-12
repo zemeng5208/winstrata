@@ -128,6 +128,37 @@ fn segment_count(store: &Hybrid, category: u8) -> usize {
 }
 
 #[test]
+fn independently_opened_writers_preserve_every_acknowledged_commit() {
+    use std::sync::{Arc, Barrier};
+    let temp = Temp::new();
+    let ready = Arc::new(Barrier::new(4));
+    std::thread::scope(|threads| {
+        for writer in 0..4 {
+            let dir = temp.user();
+            let ready = ready.clone();
+            threads.spawn(move || {
+                let mut store = Hybrid::open(&dir).unwrap();
+                ready.wait();
+                for sequence in 0..5 {
+                    let name = format!("writer-{writer}-{sequence}");
+                    let mut batch = Batch::new();
+                    batch.put_object(object(&name, &name)).unwrap();
+                    store.commit(batch).unwrap();
+                }
+            });
+        }
+    });
+    let store = Hybrid::open(&temp.user()).unwrap();
+    assert_eq!(store.commits(), 20);
+    for writer in 0..4 {
+        for sequence in 0..5 {
+            let name = format!("writer-{writer}-{sequence}");
+            assert!(store.get_object(&id(&name)).unwrap().is_some());
+        }
+    }
+}
+
+#[test]
 fn writes_query_segments_index_and_capacity() {
     let temp = Temp::new();
     let user = temp.user();
@@ -673,6 +704,32 @@ fn confirmed_segment_drop_updates_the_index_after_reopen() {
         (kept.category, kept.segment),
         "the two objects share a segment, so this fixture does not isolate deletion"
     );
+    let mut other = Hybrid::open(&temp.user()).unwrap();
+    let mut extra = Batch::new();
+    extra
+        .append_metrics(
+            id("latency"),
+            vec![Point {
+                unix_ns: 1,
+                value: 7,
+            }],
+        )
+        .unwrap();
+    other.commit(extra).unwrap();
+    assert_eq!(
+        store
+            .drop_segments(&[(gone.category, gone.segment)])
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+    assert!(store.get_object(&id("gone-app")).unwrap().is_some());
+    let gone = store
+        .pieces()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == "gone-app")
+        .unwrap();
     store
         .drop_segments(&[(gone.category, gone.segment)])
         .unwrap();
@@ -693,6 +750,35 @@ fn confirmed_segment_drop_updates_the_index_after_reopen() {
             .iter()
             .any(|piece| piece.id == "gone-app")
     );
+}
+
+#[test]
+fn failed_segment_preconditions_preserve_the_existing_file() {
+    let temp = Temp::new();
+    let dir = temp.user();
+    let path = super::segment_path(&dir, 1);
+    let mut existing = crate::files::create_private(&path).unwrap();
+    existing.write_all(b"already written").unwrap();
+    existing.sync_all().unwrap();
+    drop(existing);
+    let mut buffer = super::Buf {
+        category: STRUCTURED,
+        segment: 1,
+        start: 2,
+        bytes: b"new".to_vec(),
+        new_file: true,
+    };
+    assert_eq!(
+        super::write_buf(&dir, &buffer).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"already written");
+    buffer.new_file = false;
+    assert_eq!(
+        super::write_buf(&dir, &buffer).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+    assert_eq!(fs::read(path).unwrap(), b"already written");
 }
 
 fn flip_token(dir: &std::path::Path, token: &str) -> PathBuf {

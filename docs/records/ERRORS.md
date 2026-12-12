@@ -54,6 +54,16 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-034 | Fixed on Win11 and the Server 2022 candidate | [Core](modules/core.md#err-034) |
 | ERR-035 | Fixed on Win11 and the Server 2022 candidate | [Core](modules/core.md#err-035) |
 | ERR-036 | Verified on Win11 and Server 2022 | [Core](modules/core.md#err-036) |
+| ERR-037 | Resolved on merged main | [This file](#err-037) |
+| ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
+| ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
+| ERR-040 | Fixed and retested on Windows 11 | [StrataTrust](modules/strata-trust.md#err-040) |
+| ERR-041 | Corrected test fixture and retested | [Core](modules/core.md#err-041) |
+| ERR-042 | Resolved on Windows and Linux | [Core](modules/core.md#err-042) |
+| ERR-043 | Resolved and retested through the normal host | [StrataTrust](modules/strata-trust.md#err-043) |
+| ERR-044 | Cancellation race fixed, eight consecutive Windows 11 host runs passed | [StrataTrust](modules/strata-trust.md#err-044) |
+| ERR-045 | Key rotation after a committed segment cleanup fixed and retested | [Core](modules/core.md#err-045) |
+| ERR-046 | Parallel test directory collision fixed and retested | [StrataTrust](modules/strata-trust.md#err-046) |
 | ERR-047 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-047) |
 | ERR-048 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-048) |
 | ERR-049 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-049) |
@@ -65,7 +75,9 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-055 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-055) |
 | ERR-056 | Fixed and retested on 059, Linux host | [core](modules/core.md#err-056) |
 | ERR-057 | Fixed and retested on 059, Linux host | [desktop](modules/desktop.md#err-057) |
-| ERR-037 | Resolved on merged main | [This file](#err-037) |
+| ERR-058 | Fixed and retested on Linux | [Core](modules/core.md#err-058) |
+| ERR-059 | Corrected fixture and retested on Linux | [StrataTrust](modules/strata-trust.md#err-059) |
+| ERR-060 | Fixed and retested locally | [Core](modules/core.md#err-060) |
 
 [`plugins/strata-storage`](modules/strata-storage.md) records [ERR-025](modules/strata-storage.md#err-025), resolved only for head `2b4a20271a626607cdff60f1b97db62de930cda7` and Windows job 140822369803. [OI-058](OPEN_ITEMS.md#oi-058) is closed only for that same head and job. Job 140803723177 does not close it. A later head does not inherit either close. `plugins/strata-script` has [ERR-024](modules/strata-script.md#err-024) resolved for the Windows retest on head `a4f2edd6efd32a504723664f037677f294279592`, job 140790098053. [ERR-022](modules/strata-script.md#err-022) stays resolved. The Windows AppContainer gap is [OI-045](OPEN_ITEMS.md#oi-045), not an error. [ERR-020](modules/strata-services.md#err-020) and [ERR-021](modules/strata-services.md#err-021) belong to `strata.services`.
 
@@ -176,3 +188,9 @@ ERR-005 is the Windows process-exit failure on main `a2471d5fc13f0a307ee39d2629c
 - Fix plan: a PR metadata notification with empty permissions wakes the workflow on protected main. That workflow re-reads the actual PRs, commits, blockers and approvals through the API before publishing any status. The notification supplies no checkout, artifact or approval.
 - Retest result: main workflow_dispatch evaluated real PR #46 and published the expected draft block. Nine local policy tests passed, including stale notifications, empty fork PR lists, wrong trigger, actual candidate parents and owner approval at the exact head. [Protected-main run](https://github.com/zemeng5208/winstrata/actions/runs/48733925612).
 - Current state: Closed on merged main with PR #47. On protected main 7652bdf the automatic policy verified test merge 22b06887eefdaeebb7f109b380be790fd8146b5d and published failure / PR is in draft to b25031cd509e2975d257112dcadab9fc79d09fbb. [Notification](https://github.com/zemeng5208/winstrata/actions/runs/48737507154) · [Automatic policy](https://github.com/zemeng5208/winstrata/actions/runs/48737531052). [OI-064](OPEN_ITEMS.md#oi-064).
+
+<a id="pr-047-policy-recheck"></a>
+
+### Candidate verification after #49
+
+On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zemeng5208/winstrata/actions/runs/48900621358/job/150390413755) ran but failed to verify the #47 test merge. The PR API still returned `d6e3486` based on `c40e1bf` after main advanced to `552b3dc`. The exact cause of GitHub’s delay is unknown. No new policy status was issued by that run. The parent check correctly rejects stale candidates. The [033 synchronization](STATUS.md#pr-033-after-060) requests a fresh merge candidate with both current parents. Retest status and candidate identity are tracked on [#47](https://github.com/zemeng5208/winstrata/pull/47). The draft block must remain in force. See the prior [OI-064](OPEN_ITEMS.md#oi-064) occurrence.

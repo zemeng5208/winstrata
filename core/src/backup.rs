@@ -80,6 +80,7 @@ pub(crate) fn write_full(
     identity: &Identity,
 ) -> io::Result<BackupReport> {
     ensure_outside(dir, package)?;
+    let _writer = hybrid::writer_lock(dir)?;
     let files = snapshot(dir)?;
     let manifest = Package {
         kind: FULL,
@@ -112,6 +113,7 @@ pub(crate) fn write_incremental(
             "incremental backup requires a full backup of this workspace",
         ));
     }
+    let _writer = hybrid::writer_lock(dir)?;
     let current = snapshot(dir)?;
     let commit = hybrid::journal_commit(dir)?;
     if commit < previous.commit {
@@ -166,6 +168,7 @@ pub(crate) fn restore_full(root: &Path, user: &str, package: &Path) -> io::Resul
     }
     check_core(&manifest)?;
     let dir = storage::data_dir(root, user, true)?;
+    let _writer = hybrid::writer_lock(&dir)?;
     if dir_not_empty(&dir)? {
         return Err(input("restore needs an empty user directory"));
     }
@@ -218,6 +221,7 @@ pub(crate) fn restore_incremental(
         ));
     }
     let dir = storage::data_dir(root, user, false)?;
+    let _writer = hybrid::writer_lock(&dir)?;
     for item in &base.files {
         let path = file_path(&dir, &item.path)?;
         let current = fs::read(&path)
@@ -446,6 +450,9 @@ fn walk(dir: &Anchor, prefix: &str, files: &mut Vec<Item>) -> io::Result<()> {
             })
             .ok_or_else(|| invalid("backup found a file name it cannot store"))?;
         let path = dir.io_path().join(&name);
+        if prefix.is_empty() && text == hybrid::WRITER_LOCK {
+            continue;
+        }
         let metadata = fs::symlink_metadata(&path)?;
         if metadata.file_type().is_symlink() {
             return Err(invalid("backup does not follow links"));
@@ -519,6 +526,12 @@ fn file_path(dir: &Anchor, relative: &str) -> io::Result<PathBuf> {
 }
 
 fn validate_relative(path: &str) -> io::Result<()> {
+    if path.split('/').next().is_some_and(|part| {
+        part.trim_end_matches(['.', ' '])
+            .eq_ignore_ascii_case(hybrid::WRITER_LOCK)
+    }) {
+        return Err(invalid("backup contains a reserved workspace lock"));
+    }
     if path.is_empty()
         || path.len() > MAX_PATH
         || path.starts_with('/')
@@ -555,7 +568,12 @@ fn ensure_outside(dir: &Anchor, package: &Path) -> io::Result<()> {
 }
 
 fn dir_not_empty(dir: &Anchor) -> io::Result<bool> {
-    Ok(fs::read_dir(dir.io_path())?.next().transpose()?.is_some())
+    for entry in fs::read_dir(dir.io_path())? {
+        if entry?.file_name() != hybrid::WRITER_LOCK {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn now_ns() -> u64 {
