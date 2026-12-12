@@ -198,6 +198,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "winstrata-strata-dependency"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "winstrata-core",
+ "winstrata-kernel",
+ "winstrata-protocols",
+ "winstrata-strata-services",
+]
+
+[[package]]
 name = "winstrata-strata-disk"
 version = "0.1.0"
 dependencies = [

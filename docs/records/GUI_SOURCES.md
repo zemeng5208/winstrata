@@ -100,6 +100,8 @@ Closed PR #21's `packages/ui/static/shell.js` and `packages/ui/static/themes.css
 
 ## Composition
 
+Plan 034 adds no component or route. The existing plugin inventory renders the disabled StrataDependency identity from Core. [Graph evidence](../architecture/DEPENDENCY.md) is available through the host. No new visual asset, source, licence or theme was introduced.
+
 These files bind the official shell to host state. They are not upstream components and they are not a new visual system.
 
 | ID | Product path | Upstream repository | Version | Source path | License | Reuse method | Modifications | Introducing plan | State |
