@@ -611,7 +611,7 @@ mod windows {
             return Err(error);
         }
         let program = wide(command.get_program());
-        let mut cmdline = command_line(command);
+        let mut cmdline = command_line(command, node_prefix.is_some());
         let directory = wide(state.as_os_str());
         let mut info = PROCESS_INFORMATION::default();
         let created = unsafe {
@@ -1467,9 +1467,14 @@ mod windows {
         value.encode_wide().chain(Some(0)).collect()
     }
 
-    fn command_line(command: &Command) -> Vec<u16> {
+    fn command_line(command: &Command, node: bool) -> Vec<u16> {
         let mut parts = Vec::new();
         parts.push(quote(command.get_program()));
+        if node {
+            // SDK 与工作台入口都经过宿主检查。避免 Node 逐级读取未授权的卷根目录。
+            parts.push(quote(OsStr::new("--preserve-symlinks-main")));
+            parts.push(quote(OsStr::new("--preserve-symlinks")));
+        }
         for arg in command.get_args() {
             parts.push(quote(arg));
         }

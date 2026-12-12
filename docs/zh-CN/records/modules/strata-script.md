@@ -53,3 +53,35 @@
 - 修复计划: 分别在读取前调用 `Read::take(4096)`。
 - 重测结果: 两平台编译检查通过。该上限约束读入内存的量，解释器写入磁盘的字节数另计。
 - 当前状态: 已修复并本地验证
+
+<a id="err-076"></a>
+
+## ERR-076
+
+- Error ID: ERR-076
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- 环境: Windows Server 2022 · [150420726902](https://github.com/zemeng5208/winstrata/actions/runs/48909440572/job/150420726902)
+- 复现方法: 运行隔离工作台的 JavaScript 脚本。
+- 证据: 25964d7 中 Python 测试通过，Node 读取卷根目录元数据时受阻，工作台第 429 行断言失败。
+- 根因: 此前只有语言 SDK 调用方传递 Node 路径选项。
+- 影响: JavaScript、TypeScript 无法可靠进入受限运行时。
+- 修复计划: 在 Windows 共用启动器中统一前置两个保留符号链接的选项，保持卷根目录禁止访问。
+- 重测结果: Core 和工作台 MSVC 全目标检查通过，保留原生隔离工作台回归。
+- 当前状态: 已修复，原生复测结果见 PR
+
+<a id="err-077"></a>
+
+## ERR-077
+
+- Error ID: ERR-077
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- 环境: Linux x64 · Node 24
+- 复现方法: 使用实际 JavaScript 调试器命中断点，暂停 600 毫秒再继续。
+- 证据: 暂停期间消耗 61 个 CPU 时钟节拍。
+- 根因: 调试包装器用 Date.now() 忙等下次控制检查。
+- 影响: 调试暂停期间持续占用一个核心。
+- 修复计划: 改用 Atomics.wait 等待，保持原有 20 毫秒检查间隔。
+- 重测结果: 同样暂停时段内新增 CPU 节拍为零。两组都可继续并打印预期结果。
+- 当前状态: 已修复，原生复测结果见 PR

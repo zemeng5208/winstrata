@@ -245,11 +245,6 @@ pub(super) fn launch(
         )
     };
     let mut command = Command::new(&program);
-    // 入口、SDK 与插件目录已由宿主校验。禁止 Node 为求 realpath 逐级读取未授权的卷根目录。
-    #[cfg(windows)]
-    if !python {
-        command.args(["--preserve-symlinks-main", "--preserve-symlinks"]);
-    }
     if runtime == "typescript" {
         command.arg("--experimental-strip-types");
     }

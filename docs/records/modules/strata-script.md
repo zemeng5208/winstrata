@@ -53,3 +53,35 @@ Authoritative error records for `plugins/strata-script`.
 - Fix plan: Apply `Read::take(4096)` before reading each stream.
 - Retest result: Both targets compile. The cap is on reads into memory, not bytes written by the interpreter.
 - Current state: Fixed and checked locally
+
+<a id="err-076"></a>
+
+## ERR-076
+
+- Error ID: ERR-076
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150420726902](https://github.com/zemeng5208/winstrata/actions/runs/48909440572/job/150420726902)
+- Reproduction method: Run a JavaScript workbench entry in its AppContainer.
+- Evidence: At 25964d7 the Python checks passed. Node failed on a denied lstat of the volume root at workbench.rs line 429.
+- Root cause: Node path options were applied only by the language SDK caller.
+- Impact: JavaScript and TypeScript could not reliably enter the restricted runtime.
+- Fix plan: Apply both preserve-symlinks options in the shared Windows launcher before all Node arguments. Keep root access denied.
+- Retest result: MSVC all-target checks for Core and the workbench passed. The original isolated workbench test remains mandatory.
+- Current state: Corrected, native results on PR
+
+<a id="err-077"></a>
+
+## ERR-077
+
+- Error ID: ERR-077
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Linux x64 · Node 24
+- Reproduction method: Pause the shipped JavaScript debugger on a real breakpoint for 600 ms and continue.
+- Evidence: The paused process spent 61 ticks of CPU time.
+- Root cause: The debug wrapper spun on Date.now() until the next control check.
+- Impact: A paused debugger occupied a CPU core.
+- Fix plan: Sleep with Atomics.wait for the same 20 ms control interval.
+- Retest result: The updated wrapper consumed zero additional ticks in the same interval. Both runs resumed and printed the expected value.
+- Current state: Corrected, native results on PR

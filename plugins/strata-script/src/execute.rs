@@ -419,6 +419,7 @@ const JS_DEBUG: &str = r#"import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
 const breaks = new Set(job.breaks)
+const sleeper = new Int32Array(new SharedArrayBuffer(4))
 let step = false
 globalThis.__ws_line = (line) => {
   if (!breaks.has(line) && !step) return
@@ -433,8 +434,7 @@ globalThis.__ws_line = (line) => {
       if (text === 'continue') return
       process.exit(0)
     }
-    const until = Date.now() + 20
-    while (Date.now() < until) {}
+    Atomics.wait(sleeper, 0, 0, 20)
   }
 }
 await import(pathToFileURL(job.wrapped).href)
