@@ -730,6 +730,6 @@ Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均
 
 2026-12-12 UTC。开发基线 `ad4a14f71ba50b1948fff625bbe8402568a84db7` 已含所有者合并的 [#47](https://github.com/zemeng5208/winstrata/pull/47) 及前置 018、021、022、033。[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。所有者授权推进下一份草稿。合并顺序为 033 → [061 #50](https://github.com/zemeng5208/winstrata/pull/50) → 034 → 035。061 合入后须复核实际主分支。开发前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并复查路线图、待验项、错误记录、插件契约及安全边界。
 
-[PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含每次启动测量和 ERR-080–081。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
+[PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含每次启动测量和 ERR-080–083。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
 
 Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 5 项运行时生命周期和 6 项信任宿主测试。本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。

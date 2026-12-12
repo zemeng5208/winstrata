@@ -52,3 +52,35 @@ Separately, the real host enabled the release collector eight times. For each st
 - Fix plan: Use one table for native programs. Check all 25 identities for disabled status, availability and retention. Check each absent implementation refuses enable.
 - Retest result: All five lifecycle tests passed. The full local rerun left only the five previously documented environment failures.
 - Current state: Fixed and retested locally
+
+<a id="err-082"></a>
+
+## ERR-082
+
+- Error ID: ERR-082
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Windows Server 2022 · [job 150433981318](https://github.com/zemeng5208/winstrata/actions/runs/48913331932/job/150433981318)
+- Reproduction method: Trace a selected image in a user temporary directory with short and expanded path forms.
+- Evidence: All four host tests failed with permission_denied on 2d45527. The native SCM service and driver graph test passed.
+- Root cause: File checks used the normalized root but process checks compared the normalized target with the original root. Windows 8.3 names can differ from expanded names.
+- Impact: An authorized application was refused.
+- Fix plan: Use the same canonical root and image for both checks. Keep the original root, file type, reparse and user checks in force.
+- Retest result: The locked MSVC workspace check, four Linux host cases and six trust cases passed. Verify the Windows host on #51.
+- Current state: Corrected, native retest on draft
+
+<a id="err-083"></a>
+
+## ERR-083
+
+- Error ID: ERR-083
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Debian 13 x64 · Rust 1.100.0
+- Reproduction method: Read a page through a second plugin, revoke and regrant plugin.call, then replay its old cursor.
+- Evidence: The original Linux lifecycle regression returned the page after regrant.
+- Root cause: The provider keyed the page by caller name and selection without accounting for the caller's grant or process lifetime.
+- Impact: A later session of the same caller could use a previous selection.
+- Fix plan: Invalidate the sample on loss of either permission. Detach it on pause, shutdown, replacement or fault. Require a new baseline after session changes.
+- Retest result: All six lifecycle tests pass, including the previously failing case, a cross-caller denial and stop plus restart.
+- Current state: Corrected, native retest on draft

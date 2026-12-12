@@ -418,7 +418,7 @@ pub struct PluginHost {
     collection_scope: CollectionScope,
     trust_storage: TrustStorage,
     trust_job: Option<trust::Active>,
-    dependency_images: Vec<dependency::Identity>,
+    dependency_sample: Option<Box<dependency::Active>>,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -488,7 +488,7 @@ impl PluginHost {
             collection_scope: CollectionScope::default(),
             trust_storage,
             trust_job: None,
-            dependency_images: Vec::new(),
+            dependency_sample: None,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -755,7 +755,7 @@ impl PluginHost {
         }
         self.roundtrip(id, "pause")?;
         if id == trust::PLUGIN { self.trust_job = None; }
-        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
+        self.detach_dependency_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -831,6 +831,7 @@ impl PluginHost {
         if self.live.contains_key(id) {
             match self.probe_staged(&manifest) {
                 Ok(candidate) => {
+                    self.detach_dependency_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -875,7 +876,7 @@ impl PluginHost {
         let live = self.live.remove(id).expect("running plugin");
         let code = Self::stop_live(live, "fault");
         if id == trust::PLUGIN { self.trust_job = None; }
-        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
+        self.detach_dependency_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -980,7 +981,7 @@ impl PluginHost {
             self.drop_subscriptions(id);
         }
         self.audit(id, "revoke", "ok", permission.as_str())?;
-        if permission == Permission::HistoryRead {
+        if matches!(permission, Permission::HistoryRead | Permission::PluginCall) {
             self.forget_dependencies()?;
         }
         Ok(())
@@ -1442,7 +1443,7 @@ impl PluginHost {
         availability: &str,
     ) -> Result<(), PluginError> {
         if id == trust::PLUGIN { self.trust_job = None; }
-        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
+        self.detach_dependency_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };

@@ -33,7 +33,7 @@ fn invalid() -> PluginError {
 // 页游标绑定文件身份、大小与最后写入时间。只读属性，不解析或执行文件内容。
 // 身份只在宿主内存比较，不发送给插件，不进入结果、历史或日志。
 #[derive(PartialEq, Eq)]
-pub(super) struct Identity {
+struct Identity {
     file: (u64, u128),
     length: u64,
     modified: std::time::SystemTime,
@@ -75,12 +75,28 @@ fn generation(targets: &[PathBuf]) -> Result<Vec<Identity>, PluginError> {
     Ok(identities)
 }
 
+pub(super) struct Active {
+    caller: String,
+    images: Vec<Identity>,
+}
+
 impl PluginHost {
+    // 当前插件退出时不等待其他进程。移除授权后下一次查询只能创建新基线。
+    pub(super) fn detach_dependency_caller(&mut self, id: &str) {
+        if id == PLUGIN
+            || self
+                .dependency_sample
+                .as_ref()
+                .is_some_and(|a| a.caller == id)
+        {
+            self.dependency_sample = None;
+        }
+    }
+
     pub(super) fn forget_dependencies(&mut self) -> Result<(), PluginError> {
-        if !self.dependency_images.is_empty() && self.live.contains_key(PLUGIN) {
+        if self.dependency_sample.take().is_some() && self.live.contains_key(PLUGIN) {
             self.invoke_raw(PLUGIN, INSPECT, r#"{"op":"forget"}"#)?;
         }
-        self.dependency_images = Vec::new();
         Ok(())
     }
 
@@ -137,21 +153,8 @@ impl PluginHost {
         let mut targets = Vec::new();
         let mut parents = Vec::new();
         for path in paths {
-            let (canonical, parent) = self.inspection_path(INSPECT, &scope, &path)?;
+            let (canonical, parent) = self.inspection_path(INSPECT, &scope, true, &path)?;
             let target = crate::drive_path(&canonical);
-            let name = target
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(invalid)?;
-            if !scope.admits_process(name, target.to_str())
-                || self.trust_storage.host_restricted
-                    && !self.collection_scope.admits_process(name, target.to_str())
-            {
-                return Err(PluginError::new(
-                    "permission_denied",
-                    "program outside process scope",
-                ));
-            }
             if targets.contains(&target) {
                 return Err(invalid());
             }
@@ -162,11 +165,23 @@ impl PluginHost {
         let siblings = scope.file_types.is_empty()
             && (!self.trust_storage.host_restricted || self.collection_scope.file_types.is_empty());
         let stamp = generation(&targets)?;
-        if self.dependency_images != stamp {
-            self.forget_dependencies()?;
-        }
-        if frame["op"] == "page" && self.dependency_images.is_empty() {
-            return Err(PluginError::new("missing", "no matching dependency sample"));
+        let same = self
+            .dependency_sample
+            .as_ref()
+            .is_some_and(|a| a.caller == caller && a.images == stamp);
+        if frame["op"] == "page" {
+            if !same {
+                if self
+                    .dependency_sample
+                    .as_ref()
+                    .is_some_and(|a| a.caller == caller)
+                {
+                    self.forget_dependencies()?;
+                }
+                return Err(PluginError::new("missing", "no matching dependency sample"));
+            }
+        } else {
+            frame["compare"] = json!(same);
         }
         frame["selection"] = json!({"paths": targets, "caller": caller, "siblings": siblings});
         let body = frame.to_string();
@@ -174,7 +189,12 @@ impl PluginHost {
             return Err(invalid());
         }
         // 先记录当前身份，让采样后的锁定、范围变化或失败也能清理子进程缓存。
-        self.dependency_images = stamp;
+        if !same {
+            self.dependency_sample = Some(Box::new(Active {
+                caller: caller.to_owned(),
+                images: stamp,
+            }));
+        }
         let result = self.invoke_raw(PLUGIN, INSPECT, &body)?;
         self.trust_unlocked()?;
         if self.trust_scope()? != scope {
@@ -183,7 +203,11 @@ impl PluginHost {
                 "scope changed during observation",
             ));
         }
-        if generation(&targets).as_ref().ok() != Some(&self.dependency_images) {
+        if !generation(&targets).is_ok_and(|images| {
+            self.dependency_sample
+                .as_ref()
+                .is_some_and(|a| a.images == images)
+        }) {
             return Err(PluginError::new(
                 "changed_during_inspection",
                 "selected image changed",

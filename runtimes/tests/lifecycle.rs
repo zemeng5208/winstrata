@@ -641,3 +641,83 @@ fn observation(event_type: &str, sequence: u64) -> Event {
         },
     }
 }
+
+#[test]
+fn dependency_pages_are_private_to_the_granted_caller_session() {
+    let scratch = Scratch::new();
+    let chosen = scratch.dir("chosen");
+    let client = scratch.dir("client");
+    let file = chosen.join("selected.bin");
+    fs::copy(runtime(), &file).unwrap();
+    let mut core = Core::open_at(&scratch.dir("locator"), None).unwrap();
+    core.choose_location(&scratch.dir("data"), None, true)
+        .unwrap();
+    core.skip_onboarding("plugins").unwrap();
+    core.set_collection_scope(winstrata_core::CollectionScope {
+        roots: vec![chosen],
+        watch_processes: true,
+        ..Default::default()
+    })
+    .unwrap();
+    for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+        core.skip_onboarding(step).unwrap();
+    }
+    let mut host = host(&mut core);
+    let provider = "strata.dependency";
+    if !collector_present("winstrata-strata-dependency") {
+        assert_eq!(
+            host.enable(provider).unwrap_err().code(),
+            "implementation_absent"
+        );
+        return;
+    }
+    let caller = "fixture.reader";
+    let capability = "dependency.inspect";
+    write_package(
+        &client,
+        &manifest(
+            caller,
+            (1, 0, 0),
+            &["fixture.reader"],
+            &["plugin.call", "history.read"],
+            &[],
+            &[],
+            false,
+        ),
+        false,
+    );
+    host.install(&client).unwrap();
+    host.enable(caller).unwrap();
+    host.enable(provider).unwrap();
+    let request = serde_json::json!({"op":"trace","paths":[file]}).to_string();
+    let first: serde_json::Value =
+        serde_json::from_str(&host.call(caller, capability, &request).unwrap()).unwrap();
+    let page = serde_json::json!({"op":"page","paths":[file],"sample":first["sample"],"offset":0})
+        .to_string();
+    assert_eq!(
+        host.call(provider, capability, &page).unwrap_err().code(),
+        "missing"
+    );
+    assert!(host.call(caller, capability, &page).is_ok());
+    host.revoke(caller, "plugin.call").unwrap();
+    assert_eq!(
+        host.call(caller, capability, &page).unwrap_err().code(),
+        "permission_denied"
+    );
+    host.grant(caller, "plugin.call").unwrap();
+    assert_eq!(
+        host.call(caller, capability, &page).unwrap_err().code(),
+        "missing"
+    );
+    let again: serde_json::Value =
+        serde_json::from_str(&host.call(caller, capability, &request).unwrap()).unwrap();
+    let page = serde_json::json!({"op":"page","paths":[file],"sample":again["sample"],"offset":0})
+        .to_string();
+    host.stop(caller).unwrap();
+    host.start(caller).unwrap();
+    assert_eq!(
+        host.call(caller, capability, &page).unwrap_err().code(),
+        "missing"
+    );
+    assert!(host.call(caller, capability, &request).is_ok());
+}

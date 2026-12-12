@@ -23,7 +23,7 @@ Use the existing `PluginHost::call` capability `dependency.inspect`. The native 
 
 1. Send `{"op":"trace","paths":[...]}` with one to eight distinct absolute paths. The payload, including the host's private context on the forwarded request, must fit 1,024 UTF-8 bytes.
 2. Read `rows`, `sample`, `sampledNs`, `source`, `services`, `partial`, `total` and `next`. Times and the opaque sample token are strings. Each reply fits 1,024 bytes. When `next` is not null, send `{"op":"page","paths":[...],"sample":"…","offset":N}` using the same ordered paths and that offset. A page never triggers a new system sample.
-3. A new trace replaces the cursor. Pause, disable, a detected scope change, lost authorization or a detected image replacement invalidate the cached selection. Reauthorize and start a new trace after `missing`. A locked vault rejects requests. No graph history is written to disk.
+3. A new trace replaces the cursor. Cross-plugin reauthorization and caller restart require a fresh baseline. Pause, disable, a detected scope change, lost authorization or a detected image replacement invalidate the cached selection. Reauthorize and start a new trace after `missing`. A locked vault rejects requests. No graph history is written to disk.
 
 ## Limits and platform coverage
 

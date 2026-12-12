@@ -23,6 +23,7 @@ struct Selection {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Trace {
+        compare: bool,
         selection: Selection,
     },
     Page {
@@ -53,7 +54,7 @@ impl Session {
                 Ok("cleared".into())
             }
             _ if self.paused => Err("paused"),
-            Request::Trace { selection } => {
+            Request::Trace { selection, compare } => {
                 let mut old = self.cache.take();
                 if let Some((_, graph)) = old.as_mut() {
                     graph.release_pages();
@@ -66,7 +67,7 @@ impl Session {
                 }
                 let previous = old
                     .as_ref()
-                    .filter(|(s, _)| *s == selection)
+                    .filter(|(s, _)| compare && *s == selection)
                     .map(|(_, g)| g);
                 self.sequence = self.sequence.checked_add(1).ok_or("unavailable")?;
                 let graph = Graph::capture(&selection, previous, self.sequence)?;

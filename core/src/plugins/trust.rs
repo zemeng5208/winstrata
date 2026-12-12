@@ -104,6 +104,7 @@ impl PluginHost {
         &self,
         event: &str,
         scope: &crate::CollectionScope,
+        require_process: bool,
         path: &Path,
     ) -> Result<(PathBuf, Anchor), PluginError> {
         crate::storage::validate_path(path).map_err(|_| denied())?;
@@ -177,7 +178,12 @@ impl PluginHost {
                 .filter(|root| target.starts_with(root))
                 .map(|r| drive_path(&r))
                 .collect();
-            canonical_scope.admits_file(&drive_path(&target))
+            // Windows 的用户临时目录可使用 8.3 名称。目标和已授权根目录必须在
+            // 同一套规范路径下核验，不能把长路径与原始短根目录直接比较。
+            let image = drive_path(&target);
+            canonical_scope.admits_file(&image) && (!require_process
+                || image.file_name().and_then(|s| s.to_str()).is_some_and(|name|
+                    canonical_scope.admits_process(name, image.to_str())))
         };
         if !admits_target(scope)
             || self.trust_storage.host_restricted && !admits_target(&self.collection_scope)
@@ -248,7 +254,7 @@ impl PluginHost {
             Request::Cancel { .. } => unreachable!(),
         };
         if matches!(request, Request::Inspect { .. }) {
-            let (target, _parent) = self.inspection_path("trust.inspect", &scope, path)?;
+            let (target, _parent) = self.inspection_path("trust.inspect", &scope, false, path)?;
             if self.trust_job.as_ref().is_some_and(|job| {
                 job.caller != caller && job.last_contact.elapsed() < Duration::from_secs(60)
             }) {
