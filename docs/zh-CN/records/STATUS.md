@@ -732,4 +732,4 @@ Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均
 
 [PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含每次启动测量和 ERR-080–083。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
 
-Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 5 项运行时生命周期和 6 项信任宿主测试。本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。
+Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 6 项运行时生命周期和 6 项信任宿主测试。首次修复清单后本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。
