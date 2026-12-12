@@ -23,6 +23,11 @@ import { useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
 export function TelemetryPage() {
+  const session = useHost().plugins.filter((item) => ['strata.health', 'strata.budget'].includes(item.id)).map((item) => item.pid).join('-')
+  return <TelemetryPanel key={session} />
+}
+
+function TelemetryPanel() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
@@ -132,7 +137,7 @@ export function TelemetryPage() {
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div>
-              <Button type='button' size='sm' onClick={() => void queryHealth()}>
+              <Button type='button' size='sm' disabled={healthPlugin?.phase !== 'running'} onClick={() => void queryHealth()}>
                 {copy.telemetryHealthAction}
               </Button>
             </div>
@@ -166,7 +171,7 @@ export function TelemetryPage() {
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div>
-              <Button type='button' size='sm' onClick={() => void queryBudget()}>
+              <Button type='button' size='sm' disabled={budgetPlugin?.phase !== 'running'} onClick={() => void queryBudget()}>
                 {copy.telemetryBudgetAction}
               </Button>
             </div>

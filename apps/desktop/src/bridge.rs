@@ -7,7 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use winstrata_core::{Core, StorageState};
+use winstrata_core::{Core, DiskPolicy, PluginHost, RunState, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
@@ -34,14 +34,57 @@ struct Shared {
     close_pending: bool,
     token: String,
     core: Option<Core>,
+    monitor: Option<PluginHost>,
     drivers: String,
     startup: Startup,
 }
 
 impl Shared {
+    fn check_monitor(&mut self) {
+        if self.monitor.is_some() && !self.core.as_mut().is_some_and(can_monitor) {
+            self.monitor = None;
+        }
+    }
+
     fn record_startup(&mut self, server: Option<u32>) {
         self.startup.observe(self.core.as_mut(), server);
     }
+}
+
+fn can_monitor(core: &mut Core) -> bool {
+    core.run_state() == RunState::Live
+        && !core.paused()
+        && matches!(core.storage_state(), StorageState::Ready)
+        && core.protection().is_ok_and(|p| !p.locked)
+}
+
+// 页面只能在明确进入实时模式时恢复宿主已启用且用户选择的内置插件。
+// 查询不启动进程，不修改授权、留存策略或采集范围。
+fn start_monitor(core: &mut Core) -> Option<PluginHost> {
+    if !can_monitor(core) {
+        return None;
+    }
+    let record = core.onboarding().ok()?;
+    let selected = ["strata.disk", "strata.net", "strata.health", "strata.budget"]
+        .into_iter()
+        .filter(|id| record.opted_in.iter().any(|item| item == id))
+        .filter(|id| *id != "strata.net" || !record.scope.interfaces.is_empty())
+        .collect::<Vec<_>>();
+    if selected.is_empty() || record.scope.roots.is_empty() {
+        return None;
+    }
+    let mut host = core.open_plugins(&observe::runtime_binary()?).ok()?;
+    host.set_collection_scope(record.scope).ok()?;
+    let mut started = false;
+    for id in selected {
+        if let Ok(report) = host.report(id)
+            && report.kind == "builtin" && report.enabled && report.pending.is_empty()
+            && host.start(id).is_ok()
+        {
+            started = true;
+        }
+    }
+    started.then_some(host)
 }
 
 pub struct Bridge {
@@ -102,6 +145,7 @@ impl Bridge {
             close_pending: false,
             token: token.clone(),
             core: None,
+            monitor: None,
             drivers: drivers.to_owned(),
             startup,
         }));
@@ -308,7 +352,9 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
     let drivers = guard.drivers.clone();
     let endpoint = guard.endpoint.take();
     let mut server = None;
-    let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers, &mut server);
+    guard.check_monitor();
+    let Shared { core, monitor, .. } = &mut *guard;
+    let mut body = session::view(core, &locator, endpoint.as_ref(), &drivers, &mut server, monitor.as_ref());
     guard.endpoint = endpoint;
     guard.record_startup(server);
     if let Some(object) = body.as_object_mut() {
@@ -375,6 +421,7 @@ fn command_response(
         return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
     }
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
     match name {
         "set-theme" => {
             let Some(theme) = command.get("theme").cloned().and_then(|value| serde_json::from_value(value).ok()) else {
@@ -450,6 +497,7 @@ fn command_response(
             }
         }
         "choose-location" => {
+            guard.monitor = None;
             let chosen_language = if command.get("skipLanguage").and_then(Value::as_bool) == Some(true)
             {
                 None
@@ -500,6 +548,7 @@ fn command_response(
             guard.preferences.dashboard = None;
         }
         "vault-lock" => {
+            guard.monitor = None;
             let locator = guard.locator.clone();
             let core = match session::ensure(&mut guard.core, &locator) {
                 Ok(core) => core,
@@ -532,6 +581,9 @@ fn command_response(
         "skip-onboarding" | "opt-in" | "set-rescue" | "set-scope"
         | "confirm-retention" | "set-boot" | "enable-encryption" | "set-mcp" | "build-baseline"
         | "pause" | "resume" | "start-live" | "enter-history" | "stop" => {
+            if matches!(name, "pause" | "stop" | "enter-history" | "set-scope" | "opt-in" | "enable-encryption") {
+                guard.monitor = None;
+            }
             let locator = guard.locator.clone();
             let follow = {
                 let core = match session::ensure(&mut guard.core, &locator) {
@@ -541,7 +593,11 @@ fn command_response(
                 session::apply(core, &command)
             };
             match follow {
-                Ok(FollowUp::None) => {}
+                Ok(FollowUp::None) => {
+                    if matches!(name, "start-live" | "resume") {
+                        guard.monitor = guard.core.as_mut().and_then(start_monitor);
+                    }
+                }
                 Ok(FollowUp::ReleaseDrivers) => {
                     let endpoint = guard.endpoint.take();
                     guard.drivers = match endpoint.as_ref() {
@@ -624,80 +680,35 @@ fn command_response(
                 .map_err(|error| io::Error::other(error.to_string()))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "disk-query" => {
-            let capability = command
-                .get("capability")
-                .and_then(Value::as_str)
-                .unwrap_or("disk.observe");
-            if !matches!(
-                capability,
-                "disk.observe" | "disk.smart" | "disk.io" | "disk.budget"
-            ) {
+        "disk-query" | "net-query" | "health-query" | "budget-query" => {
+            // 绝不透传网页自定义参数。用固定的只读请求或现有限额评估。
+            if let Some(value) = command.get("payload")
+                && !matches!(value.as_str(), Some("") | Some("{}"))
+            {
                 return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
             }
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
+            let capability = command.get("capability").and_then(Value::as_str);
+            let monitor = guard.monitor.as_mut();
+            let body = match name {
+                "disk-query" => {
+                    let op = capability.unwrap_or("disk.observe");
+                    if !matches!(op, "disk.observe" | "disk.smart" | "disk.io" | "disk.budget") {
+                        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+                    }
+                    plugin_json_query(monitor, "strata.disk", op)?
+                }
+                "net-query" => {
+                    let op = capability.unwrap_or("net.observe");
+                    if !matches!(op, "net.observe" | "net.topology" | "net.policy" | "net.discover") {
+                        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+                    }
+                    plugin_json_query(monitor, "strata.net", op)?
+                }
+                "health-query" => plugin_kv_query(monitor, "strata.health", "health.observe")?,
+                _ => plugin_kv_query(monitor, "strata.budget", "budget.regulate")?,
             };
-            let body = plugin_json_query(core, "strata.disk", capability, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "net-query" => {
-            let capability = command
-                .get("capability")
-                .and_then(Value::as_str)
-                .unwrap_or("net.observe");
-            if !matches!(
-                capability,
-                "net.observe" | "net.topology" | "net.policy" | "net.discover"
-            ) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_json_query(core, "strata.net", capability, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "health-query" => {
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_kv_query(core, "strata.health", "health.observe", "")?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "budget-query" => {
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_kv_query(core, "strata.budget", "budget.regulate", payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
         _ => return write_status(stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
@@ -799,34 +810,36 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
     Ok(body)
 }
 
-fn call_running_plugin(
-    core: &mut Core,
-    plugin_id: &str,
-    capability: &str,
-    payload: &str,
-) -> Option<Result<String, &'static str>> {
-    if !matches!(core.storage_state(), StorageState::Ready) {
-        return None;
-    }
-    let runtime = observe::runtime_binary()?;
-    let mut host = core.open_plugins(&runtime).ok()?;
-    let report = host.report(plugin_id).ok()?;
-    if report.phase != "running" && report.phase != "paused" {
-        return None;
-    }
-    Some(host.call(plugin_id, capability, payload).map_err(|e| e.code()))
+fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {
+    let host = monitor?;
+    (host.report(plugin_id).ok()?.phase == "running").then_some(host)
 }
 
 fn plugin_json_query(
-    core: &mut Core,
+    monitor: Option<&mut PluginHost>,
     plugin_id: &str,
     capability: &str,
-    payload: &str,
 ) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "status": "idle"});
-    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
-        return Ok(idle);
+    let Some(host) = running_host(monitor, plugin_id) else {
+        return Ok(json!({"enabled": false, "status": "idle"}));
     };
+    if capability == "net.policy" {
+        let (mode, cap, retained, staged, discarded) = host.net_ledger_stats();
+        let policy = match mode {
+            DiskPolicy::MemoryOnly => "memory_only",
+            DiskPolicy::TaggedOnly => "tagged_only",
+        };
+        return Ok(json!({"enabled": true, "ok": true, "policy": policy, "cap_bytes": cap,
+                         "retained_bytes": retained, "staged": staged, "discarded": discarded}));
+    }
+    // topology 在没有快照时会自行采集，先让宿主注入用户选定的接口。
+    if capability == "net.topology"
+        && let Err(error) = host.call(plugin_id, "net.observe", "{}")
+    {
+        return Ok(json!({"enabled": true, "ok": false, "code": error.code()}));
+    }
+    let payload = if capability == "net.discover" { r#"{"action":"status"}"# } else { "{}" };
+    let called = host.call(plugin_id, capability, payload).map_err(|e| e.code());
     let detail = match called {
         Ok(detail) => detail,
         Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),
@@ -840,15 +853,14 @@ fn plugin_json_query(
 }
 
 fn plugin_kv_query(
-    core: &mut Core,
+    monitor: Option<&mut PluginHost>,
     plugin_id: &str,
     capability: &str,
-    payload: &str,
 ) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "status": "idle"});
-    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
-        return Ok(idle);
+    let Some(host) = running_host(monitor, plugin_id) else {
+        return Ok(json!({"enabled": false, "status": "idle"}));
     };
+    let called = host.call(plugin_id, capability, "").map_err(|e| e.code());
     let detail = match called {
         Ok(detail) => detail,
         Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),

@@ -10,11 +10,11 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "7da43765082ad01df47fe8c8830fa948a06e23f956fce88ba08d54e166b7d54f"
+      "sha256": "65f31b9826daf255f67e4415eba1af7c81a7a5fdbdd8153d853744f1bf7250e4"
     },
     {
       "path": "compose/disks-page.tsx",
-      "sha256": "9f95d603b519bda8fb0e95fadf77840b2f25d77771592f5223dc23d9831af345"
+      "sha256": "ba10ddb3f19e617027187cda19dfa1d3d9f52c6e3d2c79b32d951912d73323ab"
     },
     {
       "path": "compose/entry.tsx",
@@ -34,7 +34,7 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "9741345b9986528399bda6d6a9acf0a277339282c671e53b7ee87efee501dfe3"
+      "sha256": "5ae804acbfbaf8d236ba41b4d58a9985886ee5149d974bb06ffaaadc49ae39d7"
     },
     {
       "path": "compose/script-page.tsx",
@@ -62,7 +62,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "78c749ba51c12cf104e0a374a1a4986c4663f82fb2a7db363a1ec43116556f04"
+      "sha256": "97da919da2bb944d8cc1e3bf7a33932cfaf564bd63ddfe815ccb53fcc405e6bd"
     },
     {
       "path": "compose/types.ts",

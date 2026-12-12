@@ -1493,6 +1493,9 @@
     --tw-enter-scale: calc(95*1%);
     --tw-enter-scale: .95;
   }
+  .\!running {
+    animation-play-state: running !important;
+  }
   .fade-in {
     --tw-enter-opacity: 0;
   }

@@ -30,12 +30,13 @@ pub fn view(
     endpoint: Option<&Endpoint>,
     drivers: &str,
     server: &mut Option<u32>,
+    monitor: Option<&winstrata_core::PluginHost>,
 ) -> Value {
     let core = match ensure(slot, locator) {
         Ok(core) => core,
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
     };
-    let observed = describe(core, endpoint, server);
+    let observed = describe(core, endpoint, server, monitor);
     let onboarding = match core.onboarding() {
         Ok(record) => record,
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),

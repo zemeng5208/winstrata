@@ -426,7 +426,7 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
         &bridge,
         "POST",
         "/command",
-        Some(r#"{"command":"opt-in","ids":["strata.trace"]}"#),
+        Some(r#"{"command":"opt-in","ids":["strata.trace","strata.health"]}"#),
         true,
     );
     assert!(opted.contains("200"), "{opted}");
@@ -511,6 +511,9 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
     let running = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(running["run"], "live", "{running}");
     assert_eq!(running["paused"], false, "{running}");
+    // 勾选仅代表意愿。未获启用授权的健康插件在实时模式也不能被网页启动。
+    let health = json_body(&http(&bridge, "POST", "/command", Some(r#"{"command":"health-query"}"#), true));
+    assert_eq!(health["enabled"], false, "{health}");
     let collectors = running["collectors"].as_str().unwrap();
     assert!(collectors == "unsupported" || collectors == "ready", "{running}");
     let paused = http(&bridge, "POST", "/command", Some(r#"{"command":"pause"}"#), true);
@@ -1087,6 +1090,19 @@ fn new_plugin_queries_stay_idle_before_location() {
         assert!(response.contains("200"), "{command}: {response}");
         let parsed = json_body(&response);
         assert_eq!(parsed["enabled"], false, "{command}: {parsed}");
+    }
+
+    for (command, capability, payload) in [
+        ("net-query", "net.discover", r#"{"action":"start"}"#),
+        ("net-query", "net.policy", r#"{"mode":"tagged_only"}"#),
+        ("disk-query", "disk.observe", r#"{"persist":true}"#),
+        ("budget-query", "budget.regulate", "rss=1"),
+    ] {
+        let body = serde_json::json!({
+            "command": command, "capability": capability, "payload": payload,
+        });
+        let response = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(response.starts_with("HTTP/1.1 400"), "{response}");
     }
 
     assert!(

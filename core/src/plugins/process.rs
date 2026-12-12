@@ -33,7 +33,7 @@ struct Job {
     reply: std::sync::mpsc::Sender<std::io::Result<String>>,
 }
 
-pub(super) trait Reap {
+pub(super) trait Reap: Send {
     fn id(&self) -> u32;
     fn try_wait(&mut self) -> std::io::Result<Option<i32>>;
     fn kill(&mut self);

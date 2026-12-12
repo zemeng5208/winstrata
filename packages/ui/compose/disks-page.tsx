@@ -31,6 +31,11 @@ type DiskVolume = {
 }
 
 export function DisksPage() {
+  const session = useHost().plugins.find((item) => item.id === 'strata.disk')?.pid ?? 'idle'
+  return <DisksPanel key={session} />
+}
+
+function DisksPanel() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
@@ -49,7 +54,7 @@ export function DisksPage() {
   }
 
   const running =
-    plugin?.enabled === true && (plugin.phase === 'running' || plugin.phase === 'paused')
+    plugin?.enabled === true && plugin.phase === 'running'
   const volumes = Array.isArray(result?.volumes) ? (result.volumes as DiskVolume[]) : []
   const volumeChartData = volumes.flatMap(({ total_bytes, free_bytes, mount }) => {
     if (typeof total_bytes !== 'number' || typeof free_bytes !== 'number' ||
@@ -88,21 +93,24 @@ export function DisksPage() {
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' size='sm' onClick={() => void query('disk.observe')}>
+            <Button type='button' size='sm' disabled={!running} onClick={() => void query('disk.observe')}>
               {copy.disksObserve}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.smart')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('disk.smart')}>
               {copy.disksSmart}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.io')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('disk.io')}>
               {copy.disksIo}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.budget')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('disk.budget')}>
               {copy.disksBudget}
             </Button>
           </div>
           {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
 
+          {typeof result?.volumes === 'number' && typeof result.vol_free === 'number' ? (
+            <p className='text-sm'>{copy.volumeCount} {result.volumes} · {copy.freeSpace} {formatBytes(result.vol_free)}</p>
+          ) : null}
           {volumeChartData.length > 0 ? (
             <div className='flex flex-col gap-2'>
               <div className='text-sm font-medium'>{copy.disksChartTitle}</div>
@@ -121,10 +129,10 @@ export function DisksPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Mount</TableHead>
-                    <TableHead>FS</TableHead>
-                    <TableHead>Free</TableHead>
-                    <TableHead>Total</TableHead>
+                    <TableHead>{copy.volumeMount}</TableHead>
+                    <TableHead>{copy.volumeFs}</TableHead>
+                    <TableHead>{copy.freeSpace}</TableHead>
+                    <TableHead>{copy.totalSpace}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

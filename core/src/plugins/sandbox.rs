@@ -274,6 +274,10 @@ mod windows {
         pid: u32,
     }
 
+    // SAFETY: 进程、作业和未附着的私有桌面句柄可跨线程关闭。Profile 独占 SID，
+    // 调度线程转交整个守卫，不共享可变状态，也不实现 Sync。
+    unsafe impl Send for Guard {}
+
     impl Drop for Guard {
         fn drop(&mut self) {
             // 退出码可能先于退出信号可见。先回收进程，再按字段顺序关闭作业、桌面及配置。
@@ -380,10 +384,6 @@ mod windows {
     /// 仅供内置工作台使用。保留进程、作业、私有桌面和权限记录，直至子进程退出。
     #[doc(hidden)]
     pub struct ScriptChild(Guard);
-
-    // SAFETY: 进程和桌面句柄不绑定创建线程。SID 在 Profile 中独占，
-    // 转交工作台调度线程后仍由同一守卫回收。没有实现 Sync。
-    unsafe impl Send for ScriptChild {}
 
     impl ScriptChild {
         pub fn spawn(
