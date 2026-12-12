@@ -45,3 +45,5 @@
 已选工作区时，如在首次状态请求或位置选择前正常关闭，记录 `closedBeforeStateUs` 并将 `elapsedUs` 置空。这个时长包含关闭过程，不纳入成功启动耗时统计。首次采样前被强制终止可能无法记录。[回归记录](../records/modules/desktop.md#err-057)。
 
 [061](../records/STATUS.md#pr-061) · 原启动记录新增可空字段 `treeProcesses`、`treeGaps`、`treeRssKiB`、`treeCpuUs`、`treeReadBytes`、`treeWriteBytes`、`serviceRssKiB`、`serviceCpuUs`。仅单列已连接的服务。进程树上限 512 项，进程表上限 65,536 项。无法确认的合计留空。工作集相加可能重复计算共享页。记录只代表启动采样瞬间，不覆盖后启动的进程，不含进程身份。
+
+另一个会话持有独占锁时，新窗口提示工作区被占用，启动样本暂存内存。原窗口完全退出后，下一次刷新或正常关闭会经 Core 尝试保存原始计数。若关闭时仍被占用，则不能写入，也不会改写到其他目录。见 [ERR-086](../records/modules/desktop.md#err-086)。

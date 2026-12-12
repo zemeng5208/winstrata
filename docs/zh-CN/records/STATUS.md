@@ -93,6 +93,8 @@ Debian 13 x64、Rust 1.100.0。执行 `cargo dev doctor`、`cargo dev cross-prob
 
 历史读取优化后的本地全量测试通过 269 项，仍有同样五项环境失败。061 的脚本与桌面改动没有放宽这些要求。ERR-080 至 ERR-084 由草稿 #51 占用。
 
+`5914428` 的 [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093462) 首轮通过 274 项，[Windows Server](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093694) 首轮通过 296 项。WebView2 约 4.94 秒完成连接。调试测试进程的首次页面样本用时 6.24 秒，七个进程、无已知缺口、RSS 合计 288,304 KiB。生命周期测试核对仅一条记录，完全退出后已清理本次临时目录。Windows 客户端性能仍待实测。[ERR-086](modules/desktop.md#err-086) 另记窗口交接漏存启动样本问题。Linux 七次启动复测和 Chromium 双语操作均通过。
+
 [客户端矩阵](OPEN_ITEMS.md#oi-001) · 所有者只有 Windows 11。需用普通用户验证正式 WebView2、缩放、托盘、退出、重启及包含实际进程树的启动记录。Windows 10 单独待验。[服务安装](OPEN_ITEMS.md#oi-014)、[签名驱动及安全启动与 HVCI](OPEN_ITEMS.md#oi-007)、[持续压力](OPEN_ITEMS.md#oi-051)、硬件专项及剩余端到端场景仍需独立证据。
 
 <a id="pr-060"></a>

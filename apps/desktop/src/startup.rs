@@ -52,10 +52,11 @@ impl Startup {
     }
 
     pub(crate) fn finish(&mut self, slot: &mut Option<Core>, locator: &std::path::Path) {
-        if self.sample.is_some() {
+        if self.status != Status::Pending {
             return;
         }
-        // 用户可能在 WebView 首次请求前关窗。沿用 Core 已选位置，不提供默认目录。
+        // 首次读状态时另一个窗口可能占用会话。关窗时仅按原来的独占锁规则再试一次。
+        // 沿用之前的样本和 Core 已选位置，不提供默认目录，也不重试写入结果不明的记录。
         let core = crate::session::ensure(slot, locator).ok();
         self.record(core, true, None);
     }

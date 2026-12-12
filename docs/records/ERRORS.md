@@ -39,6 +39,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-078 | Passed on retry, cause unknown | [desktop](modules/desktop.md#err-078) |
 | ERR-079 | Corrected, native results on PR | [desktop](modules/desktop.md#err-079) |
 | ERR-085 | Corrected, native results on PR | [desktop](modules/desktop.md#err-085) |
+| ERR-086 | Corrected, native results on PR | [desktop](modules/desktop.md#err-086) |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

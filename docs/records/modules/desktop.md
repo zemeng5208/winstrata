@@ -207,3 +207,19 @@ Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with on
 - Fix plan: Use an independent random name and an exclusive create. On full exit release COM first and verify the original directory handle against its current volume and file ID before each bounded cleanup attempt. Leave unexplained replacements and prior profiles alone.
 - Retest result: MSVC x64 all-target checks passed. The native identity test swaps two current temporary directories. The window test requires a real first state, one startup record and removal on exit. Forced termination and persistent file locks can still leave a directory.
 - Current state: Corrected, native results on PR
+
+<a id="err-086"></a>
+
+## ERR-086
+
+- Error ID: ERR-086
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Linux x86_64 · Debian 13 · `5914428`
+- Reproduction method: Start a second window while the first holds the workspace. Read status in both, then close the first and close the second before its next refresh.
+- Evidence: Seven real launches produced six lines. The focused integration test failed with a missing log. The blocked window showed a generic directory error.
+- Root cause: The shutdown path returned whenever a sample existed. An in-memory sample can still be pending if another session held the exclusive Core lock.
+- Impact: One launch was missing despite the workspace being available by shutdown. The generic message suggested checking permissions.
+- Fix plan: Retry acquiring the normal exclusive session once on orderly close for a pending sample, preserving its original counters. Never bypass an active lock or retry ambiguous writes. Use the existing localized alert with a busy-workspace message.
+- Retest result: Seven starts produced seven matching lines including a handoff without polling. A separate test closes the blocked window first and verifies it writes nothing. Chromium reproduced the busy alert in both languages, then recovered the original directory and recorded both launches after handoff.
+- Current state: Corrected, native results on PR

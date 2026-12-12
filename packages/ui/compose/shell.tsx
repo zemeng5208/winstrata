@@ -773,7 +773,7 @@ export function Shell() {
             {unavailable ? (
               <Alert variant='destructive'>
                 <AlertDescription>
-                  {copy.stateFailed}
+                  {state.storage === 'unavailable: session_busy' ? copy.sessionBusy : copy.stateFailed}
                   <Button variant='outline' size='sm' onClick={() => void refresh()}>{copy.refresh}</Button>
                 </AlertDescription>
               </Alert>

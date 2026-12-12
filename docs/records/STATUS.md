@@ -93,6 +93,8 @@ For the [storage read path](../architecture/CORE-STORAGE.md), start live monitor
 
 The latest local full run after the history changes passed 269 tests with the same five environment failures. The separate 061 script and desktop changes did not alter any of those requirements. ERR-080 through ERR-084 are reserved by draft #51.
 
+At `5914428` [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093462) passed 274 tests and [Windows Server](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093694) passed 296 on the first attempt. WebView2 connected after roughly 4.94 seconds. The first page sample in this debug test process took 6.24 seconds with seven processes, no observed gaps and summed RSS of 288,304 KiB. The lifecycle test verified one log line and profile removal on exit. This is not Windows client performance acceptance. [ERR-086](modules/desktop.md#err-086) separately covers a pending sample lost on window handoff. Its seven-start Linux retest and both localized Chromium flows passed.
+
 [Client matrix](OPEN_ITEMS.md#oi-001) · Only Windows 11 is available to the owner. Verify an ordinary user, signed WebView2 runtime, resize/tray/exit, restart and launch logs with the real process tree. Windows 10 stays pending. [Service installation](OPEN_ITEMS.md#oi-014), [signed drivers and Secure Boot/HVCI](OPEN_ITEMS.md#oi-007), [sustained pressure](OPEN_ITEMS.md#oi-051), hardware-specific coverage and the remaining end-to-end scenarios require separate evidence.
 
 <a id="pr-060"></a>

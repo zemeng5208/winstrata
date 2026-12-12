@@ -52,6 +52,9 @@ pub fn view(
 ) -> View {
     let core = match ensure(slot, locator) {
         Ok(core) => core,
+        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+            return unavailable("session_busy", endpoint, drivers);
+        }
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
     };
     let observed = describe(core, endpoint, server, monitor);

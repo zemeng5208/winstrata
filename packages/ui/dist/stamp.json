@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "65f31b9826daf255f67e4415eba1af7c81a7a5fdbdd8153d853744f1bf7250e4"
+      "sha256": "4f397eef8a59a7dc691609a34359f3e0b7041866895fe2716858aa8f7c7eaa00"
     },
     {
       "path": "compose/disks-page.tsx",
@@ -46,7 +46,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "08b2169110fe7258a44144ac2adddbc2e43e1cf56fe0a05e364fddde913eae97"
+      "sha256": "02df08865f079601bc603064d24936311eba61984f170a0ea5b54238fba522bc"
     },
     {
       "path": "compose/slots.tsx",

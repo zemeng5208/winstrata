@@ -68,6 +68,7 @@ export type Copy = {
   dashboardHidden: string
   dashboardEmpty: string
   unobserved: string
+  sessionBusy: string
   stateFailed: string
   invalidPath: string
   missingScope: string
@@ -395,6 +396,7 @@ const en: Copy = {
   dashboardHidden: 'Hidden',
   dashboardEmpty: 'Customize which real host widgets appear on your home console.',
   unobserved: 'Not observed',
+  sessionBusy: 'WinStrata is already using this workspace. Return to the other window or open it from the system tray. After exiting there, refresh here.',
   stateFailed: 'Cannot read the current workspace. Check its location and access, then refresh.',
   invalidPath: 'Enter the full path to a local folder with an accessible parent.',
   missingScope: 'Enter at least one folder to monitor. You can change it later in Settings.',
@@ -722,6 +724,7 @@ const zh: Copy = {
   dashboardHidden: '已隐藏',
   dashboardEmpty: '可自由调整各真实数据卡片的显示/隐藏、排列顺序、紧凑度与刷新间隔。',
   unobserved: '尚未检测',
+  sessionBusy: 'WinStrata 已在使用这个工作区。请切回原窗口，或从系统托盘打开它。如果要改用此窗口，请先退出原窗口，再点刷新。',
   stateFailed: '无法读取当前工作区。请检查目录及访问权限，然后刷新。',
   invalidPath: '请填写本地文件夹的完整路径，并确认上一级目录存在且可访问。',
   missingScope: '请至少填写一个要监视的目录。之后可在设置中修改。',

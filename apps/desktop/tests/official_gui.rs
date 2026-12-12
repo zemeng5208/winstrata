@@ -273,6 +273,44 @@ fn gui_client_reads_status_without_taking_the_service() {
 }
 
 #[test]
+fn pending_launch_is_saved_once_if_the_first_session_exits_before_the_next_poll() {
+    let root = scratch("overlapping-windows");
+    let locator = root.join("state");
+    let storage = root.join("data");
+    std::fs::create_dir_all(&locator).unwrap();
+    std::fs::create_dir_all(&storage).unwrap();
+    let mut owner = winstrata_core::Core::open_at(&locator, None).unwrap();
+    owner.select_directory(&storage).unwrap();
+    let log = storage.join(owner.current_user()).join("logs/desktop-startup.log");
+    let start = || Bridge::start(root.join("prefs"), root.join("assets"), locator.clone(), None).unwrap();
+    let blocked = |bridge: &Bridge| {
+        let state = json_body(&http(bridge, "GET", "/state", None, true));
+        assert_eq!(state["run"], "not_observed");
+        assert_eq!(state["storage"], "unavailable: session_busy");
+        assert_eq!(state["startup"]["status"], "pending");
+        assert!(state["selectedRoot"].is_null());
+        state
+    };
+    let closed_first = start();
+    blocked(&closed_first);
+    drop(closed_first);
+    assert!(!log.exists(), "a busy workspace must not admit a second writer");
+
+    let next = start();
+    let first = blocked(&next);
+    assert_eq!(blocked(&next)["startup"], first["startup"]);
+    drop(owner);
+    drop(next);
+    let lines = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(lines.lines().count(), 1);
+    let saved: serde_json::Value = serde_json::from_str(&lines).unwrap();
+    let mut expected = first["startup"].clone();
+    expected.as_object_mut().unwrap().remove("status");
+    assert_eq!(saved, expected);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn desktop_exit_before_first_state_is_recorded_only_for_a_selected_workspace() {
     let root = scratch("closed-during-startup");
     let locator = root.join("state");
