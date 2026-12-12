@@ -306,13 +306,44 @@ fn copy_new(source: &Path, stage: &Path, target: &Path) -> io::Result<()> {
     publish(stage, target)
 }
 
+// 写锁是当前目录的进程协调文件。Windows 文件锁禁止第二个句柄读取它，
+// 即使是零字节文件。只排除根目录中已验证且为空的锁，子目录同名文件仍逐字节核验。
+fn migration_entries(dir: &Anchor, root: bool) -> io::Result<BTreeMap<OsString, Kind>> {
+    let mut list = entries(dir)?;
+    if root {
+        let reserved = OsStr::new(crate::hybrid::WRITER_LOCK);
+        let key = list
+            .keys()
+            .find(|name| {
+                #[cfg(windows)]
+                {
+                    name.eq_ignore_ascii_case(reserved)
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    name.as_os_str() == reserved
+                }
+            })
+            .cloned();
+        if let Some(name) = key {
+            let file = crate::files::open_existing(&dir.io_path().join(&name), false)?;
+            if file.metadata()?.len() != 0 {
+                return Err(invalid("unexpected data in workspace lock"));
+            }
+            list.remove(&name);
+        }
+    }
+    Ok(list)
+}
+
 fn transfer_directory(
     source: &Anchor,
     destination: &Anchor,
     verify_only: bool,
+    root: bool,
 ) -> io::Result<Vec<OsString>> {
-    let src = entries(source)?;
-    let mut dst = entries(destination)?;
+    let src = migration_entries(source, root)?;
+    let mut dst = migration_entries(destination, root)?;
     let stage_name = OsStr::new(STAGING);
     let mut stage = match dst.remove(stage_name) {
         None => None,
@@ -406,6 +437,7 @@ pub(crate) fn copy_and_verify(source: &Anchor, destination: &Anchor) -> io::Resu
                 src.as_ref().unwrap_or(source),
                 dst.as_ref().unwrap_or(destination),
                 verify_only,
+                path.as_os_str().is_empty(),
             )? {
                 pending.push(path.join(name));
             }
@@ -448,6 +480,29 @@ mod tests {
             test(&source, &destination);
         }
         fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn active_workspace_lock_stays_local_and_nested_names_are_user_data() {
+        with_workspaces(|source, target| {
+            let lock = crate::hybrid::WRITER_LOCK;
+            let _writer = crate::hybrid::writer_lock(source).unwrap();
+            let folder = source.child(OsStr::new("logs"), true, true).unwrap();
+            write_private(&folder.io_path().join(lock), b"preserve");
+            copy_and_verify(source, target).unwrap();
+            assert!(source.io_path().join(lock).is_file());
+            assert!(!target.io_path().join(lock).exists());
+            assert_eq!(
+                fs::read(target.io_path().join("logs").join(lock)).unwrap(),
+                b"preserve"
+            );
+            write_private(&target.io_path().join(lock), b"unexpected");
+            assert!(copy_and_verify(source, target).is_err());
+            assert_eq!(
+                fs::read(target.io_path().join(lock)).unwrap(),
+                b"unexpected"
+            );
+        });
     }
 
     #[test]

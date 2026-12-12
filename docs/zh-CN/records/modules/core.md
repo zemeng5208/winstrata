@@ -377,3 +377,19 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 2026-12-11，#47 的 `7284ac7` 在 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) 运行 `independently_opened_writers_preserve_every_acknowledged_commit`，四个独立句柄同步后各写五个对象，其中一次提交返回 `WouldBlock`。没有证据显示已确认的数据丢失。两秒轮询期间，刚释放锁的写入方可以越过排队者。日志未能确定当时的 I/O 或调度延迟来源。
 
 按已打开的私有锁文件身份排队，每个等待者使用独立条件变量。仅队首轮询系统锁。先关文件再通知下一位，取消时移除排队项。保留两秒总预算、私有文件检查与跨进程互斥。Debian 13 x64 上 `cargo test --locked --offline -p winstrata-core` 通过 93 项，覆盖排队顺序、超时移除和独立键。原四写入方回归额外通过 30 轮，重新打开后读回共 600 个已确认对象。两个 x64 目标的工作区检查均通过。[全局索引](../ERRORS.md)。
+
+<a id="err-074"></a>
+
+## ERR-074
+
+- Error ID: ERR-074
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- 环境: Windows Server 2022 · [150417637694](https://github.com/zemeng5208/winstrata/actions/runs/48908535308/job/150417637694)
+- 复现方法: 轮换密钥后迁移存储目录。
+- 证据: c502e93 的 `password_rotation_and_migration_preserve_plaintext` 报错 33。新增 Linux 测试也复现了复制锁文件。
+- 根因: 持有写锁期间迁移用第二个句柄读取源锁文件。
+- 影响: 加密工作区可能无法迁移。
+- 修复计划: 持有源锁直到发布新位置。传输和核验只排除通过校验的根目录空锁，保留嵌套同名文件，拒绝意外内容。
+- 重测结果: 本地迁移 9 项通过，包含新增的先失败后通过回归。Windows MSVC 全目标检查通过。
+- 当前状态: 已修复，原生复测结果见 PR

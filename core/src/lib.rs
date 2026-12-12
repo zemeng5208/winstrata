@@ -404,13 +404,12 @@ impl Core {
         let target = data_dir(root, &self.user, true)?;
         capacity(&target, 1)?;
         files::probe(&target)?;
+        // 迁移不能复制中断轮换留下的混合代次。持锁直到新位置完成校验并发布。
+        let _writer = match source.as_ref() {
+            Some(dir) if vault::exists(dir)? => Some(hybrid::writer_lock(dir)?),
+            _ => None,
+        };
         let config = if let Some(source) = source {
-            // 迁移不能复制中断轮换留下的混合代次。持锁直到新位置完成校验。
-            let _writer = if vault::exists(&source)? {
-                Some(hybrid::writer_lock(&source)?)
-            } else {
-                None
-            };
             migration::copy_and_verify(&source, &target)?;
             let config = Config::load(&target, &self.user)?;
             let (still_selected, original) = self.bind()?;
