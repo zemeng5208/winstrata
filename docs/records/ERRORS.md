@@ -33,6 +33,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-072 | Fixed and checked locally | [desktop](modules/desktop.md#err-072) |
 | ERR-073 | Fixed and checked locally | [strata-script](modules/strata-script.md#err-073) |
 | ERR-074 | Corrected, native results on PR | [core](modules/core.md#err-074) |
+| ERR-075 | Corrected, native results on PR | [desktop](modules/desktop.md#err-075) |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

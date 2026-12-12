@@ -221,7 +221,8 @@ fn accept_loop(
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
-                workers.retain(|(worker, _)| !worker.is_finished());
+                // 已关闭连接的线程可能尚在执行平台退出回调，不再占用连接名额。
+                workers.retain(|(worker, socket)| socket.strong_count() != 0 && !worker.is_finished());
                 if workers.len() >= MAX_CLIENTS {
                     continue;
                 }
@@ -230,10 +231,9 @@ fn accept_loop(
                 let appearance = Arc::clone(&appearance);
                 let socket = Arc::new(stream);
                 let weak = Arc::downgrade(&socket);
+                let stopping = Arc::clone(&stop);
                 if let Ok(worker) = thread::Builder::new().spawn(move || {
-                    if let Ok(stream) = socket.try_clone() {
-                        let _ = handle(stream, &shared, &action, &appearance);
-                    }
+                    let _ = handle(&socket, &shared, &action, &appearance, &stopping);
                 }) {
                     workers.push((worker, weak));
                 }
@@ -257,32 +257,43 @@ fn accept_loop(
 }
 
 fn handle(
-    mut stream: TcpStream,
+    stream: &TcpStream,
     shared: &Mutex<Shared>,
     action: &AtomicU8,
     appearance: &AtomicU8,
+    stop: &AtomicBool,
 ) -> io::Result<()> {
     let deadline = Instant::now() + Duration::from_secs(2);
-    let read_chunk = |stream: &mut TcpStream, bytes: &mut [u8]| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::Error::from(ErrorKind::TimedOut));
+    let read_chunk = |bytes: &mut [u8]| {
+        let mut socket = stream;
+        loop {
+            if stop.load(Ordering::Acquire) {
+                return Ok(0);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::Error::from(ErrorKind::TimedOut));
+            }
+            // Windows 上 shutdown 未必能立即打断另一个线程中已阻塞的读取。
+            socket.set_read_timeout(Some(left.min(Duration::from_millis(100))))?;
+            match socket.read(bytes) {
+                Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+                result => return result,
+            }
         }
-        stream.set_read_timeout(Some(left))?;
-        stream.read(bytes)
     };
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 1024];
     let header_end;
     loop {
-        let read = read_chunk(&mut stream, &mut chunk)?;
+        let read = read_chunk(&mut chunk)?;
         if read == 0 {
             return Ok(());
         }
         buffer.extend_from_slice(&chunk[..read]);
         if buffer.len() > 16 * 1024 {
-            return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
         }
         if let Some(end) = buffer.windows(4).position(|mark| mark == b"\r\n\r\n") {
             header_end = end;
@@ -296,20 +307,20 @@ fn handle(
     let method = parts.next().unwrap_or("");
     let target = parts.next().unwrap_or("/");
     let Some(length) = content_length(&head) else {
-        return write_status(&mut stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
     };
     if length > 16 * 1024 {
-        return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+        return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
     }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
-        let read = read_chunk(&mut stream, &mut chunk)?;
+        let read = read_chunk(&mut chunk)?;
         if read == 0 {
             return Ok(());
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
-            return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
         }
     }
     body.truncate(length);
@@ -321,32 +332,32 @@ fn handle(
         let presented = query_token(query);
         let expected = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
         if presented.as_deref() != Some(expected.token.as_str()) {
-            return write_status(&mut stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
+            return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
         }
         let file = expected.assets.join("index.html");
         drop(expected);
         let page = std::fs::read(&file).unwrap_or_else(|_| b"missing official gui".to_vec());
         let token = shared.lock().map_err(|_| io::Error::other("preference lock"))?.token.clone();
-        return write_page(&mut stream, &page, &token);
+        return write_page(stream, &page, &token);
     }
     if !cookie_ok && path != "/close-request" {
-        return write_status(&mut stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
+        return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
     }
     match (method, path) {
-        ("GET", "/state") => state_response(&mut stream, shared),
-        ("GET", "/close-request") => close_request(&mut stream, shared),
-        ("POST", "/command") => command_response(&mut stream, shared, action, appearance, &body),
-        ("GET", "/shell.js") => file_response(&mut stream, shared, "shell.js", "text/javascript; charset=utf-8"),
-        ("GET", "/layout.css") => file_response(&mut stream, shared, "layout.css", "text/css; charset=utf-8"),
-        ("GET", "/glass.css") => file_response(&mut stream, shared, "glass.css", "text/css; charset=utf-8"),
-        ("GET", "/shell.css") => file_response(&mut stream, shared, "shell.css", "text/css; charset=utf-8"),
-        ("GET", "/moments.css") => file_response(&mut stream, shared, "moments.css", "text/css; charset=utf-8"),
-        ("GET", "/NOTICES.txt") => file_response(&mut stream, shared, "NOTICES.txt", "text/plain; charset=utf-8"),
-        _ => write_status(&mut stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
+        ("GET", "/state") => state_response(stream, shared),
+        ("GET", "/close-request") => close_request(stream, shared),
+        ("POST", "/command") => command_response(stream, shared, action, appearance, &body),
+        ("GET", "/shell.js") => file_response(stream, shared, "shell.js", "text/javascript; charset=utf-8"),
+        ("GET", "/layout.css") => file_response(stream, shared, "layout.css", "text/css; charset=utf-8"),
+        ("GET", "/glass.css") => file_response(stream, shared, "glass.css", "text/css; charset=utf-8"),
+        ("GET", "/shell.css") => file_response(stream, shared, "shell.css", "text/css; charset=utf-8"),
+        ("GET", "/moments.css") => file_response(stream, shared, "moments.css", "text/css; charset=utf-8"),
+        ("GET", "/NOTICES.txt") => file_response(stream, shared, "NOTICES.txt", "text/plain; charset=utf-8"),
+        _ => write_status(stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
     }
 }
 
-fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
+fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     let locator = guard.locator.clone();
     let drivers = guard.drivers.clone();
@@ -383,7 +394,7 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
     write_status(stream, 200, "application/json", &bytes)
 }
 
-fn close_request(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
+fn close_request(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     match guard.preferences.close {
         Some(ClosePreference::Tray) => {
@@ -400,7 +411,7 @@ fn close_request(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<(
 }
 
 fn command_response(
-    stream: &mut TcpStream,
+    stream: &TcpStream,
     shared: &Mutex<Shared>,
     action: &AtomicU8,
     appearance: &AtomicU8,
@@ -905,7 +916,7 @@ fn script_workbench(core: &mut Core, payload: &str) -> io::Result<Value> {
     Ok(serde_json::from_str(&detail).unwrap_or(idle))
 }
 
-fn error_status(stream: &mut TcpStream, error: &std::io::Error) -> io::Result<()> {
+fn error_status(stream: &TcpStream, error: &std::io::Error) -> io::Result<()> {
     let body = serde_json::to_vec(&json!({"error": error.to_string()}))
         .unwrap_or_else(|_| b"{\"error\":\"invalid_record\"}".to_vec());
     let status = if error.kind() == ErrorKind::NotFound { 404 } else { 400 };
@@ -920,7 +931,7 @@ fn close_action(close: ClosePreference) -> u8 {
     }
 }
 
-fn file_response(stream: &mut TcpStream, shared: &Mutex<Shared>, name: &str, content_type: &str) -> io::Result<()> {
+fn file_response(mut stream: &TcpStream, shared: &Mutex<Shared>, name: &str, content_type: &str) -> io::Result<()> {
     let guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     let path = guard.assets.join(name);
     drop(guard);
@@ -928,13 +939,13 @@ fn file_response(stream: &mut TcpStream, shared: &Mutex<Shared>, name: &str, con
     let file = std::fs::File::open(path)?;
     let length = file.metadata()?.len();
     write_header(stream, 200, content_type, length)?;
-    if io::copy(&mut file.take(length), stream)? != length {
+    if io::copy(&mut file.take(length), &mut stream)? != length {
         return Err(io::Error::new(ErrorKind::UnexpectedEof, "asset changed during read"));
     }
     Ok(())
 }
 
-fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()> {
+fn write_page(mut stream: &TcpStream, page: &[u8], token: &str) -> io::Result<()> {
     let header = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nSet-Cookie: winstrata_gui={token}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n",
         page.len()
@@ -944,12 +955,12 @@ fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()
     Ok(())
 }
 
-fn write_status(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
+fn write_status(mut stream: &TcpStream, status: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
     write_header(stream, status, content_type, body.len() as u64)?;
     stream.write_all(body)
 }
 
-fn write_header(stream: &mut TcpStream, status: u16, content_type: &str, length: u64) -> io::Result<()> {
+fn write_header(mut stream: &TcpStream, status: u16, content_type: &str, length: u64) -> io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",

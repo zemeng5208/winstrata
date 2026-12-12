@@ -738,7 +738,11 @@ fn http(bridge: &Bridge, method: &str, path: &str, body: Option<&str>, cookie: b
     );
     stream.write_all(request.as_bytes()).unwrap();
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    stream.read_to_string(&mut response).unwrap_or_else(|error| {
+        let command = serde_json::from_str::<serde_json::Value>(body).ok();
+        let verb = command.as_ref().and_then(|v| v["command"].as_str()).unwrap_or("");
+        panic!("{method} {path} {verb} failed: {error}");
+    });
     response
 }
 

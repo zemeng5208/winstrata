@@ -143,3 +143,19 @@ Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with on
 - Fix plan: Share a session host for approved disk, network, health and budget plugins. Restrict query inputs and release on lifecycle changes.
 - Retest result: Real plugin PIDs remained stable on refresh and disappeared on pause, history and stop. Discovery stayed off with zero scans. Opt-in alone and custom mutation payloads remained blocked.
 - Current state: Fixed and checked locally
+
+<a id="err-075"></a>
+
+## ERR-075
+
+- Error ID: ERR-075
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150419093957](https://github.com/zemeng5208/winstrata/actions/runs/48908963922/job/150419093957)
+- Reproduction method: Run the real onboarding and saturated socket shutdown tests.
+- Evidence: 92363af returned WSAECONNRESET during the walkthrough. Closing the bridge waited for the two-second read timeout.
+- Root cause: The acceptor counted thread termination instead of socket lifetime, and shutting down a duplicate socket did not reliably interrupt a blocked read.
+- Impact: Commands could lose their reply and slow connections delayed exit.
+- Fix plan: Use the original socket throughout, track socket ownership, check stop every 100 ms within the two-second total deadline, and identify failing commands without logging arguments.
+- Retest result: All 19 Linux GUI tests passed in three consecutive runs. Windows all-target desktop check passed.
+- Current state: Corrected, native results on PR
