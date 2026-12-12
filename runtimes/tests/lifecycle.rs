@@ -133,194 +133,29 @@ fn official_plugins_stay_absent_until_their_own_plans() {
         .filter(|report| report.kind == "builtin")
         .collect();
     assert_eq!(builtins.len(), 25);
-    let process_seeded = collector_present("winstrata-strata-process");
-    let services_seeded = collector_present("winstrata-strata-services");
-    let script_seeded = collector_present("winstrata-strata-script");
-    let startup_seeded = collector_present("winstrata-strata-startup");
-    let pulse_seeded = collector_present("winstrata-strata-pulse");
-    let health_seeded = collector_present("winstrata-strata-health");
-    let budget_seeded = collector_present("winstrata-strata-budget");
-    let filter_seeded = collector_present("winstrata-strata-filter");
-    let tag_seeded = collector_present("winstrata-strata-tag");
-    let storage_seeded = collector_present("winstrata-strata-storage");
-    let net_seeded = collector_present("winstrata-strata-net");
-    let disk_seeded = collector_present("winstrata-strata-disk");
-    let trust_seeded = collector_present("winstrata-strata-trust");
-    let registry = builtins
-        .iter()
-        .find(|report| report.id == "strata.registry")
-        .expect("strata.registry");
-    assert_eq!(registry.phase, "disabled");
-    assert_eq!(registry.availability, "ready");
-    assert!(!registry.enabled);
-    let environment = builtins
-        .iter()
-        .find(|report| report.id == "strata.env")
-        .expect("strata.env");
-    assert_eq!(environment.phase, "disabled");
-    assert_eq!(environment.availability, "ready");
-    assert!(!environment.enabled);
-    let trace = builtins
-        .iter()
-        .find(|report| report.id == "strata.trace")
-        .expect("strata.trace");
-    assert_eq!(trace.phase, "disabled");
-    assert_eq!(trace.availability, "ready");
-    assert!(!trace.enabled);
-    assert!(builtins.iter().all(|report| {
-        if report.id == "strata.registry"
-            || report.id == "strata.env"
-            || report.id == "strata.trace"
-        {
-            true
-        } else if report.id == "strata.process" && process_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.services" && services_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.script" && script_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.startup" && startup_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.pulse" && pulse_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.health" && health_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.budget" && budget_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.filter" && filter_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.tag" && tag_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.storage" && storage_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.net" && net_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.disk" && disk_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
-        } else if report.id == "strata.trust" && trust_seeded {
-            !report.enabled && report.phase == "disabled" && report.availability == "ready"
+    // 维护一份已实现的进程外程序清单。存在时必须默认禁用，缺失时不能启动。
+    let native = [
+        "process", "services", "script", "startup", "pulse", "health", "budget", "filter",
+        "tag", "storage", "net", "disk", "trust", "dependency",
+    ];
+    let resident = ["registry", "env", "trace"];
+    for name in native.iter().chain(&resident) {
+        assert!(builtins.iter().any(|r| r.id == format!("strata.{name}")), "{name}");
+    }
+    for report in &builtins {
+        let id = report.id.as_str();
+        let name = id.strip_prefix("strata.").expect("official plugin ID");
+        let present = resident.contains(&name)
+            || (native.contains(&name) && collector_present(&format!("winstrata-strata-{name}")));
+        assert!(!report.enabled, "{id}");
+        assert_eq!(host.uninstall(id).unwrap_err().code(), "builtin_retained", "{id}");
+        if present {
+            assert_eq!(report.phase, "disabled", "{id}");
+            assert_eq!(report.availability, "ready", "{id}");
         } else {
-            report.phase == "implementation_absent"
+            assert_eq!(report.phase, "implementation_absent", "{id}");
+            assert_eq!(host.enable(id).unwrap_err().code(), "implementation_absent", "{id}");
         }
-    }));
-    assert_eq!(
-        host.uninstall("strata.registry").unwrap_err().code(),
-        "builtin_retained"
-    );
-    assert_eq!(
-        host.uninstall("strata.env").unwrap_err().code(),
-        "builtin_retained"
-    );
-    assert_eq!(
-        host.uninstall("strata.trace").unwrap_err().code(),
-        "builtin_retained"
-    );
-    if process_seeded {
-        assert_eq!(
-            host.uninstall("strata.process").unwrap_err().code(),
-            "builtin_retained"
-        );
-    }
-    if services_seeded {
-        assert_eq!(
-            host.uninstall("strata.services").unwrap_err().code(),
-            "builtin_retained"
-        );
-    }
-    if script_seeded {
-        assert_eq!(
-            host.uninstall("strata.script").unwrap_err().code(),
-            "builtin_retained"
-        );
-    }
-    if startup_seeded {
-        assert_eq!(
-            host.uninstall("strata.startup").unwrap_err().code(),
-            "builtin_retained"
-        );
-    }
-    if pulse_seeded {
-        assert_eq!(
-            host.uninstall("strata.pulse").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.pulse").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if health_seeded {
-        assert_eq!(
-            host.uninstall("strata.health").unwrap_err().code(),
-            "builtin_retained"
-        );
-    }
-    if budget_seeded {
-        assert_eq!(
-            host.uninstall("strata.budget").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.budget").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if filter_seeded {
-        assert_eq!(
-            host.uninstall("strata.filter").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.filter").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if tag_seeded {
-        assert_eq!(
-            host.uninstall("strata.tag").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.tag").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if storage_seeded {
-        assert_eq!(
-            host.uninstall("strata.storage").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.storage").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if net_seeded {
-        assert_eq!(
-            host.uninstall("strata.net").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.net").unwrap_err().code(),
-            "implementation_absent"
-        );
-    }
-    if disk_seeded {
-        assert_eq!(
-            host.uninstall("strata.disk").unwrap_err().code(),
-            "builtin_retained"
-        );
-    } else {
-        assert_eq!(
-            host.enable("strata.disk").unwrap_err().code(),
-            "implementation_absent"
-        );
     }
     assert_eq!(
         builtins

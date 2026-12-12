@@ -13,6 +13,7 @@
 //! 原生包和 Python、TypeScript、JavaScript 包都以独立进程运行。
 
 mod budget;
+mod dependency;
 mod disk;
 mod env;
 mod filter;
@@ -417,6 +418,7 @@ pub struct PluginHost {
     collection_scope: CollectionScope,
     trust_storage: TrustStorage,
     trust_job: Option<trust::Active>,
+    dependency_images: Vec<dependency::Identity>,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -486,6 +488,7 @@ impl PluginHost {
             collection_scope: CollectionScope::default(),
             trust_storage,
             trust_job: None,
+            dependency_images: Vec::new(),
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -530,6 +533,12 @@ impl PluginHost {
         host.seed_net_collector()?;
         host.seed_disk_collector()?;
         host.seed_builtin(trust::PLUGIN, trust::MANIFEST, trust::PROGRAM, "invalid trust manifest")?;
+        host.seed_builtin(
+            dependency::PLUGIN,
+            dependency::MANIFEST,
+            dependency::PROGRAM,
+            "invalid dependency manifest",
+        )?;
         Ok(host)
     }
 
@@ -537,6 +546,9 @@ impl PluginHost {
     pub fn set_collection_scope(&mut self, scope: CollectionScope) -> Result<(), PluginError> {
         scope.validate()?;
         self.cancel_trust_on_scope_change(&scope)?;
+        if !self.trust_storage.host_restricted || scope != self.collection_scope {
+            self.forget_dependencies()?;
+        }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
         Ok(())
@@ -743,6 +755,7 @@ impl PluginHost {
         }
         self.roundtrip(id, "pause")?;
         if id == trust::PLUGIN { self.trust_job = None; }
+        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -862,6 +875,7 @@ impl PluginHost {
         let live = self.live.remove(id).expect("running plugin");
         let code = Self::stop_live(live, "fault");
         if id == trust::PLUGIN { self.trust_job = None; }
+        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -966,6 +980,9 @@ impl PluginHost {
             self.drop_subscriptions(id);
         }
         self.audit(id, "revoke", "ok", permission.as_str())?;
+        if permission == Permission::HistoryRead {
+            self.forget_dependencies()?;
+        }
         Ok(())
     }
 
@@ -1055,6 +1072,9 @@ impl PluginHost {
         }
         if provider == disk::PLUGIN {
             return self.disk_call(capability, payload);
+        }
+        if provider == dependency::PLUGIN {
+            return self.inspect_dependencies(id, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1422,6 +1442,7 @@ impl PluginHost {
         availability: &str,
     ) -> Result<(), PluginError> {
         if id == trust::PLUGIN { self.trust_job = None; }
+        if id == dependency::PLUGIN { self.dependency_images = Vec::new(); }
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1556,6 +1577,10 @@ impl PluginHost {
                         "runtime_missing",
                         "disk program is not beside the plugin runtime",
                     )
+                })?
+            } else if manifest.id.as_str() == dependency::PLUGIN {
+                collector_beside(&self.runtime, dependency::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "dependency program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
@@ -2114,7 +2139,7 @@ impl PluginHost {
         stem: &str,
         mismatch: &str,
     ) -> Result<(), PluginError> {
-        if collector_beside(&self.runtime, stem).is_none() || self.entry(id).is_ok() {
+        if self.entry(id).is_ok() || collector_beside(&self.runtime, stem).is_none() {
             return Ok(());
         }
         let manifest = Manifest::from_json(manifest_json).map_err(manifest_error)?;

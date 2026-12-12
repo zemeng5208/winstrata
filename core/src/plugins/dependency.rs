@@ -1,0 +1,194 @@
+//! 034 仅转发已经授权的程序路径。图的判断和采样由独立插件负责。
+//! 读取下一页仍要检查目录、插件权限、进程选择、工作区和密钥。
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde_json::json;
+use winstrata_protocols::Permission;
+
+use super::{PluginError, PluginHost};
+
+pub(super) const PLUGIN: &str = "strata.dependency";
+pub(super) const PROGRAM: &str = "winstrata-strata-dependency";
+pub(super) const MANIFEST: &str = include_str!("../../../plugins/strata-dependency/manifest.json");
+const INSPECT: &str = "dependency.inspect";
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Trace {
+        paths: Vec<PathBuf>,
+    },
+    Page {
+        paths: Vec<PathBuf>,
+        sample: String,
+        offset: usize,
+    },
+}
+
+fn invalid() -> PluginError {
+    PluginError::new("invalid_input", "expected distinct local program paths")
+}
+
+// 页游标绑定文件身份、大小与最后写入时间。只读属性，不解析或执行文件内容。
+// 身份只在宿主内存比较，不发送给插件，不进入结果、历史或日志。
+#[derive(PartialEq, Eq)]
+pub(super) struct Identity {
+    file: (u64, u128),
+    length: u64,
+    modified: std::time::SystemTime,
+}
+
+fn generation(targets: &[PathBuf]) -> Result<Vec<Identity>, PluginError> {
+    use std::fs::OpenOptions;
+    let mut identities = Vec::with_capacity(targets.len());
+    let mut options = OpenOptions::new();
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        };
+        options
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    for target in targets {
+        let file = options.open(target)?;
+        let meta = file.metadata()?;
+        if !meta.is_file() {
+            return Err(invalid());
+        }
+        identities.push(Identity {
+            file: crate::file_identity(&file)?.0,
+            length: meta.len(),
+            modified: meta.modified()?,
+        });
+    }
+    Ok(identities)
+}
+
+impl PluginHost {
+    pub(super) fn forget_dependencies(&mut self) -> Result<(), PluginError> {
+        if !self.dependency_images.is_empty() && self.live.contains_key(PLUGIN) {
+            self.invoke_raw(PLUGIN, INSPECT, r#"{"op":"forget"}"#)?;
+        }
+        self.dependency_images = Vec::new();
+        Ok(())
+    }
+
+    pub(super) fn inspect_dependencies(
+        &mut self,
+        caller: &str,
+        payload: &str,
+    ) -> Result<String, PluginError> {
+        let result = self.authorized_dependencies(caller, payload);
+        if let Err(e) = &result
+            && matches!(
+                e.code(),
+                "locked" | "permission_denied" | "changed_during_inspection"
+            )
+        {
+            self.forget_dependencies()?;
+        }
+        result
+    }
+
+    fn authorized_dependencies(
+        &mut self,
+        caller: &str,
+        payload: &str,
+    ) -> Result<String, PluginError> {
+        self.require_grant(caller, Permission::HistoryRead)?;
+        self.require_grant(PLUGIN, Permission::HistoryRead)?;
+        if [caller, PLUGIN]
+            .iter()
+            .any(|id| self.live.get(*id).is_some_and(|p| p.paused))
+        {
+            return Err(PluginError::new(
+                "paused",
+                "dependency inspection is paused",
+            ));
+        }
+        if payload.len() > 1024 {
+            return Err(invalid());
+        }
+        let request: Request = serde_json::from_str(payload).map_err(|_| invalid())?;
+        let (paths, mut frame) = match request {
+            Request::Trace { paths } => (paths, json!({"op":"trace"})),
+            Request::Page {
+                paths,
+                sample,
+                offset,
+            } => (paths, json!({"op":"page","sample":sample,"offset":offset})),
+        };
+        if paths.is_empty() || paths.len() > 8 {
+            return Err(invalid());
+        }
+        self.trust_unlocked()?;
+        let scope = self.trust_scope()?;
+        let mut targets = Vec::new();
+        let mut parents = Vec::new();
+        for path in paths {
+            let (canonical, parent) = self.inspection_path(INSPECT, &scope, &path)?;
+            let target = crate::drive_path(&canonical);
+            let name = target
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(invalid)?;
+            if !scope.admits_process(name, target.to_str())
+                || self.trust_storage.host_restricted
+                    && !self.collection_scope.admits_process(name, target.to_str())
+            {
+                return Err(PluginError::new(
+                    "permission_denied",
+                    "program outside process scope",
+                ));
+            }
+            if targets.contains(&target) {
+                return Err(invalid());
+            }
+            targets.push(target);
+            parents.push(parent);
+        }
+        // 文件类型受限时不读取任何额外同目录文件的元数据。
+        let siblings = scope.file_types.is_empty()
+            && (!self.trust_storage.host_restricted || self.collection_scope.file_types.is_empty());
+        let stamp = generation(&targets)?;
+        if self.dependency_images != stamp {
+            self.forget_dependencies()?;
+        }
+        if frame["op"] == "page" && self.dependency_images.is_empty() {
+            return Err(PluginError::new("missing", "no matching dependency sample"));
+        }
+        frame["selection"] = json!({"paths": targets, "caller": caller, "siblings": siblings});
+        let body = frame.to_string();
+        if body.len() > 1024 {
+            return Err(invalid());
+        }
+        // 先记录当前身份，让采样后的锁定、范围变化或失败也能清理子进程缓存。
+        self.dependency_images = stamp;
+        let result = self.invoke_raw(PLUGIN, INSPECT, &body)?;
+        self.trust_unlocked()?;
+        if self.trust_scope()? != scope {
+            return Err(PluginError::new(
+                "permission_denied",
+                "scope changed during observation",
+            ));
+        }
+        if generation(&targets).as_ref().ok() != Some(&self.dependency_images) {
+            return Err(PluginError::new(
+                "changed_during_inspection",
+                "selected image changed",
+            ));
+        }
+        Ok(result)
+    }
+}

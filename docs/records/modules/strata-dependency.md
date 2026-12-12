@@ -1,0 +1,54 @@
+# StrataDependency engineering record
+
+[简体中文](../../zh-CN/records/modules/strata-dependency.md) · [Global errors](../ERRORS.md) · [Architecture](../../architecture/DEPENDENCY.md) · [OI-066](../OPEN_ITEMS.md#oi-066)
+
+Run `cargo test --locked -p winstrata-strata-dependency` with the repository toolchain. In two private directories the test compiles, starts and waits for two separate programs linked to private copies of a library with the same name. Verify PIDs, start times, separate local files, common runtime use, complete pagination and redacted paths. After both exit remove one test library. The old association must distinguish the missing file from the untouched one. Other tests cover authorization, lock, pause, revocation and replacement.
+
+## Linux release measurements
+
+Eight starts per program, Debian x64. Compare main `ad4a14f` with 16 available plugins to draft 034 with 17. All are disabled during desktop tests. Column pairs show the desktop peak RSS through the first state and CPU across the whole launch, including 20 refreshes. Each launch wrote one startup record, each refresh interval wrote zero bytes and the desktop had no child at the first workspace state. This excludes an external browser. After first launch median desktop peak rose 84 KiB and median refresh time rose from 0.82 to 0.93 ms.
+
+Separately, the real host enabled the release collector eight times. For each start it traced twelve live instances of one linked program 32 times, including all pages. One program remained one library user throughout. Plugin CPU uses 100 ticks per second. Every 500 ms pause added zero measured ticks. The plugin wrote zero physical bytes during sampling and exited after disable. Median peak was 1,818 KiB. Results are local observations without Windows client or long-duration coverage.
+
+| Run | Main KiB | 034 KiB | Main CPU ms | 034 CPU ms | Plugin start KiB | Plugin peak KiB | Plugin CPU ticks | Median trace µs |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 4016 | 4080 | 28.37 | 30.47 | 1456 | 1848 | 14 | 5541 |
+| 2 | 4716 | 4796 | 10.21 | 19.35 | 1460 | 1804 | 13 | 5447 |
+| 3 | 4716 | 4856 | 14.13 | 11.14 | 1468 | 1796 | 14 | 5589 |
+| 4 | 4740 | 4812 | 14.82 | 15.38 | 1492 | 1820 | 15 | 5694 |
+| 5 | 4716 | 4808 | 11.48 | 14.64 | 1468 | 1816 | 14 | 5993 |
+| 6 | 4724 | 4844 | 12.74 | 11.16 | 1460 | 1804 | 13 | 5588 |
+| 7 | 4740 | 4700 | 15.09 | 13.57 | 1516 | 1844 | 13 | 5466 |
+| 8 | 4740 | 4696 | 17.54 | 18.42 | 1460 | 1856 | 15 | 6003 |
+
+<a id="err-080"></a>
+
+## ERR-080
+
+- Error ID: ERR-080
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034)
+- Environment: Debian 13 x64 · Rust 1.100.0
+- Reproduction method: Trace one local image, rename it and copy an identical executable back before requesting a page.
+- Evidence: The first replacement regression returned the old page instead of missing.
+- Root cause: The cursor checked the path without checking the file identity.
+- Impact: Old associations could be applied to a different executable.
+- Fix plan: Compare file ID, volume, size and modification time in host memory. Discard the previous selection on mismatch.
+- Retest result: The failing case now passes in debug and release with a fresh trace after rejection.
+- Current state: Fixed and retested locally
+
+<a id="err-081"></a>
+
+## ERR-081
+
+- Error ID: ERR-081
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034)
+- Environment: Debian 13 x64 · Rust 1.100.0
+- Reproduction method: Build all native programs and run the runtime lifecycle suite.
+- Evidence: The inventory test failed at lifecycle.rs line 170 with the seventeenth implementation present.
+- Root cause: The manual chain of availability assertions predated the dependency program.
+- Impact: A correct disabled built-in failed the workspace gate.
+- Fix plan: Use one table for native programs. Check all 25 identities for disabled status, availability and retention. Check each absent implementation refuses enable.
+- Retest result: All five lifecycle tests passed. The full local rerun left only the five previously documented environment failures.
+- Current state: Fixed and retested locally

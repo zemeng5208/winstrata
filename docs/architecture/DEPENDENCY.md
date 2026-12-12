@@ -1,0 +1,32 @@
+# StrataDependency
+
+[简体中文](../zh-CN/architecture/DEPENDENCY.md) · [Plugin host](PLUGINS.md) · [034 tests](../records/STATUS.md#pr-034) · [OI-066](../records/OPEN_ITEMS.md#oi-066)
+
+## What a result means
+
+Select one or more local executables and opt into their process activity. Enable the installed plugin through the host. A trace takes one snapshot on demand. It never starts the selected programs. Run the programs normally and request a second trace after they close to compare local library files. The official desktop inventory lists availability. The graph is currently consumed through the host.
+
+| Evidence | Interpretation |
+|---|---|
+| Image | The zero-based application index follows the requested path order. Zero observed instances means no matching image was visible at the sample time. A matching name alone cannot identify a process. |
+| Process | A sample-local ID binds an exact image path to a PID and observed start time. A missing start time makes the record partial. |
+| Module | Each distinct reported path gets an ID. The reply exposes its leaf name, process IDs within the graph and distinct application indices. Two programs using the same path count as shared. Twelve instances of one program still count as one user of the module. |
+| Collision and runtime hint | Equal names at different paths are a possible conflict. Names suggest a runtime family. Neither proves incompatibility, publisher, version or installation ownership. Consult [StrataTrust](TRUST.md) separately for file evidence. |
+| Service or driver | A same-snapshot PID links a service to a process. A separate Windows SCM sample links an exact configured binary to an image, including stopped services and driver entries. Its state and timestamp are independent. Neither implies exclusive ownership. |
+| Prior mapping | With an unchanged selection and unrestricted file types, the next trace checks metadata only for previously loaded direct siblings of the image. Only file-not-found yields `missing`. Denial, links and non-files yield `unknown`. A present file absent from the selected processes may be a remnant. Other users and other software can still need it. There is no deletion operation. |
+
+No executable is parsed or loaded by the collector. Dependencies never seen at runtime, static imports, version compatibility, installation provenance and system-wide removal safety cannot be inferred. Plan 035 covers software sessions. The current comparison is in memory and covers one preceding sample.
+
+## Host contract
+
+Use the existing `PluginHost::call` capability `dependency.inspect`. The native `strata.dependency` program is disabled by default. Both caller and provider must be running with `history.read`. A different caller must also hold `plugin.call`. The host checks the unlocked workspace, selected roots, file types, process selection and any tighter live scope before each call. Each selected path must be an existing regular local file. The host reuses the [033 inspection boundary](TRUST.md) and checks file identity, length and modification time before and after the reply. It never forwards the identity fields. The collector receives the actual caller from the host.
+
+1. Send `{"op":"trace","paths":[...]}` with one to eight distinct absolute paths. The payload, including the host's private context on the forwarded request, must fit 1,024 UTF-8 bytes.
+2. Read `rows`, `sample`, `sampledNs`, `source`, `services`, `partial`, `total` and `next`. Times and the opaque sample token are strings. Each reply fits 1,024 bytes. When `next` is not null, send `{"op":"page","paths":[...],"sample":"…","offset":N}` using the same ordered paths and that offset. A page never triggers a new system sample.
+3. A new trace replaces the cursor. Pause, disable, a detected scope change, lost authorization or a detected image replacement invalidate the cached selection. Reauthorize and start a new trace after `missing`. A locked vault rejects requests. No graph history is written to disk.
+
+## Limits and platform coverage
+
+Reuse [kernel process samples](SERVICE-KERNEL.md) with at most 64 modules per process. Keep up to 64 matching processes, 256 unique module paths, 256 local associations and 512 rows. Names over 160 bytes and oversized rows are omitted with the partial flag. Consult both the partial flag and the service coverage field before drawing conclusions. Paths are compared exactly on Linux and with local drive prefix normalization and ASCII case folding on Windows. Path aliases and non-ASCII case variants can remain distinct.
+
+Linux reuses the cgroup mapping from procfs for active service units. It cannot derive configured driver paths. Windows releases the process snapshot before reading service and driver configuration with [StrataServices](SERVICES.md). Ambiguous unquoted paths are skipped. No elevated helper, service registration, driver load, persistence, network request or background polling is involved.

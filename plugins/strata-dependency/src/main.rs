@@ -1,0 +1,175 @@
+//! 仅按显式请求采样。进程只保留最近一次查询，暂停后清空。
+mod graph;
+
+use std::fs;
+use std::io::{self, BufReader, Write};
+use std::path::PathBuf;
+
+use graph::Graph;
+use serde::Deserialize;
+use winstrata_protocols::{Manifest, PluginFrame, Startup, read_plugin_frame, write_plugin_frame};
+
+const MANIFEST: &str = include_str!("../manifest.json");
+
+#[derive(Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    caller: String,
+    paths: Vec<PathBuf>,
+    siblings: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Trace {
+        selection: Selection,
+    },
+    Page {
+        selection: Selection,
+        sample: String,
+        offset: usize,
+    },
+    Forget,
+}
+
+#[derive(Default)]
+struct Session {
+    paused: bool,
+    cache: Option<(Selection, Graph)>,
+    sequence: u64,
+}
+
+impl Session {
+    fn cancel(&mut self) {
+        self.cache = None;
+    }
+
+    fn dispatch(&mut self, payload: &str) -> Result<String, &'static str> {
+        let request: Request = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
+        match request {
+            Request::Forget => {
+                self.cancel();
+                Ok("cleared".into())
+            }
+            _ if self.paused => Err("paused"),
+            Request::Trace { selection } => {
+                let mut old = self.cache.take();
+                if let Some((_, graph)) = old.as_mut() {
+                    graph.release_pages();
+                }
+                if selection.paths.is_empty()
+                    || selection.paths.len() > 8
+                    || selection.paths.iter().any(|p| !p.is_absolute())
+                {
+                    return Err("invalid_input");
+                }
+                let previous = old
+                    .as_ref()
+                    .filter(|(s, _)| *s == selection)
+                    .map(|(_, g)| g);
+                self.sequence = self.sequence.checked_add(1).ok_or("unavailable")?;
+                let graph = Graph::capture(&selection, previous, self.sequence)?;
+                let page = graph.page(0)?;
+                self.cache = Some((selection, graph));
+                Ok(page)
+            }
+            Request::Page {
+                selection,
+                sample,
+                offset,
+            } => {
+                let (_, graph) = self
+                    .cache
+                    .as_ref()
+                    .filter(|(s, g)| *s == selection && g.sample == sample)
+                    .ok_or("missing")?;
+                graph.page(offset)
+            }
+        }
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let mut manifest_path = None;
+    let mut state = None;
+    while let Some(arg) = args.next() {
+        let value = args
+            .next()
+            .map(PathBuf::from)
+            .ok_or_else(|| io::Error::other("missing argument"))?;
+        if arg == "--manifest" {
+            manifest_path = Some(value);
+        } else if arg == "--state" {
+            state = Some(value);
+        } else {
+            return Err(io::Error::other("unknown argument"));
+        }
+    }
+    let path = manifest_path
+        .filter(|p| p.is_absolute() && p.file_name().is_some_and(|n| n == "manifest.json"))
+        .ok_or_else(|| io::Error::other("invalid manifest path"))?;
+    if !state.is_some_and(|p| p.is_absolute() && p.is_dir())
+        || fs::read_to_string(&path)? != MANIFEST
+    {
+        return Err(io::Error::other("invalid plugin package"));
+    }
+    match fs::read_to_string(path.with_file_name("startup.json")) {
+        Ok(text) if !Startup::from_json(&text).is_ok_and(|s| s.ready) => {
+            return Err(io::Error::other("startup declined"));
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let manifest = Manifest::from_json(MANIFEST).map_err(io::Error::other)?;
+    let mut input = BufReader::new(io::stdin().lock());
+    let mut output = io::stdout().lock();
+    let mut session = Session::default();
+    loop {
+        let request =
+            PluginFrame::from_json(&read_plugin_frame(&mut input)?).map_err(io::Error::other)?;
+        let mut exit = None;
+        let result = match request.op.as_str() {
+            "ping" => Ok(if session.paused { "paused" } else { "running" }.to_owned()),
+            "pause" => {
+                session.paused = true;
+                session.cancel();
+                Ok("paused".into())
+            }
+            "resume" => {
+                session.paused = false;
+                Ok("running".into())
+            }
+            "stop" | "disable" | "fault" => {
+                // 退出由宿主等待进程句柄；阻塞中的系统文件调用随进程终止。
+                exit = Some(if request.op == "fault" { 7 } else { 0 });
+                Ok("stopped".into())
+            }
+            "invoke" if request.capability.as_deref() == Some("dependency.inspect") => {
+                session.dispatch(request.payload.as_deref().unwrap_or(""))
+            }
+            _ => Err("rejected"),
+        };
+        let mut reply = PluginFrame::request("result");
+        reply.pid = Some(std::process::id());
+        reply.plugin_version = Some(manifest.plugin_version);
+        reply.phase = Some(if session.paused { "paused" } else { "running" }.into());
+        reply.ok = Some(result.is_ok());
+        let (code, detail) = match result {
+            Ok(text) => ("ok", text),
+            Err(code) => (code, code.to_owned()),
+        };
+        reply.code = Some(code.into());
+        reply.detail = Some(detail);
+        write_plugin_frame(&mut output, &reply.to_json().map_err(io::Error::other)?)?;
+        output.flush()?;
+        if let Some(code) = exit {
+            // 由宿主确认进程退出。同步系统调用也随进程终止，系统回收所有文件句柄。
+            if code != 0 {
+                std::process::exit(code);
+            }
+            return Ok(());
+        }
+    }
+}

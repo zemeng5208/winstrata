@@ -75,7 +75,7 @@ impl PluginHost {
         Ok(())
     }
 
-    fn trust_scope(&mut self) -> Result<crate::CollectionScope, PluginError> {
+    pub(super) fn trust_scope(&mut self) -> Result<crate::CollectionScope, PluginError> {
         let storage = &self.trust_storage;
         let config = crate::storage::Config::load(&storage.user, &self.user)?;
         if config.workspace_id() != storage.workspace {
@@ -89,17 +89,20 @@ impl PluginHost {
             .saved_scope
             .as_ref()
             .is_some_and(|old| old != &saved)
-            && self.trust_job.is_some()
         {
-            self.invoke_raw(PLUGIN, "trust.inspect", r#"{"op":"cancel"}"#)?;
-            self.trust_job = None;
+            self.forget_dependencies()?;
+            if self.trust_job.is_some() {
+                self.invoke_raw(PLUGIN, "trust.inspect", r#"{"op":"cancel"}"#)?;
+                self.trust_job = None;
+            }
         }
         self.trust_storage.saved_scope = Some(saved.clone());
         Ok(saved)
     }
 
-    fn trust_path(
+    pub(super) fn inspection_path(
         &self,
+        event: &str,
         scope: &crate::CollectionScope,
         path: &Path,
     ) -> Result<(PathBuf, Anchor), PluginError> {
@@ -184,13 +187,13 @@ impl PluginHost {
         let user = fs::canonicalize(self.trust_storage.user.io_path()).map_err(file_error)?;
         let locator = fs::canonicalize(&self.trust_storage.locator).map_err(file_error)?;
         let own = target.starts_with(&user) || target.starts_with(&locator);
-        if !self.protect_observation(&json!({"event":"trust.inspect","kind":"ordinary","seq":0,"actor":if own {"self"}else{"other"}}).to_string())? {
+        if !self.protect_observation(&json!({"event":event,"kind":"ordinary","seq":0,"actor":if own {"self"}else{"other"}}).to_string())? {
             return Err(denied());
         }
         Ok((target, parent))
     }
 
-    fn trust_unlocked(&self) -> Result<(), PluginError> {
+    pub(super) fn trust_unlocked(&self) -> Result<(), PluginError> {
         let storage = &self.trust_storage;
         if crate::vault::exists(&storage.user)? {
             if !storage.seal.as_ref().is_some_and(|s| {
@@ -245,7 +248,7 @@ impl PluginHost {
             Request::Cancel { .. } => unreachable!(),
         };
         if matches!(request, Request::Inspect { .. }) {
-            let (target, _parent) = self.trust_path(&scope, path)?;
+            let (target, _parent) = self.inspection_path("trust.inspect", &scope, path)?;
             if self.trust_job.as_ref().is_some_and(|job| {
                 job.caller != caller && job.last_contact.elapsed() < Duration::from_secs(60)
             }) {

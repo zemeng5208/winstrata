@@ -1,0 +1,382 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
+use winstrata_core::{CollectionScope, Core, PluginError, PluginHost};
+const PLUGIN: &str = "strata.dependency";
+
+struct TestDir(PathBuf);
+impl TestDir {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("ws-dep-{}-{serial}", process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create test workspace: {e}"),
+            }
+        };
+        for dir in ["locator", "workspace", "chosen"] {
+            fs::create_dir(path.join(dir)).unwrap();
+        }
+        Self(path)
+    }
+    fn chosen(&self) -> PathBuf {
+        self.0.join("chosen")
+    }
+    fn host(&self) -> (Core, PluginHost) {
+        let mut core = Core::open_at(&self.0.join("locator"), None).unwrap();
+        core.choose_location(&self.0.join("workspace"), None, true)
+            .unwrap();
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(CollectionScope {
+            roots: vec![self.chosen()],
+            watch_processes: true,
+            ..Default::default()
+        })
+        .unwrap();
+        // 通过真实引导完成首次选择，之后才允许清空范围来撤销授权。
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        assert!(core.onboarding().unwrap().complete);
+        let mut host = core.open_plugins(&runtime()).unwrap();
+        let report = host.report(PLUGIN).unwrap();
+        assert!(!report.enabled);
+        assert_eq!(report.availability, "ready");
+        assert_eq!(host.enable(PLUGIN).unwrap().phase, "running");
+        (core, host)
+    }
+}
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn runtime() -> PathBuf {
+    let plugin = Path::new(env!("CARGO_BIN_EXE_winstrata-strata-dependency"));
+    let host = plugin.with_file_name(format!("winstrata-runtime{}", std::env::consts::EXE_SUFFIX));
+    // 单独构建本 crate 时以真实采集器定位安装目录；宿主仍通过标准 native 启动流程。
+    if host.is_file() {
+        host
+    } else {
+        plugin.to_owned()
+    }
+}
+
+fn call(host: &mut PluginHost, v: Value) -> Result<Value, PluginError> {
+    host.call(PLUGIN, "dependency.inspect", &v.to_string())
+        .map(|s| serde_json::from_str(&s).unwrap())
+}
+
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+
+struct Program(Child);
+impl Drop for Program {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
+}
+
+fn build(dir: &Path) -> (PathBuf, PathBuf) {
+    fs::create_dir(dir).unwrap();
+    let support = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support");
+    let library = dir.join(format!(
+        "{}ws_dependency_sample{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    ));
+    let program = dir.join(format!("observed{}", std::env::consts::EXE_SUFFIX));
+    let run = |source: &str, args: &[&str]| {
+        let out = Command::new("rustc")
+            .args(["--edition=2024", "-C", "prefer-dynamic", "-C", "rpath"])
+            .arg(support.join(source))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run(
+        "shared.rs",
+        &[
+            "--crate-type=dylib",
+            "--crate-name=ws_dependency_sample",
+            "--out-dir",
+            dir.to_str().unwrap(),
+        ],
+    );
+    run(
+        "program.rs",
+        &[
+            "--extern",
+            &format!("ws_dependency_sample={}", library.display()),
+            "-o",
+            program.to_str().unwrap(),
+        ],
+    );
+    assert!(library.is_file() && program.is_file());
+    (program, library)
+}
+
+fn launch(program: &Path) -> Program {
+    let mut child = Program(
+        Command::new(program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut pid = String::new();
+    BufReader::new(child.0.stdout.take().unwrap())
+        .read_line(&mut pid)
+        .unwrap();
+    assert_eq!(pid.trim(), child.0.id().to_string());
+    child
+}
+
+fn trace(paths: &[PathBuf]) -> Value {
+    json!({"op":"trace","paths":paths})
+}
+
+fn page(paths: &[PathBuf], result: &Value, offset: usize) -> Value {
+    json!({"op":"page","paths":paths,"sample":result["sample"],"offset":offset})
+}
+
+fn read_all(host: &mut PluginHost, paths: &[PathBuf]) -> Vec<Value> {
+    let first = call(host, trace(paths)).unwrap();
+    let mut reply = first.clone();
+    let mut rows = Vec::new();
+    loop {
+        assert_eq!(reply["sample"], first["sample"]);
+        assert!(reply.to_string().len() <= 1024);
+        for path in paths {
+            assert!(
+                !reply.to_string().contains(
+                    path.parent()
+                        .unwrap()
+                        .file_name()
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                )
+            );
+        }
+        rows.extend(reply["rows"].as_array().unwrap().iter().cloned());
+        let Some(next) = reply["next"].as_u64() else {
+            break;
+        };
+        assert_eq!(next as usize, rows.len());
+        assert!(next > 0 && next < 512);
+        reply = call(host, page(paths, &first, rows.len())).unwrap();
+    }
+    assert_eq!(first["total"], rows.len());
+    rows
+}
+
+#[test]
+fn real_programs_keep_distinct_private_libraries_and_share_the_platform_runtime() {
+    let temp = TestDir::new();
+    let (first, lib1) = build(&temp.chosen().join("private-one"));
+    let (second, lib2) = build(&temp.chosen().join("private-two"));
+    let paths = [first, second];
+    let a = launch(&paths[0]);
+    let b = launch(&paths[1]);
+    let (_core, mut host) = temp.host();
+    let rows = read_all(&mut host, &paths);
+    let library_name = lib1.file_name().unwrap().to_str().unwrap();
+    let private: Vec<_> = rows
+        .iter()
+        .filter(|r| r["kind"] == "module" && r["name"] == library_name)
+        .collect();
+    assert_eq!(private.len(), 2, "{rows:?}");
+    assert_ne!(private[0]["id"], private[1]["id"]);
+    assert!(private.iter().all(|r| r["shared"] == false
+        && r["nameCollision"] == true
+        && r["localFile"] == "present"));
+    assert!(
+        rows.iter()
+            .any(|r| r["kind"] == "module" && r["shared"] == true && r["runtimeHint"].is_string())
+    );
+    for (app, process) in [&a, &b].into_iter().enumerate() {
+        let owner = rows
+            .iter()
+            .find(|r| r["kind"] == "process" && r["pid"] == process.0.id())
+            .unwrap();
+        assert_eq!(owner["app"], app);
+        assert!(owner["startedNs"].is_string());
+        let lib = private.iter().find(|r| r["users"] == json!([app])).unwrap();
+        assert_eq!(lib["processes"], json!([owner["id"]]));
+        assert!(
+            rows.iter()
+                .any(|r| r["kind"] == "image" && r["app"] == app && r["nameCollision"] == true)
+        );
+    }
+    drop(a);
+    drop(b);
+    fs::remove_file(lib1).unwrap();
+    let after = read_all(&mut host, &paths);
+    assert!(after.iter().any(|r| r["kind"] == "prior_mapping"
+        && r["app"] == 0
+        && r["localFile"] == "missing"
+        && r["remnantCandidate"] == false));
+    assert!(after.iter().any(|r| r["kind"] == "prior_mapping"
+        && r["app"] == 1
+        && r["localFile"] == "present"
+        && r["stillObserved"] == false));
+    assert!(lib2.is_file());
+    host.disable(PLUGIN).unwrap();
+    assert!(!host.report(PLUGIN).unwrap().enabled);
+}
+
+#[test]
+fn scope_authorization_and_pages_are_bound_to_the_same_live_session() {
+    let temp = TestDir::new();
+    let path = temp.chosen().join("selected.bin");
+    let outside = temp.0.join("unselected.bin");
+    fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+    fs::write(&outside, b"not selected").unwrap();
+    let paths = [path.clone()];
+    let (mut core, mut host) = temp.host();
+    for invalid in [
+        json!({"op":"trace","paths":[]}),
+        trace(&[path.clone(), path.clone()]),
+        json!({"op":"trace","paths":paths,"caller":"strata.trust"}),
+        json!({"op":"forget"}),
+    ] {
+        assert_eq!(
+            call(&mut host, invalid).unwrap_err().code(),
+            "invalid_input"
+        );
+    }
+    assert_eq!(
+        call(&mut host, trace(&[outside])).unwrap_err().code(),
+        "permission_denied"
+    );
+    let scope = CollectionScope {
+        roots: vec![temp.chosen()],
+        watch_processes: true,
+        ..Default::default()
+    };
+    let narrow = CollectionScope {
+        processes: vec!["another.bin".into()],
+        ..scope.clone()
+    };
+    core.set_collection_scope(narrow.clone()).unwrap();
+    assert_eq!(
+        call(&mut host, trace(&paths)).unwrap_err().code(),
+        "permission_denied"
+    );
+    core.set_collection_scope(scope.clone()).unwrap();
+    let first = call(&mut host, trace(&paths)).unwrap();
+    assert_eq!(first["rows"][0]["observed"], 0);
+    let old = page(&paths, &first, 0);
+    assert_eq!(
+        call(&mut host, page(&paths, &first, 999))
+            .unwrap_err()
+            .code(),
+        "invalid_input"
+    );
+    let fresh = call(&mut host, trace(&paths)).unwrap();
+    assert_ne!(first["sample"], fresh["sample"]);
+    assert_eq!(call(&mut host, old).unwrap_err().code(), "missing");
+    let cursor = page(&paths, &fresh, 0);
+    host.pause(PLUGIN).unwrap();
+    assert_eq!(call(&mut host, trace(&paths)).unwrap_err().code(), "paused");
+    host.resume(PLUGIN).unwrap();
+    assert_eq!(call(&mut host, cursor).unwrap_err().code(), "missing");
+    let active = call(&mut host, trace(&paths)).unwrap();
+    host.revoke(PLUGIN, "history.read").unwrap();
+    assert_eq!(
+        call(&mut host, trace(&paths)).unwrap_err().code(),
+        "permission_denied"
+    );
+    host.grant(PLUGIN, "history.read").unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &active, 0))
+            .unwrap_err()
+            .code(),
+        "missing"
+    );
+    let active = call(&mut host, trace(&paths)).unwrap();
+    core.set_collection_scope(narrow.clone()).unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &active, 0))
+            .unwrap_err()
+            .code(),
+        "permission_denied"
+    );
+    core.set_collection_scope(scope.clone()).unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &active, 0))
+            .unwrap_err()
+            .code(),
+        "missing"
+    );
+    host.set_collection_scope(narrow).unwrap();
+    assert_eq!(
+        call(&mut host, trace(&paths)).unwrap_err().code(),
+        "permission_denied"
+    );
+    host.set_collection_scope(scope).unwrap();
+    assert!(call(&mut host, trace(&paths)).is_ok());
+}
+
+#[test]
+fn encryption_lock_prevents_page_reuse() {
+    let temp = TestDir::new();
+    let path = temp.chosen().join("program");
+    fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+    let paths = [path];
+    let (mut core, mut old) = temp.host();
+    let password = "dependency-test-password";
+    core.enable_encryption(password, 0).unwrap();
+    assert_eq!(call(&mut old, trace(&paths)).unwrap_err().code(), "locked");
+    drop(old);
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    host.start(PLUGIN).unwrap();
+    let sample = call(&mut host, trace(&paths)).unwrap();
+    core.lock().unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &sample, 0))
+            .unwrap_err()
+            .code(),
+        "locked"
+    );
+    core.unlock(password).unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &sample, 0))
+            .unwrap_err()
+            .code(),
+        "missing"
+    );
+    assert!(call(&mut host, trace(&paths)).is_ok());
+}
+
+#[test]
+fn replacing_a_selected_image_invalidates_its_cached_page() {
+    let temp = TestDir::new();
+    let selected = temp.chosen().join("selected.bin");
+    fs::copy(std::env::current_exe().unwrap(), &selected).unwrap();
+    let paths = [selected.clone()];
+    let (_core, mut host) = temp.host();
+    let first = call(&mut host, trace(&paths)).unwrap();
+    fs::rename(&selected, temp.chosen().join("old.bin")).unwrap();
+    fs::copy(std::env::current_exe().unwrap(), &selected).unwrap();
+    assert_eq!(
+        call(&mut host, page(&paths, &first, 0)).unwrap_err().code(),
+        "missing"
+    );
+    assert!(call(&mut host, trace(&paths)).is_ok());
+}

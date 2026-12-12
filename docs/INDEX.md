@@ -29,6 +29,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Network plugin](architecture/NET.md)
 - [Disk plugin](architecture/DISK.md)
 - [StrataTrust file inspection](architecture/TRUST.md)
+- [StrataDependency graph](architecture/DEPENDENCY.md) · [Test and error record](records/modules/strata-dependency.md)
 - [StrataTrust verification and errors](records/modules/strata-trust.md)
 - [Extensions, MCP and rescue](architecture/EXTENSIONS.md)
 - [Native plugin contracts and lifecycle](architecture/PLUGINS.md)
