@@ -594,3 +594,59 @@ fn encryption_rejects_a_store_that_already_has_records() {
         TOKEN
     ));
 }
+
+#[test]
+fn rotation_resumes_on_reopen_after_process_exit() {
+    const CHILD:&str="WINSTRATA_ROTATION_TEST_LOCATOR";
+    if let Some(locator)=std::env::var_os(CHILD) {
+        let mut core=Core::open_at(Path::new(&locator),None).unwrap();
+        core.unlock(PASSWORD).unwrap();
+        let store=core.open_hybrid().unwrap();
+        super::hybrid::interrupted_image(&store,PASSWORD,&std::env::var("WINSTRATA_ROTATION_CUT").unwrap()).unwrap();
+        // 强制进程退出，跳过会话与工作区析构。
+        std::process::exit(91);
+    }
+    for point in ["draft","partial","published","corrupt"] {
+        let temp=Scratch::new();
+        let (mut core,root,locator)=workspace(&temp);
+        core.enable_encryption(PASSWORD,0).unwrap();
+        let user=root.join(core.current_user());
+        let mut store=core.open_hybrid().unwrap();
+        core.commit_hybrid(&mut store,sample_batch(TOKEN,1)).unwrap();
+        let vault=user.join("vault.wsv");
+        let old=fs::read(&vault).unwrap();
+        let before=segment_image(&store);
+        let wrong=core.rotate_keys(&mut store,"wrong-password").unwrap_err();
+        assert!(vault::is_password_error(&wrong));
+        assert_eq!(segment_image(&store),before);
+        drop(store);
+        drop(core);
+        let status=std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact","protect_tests::rotation_resumes_on_reopen_after_process_exit"])
+            .env(CHILD,&locator).env("WINSTRATA_ROTATION_CUT",point).status().unwrap();
+        assert_eq!(status.code(),Some(91));
+        let staging=user.join(super::hybrid::REKEY_STAGE);
+        assert!(staging.is_dir());
+        assert!(!tree_contains(&staging,TOKEN));
+        assert!(!tree_contains(&staging,PASSWORD));
+        let mut core=Core::open_at(&locator,None).unwrap();
+        if point=="corrupt" {
+            let damaged=staging.join("7-0.part");
+            let saved=fs::read(&damaged).unwrap();
+            fs::write(&damaged,b"damaged").unwrap();
+            assert_eq!(core.unlock(PASSWORD).unwrap_err().kind(),ErrorKind::InvalidData);
+            assert!(staging.join("commit").is_file());
+            assert_eq!(fs::read(&vault).unwrap(),old);
+            fs::write(&damaged,saved).unwrap();
+        }
+        core.unlock(PASSWORD).unwrap();
+        let mut reopened=core.open_hybrid().unwrap();
+        assert_eq!(reopened.commits(),1);
+        assert_eq!(reopened.get_object(&id("obj-1")).unwrap().unwrap().body["token"],TOKEN);
+        assert_eq!(reopened.metrics(&id("cpu.percent"),0,20).unwrap()[0].value,5);
+        assert_eq!(fs::read(&vault).unwrap()==old,point=="draft");
+        assert!(!staging.exists());
+        core.rotate_keys(&mut reopened,PASSWORD).unwrap();
+        assert_eq!(core.open_hybrid().unwrap().commits(),1);
+    }
+}

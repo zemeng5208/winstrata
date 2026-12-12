@@ -69,6 +69,7 @@ pub(crate) fn writer_lock(user: &Anchor) -> io::Result<Writer> {
     loop {
         match file.try_lock().map_err(io::Error::from) {
             Ok(()) => {
+                super::rekey::resume(user)?;
                 return Ok(Writer {
                     _file: file,
                     _turn: turn,
