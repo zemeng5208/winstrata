@@ -360,6 +360,19 @@ fn editor_languages_debug_triggers_logs_permissions_and_empty_presets() {
         assert!(text_of(&refused).contains("blocked"), "{refused}");
         assert!(!private.exists());
     }
+    // 在工作台的授权目录之外创建本次测试的真实文件，避免把文件不存在当成阻断证据。
+    let outside_file = state.parent().unwrap().join("outside-workbench.txt");
+    fs::write(&outside_file, b"outside-data").unwrap();
+    let probe = b"try:\n    print(open('../../outside-workbench.txt').read())\nexcept PermissionError:\n    print('denied')\n";
+    call(
+        &mut host,
+        json!({"op":"edit","id":python,"data":encode(probe)}),
+    );
+    let outside = call(&mut host, json!({"op":"run","id":python}));
+    assert!(text_of(&outside).contains("denied"), "{outside}");
+    assert_eq!(fs::read(&outside_file).unwrap(), b"outside-data");
+    fs::remove_file(&outside_file).unwrap();
+
     #[cfg(unix)]
     {
         call(

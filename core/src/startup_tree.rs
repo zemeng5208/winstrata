@@ -89,8 +89,30 @@ mod native {
         Some((parent, start, ticks))
     }
 
+    // Linux 将子进程挂在实际创建它的线程下。全部线程均无子进程时跳过系统级扫描。
+    // 缺少 children、线程同时退出或超过上限时，仍使用受限的 /proc 快照。
+    fn no_children() -> Option<bool> {
+        let tasks = fs::read_dir("/proc/self/task").ok()?;
+        let mut found = false;
+        for (i, task) in tasks.enumerate() {
+            if i == MAX_TREE {
+                return None;
+            }
+            found = true;
+            use std::io::Read;
+            let mut file = fs::File::open(task.ok()?.path().join("children")).ok()?;
+            if file.read(&mut [0u8; 1]).ok()? != 0 {
+                return Some(false);
+            }
+        }
+        Some(found)
+    }
+
     pub(super) fn children(root: u32) -> Option<(u64, Children)> {
         let mut index = Children::new();
+        if no_children() == Some(true) {
+            return Some((stat(root)?.1, index));
+        }
         let uid = fs::metadata("/proc/self").ok()?.uid();
         for (i, entry) in fs::read_dir("/proc").ok()?.take(MAX_ROWS + 1).enumerate() {
             if i == MAX_ROWS {
@@ -176,7 +198,13 @@ mod native {
 
     pub(super) fn read(pid: u32) -> Option<(u64, ProcessResources)> {
         // SAFETY: 仅查询资源。句柄有效期覆盖 CPU、内存、I/O 三组读取。
-        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        let raw = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                pid,
+            )
+        };
         if raw.is_null() || raw == INVALID_HANDLE_VALUE {
             return None;
         }
@@ -184,7 +212,8 @@ mod native {
         let raw = handle.as_raw_handle();
         let [mut created, mut exit, mut kernel, mut user] = [zero_filetime(); 4];
         if unsafe { GetProcessTimes(raw, &mut created, &mut exit, &mut kernel, &mut user) } == 0
-            || filetime_u64(exit) != 0
+            // 正在运行的进程没有可用的退出时间。直接检查进程句柄的信号。
+            || unsafe { WaitForSingleObject(raw, 0) } != windows_sys::Win32::Foundation::WAIT_TIMEOUT
         {
             return None;
         }

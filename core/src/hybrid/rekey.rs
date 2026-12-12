@@ -161,7 +161,8 @@ pub(super) fn prepare(
 pub(super) fn commit(user: &Anchor) -> io::Result<()> {
     let stage = user.child(STAGE.as_ref(), false, true)?;
     let draft = stage.io_path().join("draft");
-    files::replace_file(&draft, &stage.io_path().join("commit"))?;
+    let committed = stage.io_path().join("commit");
+    files::replace_file(&draft, &committed)?;
     sync_dir(&stage)
 }
 
@@ -195,7 +196,7 @@ pub(super) fn resume(user: &Anchor) -> io::Result<()> {
             let dirs = data_dirs(user, false)?;
             let mut previous = None;
             let mut moves = Vec::new();
-            let rows = plan[4..].chunks_exact(ENTRY);
+            let rows = plan[4..].as_chunks::<ENTRY>().0.iter();
             let count = rows.len();
             for (n, row) in rows.enumerate() {
                 let item = Item(
@@ -221,7 +222,8 @@ pub(super) fn resume(user: &Anchor) -> io::Result<()> {
                 }
             }
             for item in moves {
-                files::replace_file(&item.staged(&stage), &item.path(user, &dirs)?)?;
+                let source = item.staged(&stage);
+                files::replace_file(&source, &item.path(user, &dirs)?)?;
             }
             for dir in &dirs {
                 sync_dir(dir)?;
@@ -306,9 +308,10 @@ pub(crate) fn interrupted_image(store: &Hybrid, password: &str, point: &str) -> 
     commit(&store.user)?;
     let stage = store.user.child(STAGE.as_ref(), false, true)?;
     let bytes = read(&stage.io_path().join("commit"))?;
-    for row in bytes[4..bytes.len() - 32].chunks_exact(ENTRY) {
+    for row in bytes[4..bytes.len() - 32].as_chunks::<ENTRY>().0 {
         let item = Item(row[0], u32::from_le_bytes(row[1..5].try_into().unwrap()));
-        files::replace_file(&item.staged(&stage), &item.path(&store.user, &store.dirs)?)?;
+        let source = item.staged(&stage);
+        files::replace_file(&source, &item.path(&store.user, &store.dirs)?)?;
         if point == "partial" || point == "corrupt" {
             break;
         }
