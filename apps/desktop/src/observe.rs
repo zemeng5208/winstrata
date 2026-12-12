@@ -32,12 +32,12 @@ pub fn observe_at(locator: &Path, endpoint: Option<&Endpoint>) -> Observation {
         return unavailable(&error.to_string());
     }
     match Core::open_at(locator, None) {
-        Ok(mut core) => describe(&mut core, endpoint),
+        Ok(mut core) => describe(&mut core, endpoint, &mut None),
         Err(error) => unavailable(&error.to_string()),
     }
 }
 
-pub(crate) fn describe(core: &mut Core, endpoint: Option<&Endpoint>) -> Observation {
+pub(crate) fn describe(core: &mut Core, endpoint: Option<&Endpoint>, server: &mut Option<u32>) -> Observation {
     let mut observation = core_view(core);
     observation.privilege = match current_privilege() {
         Ok(Privilege::WindowsElevated) => "windows_elevated".to_owned(),
@@ -46,18 +46,23 @@ pub(crate) fn describe(core: &mut Core, endpoint: Option<&Endpoint>) -> Observat
         Err(error) => format!("unavailable: {error}"),
     };
     observation.service = endpoint
-        .map(observe_service)
+        .map(|ep| service_status(ep,server))
         .unwrap_or_else(|| "not_configured".to_owned());
     observation
 }
 
 pub fn observe_service(endpoint: &Endpoint) -> String {
+    service_status(endpoint,&mut None)
+}
+
+fn service_status(endpoint:&Endpoint, server:&mut Option<u32>) -> String {
     let mut client = match GuiClient::connect(endpoint) {
         Ok(client) => client,
         Err(error) => return format!("unavailable: {error}"),
     };
     match client.status() {
         Ok(snapshot) => {
+            *server=client.server_pid();
             let drivers = snapshot
                 .drivers
                 .iter()

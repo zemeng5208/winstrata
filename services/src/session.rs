@@ -346,6 +346,11 @@ pub struct GuiClient {
 }
 
 impl GuiClient {
+    /// 仅读取已连接端点的系统进程号，不接受对端 JSON 声明的身份。
+    pub fn server_pid(&self) -> Option<u32> {
+        self.inner.stream.server_pid()
+    }
+
     pub fn connect(endpoint: &Endpoint) -> std::io::Result<Self> {
         Ok(Self {
             inner: Client::connect(endpoint, Role::Gui)?,

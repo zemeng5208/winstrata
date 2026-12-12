@@ -54,7 +54,7 @@ pub use process::{
     PROCESS_STARTED, PROCESS_UNRESOLVED, ProcessNode, ProcessTracker, THREAD_EXITED,
     THREAD_STARTED,
 };
-pub use resources::ProcessResources;
+pub use resources::{ProcessResources, StartupFootprint};
 pub use runtime::{
     Limits, MAX_ADMISSION_WAIT, MAX_QUEUE, MAX_SUBSCRIPTIONS, MAX_TASK_TIMEOUT, MAX_WORKERS,
     Runtime, RuntimeError,

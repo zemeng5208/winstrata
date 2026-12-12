@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "a4be3ebb5c1a0327e362de5aa4aaa780936280ceba0b1a9003b13e77f333d9dd"
+      "sha256": "7da43765082ad01df47fe8c8830fa948a06e23f956fce88ba08d54e166b7d54f"
     },
     {
       "path": "compose/disks-page.tsx",
@@ -62,11 +62,11 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "2163d2debb8df991ca1b4ca0a91d159dc411e5401abdcc3310dd959b195117fb"
+      "sha256": "78c749ba51c12cf104e0a374a1a4986c4663f82fb2a7db363a1ec43116556f04"
     },
     {
       "path": "compose/types.ts",
-      "sha256": "e372b2565768435366de86237b17cb4c493bc01ec10d3af57d701e75af8a0b57"
+      "sha256": "a2ce7c0db7141ae18d76a56e0414b51bedb79f4373e6cbce732166cf4b298736"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",

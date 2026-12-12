@@ -39,8 +39,8 @@ struct Shared {
 }
 
 impl Shared {
-    fn record_startup(&mut self) {
-        self.startup.observe(self.core.as_mut());
+    fn record_startup(&mut self, server: Option<u32>) {
+        self.startup.observe(self.core.as_mut(), server);
     }
 }
 
@@ -273,9 +273,10 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
     let locator = guard.locator.clone();
     let drivers = guard.drivers.clone();
     let endpoint = guard.endpoint.take();
-    let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers);
+    let mut server = None;
+    let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers, &mut server);
     guard.endpoint = endpoint;
-    guard.record_startup();
+    guard.record_startup(server);
     if let Some(object) = body.as_object_mut() {
         object.insert("startup".into(), guard.startup.view());
         let onboarding_language = object
@@ -439,7 +440,7 @@ fn command_response(
                 }
                 Err(error) => return error_status(stream, &error),
             }
-            guard.record_startup();
+            guard.record_startup(None);
             if let Some(language) = chosen_language {
                 guard.preferences.language = Some(language);
                 if let Err(error) = guard.preferences.save(&guard.directory) {

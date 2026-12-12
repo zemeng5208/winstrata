@@ -29,12 +29,13 @@ pub fn view(
     locator: &Path,
     endpoint: Option<&Endpoint>,
     drivers: &str,
+    server: &mut Option<u32>,
 ) -> Value {
     let core = match ensure(slot, locator) {
         Ok(core) => core,
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
     };
-    let observed = describe(core, endpoint);
+    let observed = describe(core, endpoint, server);
     let onboarding = match core.onboarding() {
         Ok(record) => record,
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),

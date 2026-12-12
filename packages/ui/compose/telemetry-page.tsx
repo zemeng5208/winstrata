@@ -75,6 +75,25 @@ export function TelemetryPage() {
                 </div>
               ))}
             </dl>
+            <h2 className='font-medium'>{copy.startupTree}</h2>
+            <dl className='grid grid-cols-2 gap-3 lg:grid-cols-5'>
+              {[
+                [copy.startupCount, startup.treeProcesses ?? '—'],
+                [copy.startupCpu, duration(startup.treeCpuUs)],
+                [copy.startupRss, memory(startup.treeRssKiB)],
+                [copy.startupMissed, startup.treeGaps ?? '—'],
+                [copy.startupIo, formatBytes(startup.treeReadBytes) + ' / ' + formatBytes(startup.treeWriteBytes)],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className='text-xs text-muted-foreground'>{label}</dt>
+                  <dd className='ws-num font-medium'>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className='text-sm'>
+              {copy.startupService} · {copy.startupRss} {memory(startup.serviceRssKiB)} · {copy.startupCpu} {duration(startup.serviceCpuUs)}
+            </p>
+            <p className='text-sm text-muted-foreground'>{copy.startupScope}</p>
             {startup.status === 'failed'
               ? <p role='alert' className='text-sm text-destructive'>{copy.startupFailed}</p>
               : <p className='text-sm text-muted-foreground'>

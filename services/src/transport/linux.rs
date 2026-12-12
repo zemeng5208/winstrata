@@ -151,7 +151,19 @@ where
     }
 }
 
+impl Connection {
+    pub(crate) fn server_pid(&self) -> Option<u32> {
+        u32::try_from(peer(&self.0).ok()?.pid)
+            .ok()
+            .filter(|pid| *pid > 0)
+    }
+}
+
 fn peer_user(stream: &UnixStream) -> io::Result<String> {
+    Ok(format!("uid:{}", peer(stream)?.uid))
+}
+
+fn peer(stream: &UnixStream) -> io::Result<libc::ucred> {
     let mut cred = libc::ucred {
         pid: 0,
         uid: 0,
@@ -177,7 +189,7 @@ fn peer_user(stream: &UnixStream) -> io::Result<String> {
             "peer user does not own the service",
         ));
     }
-    Ok(format!("uid:{}", cred.uid))
+    Ok(cred)
 }
 
 fn wait_readable(fd: i32, timeout_ms: i32) -> bool {

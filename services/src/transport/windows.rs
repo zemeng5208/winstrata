@@ -43,6 +43,16 @@ const CLIENT_PIPE_FLAGS: u32 =
 
 pub(crate) struct Connection(OwnedHandle);
 
+impl Connection {
+    pub(crate) fn server_pid(&self) -> Option<u32> {
+        use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
+        let mut pid = 0;
+        // SAFETY: 管道由当前连接持有，输出在本次调用中有效。
+        let ok = unsafe { GetNamedPipeServerProcessId(self.0.as_raw_handle(), &mut pid) };
+        (ok != 0 && pid != 0).then_some(pid)
+    }
+}
+
 impl Read for Connection {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         transfer(

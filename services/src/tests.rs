@@ -38,6 +38,7 @@ fn live_socket_rejects_unprivileged_roles_and_does_not_call_the_driver_host() {
 
     let mut gui = GuiClient::connect(&endpoint).unwrap();
     let status = gui.status().unwrap();
+    assert_eq!(gui.server_pid(), Some(std::process::id()));
     assert!(status.drivers.iter().all(|driver| {
         driver.phase == "idle" && driver.subscriptions == 0 && driver.failure.is_none()
     }));

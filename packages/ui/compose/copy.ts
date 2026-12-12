@@ -187,6 +187,11 @@ export type Copy = {
   activityExportCsv: string
   activityExportJson: string
   startupTitle: string
+  startupTree: string
+  startupCount: string
+  startupMissed: string
+  startupService: string
+  startupScope: string
   startupBody: string
   startupLatency: string
   startupCpu: string
@@ -504,7 +509,12 @@ const en: Copy = {
   activityExportCsv: 'Export CSV',
   activityExportJson: 'Export JSON',
   startupTitle: 'Desktop startup',
-  startupBody: 'Measured at the first local state request. CPU time and memory cover the desktop host only. I/O is logical transfer volume.',
+  startupTree: 'Desktop & child processes',
+  startupCount: 'Processes sampled',
+  startupMissed: 'Missing branches',
+  startupService: 'Connected service',
+  startupScope: 'Resident totals can include shared pages more than once. The service is shown separately. CPU time and I/O cover process lifetimes. A dash means unavailable.',
+  startupBody: 'Desktop host at the first local state request. I/O shows logical transfers.',
   startupLatency: 'Time to first state',
   startupCpu: 'CPU time',
   startupRss: 'Resident memory',
@@ -821,7 +831,12 @@ const zh: Copy = {
   activityExportCsv: '导出 CSV',
   activityExportJson: '导出 JSON',
   startupTitle: '本次桌面启动',
-  startupBody: '首次读取本地状态时采样。仅统计桌面宿主进程，不含浏览器、WebView 或其他进程。读写为逻辑传输量。',
+  startupTree: '桌面及子进程',
+  startupCount: '采样进程数',
+  startupMissed: '缺测分支',
+  startupService: '已连接的服务',
+  startupScope: '驻留内存合计可能重复计算共享页。服务单列。CPU 用时和读写量从各进程启动时算起。横线代表未获取。',
+  startupBody: '首次读取本地状态时采样。第一行显示桌面宿主，读写为逻辑传输量。',
   startupLatency: '到首次状态用时',
   startupCpu: 'CPU 用时',
   startupRss: '驻留内存',
