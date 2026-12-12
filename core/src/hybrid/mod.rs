@@ -834,6 +834,19 @@ impl Hybrid {
         Ok((timestamp as i64, note.source, note.reason))
     }
 
+    // 只遍历当前索引中仍保留的键。后续读取正文仍逐条通过 get_object 鉴权和校验。
+    pub(crate) fn object_keys<'a>(
+        &'a self,
+        prefix: &'a str,
+    ) -> io::Result<impl Iterator<Item = &'a str>> {
+        use std::ops::Bound::{Included, Unbounded};
+        self.user_gate()?;
+        Ok(self.index.objects
+            .range::<str, _>((Included(prefix), Unbounded))
+            .map(|(key, _)| key.as_str())
+            .take_while(move |key| key.starts_with(prefix)))
+    }
+
     pub fn get_object(&self, id: &Id) -> io::Result<Option<ObjectRecord>> {
         self.user_gate()?;
         let Some((_, loc)) = self.index.objects.get(id.as_str()) else {
@@ -1255,12 +1268,12 @@ impl Hybrid {
         if loc.offset < HEADER_LEN as u64 {
             return Err(invalid("record frame is outside the segment"));
         }
-        let header = self.read_exact(
-            category,
-            loc.segment,
-            loc.offset - HEADER_LEN as u64,
-            HEADER_LEN as u32,
-        )?;
+        // 在同一文件句柄上连续读取头和正文，避免重复打开，也避免混用两次打开的内容。
+        let path = segment_path(&self.dirs[category as usize], loc.segment);
+        let mut file = open_existing(&path, false)?;
+        file.seek(SeekFrom::Start(loc.offset - HEADER_LEN as u64))?;
+        let mut header = [0; HEADER_LEN];
+        file.read_exact(&mut header)?;
         if header.get(..4) != Some(format::FRAME_MAGIC) {
             return Err(invalid("record frame magic does not match"));
         }
@@ -1269,11 +1282,12 @@ impl Hybrid {
         if len != loc.len || crc != loc.crc {
             return Err(invalid("record frame does not match the index"));
         }
-        let payload = self.read_exact(category, loc.segment, loc.offset, loc.len)?;
+        let mut payload = vec![0; loc.len as usize];
+        file.read_exact(&mut payload)?;
         if crc32(&payload) != loc.crc {
             return Err(invalid("record checksum does not match"));
         }
-        self.reveal(category, loc.segment, loc.offset, &payload)
+        self.reveal(category, loc.segment, loc.offset, payload)
     }
 
     fn read_range(
@@ -1288,7 +1302,7 @@ impl Hybrid {
         if crc32(&payload) != crc {
             return Err(invalid("record checksum does not match"));
         }
-        self.reveal(category, segment, offset, &payload)
+        self.reveal(category, segment, offset, payload)
     }
 
     fn read_exact(&self, category: u8, segment: u32, offset: u64, len: u32) -> io::Result<Vec<u8>> {
@@ -1314,7 +1328,7 @@ impl Hybrid {
         category: u8,
         segment: u32,
         offset: u64,
-        stored: &[u8],
+        stored: Vec<u8>,
     ) -> io::Result<Vec<u8>> {
         // 维护写入可以在锁定期间解密，用来判断对象是否已经存在。
         vault::decode_record(
@@ -1385,7 +1399,7 @@ pub(crate) fn journal_commit(user: &Anchor) -> io::Result<u64> {
     let (frames, _) = read_frames(&bytes, HEADER_LEN);
     let mut seq = 0u64;
     for (_, payload) in frames {
-        match decode_commit(&payload) {
+        match decode_commit(payload) {
             Ok(record) => seq = record.seq,
             Err(_) => break,
         }
@@ -1562,6 +1576,8 @@ fn replay_prefix(
     access: Replay,
 ) -> io::Result<Index> {
     let mut index = Index::default();
+    // 写锁内回放。每类仅保留当前分段的句柄，在重试、截断、轮换前全部释放。
+    let mut segments: [Option<ReplaySegment>; 6] = std::array::from_fn(|_| None);
     for record in commits {
         if record.seq != index.commit + 1 {
             return Err(invalid("commit sequence is not contiguous"));
@@ -1585,7 +1601,8 @@ fn replay_prefix(
                 return Err(invalid("record category is unknown"));
             }
             let dropped = drops.contains(&(ref_.category, ref_.segment));
-            match read_ref(&dirs[ref_.category as usize], ref_) {
+            let slot = ref_.category as usize;
+            match read_ref(&dirs[slot], &mut segments[slot], ref_) {
                 Ok(stored) => {
                     let water = record
                         .waters
@@ -1609,7 +1626,7 @@ fn replay_prefix(
                         ref_.category,
                         ref_.segment,
                         ref_.offset,
-                        &stored,
+                        stored,
                         matches!(access, Replay::Open),
                     )
                     .map_err(|e| io::Error::new(ErrorKind::PermissionDenied, e))?;
@@ -1633,49 +1650,64 @@ fn replay_prefix(
     Ok(index)
 }
 
-fn read_ref(dir: &Anchor, ref_: &RefRec) -> io::Result<Vec<u8>> {
-    check_segment_header(dir, ref_)?;
-    if ref_.category == CAPTURES {
-        let block = read_file_range(dir, ref_.segment, ref_.offset, ref_.len)?;
-        if crc32(&block) != ref_.crc {
-            return Err(invalid("record checksum does not match"));
-        }
-        return Ok(block);
-    }
-    if ref_.offset < HEADER_LEN as u64 {
-        return Err(invalid("record frame is outside the segment"));
-    }
-    let header = read_file_range(
-        dir,
-        ref_.segment,
-        ref_.offset - HEADER_LEN as u64,
-        HEADER_LEN as u32,
-    )?;
-    if header.get(..4) != Some(format::FRAME_MAGIC) {
-        return Err(invalid("record frame magic does not match"));
-    }
-    let payload = read_file_range(dir, ref_.segment, ref_.offset, ref_.len)?;
-    if crc32(&payload) != ref_.crc {
-        return Err(invalid("record checksum does not match"));
-    }
-    Ok(payload)
+struct ReplaySegment {
+    id: u32,
+    file: File,
+    len: u64,
 }
 
-fn check_segment_header(dir: &Anchor, ref_: &RefRec) -> io::Result<()> {
-    if ref_.category == CAPTURES {
-        let prefix = read_file_range(dir, ref_.segment, 0, capture_header_len() as u32)?;
-        let _ = pcap::link_type(&prefix)?;
-        return Ok(());
+impl ReplaySegment {
+    fn open(dir: &Anchor, record: &RefRec) -> io::Result<Self> {
+        let mut file = open_existing(&segment_path(dir, record.segment), false)?;
+        let len = file.metadata()?.len();
+        if record.category == CAPTURES {
+            let mut prefix = vec![0; capture_header_len()];
+            file.read_exact(&mut prefix)?;
+            pcap::link_type(&prefix)?;
+        } else {
+            let mut header = [0; HEADER_LEN];
+            file.read_exact(&mut header)?;
+            let id = u32::from_le_bytes(header[5..9].try_into().expect("4 bytes"));
+            if header.get(..4) != Some(format::SEGMENT_MAGIC)
+                || header[4] != record.category
+                || id != record.segment
+            {
+                return Err(invalid("segment header does not match"));
+            }
+        }
+        Ok(Self { id: record.segment, file, len })
     }
-    let header = read_file_range(dir, ref_.segment, 0, HEADER_LEN as u32)?;
-    if header.get(..4) != Some(format::SEGMENT_MAGIC) || header[4] != ref_.category {
-        return Err(invalid("segment header does not match"));
+}
+
+fn read_ref(
+    dir: &Anchor,
+    current: &mut Option<ReplaySegment>,
+    record: &RefRec,
+) -> io::Result<Vec<u8>> {
+    let segment = match current {
+        Some(segment) if segment.id == record.segment => segment,
+        _ => current.insert(ReplaySegment::open(dir, record)?),
+    };
+    if record.offset.saturating_add(u64::from(record.len)) > segment.len {
+        return Err(invalid("record extends past the segment"));
     }
-    let id = u32::from_le_bytes(header[5..9].try_into().expect("4 bytes"));
-    if id != ref_.segment {
-        return Err(invalid("segment header does not match"));
+    let file = &mut segment.file;
+    if record.category == CAPTURES {
+        file.seek(SeekFrom::Start(record.offset))?;
+    } else {
+        let start = record.offset.checked_sub(HEADER_LEN as u64)
+            .ok_or_else(|| invalid("record frame is outside the segment"))?;
+        file.seek(SeekFrom::Start(start))?;
+        let mut header = [0; HEADER_LEN];
+        file.read_exact(&mut header)?;
+        if header.get(..4) != Some(format::FRAME_MAGIC) {
+            return Err(invalid("record frame magic does not match"));
+        }
     }
-    Ok(())
+    // 调用方对每条记录校验提交长度、CRC 和分段边界，通过后才能解密和更新索引。
+    let mut payload = vec![0; record.len as usize];
+    file.read_exact(&mut payload)?;
+    Ok(payload)
 }
 
 fn read_file_range(dir: &Anchor, segment: u32, offset: u64, len: u32) -> io::Result<Vec<u8>> {

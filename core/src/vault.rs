@@ -428,13 +428,13 @@ pub(crate) fn decode_record(
     category: u8,
     segment: u32,
     offset: u64,
-    stored: &[u8],
+    stored: Vec<u8>,
     user_facing: bool,
 ) -> io::Result<Vec<u8>> {
     let marked = stored.starts_with(SEAL_MAGIC);
     match (seal, marked) {
-        (Some(seal), true) => seal.unpack(category, segment, offset, stored, user_facing),
-        (None, false) => Ok(stored.to_vec()),
+        (Some(seal), true) => seal.unpack(category, segment, offset, &stored, user_facing),
+        (None, false) => Ok(stored),
         (Some(_), false) => Err(invalid("encrypted store contains a plaintext record")),
         (None, true) => Err(invalid("sealed record has no key")),
     }

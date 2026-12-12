@@ -77,7 +77,7 @@ pub(super) fn prepare(
     let mut commits = Vec::with_capacity(frames.len());
     let mut groups = BTreeMap::<Item, Vec<(usize, usize)>>::new();
     for (_, payload) in frames {
-        let record = decode_commit(&payload)?;
+        let record = decode_commit(payload)?;
         for (idx, r) in record.refs.iter().enumerate() {
             if r.category > INDEXES || r.segment == 0 {
                 return Err(invalid("bad segment category"));
