@@ -19,7 +19,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-005](#oi-005) | Untested | 042 |
 | [OI-006](#oi-006) | Closed on branch `pr/054-windows11-remediation` (`TShark`/`Editcap` 4.6.10) | 054 |
 | [OI-007](#oi-007) | Deferred locally (signed driver / HVCI not modified locally) | 008, then 050 for the Linux cross-build |
-| [OI-008](#oi-008) | Implemented, verification open | [061](STATUS.md#pr-061) |
+| [OI-008](#oi-008) | Closed on branch 061 | [061](STATUS.md#pr-061) |
 | [OI-009](#oi-009) | Partially tested on Windows 11 Edge WebView2 158.0.4370.45 | 016 |
 | [OI-010](#oi-010) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
 | [OI-011](#oi-011) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
@@ -54,7 +54,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-042](#oi-042) | Closed on Windows Server 2022 | Clients remain [OI-001](#oi-001), plan 049 |
 | [OI-043](#oi-043) | Closed on Windows Server 2022 (`ERR-021` resolved; `main` job `141358973597`) | 049 for [OI-001](#oi-001) |
 | [OI-044](#oi-044) | Windows 11 idle page verified. Interactive editing and execution remain open. | 027, 042 |
-| [OI-045](#oi-045) | Implemented, verification open | [061](STATUS.md#pr-061) |
+| [OI-045](#oi-045) | Windows Server passed, Windows 11 pending | [061](STATUS.md#pr-061) |
 | [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
 | [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
@@ -188,8 +188,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-14.01](../roadmap/REQUIREMENTS.md)
 - Source PR: 013, interrupted rotation. [Recovery design](../architecture/CORE-STORAGE.md)
-- Current state: Implemented, verification open
-- Reason it is incomplete: 061 tests real exits before publication, during replacement and before cleanup. Corrupt staging must block recovery. Confirm the same on both platforms.
+- Current state: Closed on branch 061
+- Retest evidence: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` · `rotation_resumes_on_reopen_after_process_exit` passed across preparation, replacement, pre-cleanup and damaged staging.
 - Responsible PR: [061](STATUS.md#pr-061)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: fault injection between the rewrite and the rewrap, on Linux and on Windows Server 2022
@@ -723,7 +723,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - Source PR: plans 012 and 013
 - Current state: not done
-- Reason it is incomplete: Core encryption tests passed on Linux and on the plan 013 Windows Server 2022 review head. The scenario also needs lock and unlock while monitoring, rollback, plugin isolation, and import confinement. [OI-003](#oi-003), [OI-004](#oi-004), [OI-005](#oi-005), and [OI-008](#oi-008) are still open.
+- Reason it is incomplete: Core encryption tests passed on Linux and on the plan 013 Windows Server 2022 review head. The scenario also needs lock and unlock while monitoring, rollback, plugin isolation, and import confinement. [OI-003](#oi-003), [OI-004](#oi-004), and [OI-005](#oi-005) are still open. [OI-008](#oi-008) passed on 061.
 - Responsible PR: 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with the vault locked during monitoring
@@ -900,8 +900,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-16.03](../roadmap/REQUIREMENTS.md) and [plan 015 containment](../architecture/RUNTIMES.md)
 - Source PR: plan 027
-- Current state: Implemented, verification open
-- Reason it is incomplete: The owner approved shared containment. 061 uses the internal Windows launcher and tests private grants, revocation, external reads and preset protection. Native verification is separate from the Windows editor UI.
+- Current state: Windows Server passed, Windows 11 pending
+- Reason it is incomplete: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · Workbench passed on `c71a97c`. Repeat the script confinement check on a Windows 11 standard account. UI remains OI-044.
 - Responsible PR: [061](STATUS.md#pr-061)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows Server 2022 workbench and Windows 11 client.

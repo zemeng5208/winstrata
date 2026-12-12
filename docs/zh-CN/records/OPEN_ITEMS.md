@@ -19,7 +19,7 @@
 | [OI-005](#oi-005) | 未测试 | 042 |
 | [OI-006](#oi-006) | 已在分支 `pr/054-windows11-remediation` 关闭（`TShark`/`Editcap` 4.6.10） | 054 |
 | [OI-007](#oi-007) | 本机暂缓（不加载签名驱动 / 不修改系统 HVCI） | 008，Linux 交叉构建属于 050 |
-| [OI-008](#oi-008) | 已实现，待补验 | [061](STATUS.md#pr-061) |
+| [OI-008](#oi-008) | 061 分支已关闭 | [061](STATUS.md#pr-061) |
 | [OI-009](#oi-009) | 已在 Windows 11 Edge WebView2 158.0.4370.45 部分实测 | 016 |
 | [OI-010](#oi-010) | 部分已测试（Windows 11 `doctor` 与 `build` 通过） | 050 |
 | [OI-011](#oi-011) | 部分已测试（Windows 11 `doctor` 与 `build` 通过） | 050 |
@@ -54,7 +54,7 @@
 | [OI-042](#oi-042) | 已在 Windows Server 2022 关闭 | 客户端仍是 [OI-001](#oi-001)，计划 049 |
 | [OI-043](#oi-043) | 已在 Windows Server 2022 关闭（[ERR-021](modules/strata-services.md#err-021) 已解决，`main` 作业 `141358973597`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
 | [OI-044](#oi-044) | 已验证 Windows 11 空闲页面，交互编辑和执行待验收。 | 027, 042 |
-| [OI-045](#oi-045) | 已实现，待补验 | [061](STATUS.md#pr-061) |
+| [OI-045](#oi-045) | Windows Server 通过，待 Windows 11 | [061](STATUS.md#pr-061) |
 | [OI-046](#oi-046) | 未测试 | 024，负载场景属于 048 |
 | [OI-047](#oi-047) | 部分落实（032 已交付 `strata.disk` 磁盘健康；服务/驱动/混合/GUI 整合仍开放） | 022、030、042 |
 | [OI-048](#oi-048) | 已知限制 | 无路线图行 |
@@ -188,8 +188,8 @@
 
 - 关联需求: [REQ-14.01](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 013，轮换中断。见[恢复设计](../architecture/CORE-STORAGE.md)
-- 当前状态: 已实现，待补验
-- 未完成原因: 061 实测发布前、替换中、清理前退出及暂存损坏时拒绝恢复。需核对两平台。
+- 当前状态: 061 分支已关闭
+- 复测证据: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` · `rotation_resumes_on_reopen_after_process_exit` 通过。覆盖准备、替换、清理前的中断及损坏暂存。
 - 负责 PR: [061](STATUS.md#pr-061)
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 在重写和重新包装之间注入故障，环境为 Linux 和 Windows Server 2022
@@ -723,7 +723,7 @@
 - 关联需求: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - 来源 PR: 计划 012 和 013
 - 当前状态: 未完成
-- 未完成原因: Core 加密测试在 Linux 和计划 013 的 Windows Server 2022 审查头上通过。该场景还需要监视期间的锁定和解锁、回滚、插件隔离和导入限制。[OI-003](#oi-003)、[OI-004](#oi-004)、[OI-005](#oi-005) 和 [OI-008](#oi-008) 仍开放。
+- 未完成原因: Core 加密测试在 Linux 和计划 013 的 Windows Server 2022 审查头上通过。该场景还需要监视期间的锁定和解锁、回滚、插件隔离和导入限制。[OI-003](#oi-003)、[OI-004](#oi-004)、[OI-005](#oi-005) 仍开放。[OI-008](#oi-008) 已在 061 通过。
 - 负责 PR: 042
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 监视期间锁定保险库的 Windows
@@ -900,8 +900,8 @@
 
 - 关联需求: [REQ-16.03](../roadmap/REQUIREMENTS.md) 和[计划 015 的隔离](../architecture/RUNTIMES.md)
 - 来源 PR: 计划 027
-- 当前状态: 已实现，待补验
-- 未完成原因: 所有者批准共用隔离启动器。061 复用 Windows 内部入口，测试私有写入、撤销、越界读取及预设保护。与 Windows 编辑器页面分开验证。
+- 当前状态: Windows Server 通过，待 Windows 11
+- 未完成原因: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` 工作台验证通过。Windows 11 普通账户仍需复测脚本访问边界。界面另见 OI-044。
 - 负责 PR: [061](STATUS.md#pr-061)
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: Windows Server 2022 工作台及 Windows 11 客户端。

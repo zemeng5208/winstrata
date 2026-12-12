@@ -36,6 +36,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-075 | 已修复，原生复测结果见 PR | [desktop](modules/desktop.md#err-075) |
 | ERR-076 | 已修复，原生复测结果见 PR | [strata-script](modules/strata-script.md#err-076) |
 | ERR-077 | 已修复，原生复测结果见 PR | [strata-script](modules/strata-script.md#err-077) |
+| ERR-078 | 重跑通过，原因待核查 | [desktop](modules/desktop.md#err-078) |
+| ERR-079 | 已修复，原生复测结果见 PR | [desktop](modules/desktop.md#err-079) |
 | ERR-009 | 已解决 | [Core](modules/core.md#err-009) |
 | ERR-010 | 已解决 | [Core](modules/core.md#err-010) |
 | ERR-011 | 已解决 | [Core](modules/core.md#err-011) |

@@ -4,7 +4,7 @@
 //! 找不到已安装的加载器时，窗口仍在，并写明页面地址。界面不因此取得服务权限。
 
 use std::ffi::c_void;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,7 +19,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, COLOR_WINDOW, EndPaint, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromWindow, PAINTSTRUCT, TextOutW,
 };
-use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
@@ -158,7 +158,19 @@ pub fn run_window_with_appearance(
     action: Arc<AtomicU8>,
     appearance: Option<Arc<AtomicU8>>,
 ) {
-    unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            // SAFETY: 每次成功初始化都在同一个窗口线程配对释放，包括 S_FALSE。
+            unsafe { CoUninitialize() };
+        }
+    }
+    let result = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 COM initialization failed ({result:#x})");
+        return;
+    }
+    let _apartment = Apartment;
     reset_snapshot();
     let origin = url.split("/?").next().unwrap_or(url).to_owned();
     let initial_appearance = appearance
@@ -354,7 +366,7 @@ unsafe extern "system" fn window_proc(
             if data.is_null() {
                 return 0;
             }
-            let (origin, token, action_code, appearance_now, changed) = unsafe {
+            let (quit, action_code, appearance_now, changed) = unsafe {
                 let state = &mut *data;
                 let now = state
                     .appearance
@@ -363,13 +375,9 @@ unsafe extern "system" fn window_proc(
                     .unwrap_or(state.last_appearance);
                 let changed = now != state.last_appearance;
                 state.last_appearance = now;
-                (
-                    state.origin.clone(),
-                    state.token.clone(),
-                    state.action.swap(0, Ordering::AcqRel),
-                    now,
-                    changed,
-                )
+                let action = state.action.swap(0, Ordering::AcqRel);
+                let quit = (action == QUIT).then(|| (state.origin.clone(), state.token.clone()));
+                (quit, action, now, changed)
             };
             if changed || action_code == SYNC_APPEARANCE {
                 apply_dwm_appearance(hwnd, appearance_now);
@@ -377,7 +385,9 @@ unsafe extern "system" fn window_proc(
             match action_code {
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
-                    stop_session(&origin, &token);
+                    if let Some((origin, token)) = quit {
+                        stop_session(&origin, &token);
+                    }
                     unsafe { DestroyWindow(hwnd) };
                 }
                 MINIMIZE => {
@@ -533,25 +543,40 @@ fn remove_tray(hwnd: HWND) {
 }
 
 fn attach_webview(hwnd: HWND, url: &str) {
-    let Some(loader) = find_loader() else {
+    // WebView2 回调是异步的。只保留一份进程级加载器引用，避免每次打开窗口重复加载。
+    static CREATE: OnceLock<Option<CreateEnvironment>> = OnceLock::new();
+    let Some(create) = CREATE.get_or_init(|| {
+        let loader = find_loader()?;
+        let wide_loader = wide(loader.to_string_lossy().as_ref());
+        let module = unsafe { LoadLibraryW(wide_loader.as_ptr()) };
+        if module.is_null() {
+            return None;
+        }
+        let symbol = c"CreateCoreWebView2EnvironmentWithOptions";
+        let Some(create) = (unsafe { GetProcAddress(module, symbol.as_ptr().cast()) }) else {
+            unsafe { windows_sys::Win32::Foundation::FreeLibrary(module) };
+            return None;
+        };
+        // SAFETY: 符号签名来自已核验的 x64 WebView2Loader，模块保留至进程退出。
+        let function: CreateEnvironment = unsafe { std::mem::transmute(create) };
+        Some(function)
+    }) else {
+        let _ = writeln!(std::io::stderr(), "WebView2 loader unavailable");
         return;
     };
-    let wide_loader = wide(loader.to_string_lossy().as_ref());
-    let module = unsafe { LoadLibraryW(wide_loader.as_ptr()) };
-    if module.is_null() {
+    let profile = std::env::temp_dir().join(format!("winstrata-official-gui-{}", std::process::id()));
+    if let Err(error) = std::fs::create_dir_all(&profile) {
+        let _ = writeln!(std::io::stderr(), "WebView2 profile unavailable ({:?})", error.kind());
         return;
     }
-    let symbol = std::ffi::CString::new("CreateCoreWebView2EnvironmentWithOptions").ok();
-    let Some(symbol) = symbol else { return };
-    let create = unsafe { GetProcAddress(module, symbol.as_ptr().cast()) };
-    let Some(create) = create else { return };
-    let create: CreateEnvironment = unsafe { std::mem::transmute(create) };
-    let profile = std::env::temp_dir().join(format!("winstrata-official-gui-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&profile);
     let profile_wide = wide(profile.to_string_lossy().as_ref());
-    let url_wide = wide(url);
-    let handler = Handler::environment(hwnd, url_wide);
-    unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
+    let handler = Handler::environment(hwnd, wide(url));
+    let result = unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
+    // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
+    unsafe { release(handler) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 environment request failed ({result:#x})");
+    }
 }
 
 fn is_amd64_pe(path: &Path) -> bool {
@@ -599,6 +624,16 @@ fn walk_webview_loader(dir: &Path, depth: usize) -> Option<PathBuf> {
 }
 
 fn find_loader() -> Option<PathBuf> {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(path) = PATH.get().filter(|p| is_amd64_pe(p)) {
+        return Some(path.clone());
+    }
+    let path = discover_loader()?;
+    let _ = PATH.set(path.clone());
+    Some(path)
+}
+
+fn discover_loader() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let beside = dir.join("WebView2Loader.dll");
@@ -780,7 +815,7 @@ unsafe extern "system" fn add_ref(this: *mut Handler) -> u32 {
 }
 
 unsafe extern "system" fn release(this: *mut Handler) -> u32 {
-    let remaining = unsafe { (*this).refs.fetch_sub(1, Ordering::Release) - 1 };
+    let remaining = unsafe { (*this).refs.fetch_sub(1, Ordering::AcqRel) - 1 };
     if remaining == 0 {
         unsafe { drop(Box::from_raw(this)) };
     }
@@ -789,9 +824,13 @@ unsafe extern "system" fn release(this: *mut Handler) -> u32 {
 
 unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, environment: *mut c_void) -> i32 {
     if result < 0 || environment.is_null() || this.is_null() {
+        let _ = writeln!(std::io::stderr(), "WebView2 environment callback failed ({result:#x})");
         return 0;
     }
     let handler = unsafe { &*this };
+    if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
+        return 0;
+    }
     let controller = Box::into_raw(Box::new(Handler {
         vtbl: &CONTROLLER_VTBL,
         refs: AtomicU32::new(1),
@@ -801,14 +840,24 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
     }));
     type CreateController = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
     let vtbl = unsafe { *(environment as *const *const CreateController) };
-    unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) }
+    let result = unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) };
+    // SAFETY: 注册成功后由控制器持有自己的回调引用。同步失败也要释放初始引用。
+    unsafe { release(controller) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 controller request failed ({result:#x})");
+    }
+    result
 }
 
 unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, controller: *mut c_void) -> i32 {
     if result < 0 || controller.is_null() || this.is_null() {
+        let _ = writeln!(std::io::stderr(), "WebView2 controller callback failed ({result:#x})");
         return 0;
     }
     let handler = unsafe { &*this };
+    if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
+        return 0;
+    }
     type AddRef = unsafe extern "system" fn(*mut c_void) -> u32;
     type PutBool = unsafe extern "system" fn(*mut c_void, i32) -> i32;
     type GetWebView = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
@@ -839,6 +888,9 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
         state.controller = controller;
         state.attached = true;
         set_attached_snapshot(true);
+    } else {
+        unsafe { release_controller(controller) };
+        return 0;
     }
     let mut bounds = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetClientRect(handler.hwnd, &mut bounds) };
@@ -888,4 +940,17 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-use std::io::Write;
+#[test]
+fn webview_callback_balances_registration_and_caller_references() {
+    let handler = Handler::environment(null_mut(), Vec::new());
+    let mut registered = null_mut();
+    // SAFETY: 只使用本模块构造的真实回调。每份引用只释放一次，归零后不再访问。
+    unsafe {
+        assert_eq!(query_interface(handler, &ENV_HANDLER, &mut registered), 0);
+        assert_eq!(registered, handler.cast());
+        assert_eq!(release(handler), 1);
+        assert_eq!(release(registered.cast()), 0);
+        let rejected = Handler::environment(null_mut(), Vec::new());
+        assert_eq!(release(rejected), 0);
+    }
+}
