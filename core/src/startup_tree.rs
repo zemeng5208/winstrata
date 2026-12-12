@@ -35,8 +35,13 @@ impl StartupFootprint {
         let Some((birth, mut children)) = native::children(root) else {
             return result;
         };
-        let mut seen = BTreeSet::from([root]);
-        let mut pending = vec![(root, birth)];
+        // 未启动子进程时只需宿主计数，避免构造遍历队列和去重集合。
+        let mut seen = BTreeSet::new();
+        let mut pending = Vec::new();
+        if children.contains_key(&root) {
+            seen.insert(root);
+            pending.push((root, birth));
+        }
         let mut totals = host;
         let mut gaps = 0;
         let mut measured = 1;

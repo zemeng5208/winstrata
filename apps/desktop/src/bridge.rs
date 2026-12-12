@@ -34,7 +34,7 @@ struct Shared {
     close_pending: bool,
     token: String,
     core: Option<Core>,
-    monitor: Option<PluginHost>,
+    monitor: Option<Box<PluginHost>>,
     drivers: String,
     startup: Startup,
 }
@@ -60,7 +60,7 @@ fn can_monitor(core: &mut Core) -> bool {
 
 // 页面只能在明确进入实时模式时恢复宿主已启用且用户选择的内置插件。
 // 查询不启动进程，不修改授权、留存策略或采集范围。
-fn start_monitor(core: &mut Core) -> Option<PluginHost> {
+fn start_monitor(core: &mut Core) -> Option<Box<PluginHost>> {
     if !can_monitor(core) {
         return None;
     }
@@ -84,7 +84,7 @@ fn start_monitor(core: &mut Core) -> Option<PluginHost> {
             started = true;
         }
     }
-    started.then_some(host)
+    started.then(|| Box::new(host))
 }
 
 pub struct Bridge {
@@ -300,7 +300,7 @@ fn handle(
             break;
         }
     }
-    let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+    let head = String::from_utf8_lossy(&buffer[..header_end]);
     let mut lines = head.lines();
     let request = lines.next().unwrap_or("");
     let mut parts = request.split(' ');
@@ -329,16 +329,14 @@ fn handle(
         shared.lock().ok().is_some_and(|guard| guard.token == value)
     });
     if path == "/" && method == "GET" {
-        let presented = query_token(query);
         let expected = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-        if presented.as_deref() != Some(expected.token.as_str()) {
+        let Some(token) = query_token(query).filter(|t| *t == expected.token) else {
             return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
-        }
+        };
         let file = expected.assets.join("index.html");
         drop(expected);
         let page = std::fs::read(&file).unwrap_or_else(|_| b"missing official gui".to_vec());
-        let token = shared.lock().map_err(|_| io::Error::other("preference lock"))?.token.clone();
-        return write_page(stream, &page, &token);
+        return write_page(stream, &page, token);
     }
     if !cookie_ok && path != "/close-request" {
         return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
@@ -359,16 +357,12 @@ fn handle(
 
 fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-    let locator = guard.locator.clone();
-    let drivers = guard.drivers.clone();
-    let endpoint = guard.endpoint.take();
     let mut server = None;
     guard.check_monitor();
-    let Shared { core, monitor, .. } = &mut *guard;
-    let mut body = session::view(core, &locator, endpoint.as_ref(), &drivers, &mut server, monitor.as_ref());
-    guard.endpoint = endpoint;
+    let Shared { core, locator, drivers, endpoint, monitor, .. } = &mut *guard;
+    let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_deref());
     guard.record_startup(server);
-    if let Some(object) = body.as_object_mut() {
+    if let Some(object) = body.fields.as_object_mut() {
         object.insert("startup".into(), guard.startup.view());
         let onboarding_language = object
             .get("onboarding")
@@ -390,7 +384,8 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
         object.insert("nativeChrome".into(), json!(cfg!(windows)));
     }
     drop(guard);
-    let bytes = serde_json::to_vec(&body).map_err(|error| io::Error::other(error.to_string()))?;
+    let mut bytes = Vec::with_capacity(8192);
+    serde_json::to_writer(&mut bytes, &body).map_err(io::Error::other)?;
     write_status(stream, 200, "application/json", &bytes)
 }
 
@@ -699,7 +694,7 @@ fn command_response(
                 return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
             }
             let capability = command.get("capability").and_then(Value::as_str);
-            let monitor = guard.monitor.as_mut();
+            let monitor = guard.monitor.as_deref_mut();
             let body = match name {
                 "disk-query" => {
                     let op = capability.unwrap_or("disk.observe");
@@ -993,25 +988,25 @@ fn content_length(head: &str) -> Option<usize> {
     Some(length.unwrap_or(0))
 }
 
-fn cookie_token(head: &str) -> Option<String> {
+fn cookie_token(head: &str) -> Option<&str> {
     let cookie = head.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
-        name.eq_ignore_ascii_case("cookie").then(|| value.trim().to_owned())
+        name.eq_ignore_ascii_case("cookie").then(|| value.trim())
     })?;
     for part in cookie.split(';') {
         let (name, value) = part.trim().split_once('=')?;
         if name == "winstrata_gui" {
-            return Some(value.to_owned());
+            return Some(value);
         }
     }
     None
 }
 
-fn query_token(query: &str) -> Option<String> {
+fn query_token(query: &str) -> Option<&str> {
     for part in query.split('&') {
         let (name, value) = part.split_once('=')?;
         if name == "token" && !value.is_empty() {
-            return Some(value.to_owned());
+            return Some(value);
         }
     }
     None

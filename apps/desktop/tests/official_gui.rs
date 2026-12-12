@@ -328,7 +328,14 @@ fn bridge_checks_setup_inputs_and_keeps_an_encrypted_workspace_stopped_on_restar
     assert!(!locator.join("WinStrata/logs").exists());
     assert!(initial["protection"].is_null());
     assert_eq!(initial["plugins"].as_array().unwrap().len(), OFFICIAL.len());
-    assert!(initial["plugins"].as_array().unwrap().iter().all(|p| p["availability"] == "not_observed"));
+    for plugin in initial["plugins"].as_array().unwrap() {
+        let fields = plugin.as_object().unwrap();
+        let expected = ["id", "name", "plan", "kind", "phase", "availability", "enabled", "grants", "pending", "pid"];
+        assert_eq!(fields.len(), expected.len(), "{plugin}");
+        assert!(expected.iter().all(|&key| fields.contains_key(key)), "{plugin}");
+        assert_eq!(plugin["availability"], "not_observed");
+        assert!(plugin["pid"].is_null());
+    }
     send(json!({"command":"choose-location","root":chosen}), "HTTP/1.1 200");
     let saved = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(saved["startup"]["status"], "saved");
@@ -521,7 +528,11 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
     let held = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(held["paused"], true, "{held}");
     assert!(held["markers"].as_array().unwrap().iter().any(|marker| {
-        marker["activity"] == "pause" && marker["reason"] == "paused" && marker["releaseDrivers"] == false
+        marker.as_object().is_some_and(|fields| fields.len() == 4)
+            && marker["sequence"].is_u64()
+            && marker["activity"] == "pause"
+            && marker["reason"] == "paused"
+            && marker["releaseDrivers"] == false
     }), "{held}");
     let resumed = http(&bridge, "POST", "/command", Some(r#"{"command":"resume"}"#), true);
     assert!(resumed.contains("200"), "{resumed}");

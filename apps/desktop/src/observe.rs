@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use winstrata_core::{Core, OFFICIAL, PluginHost, RunState, StorageState};
 use winstrata_service::{Endpoint, GuiClient, Privilege, current_privilege};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PluginView {
     pub id: String,
     pub name: String,
@@ -67,7 +67,7 @@ fn service_status(endpoint:&Endpoint, server:&mut Option<u32>) -> String {
     };
     match client.status() {
         Ok(snapshot) => {
-            *server=client.server_pid();
+            *server = client.server_pid();
             let drivers = snapshot
                 .drivers
                 .iter()
