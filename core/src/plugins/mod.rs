@@ -675,6 +675,100 @@ impl PluginHost {
         self.report(id)
     }
 
+    /// 核对桌面可选的内置进程与其编译时清单。该检查不会安装、授权或启动插件。
+    pub fn monitor_candidate(&self, id: &str) -> Result<PluginReport, PluginError> {
+        let (manifest, binary) = match id {
+            PULSE_PLUGIN => (PULSE_MANIFEST, pulse_beside(&self.runtime)),
+            health::PLUGIN => (health::MANIFEST, health::beside(&self.runtime)),
+            budget::PLUGIN => (budget::MANIFEST, budget::beside(&self.runtime)),
+            disk::PLUGIN => (disk::MANIFEST, disk::beside(&self.runtime)),
+            net::PLUGIN => (net::MANIFEST, net::beside(&self.runtime)),
+            filter::PLUGIN => (
+                winstrata_strata_filter::MANIFEST,
+                filter::beside(&self.runtime),
+            ),
+            SCRIPT_PLUGIN => (
+                SCRIPT_MANIFEST,
+                collector_beside(&self.runtime, "winstrata-strata-script"),
+            ),
+            _ => {
+                return Err(PluginError::new(
+                    "builtin_closed",
+                    "not a selectable monitor",
+                ));
+            }
+        };
+        let expected = Manifest::from_json(manifest).map_err(manifest_error)?;
+        let entry = self.entry(id)?;
+        if entry.kind != PluginKind::Builtin
+            || entry.name != expected.name.as_str()
+            || entry.version != expected.plugin_version
+            || self.manifest_file(id)? != expected
+        {
+            return Err(PluginError::new(
+                "invalid_manifest",
+                "builtin identity changed",
+            ));
+        }
+        if binary.is_none() {
+            return Err(PluginError::new(
+                "implementation_absent",
+                "monitor binary is missing",
+            ));
+        }
+        if !entry.pending.is_empty()
+            || entry.grants.len() != expected.permissions.len()
+            || expected
+                .permissions
+                .iter()
+                .any(|p| !entry.grants.contains(p))
+        {
+            return Err(PluginError::new(
+                "permission_denied",
+                "existing permissions do not match",
+            ));
+        }
+        self.report(id)
+    }
+
+    /// 保存当前工作区的内置监控选择。仅校验已有权限，不授权、不启动，且不干扰其它运行实例。
+    pub fn set_monitor_enabled(
+        &mut self,
+        reviewed: &PluginReport,
+        enabled: bool,
+    ) -> Result<PluginReport, PluginError> {
+        let id = reviewed.id.as_str();
+        if self.live.contains_key(id)
+            || reviewed.enabled == enabled
+            || self.monitor_candidate(id)? != *reviewed
+        {
+            return Err(PluginError::new("rejected", "monitor selection is stale"));
+        }
+        let action = if enabled { "enable" } else { "disable" };
+        self.audit(id, action, "requested", "stopped")?;
+        let entry = self.entry_mut(id)?;
+        let loaded = entry.loaded;
+        let availability = entry.availability.clone();
+        entry.enabled = enabled;
+        entry.loaded = false;
+        entry.availability = ready_availability();
+        if let Err(error) = self.save() {
+            let entry = self.entry_mut(id)?;
+            entry.enabled = !enabled;
+            entry.loaded = loaded;
+            entry.availability = availability;
+            let _ = self.audit(id, action, "error", error.code());
+            return Err(error);
+        }
+        self.audit(
+            id,
+            action,
+            "ok",
+            if enabled { "stopped" } else { "disabled" },
+        )?;
+        self.report(id)
+    }
+
     pub fn enable(&mut self, id: &str) -> Result<PluginReport, PluginError> {
         if id == REGISTRY_PLUGIN_ID {
             return self.enable_registry();

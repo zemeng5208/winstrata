@@ -206,7 +206,8 @@ fn walk_no_scripts(dir: &Path) {
             !name.ends_with(".py")
                 && !name.ends_with(".js")
                 && !name.ends_with(".mjs")
-                && !name.ends_with(".ts"),
+                && !name.ends_with(".ts")
+                && !name.ends_with(".mts"),
             "shipped script {}",
             path.display()
         );
@@ -542,6 +543,71 @@ fn editor_languages_debug_triggers_logs_permissions_and_empty_presets() {
     assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
     assert_eq!(call_absent(&mut host), "not_running");
     assert!(fs::read_dir(state.join("presets")).unwrap().next().is_none());
+}
+
+#[test]
+fn typescript_run_and_debug_keep_parent_package_private() {
+    let (_core, mut host, state) = open();
+    host.enable("strata.script").unwrap();
+    // 上级项目清单真实存在。只有权限错误能证明隔离，文件缺失不算通过。
+    let package = state.parent().unwrap().join("package.json");
+    let manifest = br#"{"type":"commonjs","name":"outside-workbench"}"#;
+    assert!(!package.exists());
+    fs::write(&package, manifest).unwrap();
+    let source = br#"import { readFileSync } from 'node:fs'
+const value: number = 4
+let denied = false
+try { readFileSync('../../package.json') } catch (e) { denied = ['EACCES', 'EPERM'].includes(e.code) }
+console.log(value + 2, denied ? 'denied' : 'exposed')
+"#;
+    let created = call(
+        &mut host,
+        json!({
+            "op":"create", "name":"typed", "language":"typescript", "data":encode(b"const value: number = 1\n")
+        }),
+    );
+    let id = created["id"].as_str().unwrap();
+    let edited = call(
+        &mut host,
+        json!({"op":"edit", "id":id, "data":encode(source)}),
+    );
+    assert_eq!(edited["version"], 2);
+    call(&mut host, json!({"op":"enable-script", "id":id}));
+    let local = state.join("sources/package.json");
+    assert!(!local.exists());
+    fs::write(&local, b"[]").unwrap();
+    let conflict = call(&mut host, json!({"op":"run", "id":id}));
+    assert_eq!(conflict["code"], "faulted");
+    assert_eq!(fs::read(&local).unwrap(), b"[]");
+    fs::remove_file(&local).unwrap();
+
+    let run = call(&mut host, json!({"op":"run", "id":id}));
+    assert_eq!(run["code"], "ok", "run {}", text_of(&run));
+    assert_eq!(run["version"], 2);
+    assert!(text_of(&run).contains("6 denied"), "{run}");
+    let paused = call(&mut host, json!({"op":"debug-start", "id":id, "line":4}));
+    assert_eq!(paused["line"], 4, "{}", text_of(&paused));
+    let stepped = call(&mut host, json!({"op":"debug-step"}));
+    assert_eq!(stepped["line"], 5, "{stepped}");
+    let finished = call(&mut host, json!({"op":"debug-continue"}));
+    assert_eq!(finished["state"], "finished");
+    assert_eq!(finished["code"], "ok");
+    assert!(text_of(&finished).contains("6 denied"), "{finished}");
+    assert_eq!(
+        fs::read(state.join("sources").join(format!("{id}.ts"))).unwrap(),
+        source
+    );
+    let commonjs = b"const n: number = 7\nconsole.log(require('node:path').basename('ok'), n)\n";
+    call(
+        &mut host,
+        json!({"op":"edit", "id":id, "data":encode(commonjs)}),
+    );
+    let rerun = call(&mut host, json!({"op":"run", "id":id}));
+    assert_eq!(rerun["code"], "ok", "{}", text_of(&rerun));
+    assert!(text_of(&rerun).contains("ok 7"));
+    assert_eq!(fs::read(&package).unwrap(), manifest);
+    host.disable("strata.script").unwrap();
+    assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
 }
 
 fn call_absent(host: &mut PluginHost) -> String {

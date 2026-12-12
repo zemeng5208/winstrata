@@ -4,6 +4,7 @@
  */
 
 import { existsSync, lstatSync, readFileSync, readSync, writeSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
@@ -12,7 +13,7 @@ export async function serve() {
   const manifest = readManifest(args.manifest);
   if (declined(args.manifest)) process.exit(3);
   if (!existsSync(args.entry)) process.exit(3);
-  const plugin = await import(pathToFileURL(args.entry).href);
+  const plugin = await importEntry(args.entry);
   globalThis.winstrata = {
     loadModule(name) {
       return loadModule(name, args.private, args.catalog);
@@ -26,6 +27,26 @@ export async function serve() {
     if (request.op === "pause" || request.op === "resume") phase = response.phase;
     writeFrame(response);
     if (exitCode !== undefined) process.exit(exitCode);
+  }
+}
+
+async function importEntry(entry) {
+  const url = pathToFileURL(entry).href;
+  if (!entry.endsWith(".ts") || existsSync(path.join(path.dirname(entry), "package.json"))) {
+    return import(url);
+  }
+  // 未声明包类型的 plugin.ts 以 ES 模块导出 invoke。只指定该入口的类型，
+  // 避免 Node 在签名包外查找 package.json。其他导入仍由 Node 正常解析。
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === url) return { url, format: "module-typescript", shortCircuit: true };
+      return next(specifier, context);
+    },
+  });
+  try {
+    return await import(url);
+  } finally {
+    hook.deregister();
   }
 }
 

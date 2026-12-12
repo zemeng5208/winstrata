@@ -28,11 +28,11 @@
 
 ## 本计划不做的事
 
-磁盘 I/O、网络、存储和 GUI 刷新限额没有实现，也不报成零。这个缺口是 [OI-051](../records/OPEN_ITEMS.md#oi-051)。本计划不读取另一个进程的 CPU 或驻留集。服务和驱动快照、磁盘健康和界面页不在本计划中，见 [OI-047](../records/OPEN_ITEMS.md#oi-047)。文件和注册表采集器仍使用计划 009 的独立总线。本计划不附着那些总线。[OI-048](../records/OPEN_ITEMS.md#oi-048) 保持开放。持续压力仍属于计划 048。官方壳已经列出这个插件。本计划不新增页面、主题或视觉体系。[GUI_SOURCES.md](../records/GUI_SOURCES.md) 不变。首次启用仍属于计划 017。E2E-08 和 E2E-15 未完成。
+计划 026 未实现磁盘 I/O、网络、存储和 GUI 刷新限额。后续[网络](NET.md)和[磁盘](DISK.md)各自计账，统一限额仍待完成。这个缺口是 [OI-051](../records/OPEN_ITEMS.md#oi-051)。本计划不读取另一个进程的 CPU 或驻留集。服务和驱动快照、磁盘健康和界面页不在本计划中，见 [OI-047](../records/OPEN_ITEMS.md#oi-047)。文件和注册表采集器仍使用计划 009 的独立总线。本计划不附着那些总线。[OI-048](../records/OPEN_ITEMS.md#oi-048) 保持开放。持续压力仍属于计划 048。[061 快速设置](FRONTEND.md)会选择预算监测。手动发起 `budget-query` 时，宿主在运行实例上调用 `budget.regulate`。[桌面启动采样](#desktop-startup)独立于该评估。E2E-08 和 E2E-15 未完成。
 
 ## 验证
 
-证据在[工程记录](../records/STATUS.md)。Linux 编写主机没有运行 Windows 测试。这个缺口是 [OI-050](../records/OPEN_ITEMS.md#oi-050)。它不关闭 [OI-001](../records/OPEN_ITEMS.md#oi-001)。
+Linux 编写主机没有运行 Windows 测试。后续 Windows Server 2022 结果满足 [OI-050](../records/OPEN_ITEMS.md#oi-050)。[061 Windows 11 实测](../records/CLIENT_061.md)覆盖了桌面实时控件。[OI-001](../records/OPEN_ITEMS.md#oi-001) 仍待完成。
 
 <a id="desktop-startup"></a>
 

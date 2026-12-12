@@ -8,6 +8,8 @@ The handoff owner for every row is repository owner zemeng5208. The developer of
 
 Plan 052 is merged and is the process-exit fix. Plan 051 writes this register and does not close these items. Plan 014 is merged as `0accacbaa2dac43db3845cc8c08f23b4e831c413`. Plan 053 records AG-64 immediately after 014 and does not close these items.
 
+[061 client checks](CLIENT_061.md) on 2026-12-12 used a non-elevated Windows 11 x64 26200.9457 account. Baseline `50c90af` passed 148 targeted tests in 17 groups. The earlier 061 client and the final local build after [ERR-098](ERRORS.md#err-098) are documented separately. The independent 034 candidate is referenced under [E2E-03](#e2e-03). Acceptance remains with the owner.
+
 ## Summary
 
 | ID | State | Responsible plan |
@@ -16,13 +18,13 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-002](#oi-002) | Deferred locally (no ReFS volume) | 049 |
 | [OI-003](#oi-003) | Deferred locally (no second physical device) | 049 |
 | [OI-004](#oi-004) | Deferred locally (no second OS account allowed) | 049 |
-| [OI-005](#oi-005) | Untested | 042 |
+| [OI-005](#oi-005) | Windows 11 GUI defect reproduced, Core retested | 042 |
 | [OI-006](#oi-006) | Closed on branch `pr/054-windows11-remediation` (`TShark`/`Editcap` 4.6.10) | 054 |
 | [OI-007](#oi-007) | Deferred locally (signed driver / HVCI not modified locally) | 008, then 050 for the Linux cross-build |
 | [OI-008](#oi-008) | Closed on branch 061 | [061](STATUS.md#pr-061) |
 | [OI-009](#oi-009) | Partially tested on Windows 11 Edge WebView2 158.0.4370.45 | 016 |
-| [OI-010](#oi-010) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
-| [OI-011](#oi-011) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
+| [OI-010](#oi-010) | Windows 11 doctor and build passed, verify open | 050 |
+| [OI-011](#oi-011) | Windows 11 doctor, init and build recorded, verify open | 050 |
 | [OI-012](#oi-012) | Deferred locally (Linux-only `cross-probe`; no Linux artifacts) | 050 |
 | [OI-013](#oi-013) | Closed on Windows 11 ordinary user (`pr/054-windows11-remediation`) | 054 |
 | [OI-014](#oi-014) | Deferred locally (no SCM service registration allowed) | 008 follow-up |
@@ -31,7 +33,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-017](#oi-017) | Partially verified (`strata.net` user-mode collection, topology, discovery, PCAPNG); driver `OI-007` & GUI open | 031 |
 | [OI-018](#oi-018) | Closed | 021 |
 | [OI-019](#oi-019) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
-| [OI-020](#oi-020) | Untested | 015, 048 |
+| [OI-020](#oi-020) | Windows 11 short tests only | 015, 048 |
 | [OI-021](#oi-021) | Closed on branch `pr/054-windows11-remediation` | 054 |
 | [OI-022](#oi-022) | Pending decision | Owner |
 | [OI-023](#oi-023) | Closed by owner decision (2026-12-01, Plan 056) | 056 |
@@ -53,26 +55,26 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-039](#oi-039) | Closed on Windows Server 2022 (`main` job `141358973597` / PR #43 job `141382471227`) | 049 for [OI-001](#oi-001) |
 | [OI-042](#oi-042) | Closed on Windows Server 2022 | Clients remain [OI-001](#oi-001), plan 049 |
 | [OI-043](#oi-043) | Closed on Windows Server 2022 (`ERR-021` resolved; `main` job `141358973597`) | 049 for [OI-001](#oi-001) |
-| [OI-044](#oi-044) | Windows 11 idle page verified. Interactive editing and execution remain open. | 027, 042 |
-| [OI-045](#oi-045) | Windows Server passed, Windows 11 pending | [061](STATUS.md#pr-061) |
-| [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
+| [OI-044](#oi-044) | Three languages exercised in WebView2, review pending | 027, 042 |
+| [OI-045](#oi-045) | Windows 11 host boundaries tested, review pending | [061](STATUS.md#pr-061) |
+| [OI-046](#oi-046) | Windows 11 GPU and thermal zone sampled, review pending | 024, then 048 for the load scenario |
 | [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
 | [OI-049](#oi-049) | Server 2022 probe recorded on `01f26d1`; Windows 10/11 stay [OI-001](#oi-001) | 023 |
 | [OI-050](#oi-050) | Closed on Windows Server 2022 (`main` job `141358973597` / PR #43 job `141382471227`) | 049 for [OI-001](#oi-001) |
 | [OI-051](#oi-051) | Partially implemented (`net` budget in 031; `disk` budget/cooldown in 032; storage & GUI refresh open) | 030, 016, 042 |
 | [OI-052](#oi-052) | Closed on Windows Server 2022 for head `bc009ea` | 028 |
-| [OI-053](#oi-053) | Partially tested on Windows 11 (idle page verified) | 028 |
+| [OI-053](#oi-053) | Windows 11 live rule and counters exercised | 028 |
 | [OI-054](#oi-054) | Closed on Windows 11 (`10.0.26200` `/tags` idle check) | 029 |
 | [OI-055](#oi-055) | Closed on Windows Server 2022 for head `a4f2edd` | 029 |
 | [OI-056](#oi-056) | Unimplemented | 045 |
 | [OI-057](#oi-057) | Closed on branch `pr/054-windows11-remediation` | 054 |
 | [OI-058](#oi-058) | Closed for head `2b4a202` job 140822369803 | 030 |
-| [OI-059](#oi-059) | Partially tested on Windows 11 (idle thresholds verified) | 030 |
+| [OI-059](#oi-059) | Windows 11 accelerated cleanup exercised | 030 |
 | [OI-060](#oi-060) | Unimplemented | 045 |
 | [OI-061](#oi-061) | Unimplemented | 050 |
 | [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
-| [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
+| [OI-063](#oi-063) | Volume list exercised, SMART matrix open | 042, 048, 049 |
 | [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
 | [OI-065](#oi-065) | Windows 11 host integration verified, Windows 10 coverage open | 033, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
@@ -87,7 +89,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [REQ-29.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plans 004 and 006 through 013. Earlier Windows jobs were Windows Server 2022. Plan 054 ran local ordinary-user verification on Windows 11 Home Chinese x64 (10.0.26200, build 26200).
 - Current state: Windows 11 client tested. Windows 10 and elevated coverage remain open.
-- Reason it is incomplete: Plan 054 verified Windows 11 Home Chinese x64 (10.0.26200) across `pr004-windows.ps1`, `pr004-appcontainer.ps1`, `pr004-mcp.test.mjs`, Edge WebView2 `158.0.4370.45` official GUI + `winstrata-desktop` real `run_window`, Python AppContainer (`fixture.pywin`), external `TShark`/`Editcap` 4.6.10, and 17 passing workspace crates; 6 targets failed only with Win32 Error 5 under the ordinary unelevated token, and Node AppContainer hit [ERR-028](modules/core.md#err-028). On 2026-11-28 the owner confirmed no Windows 10 machine is available locally, so Windows 10 x64 is deferred locally.
+- Reason it is incomplete: Plan 054 verified Windows 11 Home Chinese x64 (10.0.26200) across `pr004-windows.ps1`, `pr004-appcontainer.ps1`, `pr004-mcp.test.mjs`, Edge WebView2 `158.0.4370.45` official GUI + `winstrata-desktop` real `run_window`, Python AppContainer (`fixture.pywin`), external `TShark`/`Editcap` 4.6.10, and 17 passing workspace crates; 6 targets failed only with Win32 Error 5 under the ordinary unelevated token, and Node AppContainer hit [ERR-028](modules/core.md#err-028). On 2026-11-28 the owner confirmed no Windows 10 machine is available locally, so Windows 10 x64 is deferred locally. For 061 see [Windows 11 client evidence](CLIENT_061.md). This adds ordinary-account coverage and keeps the Windows 10 gap. The earlier Node failure has separate [runtime evidence](#oi-062).
 - Responsible PR: 049 (Windows 10 x64 if external hardware/VM becomes available, plus elevated-machine regression)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows 10 x64 and Windows 11 x64 client installations, not Server 2022
@@ -142,8 +144,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-14.01](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 013. GUI lock display remains plan 042.
-- Current state: untested
-- Reason it is incomplete: no GUI lock flow was run
+- Current state: Core and the Windows 11 client retested, awaiting owner review
+- Reason it is incomplete: In the earlier GUI, pausing a locked live session twice returned HTTP 400 and omitted the pause marker. The [ERR-096](modules/core.md#err-096) Core tests covered encrypted writes, denied reads and restart. In the [final local client](CLIENT_061.md), the lock was visible and the wrong password was rejected. Pause and stop succeeded while locked. After unlocking, history showed `7 pause`, `8 resume` and `9 stop`. The owner has yet to confirm this run.
 - Responsible PR: 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the Windows GUI on a machine that can lock and unlock the vault
@@ -216,8 +218,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-28.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plans 007 through 013. Plan 054 ran on Windows 11 with pinned Node.js 24.22.3, pnpm 11.25.0, and Rust 1.100.0 (`rustfmt` installed).
-- Current state: partially tested (Windows 11 `cargo dev doctor` and `cargo dev build` passed)
-- Reason it is incomplete: `cargo dev doctor` and `cargo dev build` passed on Windows 11 10.0.26200 under Node 24.22.3 and `rustc 1.100.0`. Full `cargo dev verify` on an elevated environment without Win32 Error 5 exclusions remains for PR 050.
+- Current state: Windows 11 doctor and build passed, verify open
+- Reason it is incomplete: Plan 054 recorded doctor and build. On 061, `cargo dev doctor` passed on `50c90af`, and `cargo dev build` passed in the Windows 11 worktree. Targeted offline tests cover part of the workspace. A complete `cargo dev verify` result is still missing.
 - Responsible PR: 050
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with Node.js 24.22.3 and the pinned Rust toolchain
@@ -230,8 +232,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-28.01](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 001. Linux doctor, init, build, and verify passed. Plan 054 ran `doctor` and `build` on Windows 11.
-- Current state: partially tested (Windows 11 `cargo dev doctor` and `cargo dev build` passed)
-- Reason it is incomplete: Windows 11 10.0.26200 passed `cargo dev doctor` and `cargo dev build`. Full `cargo dev init` and `cargo dev verify` across every workspace target on an elevated host remain for PR 050.
+- Current state: Windows 11 doctor, init and build recorded, verify open
+- Reason it is incomplete: The 061 baseline passed `cargo dev doctor`. The Windows 11 worktree completed `cargo dev init` with dependencies already present and `cargo dev build` using Rust 1.100.0, Node 24.22.3 and pnpm 11.25.0. A full `cargo dev verify` result is still missing.
 - Responsible PR: 050
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows x64 with the pinned toolchain
@@ -277,7 +279,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: plan 008 acceptance for the service control plane
 - Source PR: plan 008. `winstrata-service` is not registered with the Service Control Manager.
 - Current state: deferred locally (unaccepted; owner prohibited modifying system services)
-- Reason it is incomplete: Plan 008 exercised the pipe and token boundary. Registering a real service requires an authorized test host. Server 2022 SCM evidence for ERR-021 is in the [service plugin record](modules/strata-services.md#err-021).
+- Reason it is incomplete: Plan 008 exercised the pipe and token boundary. Registering a real service requires an authorized test host. Server 2022 SCM evidence for ERR-021 is in the [service plugin record](modules/strata-services.md#err-021). On `50c90af`, temporary pipe access, restricted-token denial, stop, restart and read-only SCM observation passed without registering a service or loading a driver.
 - Responsible PR: unfinished plan 008 acceptance. The owner schedules the services change. Plan 047 does not replace this item.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: elevated Windows Service Control Manager (not permitted on owner's single bench)
@@ -291,7 +293,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [AS-007](STATUS.md) and [REQ-06.02](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 010. Sampling does not emit an event for a process that starts and exits between samples. Exit time is the sample time. ETW, kernel callbacks, command lines, and service stop records are not part of plan 010.
 - Current state: known limitation
-- Reason it is incomplete: Plan 018 presents the plan 010 sample through `strata.process`, including real process, thread, module, tree, and provenance events, and it joins the sampler on disable. The service stop record is now `service.stopped` in plan 022 and is covered by the tracker test. A live Service Control Manager transition into stopped was not observed on this Linux host. ETW, kernel callbacks, command lines, and processes that exist only between samples stay open and are not plan 022.
+- Reason it is incomplete: Plan 018 presents the plan 010 sample through `strata.process`, including real process, thread, module, tree, and provenance events, and it joins the sampler on disable. The service stop record is now `service.stopped` in plan 022 and is covered by the tracker test. A live Service Control Manager transition into stopped was not observed on this Linux host. ETW, kernel callbacks, command lines, and processes that exist only between samples stay open and are not plan 022. The 061 Windows 11 baseline also verified process trees and exits. It did not exercise kernel callbacks or ETW.
 - Responsible PR: Plan 022 records `service.stopped`, and the tracker test covers that record. A live Service Control Manager transition into stopped was not observed on this Linux host ([OI-043](#oi-043)). ETW, command lines, kernel callbacks, and processes that exist only between samples stay open and are not plan 022. They stay open until the owner confirms they remain outside plan 018 or a later plan tests them.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with the source that plan 018 or 022 actually implements
@@ -321,7 +323,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: plan 011 acceptance and [E2E-04](#e2e-04)
 - Source PR: plan 011. Signed `strata-net.sys` load, topology, discovery, and PCAPNG export were not run. Untagged connection metadata is not persisted. `CatalogHost` still returns `image_absent`.
 - Current state: partially verified in plan 031 (`strata.net` user-mode topology, discovery, zero untagged disk writes, and Wireshark 4.6.10 PCAPNG export pass; signed `strata-net.sys` remains [OI-007](#oi-007))
-- Reason it is incomplete: Plan 031 implements `strata.net` out-of-process user-mode observation, process attribution, wire-header protocol classification, topology (`observed` vs `inferred` links + visibility gaps), default-off bounded local discovery, `stats.json` aggregate-only state, and multi-packet PCAPNG export verified with `tshark`/`editcap` 4.6.10. However, signed `strata-net.sys` (`OI-007`, `CatalogHost` still returns `image_absent`), GUI `/network` interaction ([PR 042](../roadmap/PLAN.md#pr-042)), and live elevated non-loopback TLS capture ([OI-034](#oi-034)) remain open.
+- Reason it is incomplete: Plan 031 implements `strata.net` out-of-process user-mode observation, process attribution, wire-header protocol classification, topology (`observed` vs `inferred` links + visibility gaps), default-off bounded local discovery, `stats.json` aggregate-only state, and multi-packet PCAPNG export verified with `tshark`/`editcap` 4.6.10. The 061 client read `/network` statistics without scanning. Signed `strata-net.sys` (`OI-007`, `CatalogHost` still returns `image_absent`), the remaining GUI interactions ([PR 042](../roadmap/PLAN.md#pr-042)), and live elevated non-loopback TLS capture ([OI-034](#oi-034)) remain open.
 - Responsible PR: 031 for user-mode `strata.net`; [OI-007](#oi-007) for signed driver; 042 for GUI `/network`
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows (with authorized network capture or signed driver under [OI-007](#oi-007)) and Linux workspace checks
@@ -361,9 +363,9 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-020
 
 - Related requirement: [E2E-08](#e2e-08) and [E2E-15](#e2e-15)
-- Source PR: plan 007. Windows 10/11 client behavior, GUI latency, sustained pressure, dynamic budgets, authenticated IPC, ReFS, and encrypted migration were not run in that plan. Encrypted migration was later exercised by plan 013 on Linux and on Windows Server 2022 review head `36b5cd6`. The other items were not.
-- Current state: untested
-- Reason it is incomplete: the scheduler tests are not a sustained-load or GUI run. Plan 026 adjusts CPU, memory, and queue limits on a short Linux test. That test is not the sustained load or the GUI latency this row names.
+- Source PR: plan 007. Windows 10/11 client behavior, GUI latency, sustained pressure, dynamic budgets, authenticated IPC, ReFS, and encrypted migration were not run in that plan. Encrypted migration was later exercised by plan 013 on Linux and on Windows Server 2022 review head `36b5cd6`.
+- Current state: Windows 11 short tests only
+- Reason it is incomplete: After the short plan 026 Linux run, `50c90af` exercised authenticated pipe access, reduced-token denial, restart, queue pressure, pause and recovery on Windows 11. The 061 worktree added short process and GUI observations. Sustained load, GUI latency under pressure, ReFS and the Windows 10 client remain unverified.
 - Responsible PR: 015 for authenticated IPC, 048 for sustained pressure and GUI latency. Plan 026 does not close this row.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the environment each responsible plan names
@@ -461,7 +463,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: the Windows row in [open decisions](../roadmap/PLAN.md#section-19)
 - Source PR: plan 000. Windows 10/11 x64 is the range. The minimum build is not confirmed.
 - Current state: pending decision
-- Reason it is incomplete: client runs have not produced the evidence. See [OI-001](#oi-001).
+- Reason it is incomplete: Windows 11 build 26200.9457 supplied one ordinary client sample. It establishes neither a Windows 10 result nor the minimum supported build. See [OI-001](#oi-001).
 - Responsible PR: 049
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the client versions in OI-001
@@ -531,7 +533,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: evidence for the plan 009 and plan 010 merge commits
 - Source PR: merge `8fe3014846605a726249f64d58eaca9362eaacd4` and merge `145617f466fbb446085ec237a0593da50422e5d7`. When those records were written, the commit-status API returned no contexts. The workflow runs themselves succeeded. [Plan 009 main CI](https://github.com/zemeng5208/winstrata/actions/runs/46012223713). [Plan 010 main CI](https://github.com/zemeng5208/winstrata/actions/runs/46014395187).
 - Current state: evidence gap
-- Reason it is incomplete: no published status description was stored for those SHAs. This plan did not query the API again, so it does not invent a description.
+- Reason it is incomplete: On 2026-12-12, repeat checks of both merge SHAs before and after the baseline returned `[]` from the commit status endpoint. Both workflow runs succeeded, but neither status description was recovered. A later published description or explicit owner acceptance is still required.
 - Responsible PR: the next records update
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the GitHub commit-status API for those two SHAs
@@ -559,7 +561,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: plan 011 and plan 031 capture evidence
 - Source PR: plan 011 (`AF_PACKET` `EPERM` when unprivileged) and plan 031 (`strata.net` user-mode capture and header classification).
 - Current state: known limitation (wire-header TLS classification verified via staged/unit packets and unprivileged `capture_inaccessible` / `driver_image_absent` gaps recorded on Windows 11; elevated live non-loopback capture stays open in authorized lab/CI)
-- Reason it is incomplete: unprivileged runs on Linux and ordinary-user Windows 11 do not have raw-socket / WFP driver capture rights on live non-loopback NICs, so live raw sockets report `capture_inaccessible` while protocol classification and selective TLS packet persistence are exercised on controlled frames and live loopback TCP exchanges
+- Reason it is incomplete: unprivileged runs on Linux and ordinary-user Windows 11 do not have raw-socket / WFP driver capture rights on live non-loopback NICs, so live raw sockets report `capture_inaccessible` while protocol classification and selective TLS packet persistence are exercised on controlled frames and live loopback TCP exchanges. The final Windows 11 desktop reported `capture_inaccessible` with OS code `10013` while it displayed the [flow counts](#e2e-04).
 - Responsible PR: 031 (records ordinary-user visibility gaps accurately); authorized elevated/driver verification remains open until [OI-007](#oi-007) or an authorized elevated lab run is recorded
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized capture environment, named as CI or as an approved lab
@@ -589,7 +591,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-01](../roadmap/ACCEPTANCE.md#e2e-01)
 - Source PR: the acceptance plan. No end-to-end run is recorded.
 - Current state: not done
-- Reason it is incomplete: Plans 017 and 054 exercised onboarding and Windows client startup. A complete run including encryption, all storage choices and baseline creation remains outstanding.
+- Reason it is incomplete: The earlier 061 client completed quick setup from empty settings, canceled and selected real directories, started live monitoring and displayed Pulse readings. The final local build separately verified [locked writes](#oi-005). The eight-step path, encryption, storage alternatives and reconstructed baseline still need a single complete replay.
 - Responsible PR: 017
 - Handoff owner: repository owner zemeng5208
 - Verification environment: a real Windows launch with a chosen data location
@@ -605,7 +607,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-02](../roadmap/ACCEPTANCE.md#e2e-02)
 - Source PR: plans 009 and 010 record that E2E-02 was not run
 - Current state: not done
-- Reason it is incomplete: plan 020 watches user and system environment and PATH. Plan 021 adds the file plugin and an exact-path history projection. This scenario still needs the GUI query, a chosen disk, and other users. That run was not done. Not marked passed.
+- Reason it is incomplete: plan 020 watches user and system environment and PATH. Plan 021 adds the file plugin and an exact-path history projection. This scenario still needs the GUI query, a chosen disk, and other users. That run was not done. Not marked passed. The 061 baseline exercised real file creation, modification, rename, removal, loss and process exit. It did not change registry or environment settings.
 - Responsible PR: 021
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with a chosen disk and test keys
@@ -619,7 +621,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-03](../roadmap/ACCEPTANCE.md#e2e-03)
 - Source PR: plan 010
 - Current state: not done
-- Reason it is incomplete: software install and uninstall flows are later plans
+- Reason it is incomplete: The 061 baseline exercised real process trees, exits and file changes. Separately, [#51 / 034, OI-066](https://github.com/zemeng5208/winstrata/blob/a04ff7402b6d0e31aa0883e853b93b37f2a41dbc/docs/records/OPEN_ITEMS.md#oi-066) at `a04ff74` passed 8 tests per profile and 3 additional Windows 11 checks. Two standard tools went from 0 to 2 to 1 to 0 processes, with four shared modules preserved. Read-only SCM matched two configurations, but the Spooler PID was not verified. Across 96 timed queries, handles returned to 85 in each round. These are separate candidate results. Plan 061 does not deliver 034. Installation, ownership, removal safety and Windows 10 are still open.
 - Responsible PR: 035
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with legitimate software to install and remove
@@ -634,8 +636,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04)
 - Source PR: plan 011, plan 029, and plan 031
-- Current state: not done (plugin-level observation, topology, default-off discovery, zero untagged disk writes, risk-tagged capture, and Wireshark 4.6.10 PCAPNG export verified in `winstrata-strata-net`; GUI `/network` flow and full end-to-end run remain open)
-- Reason it is incomplete: Plan 031 verifies live loopback connection attribution, collection scope filtering, topology graph (`observed` vs `inferred` links + visibility gaps), authorized discovery guardrails, zero untagged disk writes, storage integration, and multi-packet `.pcapng` export via external `tshark`/`editcap` 4.6.10. GUI `/network` interaction ([PR 042](../roadmap/PLAN.md#pr-042)), elevated/driver capture ([OI-007](#oi-007), [OI-034](#oi-034)), and full interactive end-to-end validation were not run yet
+- Current state: Partially verified. Plugin-level observation, topology, default-off discovery, zero untagged disk writes, risk-tagged capture, and Wireshark 4.6.10 PCAPNG export verified in `winstrata-strata-net`. Windows 11 GUI statistics were verified separately. Further interactions and the full end-to-end run remain open.
+- Reason it is incomplete: Plan 031 verifies live loopback connection attribution, collection scope filtering, topology graph (`observed` vs `inferred` links + visibility gaps), authorized discovery guardrails, zero untagged disk writes, storage integration, and multi-packet `.pcapng` export via external `tshark`/`editcap` 4.6.10. The earlier 061 client encountered [ERR-098](ERRORS.md#err-098) when enabling StrataNet. In the [final local build](CLIENT_061.md), `/network` showed `flows=134` and `scans=0`. Raw capture returned `capture_inaccessible` with code `10013`. Further [GUI interactions](../roadmap/PLAN.md#pr-042), [elevated capture](#oi-034), [driver coverage](#oi-007) and a full run remain open.
 - Responsible PR: 031 (core + `strata.net` engine), 042 (GUI presentation)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized Windows network with the official desktop GUI running
@@ -649,7 +651,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-05](../roadmap/ACCEPTANCE.md#e2e-05)
 - Source PR: plan 012
 - Current state: not done
-- Reason it is incomplete: Plan 030 tested threshold steps, pending state, cancellation and confirmed cleanup. The full Windows GUI flow at the specified defaults, restart and index integrity still need one integrated run.
+- Reason it is incomplete: The 061 accelerated GUI run exercised threshold changes, decline and explicit deletion of one test log. See [OI-059](#oi-059). Default-size thresholds, restart and index consistency still need one integrated run.
 - Responsible PR: 030
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with enough collected data to cross the thresholds, using lower thresholds first if needed
@@ -663,7 +665,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-06](../roadmap/ACCEPTANCE.md#e2e-06)
 - Source PR: the acceptance plan. Plugins are not implemented.
 - Current state: not done
-- Reason it is incomplete: Plans 014–017 are merged. Market installation, hot replacement, permission changes and rollback across independent live plugins still require plan 043.
+- Reason it is incomplete: Baseline lifecycle tests covered update, rollback, revocation and cleanup. [ERR-098](ERRORS.md#err-098) traced Windows error 32 to a transient sharing conflict during atomic replacement. After the fix, four runs of 30 live StrataNet toggle cycles passed. In the final GUI, switching StrataNet off and back on changed the active count from 7 to 6 to 7. The other six PIDs stayed unchanged. Market installation and the full replacement and rollback flow remain with 043.
 - Responsible PR: 043
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with real plugins
@@ -677,7 +679,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07)
 - Source PR: the acceptance plan
 - Current state: not done
-- Reason it is incomplete: plan 027 runs the editor, three languages, debugging, triggers, logs, disablement, permissions, and the empty-preset check on Linux. Manual snapshot comparison is plan 038. Filter fallback is plan 028. The Windows scripts page was not opened. See [OI-044](#oi-044) and [OI-045](#oi-045).
+- Reason it is incomplete: Windows 11 now has official page evidence for all three script languages and live filter rules. See [OI-044](#oi-044), [OI-045](#oi-045) and [OI-053](#oi-053). The separate fallback tests do not cover the full script, filter and manual snapshot comparison flow from plan 038.
 - Responsible PR: 027 for the workbench. Snapshots stay 038. Filter fallback stays 028.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the script workbench on Windows
@@ -693,7 +695,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08)
 - Source PR: plan 007
 - Current state: not done
-- Reason it is incomplete: Plan 024 records CPU, memory, and the counters this Linux host exposes, and labels the rest unsupported. Plan 025 reads attached faults, queues, latency, and loss. Plan 026 adjusts CPU, memory, and queue limits, pauses and resumes, and marks loss on this Linux host. The scenario still needs an authorized sustained load, SSD counters, and a Windows run.
+- Reason it is incomplete: The 061 client displayed GPU, memory, health and budget readings. Separate pressure and pause tests were short. Authorized sustained load, SSD counters, unavailable devices and resource limits across the full workflow remain open. See [OI-046](#oi-046), [OI-051](#oi-051) and [OI-063](#oi-063).
 - Responsible PR: 048
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows under an authorized load
@@ -723,7 +725,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - Source PR: plans 012 and 013
 - Current state: not done
-- Reason it is incomplete: Core encryption tests passed on Linux and on the plan 013 Windows Server 2022 review head. The scenario also needs lock and unlock while monitoring, rollback, plugin isolation, and import confinement. [OI-003](#oi-003), [OI-004](#oi-004), and [OI-005](#oi-005) are still open. [OI-008](#oi-008) passed on 061.
+- Reason it is incomplete: The Windows 11 baseline covered backup, same-machine migration and rejected invalid restore targets. The final 061 client wrote pause and stop markers while locked and read them after unlocking ([OI-005](#oi-005)). The separate device, account, isolation and import scenarios remain open under [OI-003](#oi-003) and [OI-004](#oi-004). The 061 rotation result remains recorded in [OI-008](#oi-008).
 - Responsible PR: 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with the vault locked during monitoring
@@ -739,7 +741,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - Source PR: plan 004 measured three components. UI Moments is [OI-009](#oi-009).
 - Current state: not done
-- Reason it is incomplete: Plans 054, 056 and 057 include Windows WebView2 and Edge layout, locale and theme checks. The complete Windows workflow for tray, layout changes, modes, plugin transitions and performance remains open.
+- Reason it is incomplete: The earlier Windows 11 client exercised all 12 routes in Chinese and English, three themes, narrow windows, edge layout, tray restore and live controls. After [ERR-098](ERRORS.md#err-098), the final local build switched to history, recorded `11 history` and stopped all seven instances. See [final client evidence](CLIENT_061.md) for [ERR-099](ERRORS.md#err-099). The full continuity, persistence and performance checks remain open.
 - Responsible PR: 016, 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: real Windows WebView2
@@ -783,7 +785,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)
 - Source PR: plan 008
 - Current state: not done
-- Reason it is incomplete: update, service, driver, security, and certificate observation is later
+- Reason it is incomplete: The Windows 11 baseline exercised temporary named pipes, restart and read-only SCM and driver inventories. Real service installation, signed drivers, update, security and certificate checks remain open.
 - Responsible PR: 036
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized Windows host
@@ -801,7 +803,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - Source PR: plans 007 and 008
 - Current state: not done
-- Reason it is incomplete: sustained, burst, disk-full, and unexpected-exit scenarios were not run
+- Reason it is incomplete: Short queue-pressure, recovery and process-interruption tests passed on the Windows 11 baseline. They do not cover the sustained, burst, disk-full and abnormal-exit workflow as a whole.
 - Responsible PR: 048
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized Windows host that can be driven into those conditions
@@ -886,8 +888,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07) and [REQ-16.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 027
-- Current state: partially tested on Windows 11 (idle `/scripts` check in Edge WebView2 `158.0.4370.45`)
-- Reason it is incomplete: Plan 054 opened `/scripts` in live Edge WebView2 `158.0.4370.45` on Windows 11 (`10.0.26200`) and verified `presets: 0` with no `presets` directory created. Live running-plugin script creation/edit/debug/trigger/disable across Python, JavaScript, and TypeScript in the UI still awaits interactive verification with `strata.script` running.
+- Current state: Three languages exercised in WebView2, review pending
+- Reason it is incomplete: Beyond the plan 054 idle check, the earlier 061 official client exercised creation, a version 2 edit, diagnosis, highlighting, completion, enablement, execution, a breakpoint at line 2, step to line 3, continue, one manual trigger and disable for each language. TypeScript, Python and JavaScript returned 44, 42 and 43. The page reported zero presets. The host test separately checked the empty directory. This [ERR-095](modules/strata-script.md#err-095) run predates the [ERR-098](ERRORS.md#err-098) fix. A full repeat on the final candidate and owner review remain open.
 - Responsible PR: 027
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with storage selected, `winstrata-strata-script` beside the runtime, the project Python and Node.js pins, and the official scripts page
@@ -900,8 +902,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-16.03](../roadmap/REQUIREMENTS.md) and [plan 015 containment](../architecture/RUNTIMES.md)
 - Source PR: plan 027
-- Current state: Windows Server passed, Windows 11 pending
-- Reason it is incomplete: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · Workbench passed on `c71a97c`. Repeat the script confinement check on a Windows 11 standard account. UI remains OI-044.
+- Current state: Windows 11 host boundaries tested, review pending
+- Reason it is incomplete: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) and [Windows Server](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) passed at `c71a97c`. On Windows 11 the workbench passed 5 unit and 2 real host tests. External reads, private write revocation and preset protection were exercised. The [TypeScript regression](modules/strata-script.md#err-095) denied reads of the existing parent manifest during run and debug. Confirm fail-closed setup on the reviewed candidate. Page coverage is separate under [OI-044](#oi-044).
 - Responsible PR: [061](STATUS.md#pr-061)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows Server 2022 workbench and Windows 11 client.
@@ -928,8 +930,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-08.01](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 024
-- Current state: untested
-- Reason it is incomplete: this collector reads Windows CPU, memory, processor frequency, battery percent, and process working set through Win32. Windows GPU utilization, dedicated VRAM, thermal zones, RAPL, and perf counters stay `unsupported` with reason `reader_absent` because this collector has no reader for those APIs. This Linux host did not execute the Windows tests. It also has no sysfs GPU, cpufreq, thermal, hwmon, battery, or RAPL source, so those Linux readings are `unsupported` with `no_counter` or the matching absent reason. That is the honest result on this host, not a Windows run. This item is OI-046 because plan 025 holds OI-040, OI-041, and OI-042, plan 022 holds OI-043, and the open plan 027 branch holds OI-044 and OI-045. Plan 023 holds [OI-049](#oi-049). This row does not replace that row.
+- Current state: Windows 11 GPU and thermal zone sampled, review pending
+- Reason it is incomplete: The 061 worktree replaced the plan 024 Windows GPU placeholder. PDH supplied utilization, dedicated usage and a thermal zone. D3DKMT supplied dedicated capacity. A release sample measured 163015 ppm, 1516486656 of 8476688384 bytes and 27850 millidegrees Celsius. The zone was not identified as CPU, so CPU temperature remains `no_counter`. Strict debug and release runs each passed 9 tests, and the official page showed real readings. The complete Windows workspace run and authorized sustained-load scenario remain separate. RAPL and perf counters are outside this result.
 - Responsible PR: 024 for the Windows GPU, VRAM, and thermal readers. Plan 032 remains drive health. Plan 048 remains the authorized-load scenario.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows 10 or 11 x64 with a GPU, running `cargo test --locked --workspace` and the pulse observe test
@@ -973,7 +975,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
 - Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`; disk budget/cooldown updated in plan 032, `plugins/strata-disk`)
 - Current state: partially implemented (CPU/memory/attached-queue in 026, network budget pause/loss in 031, and disk SMART cooldown cache + budget pause/gap + threshold alerts in 032; storage cleanup throttling and GUI refresh budgets remain open)
-- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`), and plan 032 adds `strata.disk` cooldown caching (`min_smart_interval_ms`), budget pause/loss (`disk.gap`), threshold warnings (`disk.warning`), and zero-self-write read-only queries (`self_plugin_written_bytes == 0`). Storage cleanup throttling and GUI refresh budgets remain unimplemented without fabricated zero readings.
+- Reason it is incomplete: plan 026 regulates this process's CPU ppm and resident set, the attached bus queue plus the attached scheduler queue, and one running plugin's subscription backlog, plan 031 adds `strata.net` network budget pause/loss accounting (`budget_lost_count` and `net.gap`), and plan 032 adds `strata.disk` cooldown caching (`min_smart_interval_ms`), budget pause/loss (`disk.gap`), threshold warnings (`disk.warning`), and zero-self-write read-only queries (`self_plugin_written_bytes == 0`). Storage cleanup throttling and GUI refresh budgets remain unimplemented without fabricated zero readings. The 061 client checks covered visible-page refresh, health and budget readings and short pressure tests. No sustained GUI or storage throttling acceptance is implied.
 - Responsible PR: 030 follow-up for storage budget throttling, and 016 and 042 for GUI refresh. Plan 048 owns sustained pressure. This update does not add those IDs to plan 026.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that budget
@@ -1000,8 +1002,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-13.02](../roadmap/REQUIREMENTS.md) and [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07)
 - Source PR: plan 028
-- Current state: partially tested on Windows 11 (idle `/filters` check in Edge WebView2 `158.0.4370.45`)
-- Reason it is incomplete: Plan 054 opened `/filters` in live Edge WebView2 `158.0.4370.45` on Windows 11 (`10.0.26200`) and verified `kept: 0`. Interactive save/show with `winstrata-strata-filter` already running on Windows still remains open.
+- Current state: Windows 11 live rule and counters exercised
+- Reason it is incomplete: Plan 054 checked only the idle page. In the earlier 061 build the official page saved a rule and queried `show`. The displayed `kept`, `avoided` and `overhead` were all zero for that session. The page sent `filter-apply` and did not issue a plugin enable or permission grant. The four baseline filter tests covered fallback separately. Repeat the rule workflow on the final candidate after [ERR-098](ERRORS.md#err-098).
 - Responsible PR: 028
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with storage selected, `winstrata-strata-filter` beside the runtime and already running, and the official filter page
@@ -1084,8 +1086,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-12.02](../roadmap/REQUIREMENTS.md) and PL-25
 - Source PR: plan 030, `plugins/strata-storage`
-- Current state: partially tested on Windows 11 (`10.0.26200` `/storage` status & armed threshold `1000000000`)
-- Reason it is incomplete: Plan 054 opened `/storage` in live Edge WebView2 `158.0.4370.45` on Windows 11 (`10.0.26200`) and verified `Armed threshold, captures / logs 1000000000` plus real `storage-status` tray tooltip in `winstrata-desktop`. Full interactive threshold save, decline, and confirmed deletion in the `/storage` UI still awaits end-to-end UI execution.
+- Current state: Windows 11 accelerated cleanup exercised
+- Reason it is incomplete: Plan 054 checked the idle threshold and tray hint. Windows 11 GUI runs on 061 exercised threshold changes, pending usage, decline, cancellation and invalidation after editing a selection. Three disposable logs remained before confirmation, two after. The official client also returned success for an explicit `storage-confirm`. Keep these runs distinct from a single final-candidate replay, default-size data, restart and index verification under [E2E-05](#e2e-05).
 - Responsible PR: 030
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with storage selected, and the official page at `/storage`
@@ -1113,7 +1115,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [REQ-21.02](../roadmap/REQUIREMENTS.md) and [REQ-21.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plan 054 (`ERR-028` discovered during Windows 11 expansion of plan 015 AppContainer tests)
 - Current state: Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open.
-- Reason it is incomplete: Plan 054 recorded the original failure. Plan 058 exercises Python, JavaScript and TypeScript in real AppContainers. A Windows 11 Session 0 run on a dedicated host is still required for that environment. See [ERR-028](modules/core.md#err-028) and the [retest](STATUS.md#phase-2-review).
+- Reason it is incomplete: Plan 054 recorded the original failure. Plan 058 exercises Python, JavaScript and TypeScript in real AppContainers. A Windows 11 Session 0 run on a dedicated host is still required for that environment. See [ERR-028](modules/core.md#err-028) and the [retest](STATUS.md#phase-2-review). The 061 Windows SDK suite passed 6 tests in each of the normal temporary and project directories, including the restricted desktop and unreadable parent manifest. See [ERR-095](modules/strata-script.md#err-095). These were interactive sessions.
 - Responsible PR: 058 for the runtime fix. 049 for the client/service-session matrix.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: interactive `WinSta0\Default` desktop and restricted/Session 0 desktop on Windows 11 x64 with Node.js 24.22.3
@@ -1169,7 +1171,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-13
 - Source PR: plan 025, `plugins/strata-health` (drive health implemented in plan 032, `plugins/strata-disk`). This row was OI-040, then OI-044. It is OI-047 because [PR #34](https://github.com/zemeng5208/winstrata/pull/34) head `d90fb398e8d700e814e19f7737417f0336a988be` uses OI-044 and OI-045, and [PR #33](https://github.com/zemeng5208/winstrata/pull/33) head `e4f2eb637f7d575167ee587629999d81fa6dd0eb` uses OI-046. Main holds OI-043.
 - Current state: partially addressed (drive health implemented in 032; unified service/driver/hybrid/GUI health stays open)
-- Reason it is incomplete: plan 025 reads faults, queues, latency and loss from the bus and scheduler attached to the plugin host and from plugin availability. Plan 026 regulates this process's CPU and resident set, the attached bus and scheduler queues, and one running plugin's subscription backlog, with pause, resume, and a `Lost` gap when regulation asks for a loss marker. Plan 032 delivers standalone drive health, SMART/wear decoding, 3-way write distinction, and warnings in `strata.disk`. Unified service and driver snapshots in StrataHealth, hybrid capacity aggregation, and a GUI page remain open. Storage and GUI refresh budgets are [OI-051](#oi-051).
+- Reason it is incomplete: The 061 official page displayed health faults and budget RSS from running plugins. The disk page reads volume capacities. Unified service and driver health data and hybrid storage aggregation remain open. Refresh and storage limits are tracked by [OI-051](#oi-051).
 - Responsible PR: 022 for service and driver state, 030 for storage aggregation, and 042 for dashboard presentation. Plan 026 does not close this row. This plan does not edit `PLAN.md`.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the later plan's own run, on the source that produces that reading
@@ -1224,8 +1226,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-08.03](../roadmap/REQUIREMENTS.md) and PL-19
 - Source PR: plan 032, `plugins/strata-disk`
-- Current state: open (environment & future UI)
-- Reason it is incomplete: ordinary unelevated Windows users cannot access raw NVMe Health Log or `IOCTL_STORAGE_PREDICT_FAILURE` pass-through on controllers requiring Administrator privileges (`ERROR_ACCESS_DENIED` code `5`), and USB/virtual/RAID bridges may omit vendor-specific ATA/NVMe wear attributes; those fields stay honestly labeled `inaccessible` / `unsupported` (`null`). Dedicated elevated physical testbed matrix verification and the `/disks` GUI page remain open.
+- Current state: Volume list exercised, SMART matrix open
+- Reason it is incomplete: The 061 Windows 11 worktree supplies the `/disks` page with paged capacity data. Six targeted tests passed in each build profile, including local volume reads and pause behavior. Paging across 26 drives used generated inputs. The elevated NVMe and ATA pass-through, hardware bridge matrix and health display still require verification. Keep unavailable wear values null.
 - Responsible PR: 042 for `/disks` GUI page, 048 for sustained disk overhead benchmarks, and 049 for elevated multi-controller physical drive verification.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: elevated Windows 10/11 test hosts across NVMe, SATA SSD/HDD, and USB/virtual drives alongside the official `/disks` page
@@ -1255,7 +1257,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: PL-22 and [REQ-07.03](../roadmap/REQUIREMENTS.md).
 - Source PR: Plan 033 preparation following 058.
 - Current state: Eight Windows 11 host tests passed through the enabled native plugin, including long authorized paths, concurrent history and vault locking. Hosted and local evidence is recorded in [033 implementation](STATUS.md#pr-033-implementation).
-- Reason it is incomplete: The owner has no local Windows 10 x64 machine. Run the same host tests in the client matrix under [OI-001](#oi-001).
+- Reason it is incomplete: The owner has no local Windows 10 x64 machine. Run the same host tests in the client matrix under [OI-001](#oi-001). The 061 Windows 11 baseline also passed 9 Trust host tests. Client and catalog acceptance remain with the original matrix.
 - Responsible PR: 033 for plugin behavior. E2E-03 and E2E-09 have separate downstream owners.
 - Handoff owner: repository owner zemeng5208 and the plan 033 developer.
 - Verification environment: Windows 10/11 x64 with local trust material, workspace CI and the current merge candidate. Client availability is tracked under [OI-001](#oi-001).

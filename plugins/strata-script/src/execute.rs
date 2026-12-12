@@ -62,7 +62,7 @@ pub(crate) fn run_source(
         tools,
         state,
         language,
-        direct_command(tools, language, source)?,
+        direct_command(tools, state, language, source)?,
         allow_private,
         false,
     )?;
@@ -282,7 +282,12 @@ fn spawn_command(
     }
 }
 
-fn direct_command(tools: &Tools, language: &str, source: &Path) -> Result<Command, String> {
+fn direct_command(
+    tools: &Tools,
+    state: &Path,
+    language: &str,
+    source: &Path,
+) -> Result<Command, String> {
     if language == "python" {
         let python = tools.python.as_ref().ok_or("toolchain_missing")?;
         let mut command = Command::new(python);
@@ -292,10 +297,40 @@ fn direct_command(tools: &Tools, language: &str, source: &Path) -> Result<Comman
         let node = tools.node.as_ref().ok_or("toolchain_missing")?;
         let mut command = Command::new(node);
         if language == "typescript" {
+            ensure_typescript_package(state).map_err(|_| "faulted")?;
             command.arg("--experimental-strip-types");
         }
         command.arg(source);
         Ok(command)
+    }
+}
+
+// 保留旧工作区的 .ts 源文件。让 Node 在只读源码目录内确定模块类型，不访问上级项目。
+fn ensure_typescript_package(state: &Path) -> io::Result<()> {
+    use std::io::Write;
+
+    // 空包保留 Node 的语法判断，兼容已有的 require 与 import 脚本。
+    const PACKAGE: &[u8] = b"{}";
+    let directory = state.join("sources");
+    if !fs::symlink_metadata(&directory)?.is_dir() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let path = directory.join("package.json");
+    match File::create_new(&path) {
+        Ok(mut file) => file.write_all(PACKAGE),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let metadata = fs::symlink_metadata(&path)?;
+            if !metadata.is_file() || metadata.len() != PACKAGE.len() as u64 {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            let mut bytes = [0u8; PACKAGE.len()];
+            File::open(path)?.read_exact(&mut bytes)?;
+            if bytes != PACKAGE {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            Ok(())
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -328,7 +363,7 @@ fn prepare_debug(state: &Path, language: &str, source: &Path, line: u32) -> Resu
         let _ = fs::remove_file(debug.join(name));
     }
     let wrapped = debug.join(if language == "typescript" {
-        "wrapped.ts"
+        "wrapped.mts"
     } else {
         "wrapped.mjs"
     });

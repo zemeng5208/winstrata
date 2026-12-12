@@ -61,12 +61,19 @@ The owner saved [Protect main](https://github.com/zemeng5208/winstrata/rules/282
 | PR 060 | [Merged #49](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [Review](#pr-060) · [Post-merge verification](#pr-033-after-060) · [Driver acceptance open](OPEN_ITEMS.md#oi-007) |
 | PR 033 | [Merged #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust and shared storage](#pr-033-implementation) · [Integration with 060](#pr-033-after-060) · [Client coverage](OPEN_ITEMS.md#oi-065) |
 | PR 061 | Under review | [GitHub](https://github.com/zemeng5208/winstrata/pull/50) · [Acceptance gaps and measurements](#pr-061) |
-| PR 034–050 | Planned | See the [roadmap](../roadmap/PLAN.md). |
+| PR 034 | [Draft #51](https://github.com/zemeng5208/winstrata/pull/51) | [Separate client measurements](CLIENT_061.md) · Revalidate after 061. |
+| PR 035–050 | Planned | See the [roadmap](../roadmap/PLAN.md). |
 | Core and PL-01 through PL-25 | Core plus 16 plugin implementations in the workspace | Plan 007 verifies the in-process scheduler and bus on Linux. Plan 008 adds the service control plane without collection. Plan 009 adds user-mode file and registry watches. Plan 010 samples processes, threads and modules without loading a driver. Plan 011 adds user-mode network observation and selective packet retention. Plan 012 verifies hybrid writes, queries, segments, the index, capacity and corruption rollback on Linux. Plan 013 verifies passwords, locking, encryption, backup, restore and cross-location migration on Linux. Plan 052 waits for a complete process sample and still requires the exit. Plan 014 keeps the 25 official identities installed and runs native third-party packages in separate processes. Plan 017 records opt-in and does not start a collector. Plan 018 runs the process collector and leaves it disabled until enabled. Plan 019 runs `strata.registry` in process. Plan 020 runs `strata.env` in process. Plan 021 runs `strata.trace` in process. Plan 022 runs `strata.services` when `winstrata-strata-services` is beside the runtime, and it stays disabled until enabled. Plan 023 runs `strata.startup` when `winstrata-strata-startup` is beside the runtime, and it stays disabled until enabled. Plan 024 runs `strata.pulse` when `winstrata-strata-pulse` is beside the runtime, and it stays disabled until enabled. Plan 025 reads attached runtime faults, queues, latency and loss and leaves that entry disabled until enabled. Plan 026 runs `strata.budget` when `winstrata-strata-budget` is beside the runtime, and it stays disabled until enabled. Plan 027 registers `strata.script` only when `winstrata-strata-script` is beside the runtime and leaves it disabled until enabled. Plan 028 registers `strata.filter` only when `winstrata-strata-filter` is beside the runtime and leaves it disabled until enabled. Plan 029 registers `strata.tag` only when `winstrata-strata-tag` is beside the runtime and leaves it disabled until enabled. Plan 030 registers `strata.storage` only when `winstrata-strata-storage` is beside the runtime and leaves it disabled until enabled. Plan 031 registers `strata.net` only when `winstrata-strata-net` is beside the runtime and leaves it disabled until enabled. Plan 032 registers `strata.disk` only when `winstrata-strata-disk` is beside the runtime and leaves it disabled until enabled. Plan 033 registers StrataTrust. The remaining collectors are plans 034–047. |
 
 <a id="pr-061"></a>
 
 ## Plan 061 · Verification of merged functionality
+
+### Windows 11 follow-up on 2026-12-12
+
+[Client report](CLIENT_061.md) · [Errors 091–100](ERRORS.md#err-091). The owner requested fixes to plugin activation, setup, confirmations, third-party compatibility, console windows and the right edge. The correction is based on the reviewed 061 branch at `4a449f2`. AG-65 read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`. Seven desktop monitors ran together. Encrypted pause, stop, history and safe restart were exercised on the official client. The original preferences were restored and all three hashes matched. The following baseline checks predate this work.
+
+### Original candidate
 
 2026-12-12 UTC. Owner-approved sequence 033 → 061 → 034. The owner merged #47 at `ad4a14f`. [Main CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) passed 265 Linux and 285 Windows Server tests. Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `7ffd7d9370da83e6773dfa56b54712047d3cf564` before implementation. Reviewed the roadmap, security rules, sources, errors and open items. The owner approved the internal Windows AppContainer launcher and SCM entry point. No new external libraries, registration, signing, driver load or startup changes.
 
@@ -679,7 +686,11 @@ Plan 057 (`Option A MIT Style Studio, frameless Win11 DWM Acrylic chrome, and ER
 
 <a id="phase-2-review"></a>
 
-## Phase 2 acceptance review, 2026-12-11
+## Phase 2 acceptance review
+
+**2026-12-12 follow-up.** The [Windows client report](CLIENT_061.md) adds ordinary-user evidence to the previous review. The local 061 build ran seven monitors together. It exercised all three script languages, folder selection, deletion cancellation and confirmation, tray recovery and history across an encrypted restart. The [requirements matrix](../roadmap/REQUIREMENTS.md) and [open items](OPEN_ITEMS.md) distinguish this coverage from the original branch and the separate 034 draft. Phase 2 still needs full linked workflows, privileged and hardware coverage, sustained measurements and owner acceptance.
+
+### Baseline of 2026-12-11
 
 The owner placed [058](../roadmap/PLAN.md#pr-058) between 057 and 033. The review used main `8bdba92`, the [requirements matrix](../roadmap/REQUIREMENTS.md), the [acceptance scenarios](../roadmap/ACCEPTANCE.md#section-15), and each [open item](OPEN_ITEMS.md). The team read [AG-65](../standards/PLATFORM_ISOLATION.md) at document revision `61674543ba510d3a7d8e354559d3b2c64ef6f083` before implementation. On this baseline, 40 plan PRs were merged in order and all 19 full scenarios remained open.
 

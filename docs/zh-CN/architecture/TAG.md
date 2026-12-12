@@ -38,7 +38,7 @@ actor 由调用方决定。来自 `strata.tag` 的调用是 `user`，`actor_id` 
 
 ## 官方页面
 
-`/tags` 上的官方页面组合既有的 shadcn-admin [Button](../../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx)、[Input](../../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx) 和 [Badge](../../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx)。它不加入 Fluent UI、Astryx，也不增加新的视觉体系。它不发送 `enable` 或 `grant`。桥命令 `tag-apply` 只在 `strata.tag` 已经运行时转发载荷。尚未选择存储位置时，它返回 `enabled` false 和 `safety` `none`，并且不创建插件目录。没有打开 Windows 上的这个页面。该缺口是 [OI-054](../records/OPEN_ITEMS.md#oi-054)。
+`/tags` 上的官方页面组合既有的 shadcn-admin [Button](../../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx)、[Input](../../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx) 和 [Badge](../../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx)。它不加入 Fluent UI、Astryx，也不增加新的视觉体系。它不发送 `enable` 或 `grant`。桥命令 `tag-apply` 只在 `strata.tag` 已经运行时转发载荷。尚未选择存储位置时，它返回 `enabled` false 和 `safety` `none`，并且不创建插件目录。后续 [Windows 11 空闲页检查](../records/OPEN_ITEMS.md#oi-054)覆盖了未选择位置的状态。标记插件有独立入口，未列入 [061 实时开关](PLUGINS.md#desktop-monitors)。空闲页检查未验证实时应用标记。
 
 ## 本计划不做什么
 

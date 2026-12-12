@@ -127,6 +127,7 @@ export type StartupSample = {
 }
 
 export type HostState = {
+  supportedMonitors: string[]
   startup: StartupSample | null
   theme: ThemeName | null
   language: Language | null
@@ -175,6 +176,12 @@ export type TagResult = {
 }
 
 export type ScriptResult = {
+  toolsReady?: boolean
+  error?: string
+  scriptEnabled?: boolean
+  output?: string
+  state?: string
+  line?: number
   enabled?: boolean
   presets?: number
   ok?: boolean

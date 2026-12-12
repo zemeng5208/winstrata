@@ -28,11 +28,11 @@ The host publishes the loss marker. The plugin does not. The marker is a protoco
 
 ## What this plan does not do
 
-Disk I/O, network, storage, and GUI refresh budgets are not implemented and are not reported as zero. That gap is [OI-051](../records/OPEN_ITEMS.md#oi-051). This plan does not read another process's CPU or resident set. Service and driver snapshots, drive health, and a GUI page stay outside this plan, in [OI-047](../records/OPEN_ITEMS.md#oi-047). File and registry collectors keep the separate buses from plan 009. This plan does not attach those buses. [OI-048](../records/OPEN_ITEMS.md#oi-048) stays open. Sustained pressure remains plan 048. The official shell already lists this plugin. This plan does not add a page, a theme, or a visual system. [GUI_SOURCES.md](../records/GUI_SOURCES.md) is unchanged. First-launch enablement remains plan 017. E2E-08 and E2E-15 are not complete.
+Plan 026 omitted disk I/O, network, storage and GUI refresh budgets. Later [Net](NET.md) and [Disk](DISK.md) accounting remains distinct from a unified budget. That gap is [OI-051](../records/OPEN_ITEMS.md#oi-051). This plan does not read another process's CPU or resident set. Service and driver snapshots, drive health, and a GUI page stay outside this plan, in [OI-047](../records/OPEN_ITEMS.md#oi-047). File and registry collectors keep the separate buses from plan 009. This plan does not attach those buses. [OI-048](../records/OPEN_ITEMS.md#oi-048) stays open. Sustained pressure remains plan 048. [061 quick setup](FRONTEND.md) selects Budget. A manual `budget-query` invokes `budget.regulate` on the running instance. The [desktop startup sample](#desktop-startup) is independent of this evaluation. E2E-08 and E2E-15 are not complete.
 
 ## Verification
 
-The evidence is in the [engineering record](../records/STATUS.md). The Windows tests were not run on the Linux authoring host. That gap is [OI-050](../records/OPEN_ITEMS.md#oi-050). It does not close [OI-001](../records/OPEN_ITEMS.md#oi-001).
+The Linux authoring host did not run Windows tests. Windows Server 2022 later satisfied [OI-050](../records/OPEN_ITEMS.md#oi-050). The [061 Windows 11 checks](../records/CLIENT_061.md) covered the live desktop controls. [OI-001](../records/OPEN_ITEMS.md#oi-001) remains open.
 
 <a id="desktop-startup"></a>
 

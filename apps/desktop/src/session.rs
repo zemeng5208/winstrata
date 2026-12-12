@@ -17,7 +17,7 @@ use crate::observe::{PluginView, describe};
 pub(crate) struct View {
     #[serde(flatten)]
     pub(crate) fields: Value,
-    plugins: Vec<PluginView>,
+    pub(crate) plugins: Vec<PluginView>,
     markers: Vec<Marker>,
 }
 

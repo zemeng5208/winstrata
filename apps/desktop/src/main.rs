@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::io;
 use std::process::ExitCode;
 
@@ -23,6 +25,8 @@ fn run() -> io::Result<()> {
     let endpoint = Endpoint::user_default().ok();
     let bridge = Bridge::start(directory, asset_directory(), locator, endpoint)?;
     let url = bridge.url();
+    // The Windows window receives its authenticated address in process.
+    #[cfg(not(windows))]
     println!("{url}");
     #[cfg(windows)]
     {

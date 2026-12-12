@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use winstrata_core::{EventBus, LanguageRequirement, Limits, Onboarding};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -34,7 +36,7 @@ struct Shared {
     close_pending: bool,
     token: String,
     core: Option<Core>,
-    monitor: Option<Box<PluginHost>>,
+    monitor: Option<Monitor>,
     drivers: String,
     startup: Startup,
 }
@@ -58,33 +60,280 @@ fn can_monitor(core: &mut Core) -> bool {
         && core.protection().is_ok_and(|p| !p.locked)
 }
 
-// 页面只能在明确进入实时模式时恢复宿主已启用且用户选择的内置插件。
-// 查询不启动进程，不修改授权、留存策略或采集范围。
-fn start_monitor(core: &mut Core) -> Option<Box<PluginHost>> {
-    if !can_monitor(core) {
-        return None;
-    }
-    let record = core.onboarding().ok()?;
-    let selected = ["strata.disk", "strata.net", "strata.health", "strata.budget"]
-        .into_iter()
-        .filter(|id| record.opted_in.iter().any(|item| item == id))
-        .filter(|id| *id != "strata.net" || !record.scope.interfaces.is_empty())
-        .collect::<Vec<_>>();
-    if selected.is_empty() || record.scope.roots.is_empty() {
-        return None;
-    }
-    let mut host = core.open_plugins(&observe::runtime_binary()?).ok()?;
-    host.set_collection_scope(record.scope).ok()?;
-    let mut started = false;
-    for id in selected {
-        if let Ok(report) = host.report(id)
-            && report.kind == "builtin" && report.enabled && report.pending.is_empty()
-            && host.start(id).is_ok()
-        {
-            started = true;
+const MONITORS: [&str; 7] = [
+    "strata.pulse",
+    "strata.disk",
+    "strata.net",
+    "strata.health",
+    "strata.budget",
+    "strata.filter",
+    "strata.script",
+];
+
+struct Monitor {
+    host: Box<PluginHost>,
+    // 只允许操作本次实时会话中新建、未附加额外权限的脚本。宿主退出后不能用旧 ID 重放。
+    drafts: HashMap<String, bool>,
+    tools_ready: bool,
+}
+
+impl Monitor {
+    fn clear_drafts(&mut self) {
+        // 脚本启用仅对本次会话有效，先停用本次会话的脚本再释放工作台。
+        for (id, enabled) in self.drafts.drain() {
+            if enabled {
+                let payload = json!({"op":"disable-script", "id":id}).to_string();
+                let _ = self
+                    .host
+                    .call("strata.script", "script.workbench", &payload);
+            }
         }
     }
-    started.then(|| Box::new(host))
+}
+
+impl Drop for Monitor {
+    fn drop(&mut self) {
+        self.clear_drafts();
+    }
+}
+
+fn bind_script_tools(host: &mut PluginHost) -> Option<()> {
+    let version = |text: &str| {
+        let mut parts = text.split('.');
+        let result = (
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+        );
+        parts.next().is_none().then_some(result)
+    };
+    let declared: Value =
+        serde_json::from_str(include_str!("../../../toolchains/runtimes.json")).ok()?;
+    let package: Value = serde_json::from_str(include_str!("../../../package.json")).ok()?;
+    let node_version = package["engines"]["node"].as_str()?;
+    let requirement = LanguageRequirement {
+        python_minimum: version(declared["python_minimum"].as_str()?)?,
+        node_exact: version(node_version)?,
+    };
+    let exe = std::env::current_exe().ok()?;
+    let bin = exe.parent()?;
+    let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()?
+        .parent()?;
+    let sdk = if bin.join("sdk").is_dir() {
+        bin.join("sdk")
+    } else {
+        project.join("sdk")
+    };
+
+    // 显式路径无效时拒绝；未指定时只认程序旁或当前项目构建树内的固定布局。
+    // 不按当前工作目录、PATH、用户安装目录或网页输入查找解释器。
+    let executable = |key: &str, relative: &str| -> Option<PathBuf> {
+        if let Some(value) = std::env::var_os(key).filter(|v| !v.is_empty()) {
+            let path = PathBuf::from(value);
+            return (path.is_absolute() && path.is_file()).then_some(path);
+        }
+        #[cfg(windows)]
+        {
+            let local = bin.join(".winstrata").join(relative);
+            if local.is_file() {
+                return Some(local);
+            }
+            let project = project.canonicalize().ok()?;
+            let exe = exe.canonicalize().ok()?;
+            if exe.starts_with(project.join("target"))
+                || exe.starts_with(project.join(".winstrata"))
+            {
+                let path = project.join(".winstrata").join(relative);
+                return path.is_file().then_some(path);
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = relative;
+        None
+    };
+    let python = executable("WINSTRATA_PYTHON", "venv/Scripts/python.exe")?;
+    let node = executable(
+        "WINSTRATA_NODE",
+        &format!("toolchain/node-v{node_version}-win-x64/node.exe"),
+    )?;
+    host.bind_languages(&python, &node, &sdk, &requirement).ok()
+}
+
+fn denied(stream: &TcpStream) -> io::Result<()> {
+    write_status(stream, 403, "application/json", br#"{"error":"forbidden"}"#)
+}
+
+impl Monitor {
+    fn open(core: &mut Core) -> io::Result<Self> {
+        let runtime = observe::runtime_binary()
+            .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "runtime_missing"))?;
+        let host = core.open_plugins(&runtime).map_err(io::Error::other)?;
+        Ok(Self {
+            host: Box::new(host),
+            drafts: HashMap::new(),
+            tools_ready: false,
+        })
+    }
+
+    fn start(&mut self, id: &str) -> io::Result<()> {
+        if id == "strata.script" {
+            self.host
+                .attach_bus(EventBus::new(Limits::standard()).map_err(io::Error::other)?);
+            // 未绑定解释器的工作台只提供编辑能力，不从页面或 PATH 接受解释器。
+            self.tools_ready = bind_script_tools(&mut self.host).is_some();
+        }
+        self.host.start(id).map_err(io::Error::other)?;
+        Ok(())
+    }
+}
+
+fn selected(record: &Onboarding, id: &str) -> bool {
+    record.opted_in.iter().any(|item| item == id)
+}
+
+fn in_scope(record: &Onboarding, id: &str) -> bool {
+    !record.scope.roots.is_empty() && (id != "strata.net" || !record.scope.interfaces.is_empty())
+}
+
+// opt-in 是用户唯一的监控选择。先检查新增项目，再保存意向；引导未完成时只记录意向。
+// 这里的适配器清单不影响第三方插件的安装、授权和通用生命周期接口。
+fn apply_monitor_command(
+    core: &mut Core,
+    monitor: &mut Option<Monitor>,
+    command: &Value,
+    name: &str,
+) -> io::Result<FollowUp> {
+    let before = core.onboarding()?;
+    let choosing = name == "opt-in" && before.complete;
+    let changed = command.get("changed").and_then(Value::as_str);
+    if name == "opt-in"
+        && let Some(id) = changed
+    {
+        let Some(ids) = command["ids"].as_array() else {
+            return Err(io::Error::new(ErrorKind::InvalidInput, "invalid record"));
+        };
+        // 用户重试旧记录中已选择、但未启用的一项时，允许目标集合保持不变。
+        // 同一请求不能借该项重试来改变其它插件的状态。
+        let valid = choosing
+            && (MONITORS.contains(&id) || (selected(&before, id) && !ids.iter().any(|item| item == id)))
+            && ids.iter().all(|item| item.as_str().is_some_and(|key| key == id || selected(&before, key)))
+            && before.opted_in.iter().all(|key| key == id || ids.iter().any(|item| item == key));
+        if !valid {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "invalid selection",
+            ));
+        }
+    }
+    let mut fresh = None;
+    if choosing {
+        if core.protection()?.locked || !matches!(core.storage_state(), StorageState::Ready) {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "workspace_unavailable",
+            ));
+        }
+        for id in MONITORS {
+            if (selected(&before, id) && changed != Some(id))
+                || !command["ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|item| item == id))
+            {
+                continue;
+            }
+            if !in_scope(&before, id) {
+                return Err(io::Error::new(ErrorKind::InvalidInput, "scope_required"));
+            }
+            if monitor.is_none() && fresh.is_none() {
+                fresh = Some(Monitor::open(core)?);
+            }
+            let active = monitor.as_ref().or(fresh.as_ref()).expect("monitor opened");
+            active
+                .host
+                .monitor_candidate(id)
+                .map_err(|error| io::Error::new(ErrorKind::PermissionDenied, error.code()))?;
+        }
+    }
+    let follow = session::apply(core, command)?;
+    let record = core.onboarding()?;
+    if !record.complete || core.protection()?.locked {
+        return Ok(follow);
+    }
+    let live = can_monitor(core);
+    let finishing = !before.complete;
+    let net_ready = name == "set-scope"
+        && selected(&record, "strata.net")
+        && !in_scope(&before, "strata.net")
+        && in_scope(&record, "strata.net");
+    let any = MONITORS.into_iter().any(|id| {
+        selected(&record, id) || selected(&before, id) || (choosing && changed == Some(id))
+    });
+    if !any || (!finishing && !choosing && !net_ready && !live) {
+        return Ok(follow);
+    }
+    if monitor.is_none() && fresh.is_none() {
+        match Monitor::open(core) {
+            Ok(host) => fresh = Some(host),
+            Err(_) if !choosing => return Ok(follow),
+            Err(error) => return Err(error),
+        }
+    }
+    if live && monitor.is_none() {
+        *monitor = fresh.take();
+    }
+    let active = monitor.as_mut().or(fresh.as_mut()).expect("monitor opened");
+    active
+        .host
+        .set_collection_scope(record.scope.clone())
+        .map_err(io::Error::other)?;
+    for id in MONITORS {
+        let was_selected = selected(&before, id);
+        let wanted = selected(&record, id);
+        if !wanted {
+            if choosing
+                && (was_selected || changed == Some(id))
+                && active.host.report(id).is_ok_and(|p| p.enabled)
+            {
+                if id == "strata.script" {
+                    active.clear_drafts();
+                }
+                // 即使权限被撤销、实现故障或采集范围已清空，也能关闭。
+                active.host.disable(id).map_err(io::Error::other)?;
+            }
+            continue;
+        }
+        if !in_scope(&record, id) {
+            if active.host.report(id).is_ok_and(|p| p.pid.is_some()) {
+                if id == "strata.script" {
+                    active.clear_drafts();
+                }
+                active.host.stop(id).map_err(io::Error::other)?;
+            }
+            continue;
+        }
+        if choosing && was_selected && changed != Some(id) {
+            continue;
+        }
+        let Ok(mut report) = active.host.monitor_candidate(id) else {
+            continue;
+        };
+        if !report.enabled && (choosing || finishing || (net_ready && id == "strata.net")) {
+            report = active
+                .host
+                .set_monitor_enabled(&report, true)
+                .map_err(io::Error::other)?;
+        }
+        if live
+            && report.enabled
+            && report.pid.is_none()
+            && let Err(error) = active.start(id)
+            && choosing
+        {
+            return Err(error);
+        }
+    }
+    Ok(follow)
 }
 
 pub struct Bridge {
@@ -344,7 +593,7 @@ fn handle(
     match (method, path) {
         ("GET", "/state") => state_response(stream, shared),
         ("GET", "/close-request") => close_request(stream, shared),
-        ("POST", "/command") => command_response(stream, shared, action, appearance, &body),
+        ("POST", "/command") => command_response(stream, shared, action, appearance, stop, &body),
         ("GET", "/shell.js") => file_response(stream, shared, "shell.js", "text/javascript; charset=utf-8"),
         ("GET", "/layout.css") => file_response(stream, shared, "layout.css", "text/css; charset=utf-8"),
         ("GET", "/glass.css") => file_response(stream, shared, "glass.css", "text/css; charset=utf-8"),
@@ -360,9 +609,18 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
     let mut server = None;
     guard.check_monitor();
     let Shared { core, locator, drivers, endpoint, monitor, .. } = &mut *guard;
-    let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_deref());
+    let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_ref().map(|m| m.host.as_ref()));
     guard.record_startup(server);
     if let Some(object) = body.fields.as_object_mut() {
+        let supported = body
+            .plugins
+            .iter()
+            .filter(|p| MONITORS.contains(&p.id.as_str()) && p.kind == "builtin")
+            .filter(|p| p.enabled || (p.pending.is_empty() && !p.grants.is_empty()
+                && !matches!(p.availability.as_str(), "not_observed" | "implementation_absent" | "unavailable")))
+            .map(|p| &p.id)
+            .collect::<Vec<_>>();
+        object.insert("supportedMonitors".into(), json!(supported));
         object.insert("startup".into(), guard.startup.view());
         let onboarding_language = object
             .get("onboarding")
@@ -410,24 +668,82 @@ fn command_response(
     shared: &Mutex<Shared>,
     action: &AtomicU8,
     appearance: &AtomicU8,
+    stop: &AtomicBool,
     body: &[u8],
 ) -> io::Result<()> {
     let command: Value = match serde_json::from_slice(body) {
         Ok(command) => command,
         Err(_) => {
-            return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+            return write_status(
+                stream,
+                400,
+                "application/json",
+                b"{\"error\":\"invalid_record\"}",
+            );
         }
     };
     let name = command.get("command").and_then(Value::as_str).unwrap_or("");
     if matches!(
         name,
-        "subscribe" | "release" | "audit" | "uninstall" | "delete" | "rescue" | "grant" | "enable"
+        "subscribe"
+            | "release"
+            | "audit"
+            | "uninstall"
+            | "delete"
+            | "rescue"
+            | "grant"
+            | "enable"
             | "disable"
+            | "set-plugin-enabled"
+            | "review-plugin"
     ) {
-        return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
+        return write_status(
+            stream,
+            403,
+            "application/json",
+            b"{\"error\":\"forbidden\"}",
+        );
     }
-    let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
+    #[cfg(not(windows))]
+    let _ = stop;
+    match name {
+        #[cfg(windows)]
+        "pick-folder" => {
+            if command.as_object().is_none_or(|args| args.len() != 1) {
+                return denied(stream);
+            }
+            let token = shared
+                .lock()
+                .map_err(|_| io::Error::other("preference lock"))?
+                .token
+                .clone();
+            let path = match crate::host::pick_folder(&token, stop) {
+                Ok(path) => path,
+                Err(error) => return error_status(stream, &error),
+            };
+            let bytes = serde_json::to_vec(&json!({"ok":true, "path":path}))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "filter-apply" | "script-workbench" => {
+            return workbench_response(stream, shared, &command, name == "script-workbench");
+        }
+        _ => {}
+    }
+    let mut guard = shared
+        .lock()
+        .map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
+    if name == "opt-in"
+        && command.as_object().is_none_or(|args| {
+            !args.contains_key("ids")
+                || args
+                    .keys()
+                    .any(|k| !matches!(k.as_str(), "command" | "ids" | "changed"))
+                || args.get("changed").is_some_and(|value| !value.is_string())
+        })
+    {
+        return denied(stream);
+    }
     match name {
         "set-theme" => {
             let Some(theme) = command.get("theme").cloned().and_then(|value| serde_json::from_value(value).ok()) else {
@@ -587,23 +903,32 @@ fn command_response(
         "skip-onboarding" | "opt-in" | "set-rescue" | "set-scope"
         | "confirm-retention" | "set-boot" | "enable-encryption" | "set-mcp" | "build-baseline"
         | "pause" | "resume" | "start-live" | "enter-history" | "stop" => {
-            if matches!(name, "pause" | "stop" | "enter-history" | "set-scope" | "opt-in" | "enable-encryption") {
-                guard.monitor = None;
-            }
             let locator = guard.locator.clone();
             let follow = {
-                let core = match session::ensure(&mut guard.core, &locator) {
+                let Shared { core, monitor, .. } = &mut *guard;
+                let core = match session::ensure(core, &locator) {
                     Ok(core) => core,
                     Err(error) => return error_status(stream, &error),
                 };
-                session::apply(core, &command)
-            };
-            match follow {
-                Ok(FollowUp::None) => {
-                    if matches!(name, "start-live" | "resume") {
-                        guard.monitor = guard.core.as_mut().and_then(start_monitor);
-                    }
+                if matches!(
+                    name,
+                    "opt-in"
+                        | "skip-onboarding"
+                        | "build-baseline"
+                        | "start-live"
+                        | "resume"
+                        | "set-scope"
+                ) {
+                    apply_monitor_command(core, monitor, &command, name)
+                } else {
+                    session::apply(core, &command)
                 }
+            };
+            guard.check_monitor();
+            match follow {
+                Ok(FollowUp::None) => {}
+                Err(error) if name == "opt-in" && error.kind() == ErrorKind::PermissionDenied
+                    && error.raw_os_error().is_none() => return denied(stream),
                 Ok(FollowUp::ReleaseDrivers) => {
                     let endpoint = guard.endpoint.take();
                     guard.drivers = match endpoint.as_ref() {
@@ -618,44 +943,6 @@ fn command_response(
                 Err(error) => return error_status(stream, &error),
             }
             return write_status(stream, 200, "application/json", b"{\"ok\":true}");
-        }
-        "filter-apply" => {
-            // 页面不能启用插件。插件没有在跑时只回答空计数，并且在未选择存储时不创建插件目录。
-            let payload = command
-                .get("payload")
-                .and_then(Value::as_str)
-                .unwrap_or(r#"{"op":"show"}"#);
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = filter_apply(core, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "script-workbench" => {
-            // 页面不能启用插件。插件没有在跑时只回答空预设，并且在未选择存储时不创建插件目录。
-            let payload = command
-                .get("payload")
-                .and_then(Value::as_str)
-                .unwrap_or(r#"{"op":"empty"}"#);
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = script_workbench(core, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
         }
         "tag-apply" => {
             // 页面不能启用插件，也不能打开全量落盘。插件没有在跑时只回答空闲。
@@ -681,12 +968,18 @@ fn command_response(
                 Ok(core) => core,
                 Err(error) => return error_status(stream, &error),
             };
-            let body = storage_command(core, name, &command)?;
+            let body = match storage_command(core, name, &command) {
+                Ok(body) => body,
+                Err(error) => return error_status(stream, &error),
+            };
             let bytes = serde_json::to_vec(&body)
                 .map_err(|error| io::Error::other(error.to_string()))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "disk-query" | "net-query" | "health-query" | "budget-query" => {
+        "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
+            if name == "pulse-query" && command.as_object().is_none_or(|args| args.len() != 1) {
+                return denied(stream);
+            }
             // 绝不透传网页自定义参数。用固定的只读请求或现有限额评估。
             if let Some(value) = command.get("payload")
                 && !matches!(value.as_str(), Some("") | Some("{}"))
@@ -694,8 +987,9 @@ fn command_response(
                 return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
             }
             let capability = command.get("capability").and_then(Value::as_str);
-            let monitor = guard.monitor.as_deref_mut();
+            let monitor = guard.monitor.as_mut().map(|m| m.host.as_mut());
             let body = match name {
+                "pulse-query" => pulse_query(monitor),
                 "disk-query" => {
                     let op = capability.unwrap_or("disk.observe");
                     if !matches!(op, "disk.observe" | "disk.smart" | "disk.io" | "disk.budget") {
@@ -725,34 +1019,161 @@ fn command_response(
     write_status(stream, 200, "application/json", b"{\"ok\":true}")
 }
 
-fn filter_apply(core: &mut Core, payload: &str) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "kept": 0, "avoided": 0, "overhead": 0});
-    if !matches!(core.storage_state(), StorageState::Ready) {
-        return Ok(idle);
+fn invoke(host: &mut PluginHost, plugin: &str, capability: &str, payload: &Value) -> Value {
+    let mut result = match host.call(plugin, capability, &payload.to_string()) {
+        Ok(detail) => serde_json::from_str::<Value>(&detail)
+            .ok()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({"ok":false, "code":"invalid_record"})),
+        Err(error) => json!({"ok":false, "code":error.code()}),
+    };
+    if plugin == "strata.script"
+        && let Some(enabled) = result["enabled"].as_bool()
+    {
+        result["scriptEnabled"] = json!(enabled);
     }
-    let Some(runtime) = observe::runtime_binary() else {
-        return Ok(idle);
+    result["enabled"] = Value::Bool(true);
+    result
+}
+
+fn workbench_response(
+    stream: &TcpStream,
+    shared: &Mutex<Shared>,
+    command: &Value,
+    script: bool,
+) -> io::Result<()> {
+    let invalid = || {
+        write_status(
+            stream,
+            400,
+            "application/json",
+            br#"{"error":"invalid_record"}"#,
+        )
     };
-    let mut host = match core.open_plugins(&runtime) {
-        Ok(host) => host,
-        Err(_) => return Ok(idle),
+    let Some(raw) = command["payload"].as_str() else {
+        return invalid();
     };
-    let report = match host.report("strata.filter") {
-        Ok(report) => report,
-        Err(_) => return Ok(idle),
-    };
-    if report.phase != "running" && report.phase != "paused" {
-        return Ok(idle);
+    if raw.len() > 1024 || raw.chars().any(char::is_control) {
+        return invalid();
     }
-    let detail = match host.call("strata.filter", "filter.apply", payload) {
-        Ok(detail) => detail,
-        Err(error) => return Ok(json!({"enabled": true, "ok": false, "code": error.code()})),
+    let Ok(payload) = serde_json::from_str::<Value>(raw) else {
+        return invalid();
     };
-    let mut body = serde_json::from_str::<Value>(&detail).unwrap_or(idle);
-    if let Some(object) = body.as_object_mut() {
-        object.insert("enabled".to_owned(), Value::Bool(true));
+    let Some(fields) = payload.as_object() else {
+        return invalid();
+    };
+    let Some(op) = payload["op"].as_str() else {
+        return invalid();
+    };
+    // 仅开放当前页面明确使用的字段，禁止传递权限、事件、解释器、模块和跨插件调用。
+    let allowed: &[&str] = match (script, op) {
+        (false, "show") | (true, "empty" | "debug-step" | "debug-continue" | "debug-stop") => &[],
+        (false, "rule") => &["field", "mode", "value"],
+        (true, "create") => &["language", "name", "data", "part", "end"],
+        (true, "edit") => &["id", "data", "part", "end"],
+        (true, "complete") => &["id", "prefix"],
+        (true, "diagnose" | "highlight" | "enable-script" | "disable-script" | "run") => &["id"],
+        (true, "debug-start")
+            if payload["line"]
+                .as_u64()
+                .is_some_and(|line| (1..=16384).contains(&line)) =>
+        {
+            &["id", "line"]
+        }
+        (true, "trigger") if payload["kind"] == "manual" => &["id", "kind"],
+        _ => return denied(stream),
+    };
+    if fields
+        .keys()
+        .any(|key| key != "op" && !allowed.contains(&key.as_str()))
+        || command.as_object().is_none_or(|args| args.len() != 2)
+    {
+        return denied(stream);
     }
-    Ok(body)
+    let id = payload["id"].as_str().unwrap_or_default();
+    if allowed.contains(&"id") && id.is_empty() {
+        return invalid();
+    }
+    let mut guard = shared
+        .lock()
+        .map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
+    let plugin = if script {
+        "strata.script"
+    } else {
+        "strata.filter"
+    };
+    let Some(monitor) = guard
+        .monitor
+        .as_mut()
+        .filter(|m| m.host.report(plugin).is_ok_and(|p| p.phase == "running"))
+    else {
+        let idle = if script {
+            json!({"enabled":false, "presets":0})
+        } else {
+            json!({"enabled":false, "kept":0, "avoided":0, "overhead":0})
+        };
+        return write_status(stream, 200, "application/json", &serde_json::to_vec(&idle)?);
+    };
+    let result = if !script {
+        invoke(&mut monitor.host, plugin, "filter.apply", &payload)
+    } else {
+        if op == "create" && monitor.drafts.len() >= 64 {
+            return denied(stream);
+        }
+        if allowed.contains(&"id") {
+            let Some(&enabled) = monitor.drafts.get(id) else {
+                return denied(stream);
+            };
+            if op == "enable-script" && !monitor.tools_ready {
+                return write_status(
+                    stream,
+                    200,
+                    "application/json",
+                    br#"{"enabled":true,"ok":false,"toolsReady":false,"code":"toolchain_missing"}"#,
+                );
+            }
+            if (matches!(op, "edit" | "enable-script") && enabled)
+                || (matches!(op, "run" | "trigger" | "debug-start") && !enabled)
+            {
+                return denied(stream);
+            }
+        }
+        let mut result = invoke(&mut monitor.host, plugin, "script.workbench", &payload);
+        result["toolsReady"] = json!(monitor.tools_ready);
+        if result["ok"] == true && result["pending"] != true {
+            match op {
+                "create" => {
+                    if let Some(created) = result["id"].as_str() {
+                        monitor.drafts.insert(created.to_owned(), false);
+                    }
+                }
+                "enable-script" | "disable-script" => {
+                    if let Some(enabled) = monitor.drafts.get_mut(id) {
+                        *enabled = op == "enable-script";
+                    }
+                }
+                // 手动触发只执行指定脚本一次。不能通过通用 ingest 影响其它脚本。
+                "trigger" => {
+                    result = invoke(
+                        &mut monitor.host,
+                        plugin,
+                        "script.workbench",
+                        &json!({"op":"run","id":id}),
+                    );
+                }
+                _ => {}
+            }
+        }
+        result
+    };
+    drop(guard);
+    write_status(
+        stream,
+        200,
+        "application/json",
+        &serde_json::to_vec(&result)?,
+    )
 }
 
 fn tag_apply(core: &mut Core, payload: &str) -> io::Result<Value> {
@@ -816,6 +1237,41 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
     Ok(body)
 }
 
+fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
+    let Some(host) = running_host(monitor, "strata.pulse") else {
+        return json!({"enabled":false, "status":"idle"});
+    };
+    let detail = match host.call("strata.pulse", "pulse.observe", "summary") {
+        Ok(detail) => detail,
+        Err(error) => return json!({"enabled":true,"ok":false,"code":error.code()}),
+    };
+    type Row<'a> = (
+        &'a str,
+        &'a str,
+        Option<i64>,
+        &'a str,
+        &'a str,
+        Option<&'a str>,
+    );
+    let Ok(rows) = serde_json::from_str::<Vec<Row<'_>>>(&detail) else {
+        return json!({"enabled":true,"ok":false,"code":"invalid_record"});
+    };
+    let readings = rows
+        .into_iter()
+        .map(|(id, status, value, unit, source, reason)| {
+            let mut reading = json!({"id":id, "status":status, "unit":unit, "source":source});
+            if let Some(value) = value.filter(|_| status == "measured") {
+                reading["value"] = json!(value);
+            }
+            if let Some(reason) = reason {
+                reading["reason"] = json!(reason);
+            }
+            reading
+        })
+        .collect::<Vec<_>>();
+    json!({"enabled":true, "ok":true, "readings":readings})
+}
+
 fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {
     let host = monitor?;
     (host.report(plugin_id).ok()?.phase == "running").then_some(host)
@@ -829,6 +1285,9 @@ fn plugin_json_query(
     let Some(host) = running_host(monitor, plugin_id) else {
         return Ok(json!({"enabled": false, "status": "idle"}));
     };
+    if capability == "disk.observe" {
+        return Ok(volume_query(|payload| host.call(plugin_id, capability, payload).map_err(|e| e.code())));
+    }
     if capability == "net.policy" {
         let (mode, cap, retained, staged, discarded) = host.net_ledger_stats();
         let policy = match mode {
@@ -844,7 +1303,10 @@ fn plugin_json_query(
     {
         return Ok(json!({"enabled": true, "ok": false, "code": error.code()}));
     }
-    let payload = if capability == "net.discover" { r#"{"action":"status"}"# } else { "{}" };
+    let payload = match capability {
+        "net.discover" => r#"{"action":"status"}"#,
+        _ => "{}",
+    };
     let called = host.call(plugin_id, capability, payload).map_err(|e| e.code());
     let detail = match called {
         Ok(detail) => detail,
@@ -856,6 +1318,69 @@ fn plugin_json_query(
         object.entry("ok").or_insert(Value::Bool(true));
     }
     Ok(body)
+}
+
+// 查询卷列表时分页参数只由宿主根据上一帧实际行数生成，限制最多 26 个 Windows 盘符。
+// 热插拔造成页间总数改变时放弃本次结果，避免拼接不同时间点的卷。
+fn volume_query(mut query: impl FnMut(&str) -> Result<String, &'static str>) -> Value {
+    let invalid = || json!({"enabled":true,"ok":false,"code":"invalid_record"});
+    let mut volumes = Vec::new();
+    let mut total = None;
+    loop {
+        let offset = volumes.len();
+        let payload = json!({"volumes_only":true, "offset":offset}).to_string();
+        let response = match query(&payload) {
+            Ok(detail) => detail,
+            Err(code) => return json!({"enabled":true,"ok":false,"code":code}),
+        };
+        let Ok(mut page) = serde_json::from_str::<Value>(&response) else {
+            return invalid();
+        };
+        let Some(count) = page["volume_count"].as_u64() else {
+            return invalid();
+        };
+        if total
+            .replace(count)
+            .is_some_and(|previous| previous != count)
+        {
+            return json!({"enabled":true,"ok":false,"code":"volumes_changed"});
+        }
+        let Some(rows) = page.get_mut("volumes").and_then(Value::as_array_mut) else {
+            return invalid();
+        };
+        if offset + rows.len() > count as usize {
+            return invalid();
+        }
+        volumes.extend(rows.drain(..).take(26 - offset));
+        if volumes.len() == (count as usize).min(26) {
+            return json!({"enabled":true,"ok":true,"volume_count":count,"volumes":volumes});
+        }
+        if volumes.len() <= offset || page["next_offset"].as_u64() != Some(volumes.len() as u64) {
+            return invalid();
+        }
+    }
+}
+
+#[test]
+fn volume_pages_are_bounded_and_never_accept_an_untrusted_offset() {
+    let mut calls = 0;
+    let reply = volume_query(|payload| {
+        let request: Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(request, json!({"volumes_only":true, "offset":calls}));
+        calls += 1;
+        Ok(json!({"volumes":[{"mount":calls}],"volume_count":27,"next_offset":calls}).to_string())
+    });
+    assert_eq!(calls, 26);
+    assert_eq!(reply["volumes"].as_array().unwrap().len(), 26);
+    let invalid =
+        volume_query(|_| Ok(json!({"volumes":[{}],"volume_count":2,"next_offset":0}).to_string()));
+    assert_eq!(invalid["code"], "invalid_record");
+    let mut count = 3;
+    let changed = volume_query(|_| {
+        count -= 1;
+        Ok(json!({"volumes":[{}],"volume_count":count,"next_offset":1}).to_string())
+    });
+    assert_eq!(changed["code"], "volumes_changed");
 }
 
 fn plugin_kv_query(
@@ -883,32 +1408,6 @@ fn plugin_kv_query(
         "raw": detail,
         "fields": fields,
     }))
-}
-
-fn script_workbench(core: &mut Core, payload: &str) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "presets": 0});
-    if !matches!(core.storage_state(), StorageState::Ready) {
-        return Ok(idle);
-    }
-    let Some(runtime) = observe::runtime_binary() else {
-        return Ok(idle);
-    };
-    let mut host = match core.open_plugins(&runtime) {
-        Ok(host) => host,
-        Err(_) => return Ok(idle),
-    };
-    let report = match host.report("strata.script") {
-        Ok(report) => report,
-        Err(_) => return Ok(idle),
-    };
-    if report.phase != "running" && report.phase != "paused" {
-        return Ok(idle);
-    }
-    let detail = match host.call("strata.script", "script.workbench", payload) {
-        Ok(detail) => detail,
-        Err(error) => return Ok(json!({"enabled": true, "ok": false, "code": error.code()})),
-    };
-    Ok(serde_json::from_str(&detail).unwrap_or(idle))
 }
 
 fn error_status(stream: &TcpStream, error: &std::io::Error) -> io::Result<()> {

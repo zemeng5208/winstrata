@@ -40,6 +40,16 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-079 | 已修复，原生复测结果见 PR | [desktop](modules/desktop.md#err-079) |
 | ERR-085 | 已修复，原生复测结果见 PR | [desktop](modules/desktop.md#err-085) |
 | ERR-086 | 已修复，原生复测结果见 PR | [desktop](modules/desktop.md#err-086) |
+| ERR-091 | Windows 客户端已复测，待所有者确认关闭 | [desktop](modules/desktop.md#err-091)<a id="err-091"></a> |
+| ERR-092 | 已复测两种主题，待所有者确认关闭 | [desktop](modules/desktop.md#err-092)<a id="err-092"></a> |
+| ERR-093 | 快速设置及七项插件开关已复测，另见 ERR-098，待所有者确认关闭 | [desktop](modules/desktop.md#err-093)<a id="err-093"></a> |
+| ERR-094 | Windows 图形程序启动已复测，待所有者确认关闭 | [desktop](modules/desktop.md#err-094)<a id="err-094"></a> |
+| ERR-095 | 工作台和隔离宿主已复测，待所有者确认关闭 | [strata-script](modules/strata-script.md#err-095)<a id="err-095"></a> |
+| ERR-096 | 2026-12-12 09:23:26 UTC 锁定后暂停返回 HTTP 400。Core 和[正式客户端](CLIENT_061.md)均已复测，锁定后暂停和停止均可在重启解锁后查到，待所有者确认关闭 | [core](modules/core.md#err-096)<a id="err-096"></a> |
+| ERR-097 | 子进程和客户端已复测，待所有者确认关闭 | [desktop](modules/desktop.md#err-097)<a id="err-097"></a> |
+| ERR-098 | 2026-12-12 UTC，Net 在 09:43:29、历史页面在 09:44:53 报 Windows 错误 32。四轮各 30 次 Net 启停及短时、持续占用测试通过，[正式客户端](CLIENT_061.md)实测进程 7 → 6 → 7，历史切换成功，待所有者确认关闭 | [core](modules/core.md#err-098)<a id="err-098"></a> |
+| ERR-099 | 受控锁测试和两次客户端安全退出通过，待所有者确认关闭 | [desktop](modules/desktop.md#err-099)<a id="err-099"></a> |
+| ERR-100 | 两种视口宽度已复测，待所有者确认关闭 | [desktop](modules/desktop.md#err-100)<a id="err-100"></a> |
 | ERR-009 | 已解决 | [Core](modules/core.md#err-009) |
 | ERR-010 | 已解决 | [Core](modules/core.md#err-010) |
 | ERR-011 | 已解决 | [Core](modules/core.md#err-011) |

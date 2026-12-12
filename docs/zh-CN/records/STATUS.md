@@ -61,12 +61,19 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 060 | [#49 已合并](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [复核](#pr-060) · [合并后验证](#pr-033-after-060) · [驱动待验收](OPEN_ITEMS.md#oi-007) |
 | PR 033 | [已合并 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
 | PR 061 | 待审查 | [GitHub](https://github.com/zemeng5208/winstrata/pull/50) · [补缺与实测](#pr-061) |
-| PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
+| PR 034 | [草稿 #51](https://github.com/zemeng5208/winstrata/pull/51) | [独立客户端实测](CLIENT_061.md) · 061 合并后重验。 |
+| PR 035–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
 
 <a id="pr-061"></a>
 
 ## 计划 061 · 已合并功能补缺验证
+
+### 2026-12-12 Windows 11 补测
+
+[客户端报告](CLIENT_061.md) · [错误 091–100](ERRORS.md#err-091)。所有者要求修复插件启停、首次设置、重复确认、第三方兼容、终端弹窗和右边框显示问题。基于 061 待审分支 `4a449f2` 修复，按 AG-65 主动阅读修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a`。正式客户端同时运行七项监控，通过加密锁定后暂停、停止、历史回放和安全重启验证。原配置已恢复，三份哈希一致。下文为本轮修复前的基线记录。
+
+### 原候选
 
 2026-12-12 UTC。所有者批准 033 → 061 → 034。#47 由所有者合入 `ad4a14f`，[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。实现前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并核对路线图、安全、来源、错误和待项登记。所有者批准共享 Windows 内部 AppContainer 启动器及 SCM 入口。没有新增外部库、注册服务、签名、加载驱动或改变开机启动。
 
@@ -681,7 +688,11 @@ Windows 11 本地验证 `budget_warnings_pause_gap_hybrid_persist_and_locked_vau
 
 <a id="phase-2-review"></a>
 
-## 2026-12-11 第二阶段验收核对
+## 第二阶段验收核对
+
+**2026-12-12 补测。** [Windows 客户端报告](CLIENT_061.md)在以下核对基础上补充了普通账户实测。061 本机修复版同时运行七项监控，实测三种语言脚本、文件夹选择、取消与确认清理、托盘恢复、加密重启和历史回放。[需求矩阵](../roadmap/REQUIREMENTS.md)和[未验收登记](OPEN_ITEMS.md)分别记录本轮、原候选和 034 草稿的结果。第二阶段仍需完成跨模块整体验收、特权及硬件覆盖、持续测量和所有者确认。
+
+### 2026-12-11 基线
 
 所有者将[计划 058](../roadmap/PLAN.md#pr-058)排在 057 与 033 之间。本次以主分支 `8bdba92` 为基线，核对[需求矩阵](../roadmap/REQUIREMENTS.md)、[验收场景](../roadmap/ACCEPTANCE.md#section-15)和每项[开放记录](OPEN_ITEMS.md)。实施前主动阅读了 [AG-65 平台隔离规范](../standards/PLATFORM_ISOLATION.md)，文档修订为 `61674543ba510d3a7d8e354559d3b2c64ef6f083`。基线上已按序合并 40 项计划，19 项完整端到端场景均待验收。
 

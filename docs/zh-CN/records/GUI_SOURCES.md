@@ -104,19 +104,19 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 
 | ID | 产品路径 | 上游仓库 | 版本 | 源码路径 | 许可证 | 复用方式 | 修改内容 | 引入计划 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| winstrata-types | `packages/ui/compose/types.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 共享 TypeScript 宿主桥接类型定义。 声明启动读数和当前清理提案 ID。 | 056, 059 | in-product |
-| winstrata-api | `packages/ui/compose/api.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 强类型 `/state` 与 `/command` 请求封装及 CSV/JSON 格式化辅助函数。 校验整数，区分缺测、可用性和运行阶段。 | 056, 059 | in-product |
-| winstrata-shell-css | `packages/ui/compose/shell.css` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 符合严格 CSP 的外链样式表，用于绑定三套核准主题的 Glasswork/shadcn-admin 变量及响应式栅格工具类。 使用原弹窗计数锁定根滚动区。 | 056, 059 | in-product |
-| winstrata-copy | `packages/ui/compose/copy.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 覆盖全部 12 路由的中英文完整词条，并通过 `resolveLanguage` 在未指定时自动跟随操作系统区域（`zh*` -> `zh-CN`）。 补充双语输入提示、不可用状态及启动用量。 | 016, 059, 061 | in-product |
+| winstrata-types | `packages/ui/compose/types.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 桥接类型覆盖启动读数、当前清理提案、受支持的监测项 ID 与会话脚本响应。 | 056, 059, 061 | in-product |
+| winstrata-api | `packages/ui/compose/api.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 强类型 `/state` 与 `/command` 客户端、CSV/JSON 格式化、数字校验、快速设置步骤、宿主公布的切换项和可取消查询。 | 056, 059, 061 | in-product |
+| winstrata-shell-css | `packages/ui/compose/shell.css` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 三套主题共用符合 CSP 的外链样式。固定视口，在主内容区预留稳定的滚动条空间，长文本换行，弹窗使用主题浮层颜色，窄窗口保留标题栏按钮。 | 056, 059, 061 | in-product |
+| winstrata-copy | `packages/ui/compose/copy.ts` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 12 个路由的中英文文案，含设置、目录选择、监测状态、脚本运行和调试。未指定时由 `resolveLanguage` 跟随系统区域，回退到英语。 | 016, 059, 061 | in-product |
 | winstrata-entry | `packages/ui/compose/entry.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 注册 `/`、`/plugins`、`/activity`、`/telemetry`、`/network`、`/disks`、`/filters`、`/tags`、`/scripts`、`/storage`、`/service`、`/settings` 12 条内存路由。 | 016 | in-product |
-| winstrata-shell | `packages/ui/compose/shell.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 完整重构 shadcn-admin 应用外壳、顶栏 `中文/EN` 与主题切换、无白边窗口控制按钮、`Ctrl+K` 面板、8 步首次引导、Recharts 自定义仪表盘、25 插件清单表、服务模式控制及内置“外观与组件工坊”设置页。 刷新保留草稿，检查引导和锁定状态，避免不变数据重复渲染。 | 016, 059, 061 | in-product |
+| winstrata-shell | `packages/ui/compose/shell.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | shadcn-admin 外壳保留固定 Header 与滚动 Main、语言和主题切换、无边框窗口控制、`Ctrl+K`、仪表盘、插件表、服务模式与外观工坊。Input 和 Button 接入双目录快速开始和可选八步引导，Checkbox 绑定由宿主校验的 `opt-in`。 | 016, 059, 061 | in-product |
 | winstrata-slots | `packages/ui/compose/slots.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 内置 MIT 组件槽位注册器，按用户选择渲染 Amicro 入场/悬停、UI Moments InkSwitch / 18 款原创加载器 / 长按确认及 shadcn Switch。 | 056 | in-product |
 | winstrata-activity-page | `packages/ui/compose/activity-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Badge/Button 呈现 `018–023` 系统活动采集器状态与作用域导出。 | 056 | in-product |
-| winstrata-telemetry-page | `packages/ui/compose/telemetry-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 呈现 `strata.pulse`/`strata.health`/`strata.budget` 实时计数与诚实空闲状态。 显示桌面宿主启动用量和本地日志状态。 | 056, 059 | in-product |
-| winstrata-network-page | `packages/ui/compose/network-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 绑定 `strata.net` 查询而不在空闲时越权启用插件。 | 056 | in-product |
-| winstrata-disks-page | `packages/ui/compose/disks-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 组合 Card/Table/Alert/Badge/Button 与 Recharts 卷容量分布图绑定 `strata.disk`。 容量图排除不完整的卷读数。 | 056, 059 | in-product |
-| winstrata-script-page | `packages/ui/compose/script-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Textarea/Input/Button/Badge 重构。不启用插件，也不授予权限。 按实际观测显示预设数量和插件阶段。 | 027, 059 | in-product |
-| winstrata-filter-page | `packages/ui/compose/filter-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 空闲时标注指标缺测，读取插件运行阶段。 | 028, 059 | in-product |
+| winstrata-telemetry-page | `packages/ui/compose/telemetry-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Card、Table、Alert、Badge 和 Button 呈现八项性能读数、单位、来源与可用状态。健康和预算手动查询，保留启动测量与本地日志状态。与网络、磁盘页共用请求取消和实例核对逻辑。 | 056, 059, 061 | in-product |
+| winstrata-network-page | `packages/ui/compose/network-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Card、Table、Alert、Badge 和 Button 在进入页面时显示一次被动快照，说明本地汇总统计更新。用户可手动刷新或查看拓扑、策略和发现状态。 | 056, 061 | in-product |
+| winstrata-disks-page | `packages/ui/compose/disks-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Card、Table、Alert、Badge 和 Button 展示分页卷结果和数量。Recharts 容量图排除缺测卷。SMART、I/O 与预算分别由用户手动查询。 | 056, 059, 061 | in-product |
+| winstrata-script-page | `packages/ui/compose/script-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Card、Alert、Textarea、Input、Button 和 Badge 接入会话脚本保存、诊断、高亮、补全、启停、手动执行、断点、单步和输出。页面不授予权限。 | 027, 059, 061 | in-product |
+| winstrata-filter-page | `packages/ui/compose/filter-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Card、Alert、Button、Input 和 Badge 绑定实时插件状态、规则编辑和实测计数。空闲时保留缺测状态。 | 028, 059, 061 | in-product |
 | winstrata-tag-page | `packages/ui/compose/tag-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Button/Input/Badge 重构。不启用插件，也不授予权限。 按实际运行阶段显示状态。 | 029, 059 | in-product |
 | winstrata-storage-page | `packages/ui/compose/storage-page.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | 基于 shadcn-admin Card/Alert/Dialog/Button/Input/Badge 与 Recharts 容量对照图重构，删除仍需受信任宿主弹窗确认。 回读阈值，仅确认当前已审阅的目标。 | 030, 059 | in-product |
 | winstrata-moments | `packages/ui/compose/moments.tsx` | 无 | 无 | 无 | Apache-2.0 | WinStrata 组合 | Ink Switch 在 Shadow DOM 内改用外链 `./moments.css` 满足 CSP 严格模式，服务离线时显示 Signal Return。 | 016 | in-product |
@@ -128,4 +128,4 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 
 059 保持锁定组件来源和许可不变。`packages/ui/build.mjs` 仅把 `react-remove-scroll-bar` 引用的内联样式渲染替换为 `shell.css` 外部滚动锁。Radix 弹窗保留计数、键盘操作和焦点限制。重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`。[回归证据](STATUS.md#pr-059)。
 
-[061](STATUS.md#pr-061) · `winstrata-telemetry-page`、`winstrata-network-page`、`winstrata-disks-page` 复用已登记的 Card、Badge、Button 和 Table。仅调整 `packages/ui/compose` 组合层，增加可空启动计数，禁用未运行的查询，进程变化时清除旧结果。使用 `node packages/ui/build.mjs` 重建。上游版本、资产、许可和声明不变。 沿用外壳的 Alert 与刷新 Button，双语区分会话占用与其他工作区错误。见 [ERR-086](modules/desktop.md#err-086)。
+[061](STATUS.md#pr-061) · 官方页面复用已登记的基础组件和现有 shadcn-admin 布局。原生 Windows 目录对话框和托盘图标属于[宿主](../standards/PLATFORM_ISOLATION.md#section-1)，页面通过现有 Button 请求路径。主区与侧栏独立滚动，外壳保留 Alert 和刷新 Button 提示[工作区错误](modules/desktop.md#err-086)。`node packages/ui/build.mjs` 重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`，上游版本、许可和声明保持不变。

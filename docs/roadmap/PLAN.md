@@ -10,6 +10,8 @@ The owner reviews the proposed order in PR 000. Plan numbers are independent of 
 
 The owner approved 061 on 2026-12-12 between 033 and 034. Existing direct prerequisites stay unchanged.
 
+**Progress on 2026-12-12.** 033 merged at `ad4a14f`. The [061 Windows client report](../records/CLIENT_061.md) covers an update to [#50](https://github.com/zemeng5208/winstrata/pull/50). The separate 034 [draft #51](https://github.com/zemeng5208/winstrata/pull/51) still requires verification after 061. See the [Phase 2 review](../records/STATUS.md#phase-2-review).
+
 ### Phase 0. Foundation and feasibility
 
 | PR | Scope | Direct prerequisites | Acceptance evidence |

@@ -1,7 +1,7 @@
-//! Windows 上的 CPU、内存、频率、电池和进程资源。
-//!
-//! GPU 利用率、显存和温度在这个采集器里没有对应的 Win32 读取器，因此记为不支持，
-//! 原因是 `reader_absent`，而不是把设备说成没有计数器，也不是写成 0。
+//! Windows 上的 CPU、内存、频率、电池、GPU、热区和进程资源。
+
+#[path = "windows/counters.rs"]
+mod counters;
 
 use std::collections::BTreeMap;
 use std::mem::{self, size_of};
@@ -24,11 +24,11 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::sample::{
-    BATTERY_CAPACITY, BATTERY_POWER, CPU_FREQUENCY_MAX, CPU_FREQUENCY_MIN, CPU_LOGICAL,
-    CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, LOAD, MEMORY_AVAILABLE,
-    MEMORY_SWAP_TOTAL, MEMORY_TOTAL, MEMORY_USED, PERF_CYCLES, PERF_INSTRUCTIONS, PROCESS_COUNT,
-    ProcUse, Processes, RAPL_ENERGY, Reading, SENSOR_TEMPERATURE, Sample, battery_capacity,
-    clean_name, clock_unix_ns, frequency_extent, memory_used, rank_processes, ratio_ppm,
+    BATTERY_CAPACITY, BATTERY_POWER, CPU_FREQUENCY_MAX, CPU_FREQUENCY_MIN, CPU_LOGICAL, CPU_USAGE,
+    LOAD, MEMORY_AVAILABLE, MEMORY_SWAP_TOTAL, MEMORY_TOTAL, MEMORY_USED, PERF_CYCLES,
+    PERF_INSTRUCTIONS, PROCESS_COUNT, ProcUse, Processes, RAPL_ENERGY, Reading, Sample,
+    battery_capacity, clean_name, clock_unix_ns, frequency_extent, memory_used, rank_processes,
+    ratio_ppm,
 };
 
 const MAX_PROCESSES: usize = 4_096;
@@ -46,6 +46,7 @@ struct ProcBase {
 pub struct Sampler {
     cpu: Option<CpuTicks>,
     processes: BTreeMap<u32, ProcBase>,
+    counters: counters::Counters,
 }
 
 impl Sampler {
@@ -53,6 +54,7 @@ impl Sampler {
         Self {
             cpu: None,
             processes: BTreeMap::new(),
+            counters: counters::Counters::new(),
         }
     }
 
@@ -63,13 +65,7 @@ impl Sampler {
         readings.extend(memory_readings());
         readings.push(Reading::unsupported(LOAD, "milli", "absent", "no_loadavg"));
         readings.extend(frequency_readings());
-        readings.push(Reading::unsupported(
-            CPU_TEMPERATURE,
-            "millic",
-            "absent",
-            "reader_absent",
-        ));
-        readings.push(sensor_absent());
+        readings.extend(self.counters.sample());
         readings.extend(battery_readings());
         readings.push(Reading::unsupported(
             RAPL_ENERGY,
@@ -77,7 +73,6 @@ impl Sampler {
             "absent",
             "reader_absent",
         ));
-        readings.extend(gpu_absent());
         readings.push(Reading::unsupported(
             PERF_CYCLES,
             "count",
@@ -112,18 +107,6 @@ impl Sampler {
             processes,
         }
     }
-}
-
-fn sensor_absent() -> Reading {
-    Reading::unsupported(SENSOR_TEMPERATURE, "millic", "absent", "reader_absent")
-}
-
-fn gpu_absent() -> Vec<Reading> {
-    vec![
-        Reading::unsupported(GPU_USAGE, "ppm", "absent", "reader_absent"),
-        Reading::unsupported(GPU_VRAM_TOTAL, "bytes", "absent", "reader_absent"),
-        Reading::unsupported(GPU_VRAM_USED, "bytes", "absent", "reader_absent"),
-    ]
 }
 
 fn cpu_readings(previous: &mut Option<CpuTicks>) -> Vec<Reading> {

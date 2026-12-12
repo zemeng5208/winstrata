@@ -4,8 +4,22 @@ use std::io::{BufReader, ErrorKind};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
+// 插件宿主和解释器探测都可能从 GUI 启动。保留进程的原有标准流设置。
+pub(super) fn background_command(program: &Path) -> Command {
+    let command = Command::new(program);
+    #[cfg(windows)]
+    let command = {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+        let mut command = command;
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    };
+    command
+}
+
 pub(super) fn native_command(runtime: &Path, manifest: &Path, state: &Path) -> Command {
-    let mut command = Command::new(runtime);
+    let mut command = background_command(runtime);
     command
         .arg("--manifest")
         .arg(manifest)
@@ -167,6 +181,43 @@ impl Live {
         };
         PluginError::new(code, error.to_string())
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn background_child_keeps_pipes_without_a_console() {
+    use std::io::{Read, Write};
+
+    const CHILD: &str = "WINSTRATA_TEST_BACKGROUND_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetConsoleWindow() -> windows_sys::Win32::Foundation::HWND;
+        }
+        // SAFETY: 仅查询当前测试子进程是否关联控制台。
+        assert!(unsafe { GetConsoleWindow() }.is_null());
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        assert_eq!(input, "probe");
+        println!("background child replied");
+        return;
+    }
+    let mut child = background_command(&std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "plugins::process::background_child_keeps_pipes_without_a_console",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"probe").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("background child replied"));
 }
 
 fn supervise(

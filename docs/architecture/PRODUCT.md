@@ -30,6 +30,8 @@ User confirmation is required to publish plugins or scripts. Ordinary network re
 
 Ship all 25 built-ins. Users choose which to enable on first launch. Disablement releases exclusive resources. Built-ins remain installed and support individual updates and rollback. Compatible plugins may replace capabilities within their granted permissions. Rescue authority is exclusive. Review working names in PR 000 and obtain approval before changing the set.
 
+> **061 implementation snapshot.** The [Windows 11 developer build](../records/CLIENT_061.md) listed all 25 identities. The test found 16 implementations and [seven desktop monitoring switches](PLUGINS.md#desktop-monitors). The full catalog remains the delivery target.
+
 | ID | Plugin | Required behavior |
 |---|---|---|
 | PL-01 | StrataPulse | CPU, GPU, memory, VRAM, disks, load, process use, frequency, temperature, power, battery, sensors, trends and peaks. Label unsupported readings. |

@@ -1,0 +1,793 @@
+//! 在独立工作区使用本次构建的真实插件，验证桌面桥接发布的状态与会话生命周期。
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use winstrata_core::{CollectionScope, Core};
+use winstrata_desktop::{Bridge, asset_directory};
+
+struct Fixture(PathBuf);
+
+impl Fixture {
+    fn new() -> Self {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "winstrata-activation-{}-{stamp}",
+            std::process::id()
+        ));
+        fs::create_dir(&root).unwrap();
+        for dir in ["state", "data", "scope"] {
+            fs::create_dir(root.join(dir)).unwrap();
+        }
+        Self(root)
+    }
+
+    fn core(&self) -> Core {
+        Core::open_at(&self.0.join("state"), None).unwrap()
+    }
+
+    fn bridge(&self) -> Bridge {
+        Bridge::start(
+            self.0.join("prefs"),
+            asset_directory(),
+            self.0.join("state"),
+            None,
+        )
+        .unwrap()
+    }
+
+    fn select(&self, ids: &[&str]) {
+        let mut core = self.core();
+        core.choose_location(&self.0.join("data"), Some("en"), false)
+            .unwrap();
+        core.opt_in(&ids.iter().map(|id| id.to_string()).collect::<Vec<_>>())
+            .unwrap();
+        core.set_collection_scope(CollectionScope {
+            roots: vec![self.0.join("scope")],
+            ..CollectionScope::default()
+        })
+        .unwrap();
+        core.build_baseline().unwrap();
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+// Cargo 的测试程序可位于 deps 或 build/<crate>/<hash>/out。将本次构建的真实
+// 可执行文件复制到独立测试目录，按正常产品的“同目录”规则寻找运行时。
+fn in_isolated_layout(test: &str) -> bool {
+    let exe = std::env::current_exe().unwrap();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    if exe.file_stem().unwrap() == "monitor-integration-test" {
+        return true;
+    }
+    let root = Fixture::new();
+    let bin = std::path::Path::new(env!("CARGO_BIN_EXE_winstrata-desktop"))
+        .parent()
+        .unwrap();
+    let child = root.0.join(format!("monitor-integration-test{suffix}"));
+    fs::copy(&exe, &child).unwrap();
+    for program in [
+        "runtime",
+        "strata-health",
+        "strata-budget",
+        "strata-disk",
+        "strata-net",
+        "strata-filter",
+        "strata-script",
+        "strata-pulse",
+    ] {
+        let name = format!("winstrata-{program}{suffix}");
+        fs::copy(bin.join(&name), root.0.join(name))
+            .unwrap_or_else(|e| panic!("build {program} beside {} first: {e}", bin.display()));
+    }
+    #[cfg(unix)]
+    if bin.join("libwinstrata_shim.so").is_file() {
+        fs::copy(
+            bin.join("libwinstrata_shim.so"),
+            root.0.join("libwinstrata_shim.so"),
+        )
+        .unwrap();
+    }
+    let result = std::process::Command::new(child)
+        .args(["--exact", test, "--nocapture"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && stdout.contains("1 passed"),
+        "{stdout} {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    false
+}
+
+fn runtime() -> PathBuf {
+    std::env::current_exe()
+        .unwrap()
+        .with_file_name(format!("winstrata-runtime{}", std::env::consts::EXE_SUFFIX))
+}
+
+fn exchange(bridge: &Bridge, body: Value, expected: u16) -> Value {
+    let mut stream = TcpStream::connect(bridge.address()).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .unwrap();
+    let (request, data) = if body.is_null() {
+        ("GET /state", String::new())
+    } else {
+        ("POST /command", body.to_string())
+    };
+    write!(stream, "{request} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nCookie: winstrata_gui={}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}", bridge.address(), bridge.token(), data.len()).unwrap();
+    let mut result = String::new();
+    stream.read_to_string(&mut result).unwrap();
+    let (header, body) = result
+        .split_once("\r\n\r\n")
+        .unwrap_or_else(|| panic!("no HTTP response to {request} {data}"));
+    assert!(
+        header.starts_with(&format!("HTTP/1.1 {expected} ")),
+        "{request} {data}: {header}: {body}"
+    );
+    serde_json::from_str(body).unwrap()
+}
+
+fn plugin(bridge: &Bridge, id: &str) -> Value {
+    let state = exchange(bridge, Value::Null, 200);
+    state["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == id)
+        .unwrap()
+        .clone()
+}
+
+fn command(bridge: &Bridge, name: &str) {
+    assert_eq!(exchange(bridge, json!({"command":name}), 200)["ok"], true);
+}
+
+fn invoke(bridge: &Bridge, command: &str, payload: Value, expected: u16) -> Value {
+    exchange(
+        bridge,
+        json!({"command":command,"payload":payload.to_string()}),
+        expected,
+    )
+}
+
+#[test]
+fn web_commands_cannot_expand_permissions_or_supply_executable_paths() {
+    let root = Fixture::new();
+    let bridge = root.bridge();
+    for command in [
+        json!({"command":"review-plugin","id":"strata.health"}),
+        json!({"command":"opt-in","ids":["strata.health"],"grant":true}),
+        json!({"command":"pulse-query","path":"arbitrary"}),
+        json!({"command":"pulse-query","payload":"{}"}),
+        #[cfg(windows)]
+        json!({"command":"pick-folder","path":"arbitrary"}),
+        json!({"command":"review-plugin","id":"strata.health","confirm":true}),
+        json!({"command":"review-plugin","id":"strata.health","enabled":true}),
+        json!({"command":"review-plugin","id":"strata.health","grants":[]}),
+        json!({"command":"review-plugin","id":"strata.rescue"}),
+        json!({"command":"set-plugin-enabled","id":"strata.script","enabled":true,"confirm":true}),
+        json!({"command":"grant","id":"strata.script"}),
+        json!({"command":"enable","id":"strata.script"}),
+        json!({"command":"disable","id":"strata.script"}),
+    ] {
+        exchange(&bridge, command, 403);
+    }
+    for op in [
+        "declare",
+        "grant",
+        "revoke",
+        "tag",
+        "storage",
+        "ingest",
+        "modules",
+        "hot-reload",
+    ] {
+        invoke(&bridge, "script-workbench", json!({"op":op,"id":"s1"}), 403);
+    }
+    invoke(
+        &bridge,
+        "script-workbench",
+        json!({"op":"run","id":"s1","emit":"script.finished"}),
+        403,
+    );
+    invoke(
+        &bridge,
+        "script-workbench",
+        json!({"op":"trigger","id":"s1","kind":"schedule"}),
+        403,
+    );
+    invoke(
+        &bridge,
+        "filter-apply",
+        json!({"op":"script","id":"s1"}),
+        403,
+    );
+    assert!(!root.0.join("state/WinStrata/plugins").exists());
+}
+
+#[test]
+fn selected_monitors_remain_stopped_until_live_and_reject_stale_reviews() {
+    if !in_isolated_layout("selected_monitors_remain_stopped_until_live_and_reject_stale_reviews") {
+        return;
+    }
+    let root = Fixture::new();
+    let id = "strata.filter";
+    root.select(&[id]);
+    {
+        let bridge = root.bridge();
+        assert_eq!(plugin(&bridge, id)["enabled"], false);
+        exchange(&bridge, json!({"command":"review-plugin","id":id}), 403);
+        command(&bridge, "start-live");
+        assert!(plugin(&bridge, id)["pid"].is_null());
+        command(&bridge, "stop");
+    }
+    {
+        let mut core = root.core();
+        let mut host = core.open_plugins(&runtime()).unwrap();
+        for id in ["strata.rescue", "strata.tag", "strata.storage"] {
+            assert!(host.monitor_candidate(id).is_err());
+        }
+        for name in [
+            "strata.pulse",
+            "strata.disk",
+            "strata.net",
+            "strata.health",
+            "strata.budget",
+            "strata.filter",
+            "strata.script",
+        ] {
+            let original = host.monitor_candidate(name).unwrap();
+            if name == "strata.health" {
+                host.revoke(name, "storage.private").unwrap();
+                assert_eq!(
+                    host.monitor_candidate(name).unwrap_err().code(),
+                    "permission_denied"
+                );
+                assert!(host.set_monitor_enabled(&original, true).is_err());
+                let after = host.report(name).unwrap();
+                assert!(!after.enabled);
+                assert_eq!(after.pending, ["storage.private"]);
+                host.grant(name, "storage.private").unwrap();
+            }
+            let updated = host.set_monitor_enabled(&original, true).unwrap();
+            assert_eq!(updated.phase, "stopped");
+            assert!(updated.pid.is_none());
+            assert_eq!(original.grants, updated.grants);
+            assert!(host.set_monitor_enabled(&original, true).is_err());
+            if name != id {
+                assert!(!host.set_monitor_enabled(&updated, false).unwrap().enabled);
+            }
+        }
+    }
+    {
+        let bridge = root.bridge();
+        assert_eq!(plugin(&bridge, id)["phase"], "stopped");
+        command(&bridge, "start-live");
+        let pid = plugin(&bridge, id)["pid"].as_u64().unwrap();
+        let result = invoke(
+            &bridge,
+            "filter-apply",
+            json!({"op":"rule","field":"event","mode":"exclude","value":"qa.event"}),
+            200,
+        );
+        assert_eq!(result["phase"], "rule", "{result}");
+        for key in ["kept", "avoided", "overhead"] {
+            assert!(result[key].is_u64());
+        }
+        assert_eq!(
+            invoke(&bridge, "filter-apply", json!({"op":"show"}), 200)["enabled"],
+            true
+        );
+        assert_eq!(plugin(&bridge, id)["pid"], pid);
+        command(&bridge, "pause");
+        assert!(plugin(&bridge, id)["pid"].is_null());
+        assert_eq!(
+            invoke(&bridge, "filter-apply", json!({"op":"show"}), 200)["enabled"],
+            false
+        );
+        command(&bridge, "resume");
+        assert_eq!(plugin(&bridge, id)["phase"], "running");
+        command(&bridge, "enter-history");
+        assert!(plugin(&bridge, id)["pid"].is_null());
+        command(&bridge, "start-live");
+        command(&bridge, "stop");
+        assert!(plugin(&bridge, id)["pid"].is_null());
+    }
+    let mut core = root.core();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let reviewed = host.monitor_candidate(id).unwrap();
+    assert!(reviewed.enabled);
+    host.set_monitor_enabled(&reviewed, false).unwrap();
+    drop(host);
+    assert!(
+        !core
+            .open_plugins(&runtime())
+            .unwrap()
+            .report(id)
+            .unwrap()
+            .enabled
+    );
+}
+
+#[test]
+fn workbench_is_session_local_and_survives_unrelated_hot_toggles() {
+    if !in_isolated_layout("workbench_is_session_local_and_survives_unrelated_hot_toggles") {
+        return;
+    }
+    let root = Fixture::new();
+    let id = "strata.script";
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &[id]);
+    command(&bridge, "start-live");
+    let pid = plugin(&bridge, id)["pid"]
+        .as_u64()
+        .expect("script toolchain should be bound");
+    let workbench = |payload, status| invoke(&bridge, "script-workbench", payload, status);
+    let invalid = workbench(
+        json!({"op":"create","language":"python","name":"bad name","data":"YQ=="}),
+        200,
+    );
+    assert_eq!(invalid["ok"], false);
+    let first = workbench(
+        json!({"op":"create","language":"python","name":"hello","data":"cHJpbnQoMikK"}),
+        200,
+    );
+    assert_eq!(first["enabled"], true, "{first}");
+    assert_eq!(first["scriptEnabled"], false);
+    let declared = std::env::var_os("WINSTRATA_PYTHON")
+        .is_some_and(|p| PathBuf::from(p).is_absolute())
+        && std::env::var_os("WINSTRATA_NODE").is_some_and(|p| PathBuf::from(p).is_absolute());
+    if declared || runtime().with_file_name(".winstrata").is_dir() {
+        assert_eq!(
+            first["toolsReady"], true,
+            "the declared interpreters must bind"
+        );
+    } else {
+        assert_eq!(first["toolsReady"], false, "no implicit PATH lookup");
+    }
+    assert_eq!(first["presets"], 0);
+    let draft = &first["id"];
+    let second = workbench(json!({"op":"edit","id":draft,"data":"cHJpbnQoMykK"}), 200);
+    assert_eq!(second["version"], 2);
+    assert_eq!(
+        workbench(json!({"op":"diagnose","id":draft}), 200)["ok"],
+        true
+    );
+    assert_eq!(plugin(&bridge, id)["pid"], pid);
+    for op in ["run", "grant"] {
+        workbench(json!({"op":op,"id":draft}), 403);
+    }
+    let enable = workbench(json!({"op":"enable-script","id":draft}), 200);
+    if first["toolsReady"] == true {
+        assert_eq!(enable["ok"], true, "{enable}");
+        assert_eq!(enable["scriptEnabled"], true, "{enable}");
+        workbench(json!({"op":"edit","id":draft,"data":"YQ=="}), 403);
+        let ran = workbench(json!({"op":"run","id":draft}), 200);
+        assert_eq!(ran["code"], "ok", "{ran}");
+        let debug = workbench(json!({"op":"debug-start","id":draft,"line":1}), 200);
+        assert_eq!(debug["line"], 1, "{debug}");
+    } else {
+        assert_eq!(enable["code"], "toolchain_missing");
+    }
+    choose(&bridge, &[id, "strata.filter"]);
+    assert_eq!(plugin(&bridge, id)["pid"], pid);
+    assert_eq!(plugin(&bridge, "strata.filter")["phase"], "running");
+    choose(&bridge, &[id]);
+    assert_eq!(plugin(&bridge, id)["pid"], pid);
+    assert_eq!(plugin(&bridge, "strata.filter")["enabled"], false);
+    if first["toolsReady"] == true {
+        let finished = workbench(json!({"op":"debug-continue"}), 200);
+        assert_eq!(finished["ok"], true, "{finished}");
+        let triggered = workbench(json!({"op":"trigger","id":draft,"kind":"manual"}), 200);
+        assert_eq!(triggered["code"], "ok", "{triggered}");
+        let disabled = workbench(json!({"op":"disable-script","id":draft}), 200);
+        assert_eq!(disabled["scriptEnabled"], false, "{disabled}");
+        workbench(json!({"op":"run","id":draft}), 403);
+        assert_eq!(
+            workbench(json!({"op":"enable-script","id":draft}), 200)["ok"],
+            true
+        );
+    }
+    command(&bridge, "pause");
+    assert_eq!(workbench(json!({"op":"empty"}), 200)["enabled"], false);
+    command(&bridge, "resume");
+    workbench(json!({"op":"edit","id":draft,"data":"YQ=="}), 403);
+    let repeated = workbench(
+        json!({"op":"create","language":"python","name":"hello","data":"cHJpbnQoMykK"}),
+        200,
+    );
+    assert_eq!(repeated["ok"], true, "{repeated}");
+    assert_eq!(repeated["scriptEnabled"], false);
+    assert_ne!(repeated["id"], *draft);
+    choose(&bridge, &[id, "strata.filter"]);
+    let filter_pid = plugin(&bridge, "strata.filter")["pid"].as_u64().unwrap();
+    choose(&bridge, &["strata.filter"]);
+    assert_eq!(plugin(&bridge, id)["enabled"], false);
+    assert_eq!(plugin(&bridge, "strata.filter")["pid"], filter_pid);
+    choose(&bridge, &[id, "strata.filter"]);
+    assert_eq!(plugin(&bridge, "strata.filter")["pid"], filter_pid);
+    workbench(json!({"op":"enable-script","id":repeated["id"]}), 403);
+    command(&bridge, "stop");
+}
+
+fn choose(bridge: &Bridge, ids: &[&str]) {
+    assert_eq!(
+        exchange(bridge, json!({"command":"opt-in","ids":ids}), 200)["ok"],
+        true
+    );
+}
+
+#[test]
+fn onboarding_activates_once_and_live_queries_are_read_only() {
+    if !in_isolated_layout("onboarding_activates_once_and_live_queries_are_read_only") {
+        return;
+    }
+    let root = Fixture::new();
+    let bridge = root.bridge();
+    let id = "strata.pulse";
+    exchange(
+        &bridge,
+        json!({"command":"choose-location","root":root.0.join("data"),"language":"en"}),
+        200,
+    );
+    let state = exchange(&bridge, Value::Null, 200);
+    let supported = state["supportedMonitors"].as_array().unwrap();
+    assert!(supported.contains(&json!(id)), "{supported:?}");
+    assert!(!supported.contains(&json!("strata.rescue")));
+    choose(&bridge, &[id, "strata.health", "strata.budget"]);
+    assert_eq!(plugin(&bridge, id)["enabled"], false);
+    exchange(
+        &bridge,
+        json!({"command":"set-scope","roots":[root.0.join("scope")]}),
+        200,
+    );
+    for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+        assert_eq!(plugin(&bridge, id)["enabled"], false);
+        exchange(
+            &bridge,
+            json!({"command":"skip-onboarding","step":step}),
+            200,
+        );
+    }
+    assert_eq!(plugin(&bridge, id)["phase"], "stopped");
+    let query = || exchange(&bridge, json!({"command":"pulse-query"}), 200);
+    assert_eq!(query()["status"], "idle");
+    command(&bridge, "start-live");
+    let pid = plugin(&bridge, id)["pid"].as_u64().unwrap();
+    for query in ["health-query", "budget-query"] {
+        let reply = exchange(&bridge, json!({"command":query}), 200);
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert!(!reply["fields"].as_object().unwrap().is_empty(), "{reply}");
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let reply = query();
+        assert_eq!(reply["ok"], true, "{reply}");
+        let rows = reply["readings"].as_array().unwrap();
+        if rows
+            .iter()
+            .any(|r| r["id"] == "cpu.usage.ppm" && r["value"].is_i64())
+        {
+            assert!(
+                rows.iter().any(
+                    |r| r["id"] == "memory.total.bytes" && r["value"].as_u64().unwrap_or(0) > 0
+                )
+            );
+            assert!(rows.len() <= 8);
+            for r in rows {
+                assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
+                assert!(r["unit"].is_string() && r["source"].is_string());
+            }
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{reply}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    choose(&bridge, &[id, "strata.disk"]);
+    assert_eq!(plugin(&bridge, id)["pid"], pid);
+    let disk = exchange(
+        &bridge,
+        json!({"command":"disk-query","capability":"disk.observe","payload":"{}"}),
+        200,
+    );
+    assert!(disk["volumes"].is_array(), "{disk}");
+    assert!(disk["volume_count"].is_u64(), "{disk}");
+    assert!(disk.get("processes").is_none() && disk.get("smart").is_none());
+    invoke(&bridge, "disk-query", json!({"offset":2}), 400);
+    let disk_pid = plugin(&bridge, "strata.disk")["pid"].as_u64().unwrap();
+    choose(&bridge, &["strata.disk"]);
+    assert_eq!(query()["status"], "idle");
+    assert_eq!(plugin(&bridge, "strata.disk")["pid"], disk_pid);
+    exchange(&bridge, json!({"command":"set-scope","roots":[]}), 200);
+    assert!(plugin(&bridge, "strata.disk")["pid"].is_null());
+    choose(&bridge, &[]);
+    assert_eq!(plugin(&bridge, "strata.disk")["enabled"], false);
+    command(&bridge, "stop");
+}
+
+#[test]
+fn revoked_monitor_can_be_disabled_but_not_reenabled_by_the_bridge() {
+    if !in_isolated_layout("revoked_monitor_can_be_disabled_but_not_reenabled_by_the_bridge") {
+        return;
+    }
+    let root = Fixture::new();
+    let id = "strata.health";
+    root.select(&[]);
+    {
+        let bridge = root.bridge();
+        choose(&bridge, &[id]);
+        assert_eq!(plugin(&bridge, id)["phase"], "stopped");
+    }
+    {
+        let mut core = root.core();
+        let mut host = core.open_plugins(&runtime()).unwrap();
+        host.revoke(id, "storage.private").unwrap();
+    }
+    let bridge = root.bridge();
+    let supported = || {
+        exchange(&bridge, Value::Null, 200)["supportedMonitors"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(id))
+    };
+    assert!(supported());
+    command(&bridge, "start-live");
+    assert!(plugin(&bridge, id)["pid"].is_null());
+    choose(&bridge, &[]);
+    assert_eq!(plugin(&bridge, id)["enabled"], false);
+    assert!(!supported());
+    exchange(&bridge, json!({"command":"opt-in","ids":[id]}), 403);
+    exchange(
+        &bridge,
+        json!({"command":"opt-in","ids":["strata.rescue"]}),
+        400,
+    );
+    assert_eq!(plugin(&bridge, id)["pending"], json!(["storage.private"]));
+    assert_eq!(
+        exchange(&bridge, Value::Null, 200)["onboarding"]["optedIn"],
+        json!([])
+    );
+    command(&bridge, "stop");
+}
+
+#[test]
+fn one_changed_plugin_retries_prior_intent_and_net_waits_for_scope() {
+    if !in_isolated_layout("one_changed_plugin_retries_prior_intent_and_net_waits_for_scope") {
+        return;
+    }
+    let root = Fixture::new();
+    let net = "strata.net";
+    let filter = "strata.filter";
+    let pulse = "strata.pulse";
+    root.select(&[net, filter, pulse]);
+    let bridge = root.bridge();
+    let change = |id: &str, ids: &[&str], status| {
+        exchange(
+            &bridge,
+            json!({"command":"opt-in","ids":ids,"changed":id}),
+            status,
+        )
+    };
+    assert_eq!(plugin(&bridge, filter)["enabled"], false);
+    command(&bridge, "start-live");
+    assert_eq!(plugin(&bridge, filter)["enabled"], false);
+    change(filter, &[net, filter], 403);
+    change(filter, &[net, pulse, filter, "strata.disk"], 403);
+    change(net, &[pulse, filter, net], 400);
+    change(filter, &[net, pulse, filter], 200);
+    let pid = plugin(&bridge, filter)["pid"].as_u64().unwrap();
+    assert_eq!(plugin(&bridge, pulse)["enabled"], false);
+    assert_eq!(plugin(&bridge, net)["enabled"], false);
+    exchange(
+        &bridge,
+        json!({"command":"set-scope","roots":[root.0.join("scope")],"interfaces":["Ethernet"]}),
+        200,
+    );
+    assert_eq!(plugin(&bridge, filter)["pid"], pid);
+    assert_eq!(plugin(&bridge, net)["phase"], "running");
+    assert_eq!(plugin(&bridge, pulse)["enabled"], false);
+    change(net, &[pulse, filter], 200);
+    assert_eq!(plugin(&bridge, net)["enabled"], false);
+    assert_eq!(plugin(&bridge, filter)["pid"], pid);
+    change(pulse, &[filter, pulse], 200);
+    assert_eq!(plugin(&bridge, filter)["pid"], pid);
+    assert_eq!(plugin(&bridge, pulse)["phase"], "running");
+    change(filter, &[pulse], 200);
+    assert_eq!(plugin(&bridge, filter)["enabled"], false);
+    command(&bridge, "stop");
+}
+
+#[test]
+fn live_network_can_join_five_monitors_after_saving_scope() {
+    if !in_isolated_layout("live_network_can_join_five_monitors_after_saving_scope") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let mut ids = vec!["strata.pulse", "strata.health", "strata.budget"];
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let toggle = |id: &str, ids: &[&str]| {
+        let result = exchange(
+            &bridge,
+            json!({"command":"opt-in","changed":id,"ids":ids}),
+            200,
+        );
+        assert_eq!(result["ok"], true, "{result}");
+    };
+    for id in ["strata.disk", "strata.filter", "strata.script"] {
+        ids.push(id);
+        toggle(id, &ids);
+        assert_eq!(plugin(&bridge, id)["phase"], "running");
+    }
+    ids.retain(|id| *id != "strata.disk");
+    toggle("strata.disk", &ids);
+    let pids = || {
+        ids.iter()
+            .map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let before = pids();
+    for (index, language) in ["python", "javascript", "typescript"]
+        .into_iter()
+        .enumerate()
+    {
+        let data = if language == "python" {
+            "cHJpbnQoMikK"
+        } else {
+            "Y29uc29sZS5sb2coNikK"
+        };
+        let workbench = |payload| invoke(&bridge, "script-workbench", payload, 200);
+        let draft = workbench(
+            json!({"op":"create","language":language,"name":format!("qa{index}"),"data":data}),
+        );
+        assert_eq!(draft["ok"], true, "{draft}");
+        if draft["toolsReady"] == true {
+            for op in ["enable-script", "run", "disable-script"] {
+                let result = workbench(json!({"op":op,"id":draft["id"]}));
+                assert_eq!(result["ok"], true, "{result}");
+            }
+        }
+    }
+    let state = exchange(&bridge, Value::Null, 200);
+    let logs = root
+        .0
+        .join("data")
+        .join(state["user"].as_str().unwrap())
+        .join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    fs::write(logs.join("qa.log"), [0; 4096]).unwrap();
+    fs::write(logs.join("keep.log"), [0; 64]).unwrap();
+    exchange(
+        &bridge,
+        json!({"command":"storage-configure","log_first":512,"log_repeat":1048576,"capture_first":512,"capture_repeat":1048576}),
+        200,
+    );
+    exchange(
+        &bridge,
+        json!({"command":"storage-decline","category":"logs"}),
+        200,
+    );
+    for confirm in [false, true] {
+        let proposal = invoke(
+            &bridge,
+            "storage-propose",
+            json!({"op":"selection","ids":["qa.log"]}),
+            200,
+        );
+        assert_eq!(proposal["ok"], true, "{proposal}");
+        let result = exchange(
+            &bridge,
+            json!({"command":"storage-confirm","proposal":proposal["id"],"confirm":confirm}),
+            200,
+        );
+        assert_eq!(result["deleted"], confirm, "{result}");
+    }
+    assert!(!logs.join("qa.log").exists() && logs.join("keep.log").exists());
+    let net = "strata.net";
+    let mut with_net = ids.clone();
+    with_net.push(net);
+    exchange(
+        &bridge,
+        json!({"command":"set-scope","roots":[root.0.join("scope")],"interfaces":["Loopback Pseudo-Interface 1"]}),
+        200,
+    );
+    for n in 0..30 {
+        eprintln!("ERR-098 hot toggle {n}");
+        toggle(net, &with_net);
+        assert_eq!(plugin(&bridge, net)["phase"], "running");
+        toggle(net, &ids);
+        assert_eq!(plugin(&bridge, net)["enabled"], false);
+    }
+    assert_eq!(pids(), before);
+    command(&bridge, "stop");
+}
+
+#[cfg(windows)]
+#[test]
+fn sharing_conflicts_leave_intent_and_history_consistent() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+    if !in_isolated_layout("sharing_conflicts_leave_intent_and_history_consistent") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &["strata.filter"]);
+    command(&bridge, "start-live");
+    let state = exchange(&bridge, Value::Null, 200);
+    let path = root
+        .0
+        .join("data")
+        .join(state["user"].as_str().unwrap())
+        .join("onboarding.json");
+    let hold = || {
+        fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&path)
+            .unwrap()
+    };
+    let brief = || {
+        let file = hold();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(file);
+        })
+    };
+    exchange(
+        &bridge,
+        json!({"command":"set-scope","roots":[root.0.join("scope")],"interfaces":["Loopback Pseudo-Interface 1"]}),
+        200,
+    );
+    let request =
+        json!({"command":"opt-in","changed":"strata.net","ids":["strata.filter","strata.net"]});
+    let pid = plugin(&bridge, "strata.filter")["pid"].as_u64().unwrap();
+    let reader = brief();
+    exchange(&bridge, request, 200);
+    reader.join().unwrap();
+    assert!(plugin(&bridge, "strata.net")["pid"].is_u64());
+    assert_eq!(plugin(&bridge, "strata.filter")["pid"], pid);
+    let locked = hold();
+    let history = json!({"command":"enter-history"});
+    let failure = exchange(&bridge, history.clone(), 400);
+    assert!(
+        failure["error"].as_str().unwrap().contains("os error 32"),
+        "{failure}"
+    );
+    let unchanged = exchange(&bridge, Value::Null, 200);
+    assert_eq!(unchanged["run"], "live");
+    assert_eq!(unchanged["markers"], state["markers"]);
+    assert_eq!(plugin(&bridge, "strata.filter")["pid"], pid);
+    drop(locked);
+    let reader = brief();
+    exchange(&bridge, history, 200);
+    reader.join().unwrap();
+    let after = exchange(&bridge, Value::Null, 200);
+    assert_eq!(after["run"], "history");
+    let markers = after["markers"].as_array().unwrap();
+    assert_eq!(
+        markers
+            .iter()
+            .filter(|item| item["activity"] == "history")
+            .count(),
+        1
+    );
+    assert!(plugin(&bridge, "strata.filter")["pid"].is_null());
+}

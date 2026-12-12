@@ -3,6 +3,9 @@
 //! 控制器槽位对照 Microsoft.Web.WebView2 1.0.2903.40 的 `WebView2.h`。
 //! 找不到已安装的加载器时，窗口仍在，并写明页面地址。界面不因此取得服务权限。
 
+mod folder;
+pub(crate) use folder::pick_folder;
+
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -24,18 +27,19 @@ use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
+    NIN_SELECT, NINF_KEY, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect, HTBOTTOM,
     HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
-    IDI_APPLICATION, IsWindow, IsWindowVisible, IsZoomed, LoadIconW, NCCALCSIZE_PARAMS,
+    IDI_APPLICATION, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LoadIconW, NCCALCSIZE_PARAMS,
     PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
     SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetTimer,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_CREATE,
-    WM_DESTROY, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    WM_DESTROY, WM_LBUTTONUP, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE,
+    WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 
 use crate::bridge::{
@@ -44,6 +48,8 @@ use crate::bridge::{
 };
 
 const TRAY_MESSAGE: u32 = 0x8001;
+const TRAY_ICON_ID: u32 = 1;
+const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 struct WindowData {
@@ -54,7 +60,6 @@ struct WindowData {
     last_appearance: u8,
     controller: *mut c_void,
     attached: bool,
-    last_tip: String,
 }
 
 static CURRENT_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -131,7 +136,8 @@ pub fn restore_current_window() -> bool {
     if unsafe { IsWindow(hwnd) } == 0 {
         return false;
     }
-    unsafe { PostMessageW(hwnd, TRAY_MESSAGE, 0, 0) != 0 }
+    let activation = (TRAY_ICON_ID << 16) | NIN_KEYSELECT;
+    unsafe { PostMessageW(hwnd, TRAY_MESSAGE, 0, activation as LPARAM) != 0 }
 }
 
 #[doc(hidden)]
@@ -186,7 +192,6 @@ pub fn run_window_with_appearance(
         last_appearance: initial_appearance,
         controller: null_mut(),
         attached: false,
-        last_tip: "WinStrata".to_owned(),
     });
     let class_name = wide("WinStrataOfficialGui");
     let title = wide("WinStrata");
@@ -342,12 +347,21 @@ unsafe extern "system" fn window_proc(
             }
             0
         }
+        folder::PICK_FOLDER => {
+            if !data.is_null() {
+                // 系统窗口使用嵌套消息循环，不跨调用持有 WindowData 借用。
+                let token = unsafe { (*data).token.clone() };
+                folder::dispatch(hwnd, &token);
+            }
+            0
+        }
         WM_CLOSE => {
             if data.is_null() {
                 return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
             }
             let origin = unsafe { (*data).origin.clone() };
             let token = unsafe { (*data).token.clone() };
+            folder::cancel(hwnd);
             let decision = request_close(&origin);
             match decision.as_str() {
                 "hide" => {
@@ -382,6 +396,9 @@ unsafe extern "system" fn window_proc(
             if changed || action_code == SYNC_APPEARANCE {
                 apply_dwm_appearance(hwnd, appearance_now);
             }
+            if matches!(action_code, HIDE | MINIMIZE | QUIT) {
+                folder::cancel(hwnd);
+            }
             match action_code {
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
@@ -410,10 +427,24 @@ unsafe extern "system" fn window_proc(
             0
         }
         TRAY_MESSAGE => {
-            unsafe { ShowWindow(hwnd, SW_SHOW) };
+            if tray_activation(wparam, lparam) && unsafe { IsWindowVisible(hwnd) } == 0 {
+                remove_tray(hwnd);
+                unsafe {
+                    let show = if IsIconic(hwnd) != 0 {
+                        SW_RESTORE
+                    } else {
+                        SW_SHOW
+                    };
+                    ShowWindow(hwnd, show);
+                }
+            }
             0
         }
         WM_DESTROY => {
+            CURRENT_HWND
+                .compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire)
+                .ok();
+            folder::cancel(hwnd);
             remove_tray(hwnd);
             if !data.is_null() {
                 unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
@@ -504,31 +535,64 @@ fn stop_session(origin: &str, token: &str) {
     let _ = std::io::Read::read_to_string(&mut stream, &mut buffer);
 }
 
+fn tray_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
+    // v4 把图标 ID 放在高位。旧版回调把 ID 放在 wParam。
+    let notification = lparam as u32;
+    let own_icon = match notification >> 16 {
+        0 => wparam == TRAY_ICON_ID as WPARAM,
+        id => id == TRAY_ICON_ID,
+    };
+    own_icon
+        && matches!(
+            notification & 0xffff,
+            WM_LBUTTONUP | NIN_SELECT | NIN_KEYSELECT
+        )
+}
+
+#[test]
+fn only_an_activation_of_our_tray_icon_restores_the_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_RBUTTONUP};
+    for event in [WM_MOUSEMOVE, WM_RBUTTONUP, 0] {
+        assert!(!tray_activation(1, event as LPARAM));
+        assert!(!tray_activation(0, (1 << 16 | event) as LPARAM));
+    }
+    for event in [WM_LBUTTONUP, NIN_SELECT, NIN_KEYSELECT] {
+        assert!(tray_activation(1, event as LPARAM));
+        assert!(tray_activation(0, (1 << 16 | event) as LPARAM));
+        assert!(!tray_activation(2, event as LPARAM));
+        assert!(!tray_activation(1, (2 << 16 | event) as LPARAM));
+    }
+}
+
 fn hide_to_tray(hwnd: HWND) {
     let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
     let tip_text = if data.is_null() {
         "WinStrata".to_owned()
     } else {
-        let state = unsafe { &mut *data };
+        let state = unsafe { &*data };
         let status = query_storage_status(&state.origin, &state.token);
-        let formatted = crate::prefs::format_tray_tip(&status);
-        state.last_tip = formatted.clone();
-        set_tip_snapshot(formatted.clone());
-        formatted
+        crate::prefs::format_tray_tip(&status)
     };
     let mut tip = [0u16; 128];
     let encoded: Vec<u16> = tip_text.encode_utf16().take(127).collect();
     tip[..encoded.len()].copy_from_slice(&encoded);
+    set_tip_snapshot(tip_text);
     let mut icon = unsafe { std::mem::zeroed::<NOTIFYICONDATAW>() };
     icon.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     icon.hWnd = hwnd;
-    icon.uID = 1;
-    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    icon.uID = TRAY_ICON_ID;
+    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     icon.uCallbackMessage = TRAY_MESSAGE;
     icon.hIcon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION) };
     icon.szTip = tip;
     unsafe {
-        Shell_NotifyIconW(NIM_ADD, &icon);
+        if Shell_NotifyIconW(NIM_ADD, &icon) == 0 && Shell_NotifyIconW(NIM_MODIFY, &icon) == 0 {
+            // 通知区域不可用时保留任务栏入口，避免用户无法恢复窗口。
+            ShowWindow(hwnd, SW_MINIMIZE);
+            return;
+        }
+        icon.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &icon);
         ShowWindow(hwnd, SW_HIDE);
     }
 }
@@ -537,7 +601,7 @@ fn remove_tray(hwnd: HWND) {
     let mut icon = unsafe { std::mem::zeroed::<NOTIFYICONDATAW>() };
     icon.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     icon.hWnd = hwnd;
-    icon.uID = 1;
+    icon.uID = TRAY_ICON_ID;
     unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
 }
 
@@ -580,7 +644,7 @@ impl WebViewProfile {
         use winstrata_core::file_identity;
         let identity = file_identity(&self.owner)?.0;
         // WebView2 可能在控制器关闭后短暂持有缓存。每次重试均重新核对目录身份。
-        let mut delays = [25, 50, 100, 200, 400].into_iter();
+        let mut delays = [25, 50, 100, 200, 400, 500, 500, 500].into_iter();
         loop {
             let current = match Self::open_directory(&self.path) {
                 Ok(file) => file,
@@ -592,8 +656,9 @@ impl WebViewProfile {
             }
             match std::fs::remove_dir_all(&self.path) {
                 Ok(()) => return Ok(()),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(error) => {
+                    // A cache child can disappear during traversal. Only the root
+                    // identity check above can establish that our profile is gone.
                     let Some(delay) = delays.next() else { return Err(error) };
                     std::thread::sleep(Duration::from_millis(delay));
                 }
@@ -1016,6 +1081,31 @@ fn same_guid(left: &Guid, right: &Guid) -> bool {
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[test]
+fn temporary_profile_retries_until_the_last_cache_handle_is_released() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::sync::mpsc;
+    let profile = WebViewProfile::create().unwrap();
+    let directory = profile.path.join("cache");
+    std::fs::create_dir(&directory).unwrap();
+    let busy = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(directory.join("active"))
+        .unwrap();
+    let (begin, ready) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        ready.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        drop(busy);
+    });
+    begin.send(()).unwrap();
+    profile.remove_owned().unwrap();
+    closer.join().unwrap();
+    assert!(!profile.path.exists());
 }
 
 #[test]

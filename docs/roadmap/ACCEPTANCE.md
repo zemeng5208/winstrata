@@ -2,6 +2,19 @@
 
 [简体中文](../zh-CN/roadmap/ACCEPTANCE.md) · [Index](../INDEX.md)
 
+## Current client coverage
+
+The [2026-12-12 Windows 11 report](../records/CLIENT_061.md) records the tested revisions, commands, outcomes and limits. The [requirements matrix](REQUIREMENTS.md) and [open items](../records/OPEN_ITEMS.md) track remaining work. The criteria below still apply in full.
+
+| Scenario | New evidence from 061 | Outstanding coverage |
+|---|---|---|
+| [E2E-01](#e2e-01), [E2E-11](#e2e-11) | Empty profile, quick and custom setup, both languages, three themes, desktop controls, safe exit and reopen | Full persisted dashboard and reference performance runs |
+| [E2E-04](#e2e-04), [E2E-08](#e2e-08) | Seven simultaneous monitors, live network read, GPU and volume data, health and budget controls | Elevated capture, hardware-specific readings and sustained load |
+| [E2E-05](#e2e-05), [E2E-06](#e2e-06), [E2E-07](#e2e-07) | Confirmed cleanup, cancelled proposal, script execution and isolated runtime tests | Full threshold, extension and automation workflows |
+| [E2E-10](#e2e-10) | Locked pause and stop markers survived restart | Complete migration and rollback matrix |
+
+Two final first-state observations from the debug GUI took 511,632 and 525,431 µs. The seven-process RSS sums were 372,748 and 411,828 KiB with zero missing processes. Both excluded a service because none was attached. These sums can include shared pages more than once. Timing starts at bridge creation. Neither the cold-start target nor the 350 MB steady GUI target is certified by these samples.
+
 <a id="section-10"></a>
 
 ## Performance targets

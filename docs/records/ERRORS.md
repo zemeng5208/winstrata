@@ -40,6 +40,16 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-079 | Corrected, native results on PR | [desktop](modules/desktop.md#err-079) |
 | ERR-085 | Corrected, native results on PR | [desktop](modules/desktop.md#err-085) |
 | ERR-086 | Corrected, native results on PR | [desktop](modules/desktop.md#err-086) |
+| ERR-091 | Windows client retested. Owner closure pending | [desktop](modules/desktop.md#err-091)<a id="err-091"></a> |
+| ERR-092 | Retested in two themes. Owner closure pending | [desktop](modules/desktop.md#err-092)<a id="err-092"></a> |
+| ERR-093 | Quick setup and seven plugin options retested. See ERR-098. Owner closure pending | [desktop](modules/desktop.md#err-093)<a id="err-093"></a> |
+| ERR-094 | Windows GUI launch retested. Owner closure pending | [desktop](modules/desktop.md#err-094)<a id="err-094"></a> |
+| ERR-095 | Workbench and isolated hosts retested. Owner closure pending | [strata-script](modules/strata-script.md#err-095)<a id="err-095"></a> |
+| ERR-096 | 2026-12-12 09:23:26 UTC · Pausing while locked returned HTTP 400. Core and [client restart](CLIENT_061.md) confirmed pause and stop while locked. Owner closure pending | [core](modules/core.md#err-096)<a id="err-096"></a> |
+| ERR-097 | Child process and client retested. Owner closure pending | [desktop](modules/desktop.md#err-097)<a id="err-097"></a> |
+| ERR-098 | 2026-12-12 UTC · Windows error 32 at 09:43:29 on Net and 09:44:53 in history. Four runs of 30 Net cycles and short and sustained lock tests passed. [Client](CLIENT_061.md) reproduced 7 → 6 → 7 processes and a successful history transition. Owner closure pending | [core](modules/core.md#err-098)<a id="err-098"></a> |
+| ERR-099 | Controlled test and two safe exits after reopening passed. Owner closure pending | [desktop](modules/desktop.md#err-099)<a id="err-099"></a> |
+| ERR-100 | Both viewport widths retested. Owner closure pending | [desktop](modules/desktop.md#err-100)<a id="err-100"></a> |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

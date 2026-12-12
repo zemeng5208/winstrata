@@ -85,3 +85,19 @@ Authoritative error records for `plugins/strata-script`.
 - Fix plan: Sleep with Atomics.wait for the same 20 ms control interval.
 - Retest result: The updated wrapper consumed zero additional ticks in the same interval. Both runs resumed and printed the expected value.
 - Current state: Corrected, native results on PR
+
+<a id="err-095"></a>
+
+## ERR-095
+
+- Error ID: ERR-095
+- Discovery time: 2026-12-12 09:22 UTC. Exact second unknown.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [OI-044](../OPEN_ITEMS.md#oi-044) · [Global register](../ERRORS.md#err-095)
+- Environment: Windows 11 x64 26200.9457, ordinary user, Node 24.22.3 and AppContainer. The [platform standard](../../standards/PLATFORM_ISOLATION.md) was read at `5914428fec9d75fcb06fff69bd6d509efd24c44a` under AG-65.
+- Reproduction method: Enable a TypeScript script through the host in a workspace beneath a project containing `package.json`. Edit to version 2, then run and debug with a breakpoint.
+- Evidence: JavaScript and Python worked in the same UI. TypeScript reported `ERR_INVALID_PACKAGE_CONFIG` while trying to read the parent manifest. An independent host reproduced the run failure and received `invalid_record` on debug start. The SDK also failed to load `plugin.ts` under a parent manifest. The original Windows runtime tests passed 5/5 in a regular directory and 3/5 inside the project.
+- Root cause: Both entry points used `.ts`. Node looked up the module type in ancestor directories and encountered a real package file outside the sandbox.
+- Impact: Running and debugging could fail in an existing project even when the script itself never read a parent file.
+- Fix plan: Preserve existing `.ts` files and versions. Exclusively create a package boundary containing only `{}` in the source directory that scripts can only read. Reuse only identical regular files and reject conflicts. Use `.mts` for the debug wrapper. Where `plugin.ts` has no package manifest, the SDK identifies only the verified entry as a TypeScript ES module and deregisters the resolver after import. Keep local package semantics, signed files and sandbox permissions unchanged.
+- Retest result: `cargo test --locked --offline -p winstrata-strata-script -- --test-threads=1` passed 5 unit tests and 2 real host tests. The regression preserved a conflicting file, ran version 2, paused, stepped, continued, checked source integrity, reused the boundary and verified shutdown. Both executions received permission errors reading the parent manifest, which the host verified was unchanged. The `winstrata-runtime` suite `languages_windows` passed 6/6 in each of the default temporary and project directories, including the restricted desktop and the new denied parent manifest regression. After quick setup in the official client (PID 14220), the workbench returned `44` for TypeScript, `42` for Python and `43` for JavaScript. The debugger was exercised by the host test.
+- Current state: Workbench and isolated hosts retested. Owner closure pending

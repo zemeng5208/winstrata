@@ -106,6 +106,8 @@ pub struct Core {
     pub(crate) collectors: Vec<FileRegistry>,
     pub(crate) collector_note: String,
     seal: Option<vault::Seal>,
+    // 只保留已解锁实时会话的加密标记写入者。历史查询仍须独立通过读取门禁。
+    mode_writer: Option<Box<Hybrid>>,
 }
 
 impl Drop for Core {
@@ -144,6 +146,7 @@ impl Core {
             collectors: Vec::new(),
             collector_note: String::new(),
             seal: None,
+            mode_writer: None,
         };
         let candidate = core.selected_root().or(default).map(Path::to_owned);
         if let Some(path) = candidate {
@@ -257,12 +260,14 @@ impl Core {
 
     pub fn stop(&mut self) {
         self.collectors.clear();
+        self.mode_writer = None;
         self.paused = false;
         self.run = RunState::Stopped;
     }
 
     pub fn enter_history(&mut self) {
         self.collectors.clear();
+        self.mode_writer = None;
         self.paused = false;
         self.run = RunState::History;
     }

@@ -38,4 +38,6 @@ Per-process I/O attribution uses Win32 `CreateToolhelp32Snapshot` + `OpenProcess
 
 ## 4. Open Boundaries
 
-See [OI-047](../records/OPEN_ITEMS.md#oi-047), [OI-051](../records/OPEN_ITEMS.md#oi-051), and [OI-063](../records/OPEN_ITEMS.md#oi-063) (elevated Windows NVMe/ATA raw SMART testbed coverage, USB/RAID bridge limits, and the `/disks` GUI page in [PR 042](../roadmap/PLAN.md#pr-042)).
+[061](../records/CLIENT_061.md) connects `/disks` to a running Disk instance. Automatic `disk.observe` requests use the fixed `volumes_only` option and retrieve up to 26 volumes in pages. Free space reflects the caller’s quota. Automatic refresh stops while hidden and runs no SMART or process I/O probes. Separate manual requests can read SMART, I/O or budget status. Missing readings stay empty.
+
+Elevated Windows NVMe/ATA tests, USB/RAID bridge limits and the full [PR 042](../roadmap/PLAN.md#pr-042) page remain tracked by [OI-047](../records/OPEN_ITEMS.md#oi-047), [OI-051](../records/OPEN_ITEMS.md#oi-051) and [OI-063](../records/OPEN_ITEMS.md#oi-063).

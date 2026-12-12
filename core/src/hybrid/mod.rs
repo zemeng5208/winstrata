@@ -509,6 +509,10 @@ impl Hybrid {
             .is_some_and(|current| current.same_as(seal))
     }
 
+    pub(crate) fn belongs_to(&self, user: &Anchor) -> io::Result<bool> {
+        self.user.same_directory(user)
+    }
+
     // 写锁覆盖准备、提交标记、文件替换和索引刷新。磁盘提交后不再反向重写。
     pub(crate) fn rotate_dek_locked(
         &mut self,

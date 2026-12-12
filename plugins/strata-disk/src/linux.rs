@@ -32,7 +32,7 @@ pub fn collect(include_smart: bool) -> PlatformSnapshot {
     }
 }
 
-fn collect_volumes() -> Vec<VolumeInfo> {
+pub(super) fn collect_volumes() -> Vec<VolumeInfo> {
     let Ok(text) = fs::read_to_string("/proc/mounts") else {
         return Vec::new();
     };

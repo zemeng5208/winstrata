@@ -85,3 +85,19 @@
 - 修复计划: 改用 Atomics.wait 等待，保持原有 20 毫秒检查间隔。
 - 重测结果: 同样暂停时段内新增 CPU 节拍为零。两组都可继续并打印预期结果。
 - 当前状态: 已修复，原生复测结果见 PR
+
+<a id="err-095"></a>
+
+## ERR-095
+
+- Error ID: ERR-095
+- 发现时间: 2026-12-12 09:22 UTC，确切秒数未知。
+- 关联 PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [OI-044](../OPEN_ITEMS.md#oi-044) · [全局登记](../ERRORS.md#err-095)
+- 环境: Windows 11 x64 26200.9457 普通账户，Node 24.22.3，AppContainer。已按 AG-65 阅读[平台规范](../../standards/PLATFORM_ISOLATION.md)修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a`。
+- 复现方法: 在上级项目含有 `package.json` 的工作区中通过宿主启用 TypeScript 脚本。编辑到第 2 版，分别运行和设置断点调试。
+- 证据: 同一界面下 JavaScript 和 Python 可用，TypeScript 报 `ERR_INVALID_PACKAGE_CONFIG`，无法读取上级项目清单。独立宿主复现普通运行失败，调试入口返回 `invalid_record`。另在上级项目有清单时复现 SDK 的 `plugin.ts` 启动失败，相同宿主在普通目录中原先 5/5 通过，在项目目录中仅 3/5 通过。
+- 根因: 普通入口与调试包装都使用 `.ts`。Node 解析模块类型时向上查找项目清单，遇到隔离范围之外的真实文件。
+- 影响: 用户将工作区置于现有项目内时，即使脚本本身不读取上层文件，启动或断点调试也会失败。
+- 修复计划: 保留已有 `.ts` 文件与版本。在脚本只读的源码目录中独占创建仅含 `{}` 的包边界。仅复用内容相同的普通文件，冲突时拒绝运行。调试包装改用 `.mts`。对于不带包清单的 `plugin.ts`，SDK 仅给已核验入口指定 TypeScript ES 模块格式，导入后注销解析钩子。保留包内清单的原有语义，不修改签名包或扩展文件访问权限。
+- 重测结果: `cargo test --locked --offline -p winstrata-strata-script -- --test-threads=1` 通过 5 项单元和 2 项真实宿主测试。新增用例保留冲突文件，验证第 2 版运行、断点、单步、继续、源码不变、复用及禁用回收。两次执行读取上层清单均因权限被拒，宿主复核清单原文不变。`winstrata-runtime` 的 `languages_windows` 测试在默认临时目录和项目目录中各通过 6/6，含受限桌面和新增的不可读上级清单回归。正式客户端（PID 14220）完成快速设置后，在工作台运行 TypeScript 得到 `44`，Python 得到 `42`，JavaScript 得到 `43`。断点调试由宿主测试验证。
+- 当前状态: 工作台和隔离宿主已复测，待所有者确认关闭

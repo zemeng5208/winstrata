@@ -38,7 +38,7 @@ A third-party plugin with `plugin.call` can call `tag.apply`. The host stamps ac
 
 ## Official page
 
-The official page at `/tags` composes the existing shadcn-admin [Button](../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx), [Input](../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx), and [Badge](../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx). It does not add Fluent UI, Astryx, or a new visual system. It does not send `enable` or `grant`. The bridge command `tag-apply` forwards a payload only while `strata.tag` is already running. Before a storage location is chosen it returns `enabled` false and `safety` `none`, and it does not create the plugins directory. The Windows page session was not opened. That gap is [OI-054](../records/OPEN_ITEMS.md#oi-054).
+The official page at `/tags` composes the existing shadcn-admin [Button](../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx), [Input](../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx), and [Badge](../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx). It does not add Fluent UI, Astryx, or a new visual system. It does not send `enable` or `grant`. The bridge command `tag-apply` forwards a payload only while `strata.tag` is already running. Before a storage location is chosen it returns `enabled` false and `safety` `none`, and it does not create the plugins directory. The later [Windows 11 idle page check](../records/OPEN_ITEMS.md#oi-054) covered the no-location state. Tag keeps its own route outside the [061 live switches](PLUGINS.md#desktop-monitors). That idle check does not verify applying a live tag.
 
 ## What this plan does not do
 

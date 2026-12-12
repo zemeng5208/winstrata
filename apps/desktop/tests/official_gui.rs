@@ -948,30 +948,78 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     assert!(sample["elapsedUs"].is_u64() && sample["rssKiB"].as_u64().is_some_and(|v| v > 0));
     let _ = writeln!(std::io::stderr(), "WebView2 launch counters {sample}");
     assert!(resize_current_window(480, 700));
-    assert!(close_current_window());
-    let hide_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while std::time::Instant::now() < hide_deadline {
-        if current_window_visible() == Some(false) {
-            break;
+    let wait_visible = |visible| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            if current_window_visible() == Some(visible) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
         }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    assert_eq!(current_window_visible(), Some(false));
+        assert_eq!(current_window_visible(), Some(visible));
+    };
+    assert!(close_current_window());
+    wait_visible(false);
     assert_eq!(
         last_window_snapshot().1,
         "WinStrata — storage pending: logs"
     );
-    assert!(storage.join(user).join("logs/probe.log").is_file());
+    assert!(storage.join(&user).join("logs/probe.log").is_file());
 
-    assert!(restore_current_window());
-    let show_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while std::time::Instant::now() < show_deadline {
-        if current_window_visible() == Some(true) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+        WM_LBUTTONUP, WM_MOUSEMOVE,
+    };
+    // 只给本测试进程的窗口同步发送托盘通知。消息处理完毕后再断言窗口状态。
+    let class = "WinStrataOfficialGui\0".encode_utf16().collect::<Vec<_>>();
+    let mut hwnd = std::ptr::null_mut();
+    loop {
+        hwnd =
+            unsafe { FindWindowExW(std::ptr::null_mut(), hwnd, class.as_ptr(), std::ptr::null()) };
+        assert!(!hwnd.is_null(), "test window not found");
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == std::process::id() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(25));
     }
-    assert_eq!(current_window_visible(), Some(true));
+    let notify = |wparam, lparam: u32| {
+        let handled = unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                0x8001,
+                wparam,
+                lparam as isize,
+                SMTO_ABORTIFHUNG,
+                5000,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_ne!(handled, 0);
+    };
+    notify(1, WM_MOUSEMOVE);
+    assert_eq!(current_window_visible(), Some(false));
+    notify(0, (1 << 16) | WM_MOUSEMOVE);
+    assert_eq!(current_window_visible(), Some(false));
+    assert!(restore_current_window());
+    wait_visible(true);
+
+    let quiet = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(
+            r#"{"command":"storage-configure","capture_first":1,"capture_repeat":1,"log_first":1048576,"log_repeat":1048576}"#,
+        ),
+        true,
+    );
+    assert!(quiet.contains("200"), "{quiet}");
+    assert!(close_current_window());
+    wait_visible(false);
+    assert_eq!(last_window_snapshot().1, "WinStrata");
+    notify(0, (1 << 16) | WM_LBUTTONUP);
+    wait_visible(true);
+    assert!(storage.join(user).join("logs/probe.log").is_file());
 
     let set_exit = http(
         &bridge,

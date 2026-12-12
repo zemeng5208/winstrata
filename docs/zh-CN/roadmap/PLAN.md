@@ -10,6 +10,8 @@
 
 2026-12-12 所有者批准 061 排在 033 后、034 前。原有直接依赖不变。
 
+**2026-12-12 进展。** 033 已合入 `ad4a14f`。[061 客户端报告](../records/CLIENT_061.md)记录了基于 [#50](https://github.com/zemeng5208/winstrata/pull/50) 的本地修复。034 的[独立草稿 #51](https://github.com/zemeng5208/winstrata/pull/51) 仍需在 061 合并后复验。见[第二阶段核对](../records/STATUS.md#phase-2-review)。
+
 ### Phase 0 — 仓库与可行性
 
 | PR | 范围（主要路径） | 直接前置 | 真实验收锚点 |
