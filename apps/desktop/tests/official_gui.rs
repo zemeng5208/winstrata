@@ -865,6 +865,17 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     );
     assert!(set_tray.contains("200"), "{set_tray}");
 
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir()).unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let existing = profiles();
+    let log = storage.join(&user).join("logs/desktop-startup.log");
+    assert!(!log.exists());
     let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
     let token = bridge.token().to_owned();
     let action = bridge.action();
@@ -883,6 +894,21 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
         last_window_snapshot().0,
         "WebView2 controller did not attach within 10s"
     );
+    // 不代替 WebView 发状态请求。真实页面完成认证和首次读状态后才会写启动记录。
+    let added = profiles().difference(&existing).cloned().collect::<Vec<_>>();
+    assert_eq!(added.len(), 1, "the window must have a dedicated profile");
+    let ready = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let sample = loop {
+        if let Ok(line) = std::fs::read_to_string(&log)
+            && let Ok(row) = serde_json::from_str::<serde_json::Value>(&line)
+        {
+            break row;
+        }
+        assert!(std::time::Instant::now() < ready, "WebView2 did not load the official state");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert!(sample["elapsedUs"].is_u64() && sample["rssKiB"].as_u64().is_some_and(|v| v > 0));
+    let _ = writeln!(std::io::stderr(), "WebView2 launch counters {sample}");
     assert!(resize_current_window(480, 700));
     assert!(close_current_window());
     let hide_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -919,7 +945,9 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     assert!(set_exit.contains("200"), "{set_exit}");
     assert!(close_current_window());
     thread.join().unwrap();
+    assert!(!added[0].try_exists().unwrap(), "WebView2 profile still present after exit");
     drop(bridge);
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
 

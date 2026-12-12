@@ -1012,7 +1012,7 @@ fn query_token(query: &str) -> Option<&str> {
     None
 }
 
-fn random_token() -> io::Result<String> {
+pub(crate) fn random_token() -> io::Result<String> {
     let mut bytes = [0u8; 16];
     #[cfg(unix)]
     {

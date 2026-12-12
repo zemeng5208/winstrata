@@ -52,7 +52,6 @@ struct WindowData {
     action: Arc<AtomicU8>,
     appearance: Option<Arc<AtomicU8>>,
     last_appearance: u8,
-    url: String,
     controller: *mut c_void,
     attached: bool,
     last_tip: String,
@@ -170,6 +169,8 @@ pub fn run_window_with_appearance(
         let _ = writeln!(std::io::stderr(), "WebView2 COM initialization failed ({result:#x})");
         return;
     }
+    // 先声明临时目录守卫，使其在 COM 单元释放后才执行退出清理。
+    let _profile;
     let _apartment = Apartment;
     reset_snapshot();
     let origin = url.split("/?").next().unwrap_or(url).to_owned();
@@ -183,7 +184,6 @@ pub fn run_window_with_appearance(
         action,
         appearance,
         last_appearance: initial_appearance,
-        url: url.to_owned(),
         controller: null_mut(),
         attached: false,
         last_tip: "WinStrata".to_owned(),
@@ -229,7 +229,7 @@ pub fn run_window_with_appearance(
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
         );
         ShowWindow(hwnd, SW_SHOW);
-        attach_webview(hwnd, url);
+        _profile = attach_webview(hwnd, url);
         let mut message = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
             TranslateMessage(&message);
@@ -431,7 +431,6 @@ unsafe extern "system" fn window_proc(
             if !data.is_null() && unsafe { !(*data).attached } {
                 let text = unsafe {
                     let state = &*data;
-                    let _ = &state.url;
                     state.origin.encode_utf16().collect::<Vec<u16>>()
                 };
                 let mut paint = unsafe { std::mem::zeroed::<PAINTSTRUCT>() };
@@ -542,7 +541,76 @@ fn remove_tray(hwnd: HWND) {
     unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
 }
 
-fn attach_webview(hwnd: HWND, url: &str) {
+// 只清理本次成功新建并持有句柄的 WebView2 临时目录。不要遍历或接管以往的目录。
+struct WebViewProfile {
+    path: PathBuf,
+    owner: std::fs::File,
+}
+
+impl WebViewProfile {
+    fn open_directory(path: &Path) -> std::io::Result<std::fs::File> {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_READ_ATTRIBUTES,
+        };
+        let file = std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        Ok(file)
+    }
+
+    fn create() -> std::io::Result<Self> {
+        // 随机名独立生成，不能把桥接令牌写到目录名里。
+        let nonce = crate::bridge::random_token()?;
+        let path = std::env::temp_dir().join(format!(
+            "winstrata-official-gui-{}-{nonce}", std::process::id()
+        ));
+        std::fs::create_dir(&path)?;
+        let owner = Self::open_directory(&path)?;
+        Ok(Self { path, owner })
+    }
+
+    fn remove_owned(&self) -> std::io::Result<()> {
+        use winstrata_core::file_identity;
+        let identity = file_identity(&self.owner)?.0;
+        // WebView2 可能在控制器关闭后短暂持有缓存。每次重试均重新核对目录身份。
+        let mut delays = [25, 50, 100, 200, 400].into_iter();
+        loop {
+            let current = match Self::open_directory(&self.path) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(error),
+            };
+            if file_identity(&current)?.0 != identity {
+                return Err(std::io::ErrorKind::InvalidData.into());
+            }
+            match std::fs::remove_dir_all(&self.path) {
+                Ok(()) => return Ok(()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => {
+                    let Some(delay) = delays.next() else { return Err(error) };
+                    std::thread::sleep(Duration::from_millis(delay));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for WebViewProfile {
+    fn drop(&mut self) {
+        if let Err(error) = self.remove_owned() {
+            let _ = writeln!(std::io::stderr(), "WebView2 temporary profile retained ({:?})", error.kind());
+        }
+    }
+}
+
+fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
     // WebView2 回调是异步的。只保留一份进程级加载器引用，避免每次打开窗口重复加载。
     static CREATE: OnceLock<Option<CreateEnvironment>> = OnceLock::new();
     let Some(create) = CREATE.get_or_init(|| {
@@ -562,14 +630,19 @@ fn attach_webview(hwnd: HWND, url: &str) {
         Some(function)
     }) else {
         let _ = writeln!(std::io::stderr(), "WebView2 loader unavailable");
-        return;
+        return None;
     };
-    let profile = std::env::temp_dir().join(format!("winstrata-official-gui-{}", std::process::id()));
-    if let Err(error) = std::fs::create_dir_all(&profile) {
-        let _ = writeln!(std::io::stderr(), "WebView2 profile unavailable ({:?})", error.kind());
-        return;
-    }
-    let profile_wide = wide(profile.to_string_lossy().as_ref());
+    let profile = match WebViewProfile::create() {
+        Ok(profile) => profile,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "WebView2 profile unavailable ({:?})", error.kind());
+            return None;
+        }
+    };
+    use std::os::windows::ffi::OsStrExt;
+    let profile_wide: Vec<_> = profile.path.as_os_str().encode_wide().chain([0]).collect();
+    #[cfg(debug_assertions)]
+    let _ = writeln!(std::io::stderr(), "WebView2 requesting environment");
     let handler = Handler::environment(hwnd, wide(url));
     let result = unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
     // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
@@ -577,6 +650,7 @@ fn attach_webview(hwnd: HWND, url: &str) {
     if result < 0 {
         let _ = writeln!(std::io::stderr(), "WebView2 environment request failed ({result:#x})");
     }
+    Some(profile)
 }
 
 fn is_amd64_pe(path: &Path) -> bool {
@@ -831,6 +905,8 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
     if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
         return 0;
     }
+    #[cfg(debug_assertions)]
+    let _ = writeln!(std::io::stderr(), "WebView2 requesting controller");
     let controller = Box::into_raw(Box::new(Handler {
         vtbl: &CONTROLLER_VTBL,
         refs: AtomicU32::new(1),
@@ -888,6 +964,8 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
         state.controller = controller;
         state.attached = true;
         set_attached_snapshot(true);
+        #[cfg(debug_assertions)]
+        let _ = writeln!(std::io::stderr(), "WebView2 controller attached");
     } else {
         unsafe { release_controller(controller) };
         return 0;
@@ -938,6 +1016,28 @@ fn same_guid(left: &Guid, right: &Guid) -> bool {
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[test]
+fn temporary_profile_preserves_a_replacement_and_removes_only_its_own_files() {
+    let profile = WebViewProfile::create().unwrap();
+    let path = profile.path.clone();
+    let replacement = WebViewProfile::create().unwrap();
+    let original = replacement.path.clone();
+    let displaced = path.with_extension("moved");
+    std::fs::write(path.join("cache"), b"temporary").unwrap();
+    std::fs::write(original.join("keep"), b"other profile").unwrap();
+    std::fs::rename(&path, &displaced).unwrap();
+    std::fs::rename(&original, &path).unwrap();
+    assert_eq!(profile.remove_owned().unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(std::fs::read(path.join("keep")).unwrap(), b"other profile");
+    std::fs::rename(&path, &original).unwrap();
+    std::fs::rename(&displaced, &path).unwrap();
+    drop(profile);
+    assert!(!path.exists());
+    assert!(original.join("keep").exists());
+    drop(replacement);
+    assert!(!original.exists());
 }
 
 #[test]

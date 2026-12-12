@@ -191,3 +191,19 @@ Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with on
 - Fix plan: Balance registration and apartment lifetimes, cache the verified loader, skip string copies until quit and reject late callbacks.
 - Retest result: Windows MSVC cross-check passed with the reference count regression. Native lifecycle and callback tests run on #50.
 - Current state: Corrected, native results on PR
+
+<a id="err-085"></a>
+
+## ERR-085
+
+- Error ID: ERR-085
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows x64 · `apps/desktop/src/host.rs`
+- Reproduction method: Follow a normal WebView2 window launch through tray restore and full exit.
+- Evidence: At `849c46e` the loader creates `winstrata-official-gui-<pid>` under the temporary directory. Controller and COM teardown have no corresponding directory cleanup.
+- Root cause: The profile had no owner beyond the WebView initialization call. A later process could reuse a PID-based directory.
+- Impact: WebView cache and session data could accumulate across ordinary starts. The historical disk cost was not measured.
+- Fix plan: Use an independent random name and an exclusive create. On full exit release COM first and verify the original directory handle against its current volume and file ID before each bounded cleanup attempt. Leave unexplained replacements and prior profiles alone.
+- Retest result: MSVC x64 all-target checks passed. The native identity test swaps two current temporary directories. The window test requires a real first state, one startup record and removal on exit. Forced termination and persistent file locks can still leave a directory.
+- Current state: Corrected, native results on PR
