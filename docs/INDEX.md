@@ -23,7 +23,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Services plugin](architecture/SERVICES.md)
 - [Startup plugin](architecture/STARTUP.md)
 - [Pulse counters](architecture/PULSE.md)
-- [Health diagnostics](architecture/HEALTH.md)
+- [Health diagnostics](architecture/HEALTH.md) · [Test and error record](records/modules/strata-health.md)
 - [Resource budgets](architecture/BUDGET.md)
 - [Network sources, interfaces and attribution](architecture/NETWORK-SOURCES.md)
 - [Network plugin](architecture/NET.md)

@@ -23,7 +23,7 @@
 - [服务插件](architecture/SERVICES.md)
 - [启动插件](architecture/STARTUP.md)
 - [脉冲计数器](architecture/PULSE.md)
-- [自身诊断](architecture/HEALTH.md)
+- [自身诊断](architecture/HEALTH.md) · [测试与错误记录](records/modules/strata-health.md)
 - [资源限额](architecture/BUDGET.md)
 - [网络源、接口与归因](architecture/NETWORK-SOURCES.md)
 - [网络插件](architecture/NET.md)
