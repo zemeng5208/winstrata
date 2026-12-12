@@ -733,3 +733,5 @@ Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均
 [PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含每次启动测量和 ERR-080–084。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
 
 Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 6 项运行时生命周期和 6 项信任宿主测试。首次修复清单后本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。
+
+复读 AG-65 修订 `2d45527424501046d77b59427dbe6da71e2ba9b4`。[上一版草稿](https://github.com/zemeng5208/winstrata/actions/runs/48914432346) 通过 Linux 271 项和 Windows Server 292 项。与 #50 的 `4a449f2` 组合预检通过 Linux 179 项、MSVC 检查和双语 Chromium 流程。[ERR-087](modules/strata-dependency.md#err-087) 修复长路径翻页。Linux 调试和优化构建分别通过六项依赖测试，覆盖真实 942 字节请求、完整翻页和调换路径顺序后拒绝旧页。本地全量通过 267 项，仍有同样五项环境失败。ERR-085 和 ERR-086 属于 #50。所有者合并 #50 后还需重新核对实际合并树。

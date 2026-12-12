@@ -30,7 +30,7 @@ enum Request {
         selection: Selection,
     },
     Page {
-        selection: Selection,
+        caller: String,
         sample: String,
         offset: usize,
     },
@@ -79,14 +79,14 @@ impl Session {
                 Ok(page)
             }
             Request::Page {
-                selection,
+                caller,
                 sample,
                 offset,
             } => {
                 let (_, graph) = self
                     .cache
                     .as_ref()
-                    .filter(|(s, g)| *s == selection && g.sample == sample)
+                    .filter(|(s, g)| s.caller == caller && g.sample == sample)
                     .ok_or("missing")?;
                 graph.page(offset)
             }

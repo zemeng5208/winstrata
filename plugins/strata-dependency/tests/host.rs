@@ -241,6 +241,72 @@ fn real_programs_keep_distinct_private_libraries_and_share_the_platform_runtime(
 }
 
 #[test]
+fn multi_program_trace_remains_pageable_near_the_request_limit() {
+    let temp = TestDir::new();
+    let root = fs::canonicalize(temp.chosen()).unwrap();
+    #[cfg(windows)]
+    let root = PathBuf::from(root.to_str().unwrap().trim_start_matches(r"\\?\"));
+    let (program, _) = build(&root.join("installed"));
+    let running = launch(&program);
+    let (mut core, mut host) = temp.host();
+    // 用展开后的实际目录授权。本例只测字节边界，短路径另由双程序测试覆盖。
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.clone()],
+        watch_processes: true,
+        ..Default::default()
+    })
+    .unwrap();
+    let mut paths = vec![program.clone()];
+    for n in 0..4 {
+        paths.push(root.join(format!("app-{n}{}", std::env::consts::EXE_SUFFIX)));
+    }
+    // 实际文件名填充到接近协议上限，包含中文且每个文件名低于平台限制。
+    while paths.len() > 3 && trace(&paths).to_string().len() + paths.len() > 942 {
+        paths.pop();
+    }
+    let initial = trace(&paths).to_string().len();
+    assert!(
+        initial + paths.len() <= 942,
+        "test directory exceeds the input budget"
+    );
+    let mut padding = 942 - initial;
+    for n in 1..paths.len() {
+        let bytes = padding / (paths.len() - n);
+        let name = format!(
+            "app-{n}-{}{}{}",
+            "库".repeat((bytes - 1) / 3),
+            "x".repeat((bytes - 1) % 3),
+            std::env::consts::EXE_SUFFIX
+        );
+        paths[n] = root.join(name);
+        fs::copy(&program, &paths[n]).unwrap();
+        padding -= bytes;
+    }
+    let request = trace(&paths);
+    assert_eq!(request.to_string().len(), 942);
+    let first = call(&mut host, request).unwrap();
+    let offset = first["next"].as_u64().unwrap() as usize;
+    let next = page(&paths, &first, offset);
+    assert!(next.to_string().len() <= 1024);
+    let second = call(&mut host, next).unwrap();
+    assert_eq!(second["sample"], first["sample"]);
+    let rows = read_all(&mut host, &paths);
+    assert_eq!(
+        rows.iter().filter(|r| r["kind"] == "image").count(),
+        paths.len()
+    );
+    let current = call(&mut host, trace(&paths)).unwrap();
+    paths.swap(1, 2);
+    assert_eq!(
+        call(&mut host, page(&paths, &current, 0))
+            .unwrap_err()
+            .code(),
+        "missing"
+    );
+    drop(running);
+}
+
+#[test]
 fn scope_authorization_and_pages_are_bound_to_the_same_live_session() {
     let temp = TestDir::new();
     let path = temp.chosen().join("selected.bin");

@@ -75,8 +75,20 @@ fn generation(targets: &[PathBuf]) -> Result<Vec<Identity>, PluginError> {
     Ok(identities)
 }
 
-pub(super) struct Active {
+// 宿主保留一次已授权的有序选择，避免每页重复向子进程发送长路径。
+// 比较时还要核对路径和别名，因为不同路径可能指向同一文件。
+#[derive(PartialEq, serde::Serialize)]
+struct Selection {
     caller: String,
+    paths: Vec<PathBuf>,
+    siblings: bool,
+    #[cfg(windows)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<(usize, PathBuf)>,
+}
+
+pub(super) struct Active {
+    selection: Selection,
     images: Vec<Identity>,
 }
 
@@ -87,7 +99,7 @@ impl PluginHost {
             || self
                 .dependency_sample
                 .as_ref()
-                .is_some_and(|a| a.caller == id)
+                .is_some_and(|a| a.selection.caller == id)
         {
             self.dependency_sample = None;
         }
@@ -137,13 +149,13 @@ impl PluginHost {
             return Err(invalid());
         }
         let request: Request = serde_json::from_str(payload).map_err(|_| invalid())?;
-        let (paths, mut frame) = match request {
-            Request::Trace { paths } => (paths, json!({"op":"trace"})),
+        let (paths, cursor) = match request {
+            Request::Trace { paths } => (paths, None),
             Request::Page {
                 paths,
                 sample,
                 offset,
-            } => (paths, json!({"op":"page","sample":sample,"offset":offset})),
+            } => (paths, Some((sample, offset))),
         };
         if paths.is_empty() || paths.len() > 8 {
             return Err(invalid());
@@ -171,38 +183,41 @@ impl PluginHost {
         // 文件类型受限时不读取任何额外同目录文件的元数据。
         let siblings = scope.file_types.is_empty()
             && (!self.trust_storage.host_restricted || self.collection_scope.file_types.is_empty());
-        let stamp = generation(&targets)?;
+        let selection = Selection {
+            caller: caller.to_owned(),
+            paths: targets,
+            siblings,
+            #[cfg(windows)]
+            aliases,
+        };
+        let stamp = generation(&selection.paths)?;
         let same = self
             .dependency_sample
             .as_ref()
-            .is_some_and(|a| a.caller == caller && a.images == stamp);
-        if frame["op"] == "page" {
+            .is_some_and(|a| a.selection == selection && a.images == stamp);
+        let body = if let Some((sample, offset)) = cursor {
             if !same {
                 if self
                     .dependency_sample
                     .as_ref()
-                    .is_some_and(|a| a.caller == caller)
+                    .is_some_and(|a| a.selection.caller == caller)
                 {
                     self.forget_dependencies()?;
                 }
                 return Err(PluginError::new("missing", "no matching dependency sample"));
             }
+            json!({"op":"page", "caller":caller, "sample":sample, "offset":offset})
         } else {
-            frame["compare"] = json!(same);
+            json!({"op":"trace", "compare":same, "selection":selection})
         }
-        frame["selection"] = json!({"paths": targets, "caller": caller, "siblings": siblings});
-        #[cfg(windows)]
-        if !aliases.is_empty() {
-            frame["selection"]["aliases"] = json!(aliases);
-        }
-        let body = frame.to_string();
+        .to_string();
         if body.len() > 1024 {
             return Err(invalid());
         }
         // 先记录当前身份，让采样后的锁定、范围变化或失败也能清理子进程缓存。
         if !same {
             self.dependency_sample = Some(Box::new(Active {
-                caller: caller.to_owned(),
+                selection,
                 images: stamp,
             }));
         }
@@ -214,11 +229,11 @@ impl PluginHost {
                 "scope changed during observation",
             ));
         }
-        if !generation(&targets).is_ok_and(|images| {
-            self.dependency_sample
-                .as_ref()
-                .is_some_and(|a| a.images == images)
-        }) {
+        if !self
+            .dependency_sample
+            .as_ref()
+            .is_some_and(|a| generation(&a.selection.paths).is_ok_and(|images| a.images == images))
+        {
             return Err(PluginError::new(
                 "changed_during_inspection",
                 "selected image changed",

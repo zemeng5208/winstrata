@@ -404,8 +404,14 @@ impl Graph {
             "total":self.rows.len(),"next":(end<self.rows.len()).then_some(end)});
         let mut text = header.to_string();
         text.pop();
+        text.reserve(len + 12);
         text.push_str(",\"rows\":[");
-        text.push_str(&self.rows[offset..end].join(","));
+        for (i, row) in self.rows[offset..end].iter().enumerate() {
+            if i != 0 {
+                text.push(',');
+            }
+            text.push_str(row);
+        }
         text.push_str("]}");
         if text.len() > 1024 {
             return Err("invalid_record");

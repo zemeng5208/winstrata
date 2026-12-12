@@ -21,6 +21,8 @@ Separately, the real host enabled the release collector eight times. For each st
 | 7 | 4740 | 4700 | 15.09 | 13.57 | 1516 | 1844 | 13 | 5466 |
 | 8 | 4740 | 4696 | 17.54 | 18.42 | 1460 | 1856 | 15 | 6003 |
 
+The first follow-up collector series had a median peak of 1,888 KiB versus 1,832 KiB in the earlier run. Rebuild `b3a6b60` and alternate eight fresh collector launches per build, reversing order on each pair. Each run queried all pages 32 times for 12 real program instances. The paired median peaks were 1,894 and 1,862 KiB. The medians of per-run trace medians were 7.069 and 7.086 ms. There were no observed physical writes or CPU ticks during the half-second pauses. Brief runs are sensitive to host load. See [#51](https://github.com/zemeng5208/winstrata/pull/51) for the individual runs.
+
 <a id="err-080"></a>
 
 ## ERR-080
@@ -99,4 +101,20 @@ Separately, the real host enabled the release collector eight times. For each st
 - Impact: A live program and its private DLL could appear absent.
 - Fix plan: Carry differing authorized aliases on Windows. Normalize only exact image aliases and direct siblings of those verified directories. No basename fallback or filesystem lookup of other processes.
 - Retest result: Both strict package checks and all Linux dependency and lifecycle tests passed. Native test observations on #51.
+- Current state: Corrected, native retest on draft
+
+<a id="err-087"></a>
+
+## ERR-087
+
+- Error ID: ERR-087
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Debian 13 x64 · Rust 1.100.0 · `b3a6b60`
+- Reproduction method: Select a running program and four other local executable files with long UTF-8 names. Send a 942-byte trace and request the next page using the same paths.
+- Evidence: The real host returned a first page and a valid offset. The next caller request fit 1,024 bytes but the old host returned invalid_input.
+- Root cause: The host forwarded the entire authorized selection plus the cursor again. The extra internal context made the second frame longer than the allowed payload.
+- Impact: An accepted multi-program request could have unreachable rows.
+- Fix plan: Pin one ordered selection and its file generations in the host. On each page recheck the complete selection, grants, scope, lock and files, then forward only the actual caller, sample and offset. Keep the plugin caller and sample check. Serialize the page without a temporary joined string.
+- Retest result: The original request, full traversal and rejection after reordering passed in debug and release. Six lifecycle tests, six trust host tests and both strict target checks passed.
 - Current state: Corrected, native retest on draft
