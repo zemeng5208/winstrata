@@ -111,23 +111,45 @@ export function FilterPage() {
             </div>
           </div>
 
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              type='button'
-              size='sm'
-              variant={mode === 'include' ? 'default' : 'outline'}
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
+            <div
+              className={`rounded-xl border p-3 flex flex-col gap-2 cursor-pointer transition ${
+                mode === 'include' ? 'border-emerald-500 bg-emerald-500/10' : 'border-border/60'
+              }`}
               onClick={() => setMode('include')}
             >
-              {copy.filtersInclude}
-            </Button>
-            <Button
-              type='button'
-              size='sm'
-              variant={mode === 'exclude' ? 'default' : 'outline'}
+              <div className='flex items-center justify-between'>
+                <span className='text-sm font-semibold'>{copy.filtersInclude}</span>
+                <Badge variant={mode === 'include' ? 'default' : 'outline'}>Whitelist</Badge>
+              </div>
+              <Button
+                type='button'
+                size='sm'
+                variant={mode === 'include' ? 'default' : 'outline'}
+                onClick={() => setMode('include')}
+              >
+                {copy.filtersInclude}
+              </Button>
+            </div>
+            <div
+              className={`rounded-xl border p-3 flex flex-col gap-2 cursor-pointer transition ${
+                mode === 'exclude' ? 'border-rose-500 bg-rose-500/10' : 'border-border/60'
+              }`}
               onClick={() => setMode('exclude')}
             >
-              {copy.filtersExclude}
-            </Button>
+              <div className='flex items-center justify-between'>
+                <span className='text-sm font-semibold'>{copy.filtersExclude}</span>
+                <Badge variant={mode === 'exclude' ? 'destructive' : 'outline'}>Blacklist</Badge>
+              </div>
+              <Button
+                type='button'
+                size='sm'
+                variant={mode === 'exclude' ? 'default' : 'outline'}
+                onClick={() => setMode('exclude')}
+              >
+                {copy.filtersExclude}
+              </Button>
+            </div>
           </div>
 
           <label className='flex flex-col gap-1.5 text-sm max-w-lg'>

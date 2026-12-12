@@ -158,6 +158,94 @@ export function TelemetryPage() {
         <p className='text-sm text-muted-foreground'>{copy.telemetryBody}</p>
       </div>
 
+      {/* Animated Visual Telemetry Hero (Health Breathing Ring + Live Waveform + Budget Bars) */}
+      <div className='grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1.3fr)_minmax(0,1fr)]'>
+        <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>
+          <CardHeader className='pb-0'>
+            <CardTitle className='text-sm'>{zh ? '健康评分环' : 'Health Ring'}</CardTitle>
+          </CardHeader>
+          <CardContent className='flex flex-col items-center gap-2'>
+            <div className='ws-pulse-ring'>
+              <div className='text-center'>
+                <div className='ws-num text-2xl font-extrabold text-emerald-500'>
+                  {pulse.running ? 'OK' : '—'}
+                </div>
+                <div className='text-[10px] text-muted-foreground'>
+                  {pulse.running ? (zh ? '采集正常' : 'Healthy') : copy.unobserved}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader className='pb-1'>
+            <CardTitle className='text-sm'>{zh ? '实时遥测示波器' : 'Live Telemetry Oscilloscope'}</CardTitle>
+            <CardDescription>
+              {pulse.running ? (zh ? 'StrataPulse 实时采集中' : 'StrataPulse live stream') : copy.telemetryIdleHint}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <svg viewBox='0 0 400 76' className='w-full h-20'>
+              <defs>
+                <linearGradient id='ws-telem-grad' x1='0%' y1='0%' x2='100%' y2='0%'>
+                  <stop offset='0%' stopColor='#10b981' />
+                  <stop offset='50%' stopColor='#0ea5e9' />
+                  <stop offset='100%' stopColor='#6366f1' />
+                </linearGradient>
+              </defs>
+              <path
+                d='M0,52 Q30,22 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42'
+                fill='none'
+                stroke='url(#ws-telem-grad)'
+                strokeWidth='2.5'
+                className={pulse.running ? 'ws-wave-line' : undefined}
+                opacity={pulse.running ? 1 : 0.35}
+              />
+            </svg>
+          </CardContent>
+        </Card>
+
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader className='pb-1'>
+            <CardTitle className='text-sm'>{zh ? '资源预算条' : 'Resource Budgets'}</CardTitle>
+            <CardDescription>{zh ? '宿主 RSS / CPU / 丢包边界' : 'Host RSS / CPU / Loss guard'}</CardDescription>
+          </CardHeader>
+          <CardContent className='flex flex-col gap-2.5 text-xs'>
+            <div className='flex flex-col gap-1'>
+              <div className='flex justify-between'>
+                <span>{copy.startupRss}</span>
+                <strong className='ws-num'>{memory(startup?.rssKiB ?? null)}</strong>
+              </div>
+              <div className='ws-anim-bar'>
+                <div
+                  className='ws-anim-bar-fill'
+                  style={{
+                    width: `${startup?.rssKiB ? Math.min(100, Math.round((startup.rssKiB / (350 * 1024)) * 100)) : 8}%`,
+                    background: 'linear-gradient(90deg,#10b981,#0ea5e9)',
+                  }}
+                />
+              </div>
+            </div>
+            <div className='flex flex-col gap-1'>
+              <div className='flex justify-between'>
+                <span>{copy.startupTree}</span>
+                <strong className='ws-num'>{memory(startup?.treeRssKiB ?? null)}</strong>
+              </div>
+              <div className='ws-anim-bar'>
+                <div
+                  className='ws-anim-bar-fill'
+                  style={{
+                    width: `${startup?.treeRssKiB ? Math.min(100, Math.round((startup.treeRssKiB / (350 * 1024)) * 100)) : 12}%`,
+                    background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)',
+                  }}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <Card className='glass ws-card-glass' data-kind={cardKind}>
         <CardHeader>
           <CardTitle>StrataPulse</CardTitle>

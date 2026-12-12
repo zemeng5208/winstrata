@@ -194,15 +194,33 @@ export function ScriptPage() {
             </label>
           </div>
 
-          <label className='flex flex-col gap-1.5 text-sm'>
+          <div className='flex flex-col gap-1.5 text-sm'>
             <span className='font-medium'>{copy.scriptsSource}</span>
-            <Textarea
-              disabled={busy || active}
-              value={source}
-              onChange={(event) => setSource(event.target.value)}
-              className='ws-mono min-h-48'
-            />
-          </label>
+            <div className='ws-vscode'>
+              <div className='ws-vscode-bar'>
+                <span className='ws-vscode-tab'>
+                  {name || 'draft'}.{language === 'python' ? 'py' : language === 'typescript' ? 'ts' : 'js'}
+                </span>
+                <span>{language} · AppContainer Sandbox</span>
+              </div>
+              <div className='ws-vscode-body'>
+                <div className='ws-vscode-gutter' aria-hidden='true'>
+                  {Array.from({ length: Math.max(8, source.split('\n').length) }, (_, idx) => idx + 1).join('\n')}
+                </div>
+                <Textarea
+                  aria-label={copy.scriptsSource}
+                  disabled={busy || active}
+                  value={source}
+                  onChange={(event) => setSource(event.target.value)}
+                  className='ws-vscode-editor ws-mono'
+                />
+              </div>
+              <div className='ws-vscode-status'>
+                <span>Ln {Math.max(1, source.split('\n').length)}, Col 1 · Spaces: 2</span>
+                <span>UTF-8 · LF · {language}</span>
+              </div>
+            </div>
+          </div>
 
           <div className='flex flex-wrap gap-2'>
             <Button type='button' variant='outline' disabled={busy} onClick={() => void request('empty')}>{copy.scriptsCheck}</Button>

@@ -123,7 +123,7 @@ impl Default for UiStyle {
             hover: "card-hover".to_owned(),
             switch_style: "ink-switch".to_owned(),
             confirm_style: "dialog".to_owned(),
-            loader: "signal-return".to_owned(),
+            loader: "level-bars".to_owned(),
             radius_px: 14,
             blur_px: 18,
             opacity_pct: 68,

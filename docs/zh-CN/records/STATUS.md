@@ -64,8 +64,19 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 033 | [已合并 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
 | PR 061 | 待审查 | [GitHub](https://github.com/zemeng5208/winstrata/pull/50) · [补缺与实测](#pr-061) |
 | PR 034 | [草稿 #51](https://github.com/zemeng5208/winstrata/pull/51) | [StrataDependency](#pr-034) · [独立客户端实测](CLIENT_061.md) · [Windows 客户端待验](OPEN_ITEMS.md#oi-066) · 061 合并后重验。 |
+| PR 062 | 进行中（`pr/062-v1-official-gui`） | [官方 V1 新前端落地](#pr-062) · 彻底重构悬浮玻璃岛外壳、一屏零滚动 Bento 玻璃驾驶舱、真实液态玻璃折射、语言与完整设置中心；已在 Windows 11 x64 真实 WebView2 桌面端验证，合并顺序在 061 与 034 之后。 |
 | PR 035–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 17 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[草稿 034](#pr-034) 登记 StrataDependency，其余采集实现属于计划 035–047。 |
+
+<a id="pr-062"></a>
+
+## 计划 062 · 官方 V1 新前端彻底重构落地
+
+2026-12-12。基于集成 `061`（`4e901ea`）与 `034`（`dee25f8`）的独立工作树基线（`50f32d6`）实施。实施前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a` / `4e901ea`（[AG-65](../AGENTS.md#ag-65)），严格仅复用四套已批准 MIT 开源组件源（[GUI_SOURCES.md](GUI_SOURCES.md)、[AG-64](../AGENTS.md#ag-64)），零新增第三方依赖并保持严格 CSP（`style-src 'self'`）。
+
+- **从零重构官方外壳（`packages/ui/compose/{shell.css,shell.tsx,bento-widgets.tsx,entry.tsx,api.ts}`）**：移除旧贴边白板侧栏与多余顶部工具栏，落地与 V1 方案 1:1 对齐的 2C 悬浮圆角玻璃侧栏岛、1C 悬浮全圆角胶囊顶栏（`Ctrl+K`、运行时 `中文/EN` 切换、三套主题分段胶囊、背景切换、Win11 原生无边框窗口控制、零设计工坊控件）、Glasswork 真实液态玻璃光学折射与棱镜底板，以及严格绑定真实宿主与插件状态的一屏零滚动 5 卡 Bento 玻璃驾驶舱。
+- **全功能页面与完整设置中心**：同步落地 `/analytics` 综合统计仪表盘、`/plugins` 方块网格插件市场+右侧内置信息抽屉、`/activity` 排序/搜索/正则规则与主从分栏、`/network` 动态渐变流向拓扑图与节点分析、`/disks` `D1` 脉冲条与卷行下附着展开详情、`/telemetry` 健康呼吸环与示波波形、`/scripts` 类 VS Code 暗色代码编辑器、`/filters` 左右白/黑栏分栏，以及扩展 `/settings`（语言/系统区域、三套主题与背景、关闭/托盘偏好、开机自启、本机 MCP、刷新间隔/密度、留存天数、存储目录与原生目录选择、完整采集范围、加密保险库启停与锁/解锁、外观与组件工坊、诊断导出）。
+- **本机 Windows 11 x64 验证**：`node packages/ui/build.mjs` 成功构建 `dist/shell.js`（1,201,118 字节）；`node --test packages/ui/tests/first-use.test.mjs` 6/6 通过；`cargo test --locked -p winstrata-desktop --test official_gui` 21/21 通过（含真实 Edge WebView2 挂载、严格 CSP、`480×700` 窄窗缩放、托盘隐藏与退出）；`cargo test --locked -p winstrata-desktop --test plugin_activation` 8/8 通过；真实 `winstrata-desktop.exe` 已在本机 Windows 11 x64 成功启动并挂载真实窗口与 WebView2 进程树。Windows 10（[OI-001](OPEN_ITEMS.md#oi-001)）、签名驱动（[OI-007](OPEN_ITEMS.md#oi-007)）及持续性能矩阵（[OI-009](OPEN_ITEMS.md#oi-009)）保持开放。
 
 <a id="pr-061"></a>
 
