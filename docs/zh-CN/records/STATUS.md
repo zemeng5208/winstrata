@@ -14,6 +14,8 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 ## 进度
 
+2026-12-12 更新。所有者已将 [#47](https://github.com/zemeng5208/winstrata/pull/47) 合入主分支。[#50](https://github.com/zemeng5208/winstrata/pull/50) 负责更新下表 033 的草稿记录。034 至 050 的计划中，[034](#pr-034) 已进入草稿，须等 061 先合并。
+
 | 工作 | 状态 | 证据与下一步 |
 |---|---|---|
 | PR 000 | 已验收 | 所有者合并 [GitHub PR #1](https://github.com/zemeng5208/winstrata/pull/1)，提交为 `c3e8abf07895edbdd1f84792dbab5c48b00c25e8`。核验 main 与送审文件树一致，分支保护生效。 |
@@ -61,7 +63,8 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 060 | [#49 已合并](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [复核](#pr-060) · [合并后验证](#pr-033-after-060) · [驱动待验收](OPEN_ITEMS.md#oi-007) |
 | PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
-| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
+| PR 034 | 草稿 | [StrataDependency](#pr-034) · [Windows 客户端待验](OPEN_ITEMS.md#oi-066) |
+| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 17 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[草稿 034](#pr-034) 登记 StrataDependency，其余采集实现属于计划 035–047。 |
 
 <a id="pr-060"></a>
 
@@ -720,3 +723,21 @@ Windows 11 x64 26200 通过 8 项宿主、10 项混合存储、6 项加密备份
 验证前主动阅读 PLATFORM_ISOLATION 修订 `3fa9889602e6b4fb7ebf6f12945aded4c54849b2` 及草稿新增内容 `7284ac719a8b862f0fa6441b67c975bfca6e7e69`。复核两份登记表后，在 `c4221e9` 将 main 无冲突地同步到 `004f496`。文件树与预演一致，内核、服务与门禁文件均与 main 相同。[此前的策略检查](ERRORS.md#pr-047-policy-recheck) 未能验证旧候选。
 
 Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均通过工作区检查及常规依赖树核对。[UTF-16 调整](modules/strata-trust.md#after-060) 后，信任插件、内核和服务均通过严格 Clippy。沿用上文的锁定依赖全量测试命令，通过 260 项，忽略 0 项，受环境限制失败的 5 项与 060 一致。通过项包含 Core 93、桌面 18、内核 34、服务 8、信任宿主 6。Node 策略与首次使用 12 项全部通过。实际候选运行见 [#47 检查](https://github.com/zemeng5208/winstrata/pull/47/checks)。[OI-065](OPEN_ITEMS.md#oi-065) 保留。
+
+<a id="pr-034"></a>
+
+## 计划 034 · StrataDependency 草稿
+
+2026-12-12 UTC。开发基线 `ad4a14f71ba50b1948fff625bbe8402568a84db7` 已含所有者合并的 [#47](https://github.com/zemeng5208/winstrata/pull/47) 及前置 018、021、022、033。[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。所有者授权推进下一份草稿。合并顺序为 033 → [061 #50](https://github.com/zemeng5208/winstrata/pull/50) → 034 → 035。061 合入后须复核实际主分支。开发前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并复查路线图、待验项、错误记录、插件契约及安全边界。
+
+[PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含逐次启动测量、ERR-080–084 和 ERR-087–089。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
+
+Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 6 项运行时生命周期和 6 项信任宿主测试。首次修复清单后本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。
+
+复读 AG-65 修订 `2d45527424501046d77b59427dbe6da71e2ba9b4`。[上一版草稿](https://github.com/zemeng5208/winstrata/actions/runs/48914432346) 通过 Linux 271 项和 Windows Server 292 项。与 #50 的 `4a449f2` 组合预检通过 Linux 179 项、MSVC 检查和双语 Chromium 流程。[ERR-087](modules/strata-dependency.md#err-087) 修复长路径翻页。Linux 调试和优化构建分别通过六项依赖测试，覆盖真实 942 字节请求、完整翻页和调换路径顺序后拒绝旧页。本地全量通过 267 项，仍有同样五项环境失败。ERR-085 和 ERR-086 属于 #50。所有者合并 #50 后还需重新核对实际合并树。
+
+收尾时复核 AG-65 的 034 修订 `2d45527424501046d77b59427dbe6da71e2ba9b4` 和 061 修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a`，核对两份登记。[上轮 CI](https://github.com/zemeng5208/winstrata/actions/runs/48918664638) 通过 Linux 272 项和 Windows Server 293 项。随后复现并修复[无关插件撤权中断当前查询](modules/strata-dependency.md#err-088)和[文件放回后可读旧页](modules/strata-dependency.md#err-089)。Linux 调试和发布构建各通过 7 项依赖测试，另通过 6 项生命周期、6 项信任测试及 9 项策略检查。两目标严格插件检查通过。`cargo test --locked --offline --workspace --no-fail-fast` 通过 268 项，忽略 0 项，仍有同样 5 项环境失败。逐次启动记录见[模块实测](modules/strata-dependency.md)。
+
+与 #50 的 `4a449f2` 组合预检通过 MSVC 全目标检查、Linux 工作区构建和 181 项回归。两个便携程序同时运行时，移除一方的测试库不会影响另一方。替换程序后 StrataTrust 识别变化，重开宿主保留信任历史并丢弃临时依赖图。Linux 的 StrataTrace 不支持文件事件归因。Chromium 中英文各 12 个页面、三种主题、窗口交接、加密重启、自动锁定、清理确认和四个监测进程的退出均通过。真实客户端验收仍按 [OI-066](OPEN_ITEMS.md#oi-066) 跟进。
+
+草稿 `a2674e1` 的 [Linux 检查](https://github.com/zemeng5208/winstrata/actions/runs/48950782621/job/150557214877)通过 273 项。Windows Server 的依赖测试均通过，随后健康插件测试遇到[临时目录重名](modules/strata-health.md#err-090)。修复仅涉及测试目录分配与释放。Linux 预占目录复测通过 32 项，组合预检另通过 5 项健康测试。运行时代码、启动测量、权限和断言均未更改。最终双平台结果见 [#51 检查](https://github.com/zemeng5208/winstrata/pull/51/checks)。

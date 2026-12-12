@@ -75,6 +75,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-063](#oi-063) | Open (elevated raw SMART / USB-RAID bridges / GUI `/disks` page) | 042, 048, 049 |
 | [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
 | [OI-065](#oi-065) | Windows 11 host integration verified, Windows 10 coverage open | 033, 049 |
+| [OI-066](#oi-066) | Dependency evidence on Windows clients remains open | 034, 035, 049 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -1251,3 +1252,17 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Verification environment: Windows 10/11 x64 with local trust material, workspace CI and the current merge candidate. Client availability is tracked under [OI-001](#oi-001).
 - Acceptance criteria: run the four signature cases through the enabled plugin, check local integrity, attribution, before/after data, unavailable results, authorized scope and cleanup. [Acceptance contract](../architecture/TRUST.md).
 - Close conditions: record the implementation, tested commit and actual normal-entry-point results for the supported environments, with owner disposition of remaining environment gaps.
+
+<a id="oi-066"></a>
+
+## OI-066
+
+- Related requirement: [REQ-07.03, PL-21](../roadmap/REQUIREMENTS.md)
+- Source PR: [034](STATUS.md#pr-034)
+- Current state: Native host implemented. Client and software lifecycle acceptance open.
+- Reason it is incomplete: Linux observes loaded mappings. A hosted Windows Server job cannot establish client behavior, package ownership, unobserved imports or removal safety.
+- Responsible PR: 034 for host evidence, 035 for install sessions, 049 for client acceptance.
+- Handoff owner: repository owner zemeng5208
+- Verification environment: ordinary Windows 11 x64 account. Windows 10 remains a separate gap under [OI-001](#oi-001).
+- Acceptance criteria: run the [two-program test](modules/strata-dependency.md), verify SCM service and driver configuration without modifying either, compare before and after a normal software session, and repeat lock, revoke, pause and stop with process and resource evidence.
+- Close conditions: record actual client versions, selection, coverage, shared files, ambiguities and omissions. Preserve shared files. Keep missing client evidence and unsupported sources explicit until verified or the owner changes scope.
