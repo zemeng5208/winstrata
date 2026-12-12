@@ -475,8 +475,20 @@ impl Core {
         }
         let store = self.open_hybrid_with_activity(false)?;
         let mut markers = Vec::new();
-        for sequence in 1..=record.marker_count {
-            let id = Id::new(format!("mode-{sequence}"))
+        // 基线也会占用序号，清理后序号还可能有空洞。只访问保留的正规编号。
+        const PREFIX: &str = "mode-";
+        for key in store.object_keys(PREFIX)? {
+            let digits = &key[PREFIX.len()..];
+            if digits.starts_with(['0', '+']) {
+                continue;
+            }
+            let Ok(sequence) = digits.parse::<u64>() else {
+                continue;
+            };
+            if sequence > record.marker_count {
+                continue;
+            }
+            let id = Id::new(key)
                 .map_err(|_| invalid_data("stored mode identifier is invalid"))?;
             let Some(object) = store.get_object(&id)? else {
                 continue;
@@ -503,6 +515,8 @@ impl Core {
                 release_drivers: release,
             });
         }
+        // 字符串索引会把 mode-10 排在 mode-2 前面。
+        markers.sort_unstable_by_key(|marker| marker.sequence);
         Ok(markers)
     }
 
@@ -986,6 +1000,40 @@ mod tests {
         core.unlock("private test key").unwrap();
         core.resume_monitoring().unwrap();
         core.stop_monitoring().unwrap();
+    }
+
+    #[test]
+    fn retained_markers_stay_in_sequence_after_cleanup_and_encrypted_restart() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 0).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        let first = core.switch_to_history().unwrap();
+        let mut store = core.open_hybrid().unwrap();
+        let piece = store.pieces().unwrap().into_iter()
+            .find(|p| p.id == format!("mode-{}", first.sequence)).unwrap();
+        store.drop_segments(&[(piece.category, piece.segment)]).unwrap();
+        drop(store);
+        assert!(core.markers().unwrap().is_empty());
+
+        let mut expected = Vec::new();
+        expected.push(core.begin_live().unwrap());
+        for _ in 0..5 {
+            expected.push(core.pause_monitoring().unwrap());
+            expected.push(core.resume_monitoring().unwrap());
+        }
+        expected.push(core.stop_monitoring().unwrap());
+        assert_eq!(expected[0].sequence, first.sequence + 1);
+        assert_eq!(core.markers().unwrap(), expected);
+        drop(core);
+
+        let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        core.unlock("private test key").unwrap();
+        assert_eq!(core.markers().unwrap(), expected);
+        core.lock().unwrap();
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
     }
 
     #[test]

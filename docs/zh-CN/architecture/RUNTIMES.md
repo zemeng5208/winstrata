@@ -32,4 +32,4 @@ SDK 使用与 `winstrata-runtime` 相同的长度前缀帧。它们用自己的�
 
 ## 仍属后续计划的部分
 
-计划 027 提供脚本编辑器、调试、触发器、日志、权限和空预设检查。Windows 脚本页仍是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。这些子进程的 Windows AppContainer 仍是 [OI-045](../records/OPEN_ITEMS.md#oi-045)。统一市场属于计划 043。签名更新属于计划 044。E2E-06、E2E-07 和 E2E-12 未完成。允许目录内已经打开的句柄不会在进程中途被收回。Windows 10 客户端覆盖见 [OI-001](../records/OPEN_ITEMS.md#oi-001)。证据见[工程记录](../records/STATUS.md)。
+计划 027 提供脚本编辑器、调试、触发器、日志、权限和空预设检查。Windows 脚本页仍是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。[061](../records/STATUS.md#pr-061) 共享的 Windows 启动器验证见 [OI-045](../records/OPEN_ITEMS.md#oi-045)。统一市场属于计划 043。签名更新属于计划 044。E2E-06、E2E-07 和 E2E-12 未完成。允许目录内已经打开的句柄不会在进程中途被收回。Windows 10 客户端覆盖见 [OI-001](../records/OPEN_ITEMS.md#oi-001)。证据见[工程记录](../records/STATUS.md)。

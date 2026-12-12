@@ -377,3 +377,19 @@ The 033 writer refresh treated a fresh user open as internal maintenance. After 
 On 2026-12-11 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) for #47 at `7284ac7` failed at the commit unwrap in `independently_opened_writers_preserve_every_acknowledged_commit`. Four independent handles synchronize and each writes five objects. One commit returned `WouldBlock`. No acknowledged loss was demonstrated. The two-second polling loop allowed a just-released writer to overtake waiting peers. The trace did not identify the slow I/O or scheduling event.
 
 Queue local contenders by the identity of the opened private lock file, with one condition variable per waiter. Only the head polls the OS lock. Close it before notifying the successor. Cancellation removes the ticket. Keep the original two-second budget, private-file checks and cross-process exclusion. On Debian 13 x64 `cargo test --locked --offline -p winstrata-core` passed 93 tests including deterministic queue order, timeout removal and independent keys. The unchanged four-writer test passed 30 additional runs, verifying all 600 acknowledged objects across reopens. Both x64 targets passed workspace checks. [Global register](../ERRORS.md).
+
+<a id="err-074"></a>
+
+## ERR-074
+
+- Error ID: ERR-074
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150417637694](https://github.com/zemeng5208/winstrata/actions/runs/48908535308/job/150417637694)
+- Reproduction method: Rotate keys, then select a new directory.
+- Evidence: At c502e93, `password_rotation_and_migration_preserve_plaintext` failed with Win32 error 33. The Linux regression reproduced a copied lock.
+- Root cause: Migration read the source writer lock with a second handle while holding it.
+- Impact: Encrypted workspaces could fail to move.
+- Fix plan: Keep the source locked through publication. Exclude only a verified empty root lock during transfer and verification. Preserve nested names and reject unexpected bytes.
+- Retest result: Nine migration tests passed locally, including the formerly failing new regression, and Windows MSVC all-target checks passed.
+- Current state: Corrected, native results on PR

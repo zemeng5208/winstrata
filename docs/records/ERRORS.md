@@ -26,6 +26,20 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-065 | Fixed and retested locally | [Kernel](modules/kernel.md#err-065) |
 | ERR-066 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-066) |
 | ERR-067 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-067) |
+| ERR-068 | Fixed and checked locally | [services](modules/services.md#err-068) |
+| ERR-069 | Fixed and checked locally | [services](modules/services.md#err-069) |
+| ERR-070 | Corrected, Windows evidence on PR | [services](modules/services.md#err-070) |
+| ERR-071 | Fixed and checked locally | [desktop](modules/desktop.md#err-071) |
+| ERR-072 | Fixed and checked locally | [desktop](modules/desktop.md#err-072) |
+| ERR-073 | Fixed and checked locally | [strata-script](modules/strata-script.md#err-073) |
+| ERR-074 | Corrected, native results on PR | [core](modules/core.md#err-074) |
+| ERR-075 | Corrected, native results on PR | [desktop](modules/desktop.md#err-075) |
+| ERR-076 | Corrected, native results on PR | [strata-script](modules/strata-script.md#err-076) |
+| ERR-077 | Corrected, native results on PR | [strata-script](modules/strata-script.md#err-077) |
+| ERR-078 | Passed on retry, cause unknown | [desktop](modules/desktop.md#err-078) |
+| ERR-079 | Corrected, native results on PR | [desktop](modules/desktop.md#err-079) |
+| ERR-085 | Corrected, native results on PR | [desktop](modules/desktop.md#err-085) |
+| ERR-086 | Corrected, native results on PR | [desktop](modules/desktop.md#err-086) |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

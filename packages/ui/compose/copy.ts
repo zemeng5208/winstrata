@@ -68,6 +68,7 @@ export type Copy = {
   dashboardHidden: string
   dashboardEmpty: string
   unobserved: string
+  sessionBusy: string
   stateFailed: string
   invalidPath: string
   missingScope: string
@@ -187,6 +188,11 @@ export type Copy = {
   activityExportCsv: string
   activityExportJson: string
   startupTitle: string
+  startupTree: string
+  startupCount: string
+  startupMissed: string
+  startupService: string
+  startupScope: string
   startupBody: string
   startupLatency: string
   startupCpu: string
@@ -216,6 +222,11 @@ export type Copy = {
   disksSmart: string
   disksIo: string
   disksBudget: string
+  volumeCount: string
+  freeSpace: string
+  totalSpace: string
+  volumeMount: string
+  volumeFs: string
   disksIdleHint: string
   disksChartTitle: string
   filtersTitle: string
@@ -385,6 +396,7 @@ const en: Copy = {
   dashboardHidden: 'Hidden',
   dashboardEmpty: 'Customize which real host widgets appear on your home console.',
   unobserved: 'Not observed',
+  sessionBusy: 'WinStrata is already using this workspace. Return to the other window or open it from the system tray. After exiting there, refresh here.',
   stateFailed: 'Cannot read the current workspace. Check its location and access, then refresh.',
   invalidPath: 'Enter the full path to a local folder with an accessible parent.',
   missingScope: 'Enter at least one folder to monitor. You can change it later in Settings.',
@@ -504,7 +516,12 @@ const en: Copy = {
   activityExportCsv: 'Export CSV',
   activityExportJson: 'Export JSON',
   startupTitle: 'Desktop startup',
-  startupBody: 'Measured at the first local state request. CPU time and memory cover the desktop host only. I/O is logical transfer volume.',
+  startupTree: 'Desktop & child processes',
+  startupCount: 'Processes sampled',
+  startupMissed: 'Missing branches',
+  startupService: 'Connected service',
+  startupScope: 'Resident totals can include shared pages more than once. The service is shown separately. CPU time and I/O cover process lifetimes. A dash means unavailable.',
+  startupBody: 'Desktop host at the first local state request. I/O shows logical transfers.',
   startupLatency: 'Time to first state',
   startupCpu: 'CPU time',
   startupRss: 'Resident memory',
@@ -516,24 +533,29 @@ const en: Copy = {
   telemetryTitle: 'Pulse, Health & Resource Budget',
   telemetryBody: 'Inspect hardware/system telemetry (strata.pulse), internal Core bus/scheduler health (strata.health), and budget limits (strata.budget).',
   telemetryHealthAction: 'Query Health Counters',
-  telemetryBudgetAction: 'Query Budget Status',
-  telemetryIdleHint: 'Start/enable the corresponding plugin via Core host runtime to query live counters. Idle pages do not create plugin directories.',
+  telemetryBudgetAction: 'Evaluate current budget',
+  telemetryIdleHint: 'Select the plugin and start live monitoring after the trusted host has enabled and authorized it.',
   telemetryKey: 'Metric',
   telemetryValue: 'Observed Value',
   networkTitle: 'Network Monitoring (StrataNet)',
-  networkBody: 'Observe network interfaces, routing topology, memory-only / tagged-only capture ledger policy, and on-demand local discovery.',
+  networkBody: 'Check interface activity, routing summaries, capture policy and discovery status. Viewing status does not start a network scan.',
   networkObserve: 'Observe Network Snapshot',
   networkTopology: 'Query Topology',
   networkPolicy: 'Inspect Capture Policy',
-  networkDiscover: 'Run Local Discovery',
-  networkIdleHint: 'StrataNet is currently idle or stopped. No mock packets or fake topology are displayed.',
+  networkDiscover: 'Discovery status',
+  networkIdleHint: 'Choose StrataNet and a network interface, then start live monitoring. The trusted host must have enabled the plugin and approved its permissions.',
   disksTitle: 'Disks, SMART & Write Attribution (StrataDisk)',
   disksBody: 'Inspect physical disk health, NVMe/ATA SMART telemetry, logical volumes, per-process I/O attribution, and WinStrata vs external write share.',
   disksObserve: 'Observe Drives & Volumes',
   disksSmart: 'Query SMART Health',
   disksIo: 'Query Process I/O',
   disksBudget: 'Query Disk Budget',
-  disksIdleHint: 'StrataDisk is currently idle or stopped. Unsupported / privilege-denied SMART counters remain explicitly marked null.',
+  volumeCount: 'Volumes',
+  freeSpace: 'Available',
+  totalSpace: 'Total',
+  volumeMount: 'Mount',
+  volumeFs: 'File system',
+  disksIdleHint: 'Select StrataDisk and start live monitoring after the trusted host has enabled and authorized it. Unavailable SMART readings stay empty.',
   disksChartTitle: 'Volume Capacity Breakdown',
   filtersTitle: 'StrataFilter Rules',
   filtersBody: 'Configure live capture filter rules without auto-enabling the plugin. Self-writes stay suppressed when idle.',
@@ -702,6 +724,7 @@ const zh: Copy = {
   dashboardHidden: '已隐藏',
   dashboardEmpty: '可自由调整各真实数据卡片的显示/隐藏、排列顺序、紧凑度与刷新间隔。',
   unobserved: '尚未检测',
+  sessionBusy: 'WinStrata 已在使用这个工作区。请切回原窗口，或从系统托盘打开它。如果要改用此窗口，请先退出原窗口，再点刷新。',
   stateFailed: '无法读取当前工作区。请检查目录及访问权限，然后刷新。',
   invalidPath: '请填写本地文件夹的完整路径，并确认上一级目录存在且可访问。',
   missingScope: '请至少填写一个要监视的目录。之后可在设置中修改。',
@@ -821,7 +844,12 @@ const zh: Copy = {
   activityExportCsv: '导出 CSV',
   activityExportJson: '导出 JSON',
   startupTitle: '本次桌面启动',
-  startupBody: '首次读取本地状态时采样。仅统计桌面宿主进程，不含浏览器、WebView 或其他进程。读写为逻辑传输量。',
+  startupTree: '桌面及子进程',
+  startupCount: '采样进程数',
+  startupMissed: '缺测分支',
+  startupService: '已连接的服务',
+  startupScope: '驻留内存合计可能重复计算共享页。服务单列。CPU 用时和读写量从各进程启动时算起。横线代表未获取。',
+  startupBody: '首次读取本地状态时采样。第一行显示桌面宿主，读写为逻辑传输量。',
   startupLatency: '到首次状态用时',
   startupCpu: 'CPU 用时',
   startupRss: '驻留内存',
@@ -833,24 +861,29 @@ const zh: Copy = {
   telemetryTitle: '性能脉搏、自检诊断与资源预算',
   telemetryBody: '查看硬件/系统遥测 (strata.pulse)、Core 总线与调度器自检计数 (strata.health) 及资源限额调节 (strata.budget)。',
   telemetryHealthAction: '查询健康诊断快照',
-  telemetryBudgetAction: '查询预算调节状态',
-  telemetryIdleHint: '请先在选定存储后由受信任运行时启动对应插件；未运行时页面诚实显示空闲且不会提前创建插件目录。',
+  telemetryBudgetAction: '按现有预算评估',
+  telemetryIdleHint: '请勾选插件，在受信任的宿主启用并授权后开始实时监控。',
   telemetryKey: '指标键',
   telemetryValue: '观测值',
   networkTitle: '网络监测与抓包策略 (StrataNet)',
-  networkBody: '观测本机接口流量、路由与 ARP 拓扑、仅内存/仅风险标记落盘策略及按需局域网发现。',
+  networkBody: '查看接口活动、路由摘要、抓包保留策略和发现状态。查看状态不会启动网络扫描。',
   networkObserve: '刷新网络快照',
   networkTopology: '查询拓扑状态',
   networkPolicy: '查看抓包留存策略',
-  networkDiscover: '执行局域网发现',
-  networkIdleHint: 'StrataNet 当前处于空闲或未启动状态，页面不展示模拟报文或虚假拓扑。',
+  networkDiscover: '查看发现状态',
+  networkIdleHint: '请勾选 StrataNet 并指定网卡，再开始实时监控。插件需已由受信任的宿主启用并授权。',
   disksTitle: '磁盘健康、SMART 与写入归因 (StrataDisk)',
   disksBody: '查看物理磁盘健康度、NVMe/ATA SMART 指标、逻辑卷空间、进程 I/O 排行及 WinStrata 自身与外部写入区分。',
   disksObserve: '刷新磁盘与卷信息',
   disksSmart: '查询 SMART 健康',
   disksIo: '查询进程 I/O 归因',
   disksBudget: '查询磁盘预算状态',
-  disksIdleHint: 'StrataDisk 当前未运行；对无权访问或硬件不支持的 SMART 指标将诚实显示 unsupported / null。',
+  volumeCount: '逻辑卷数量',
+  freeSpace: '可用空间',
+  totalSpace: '总容量',
+  volumeMount: '挂载点',
+  volumeFs: '文件系统',
+  disksIdleHint: '请勾选 StrataDisk，在受信任的宿主启用并授权后开始实时监控。无法读取的 SMART 指标留空。',
   disksChartTitle: '逻辑卷空间使用分布',
   filtersTitle: 'StrataFilter 过滤规则',
   filtersBody: '为正在运行的过滤器配置包含/排除规则并读取真实过滤计数；插件空闲时不会越权启用，且抑制自写事件。',

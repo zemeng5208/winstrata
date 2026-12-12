@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::Value;
-use winstrata_core::{Core, ProcessResources, StorageState};
+use winstrata_core::{Core, ProcessResources, StartupFootprint, StorageState};
 
 const LOG: &str = "desktop-startup.log";
 
@@ -18,6 +18,8 @@ struct Sample {
     closed_before_state_us: Option<u64>,
     #[serde(flatten)]
     resources: ProcessResources,
+    #[serde(flatten)]
+    footprint: StartupFootprint,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -45,28 +47,36 @@ impl Startup {
         }
     }
 
-    pub(crate) fn observe(&mut self, core: Option<&mut Core>) {
-        self.record(core, false);
+    pub(crate) fn observe(&mut self, core: Option<&mut Core>, server: Option<u32>) {
+        self.record(core, false, server);
     }
 
     pub(crate) fn finish(&mut self, slot: &mut Option<Core>, locator: &std::path::Path) {
-        if self.sample.is_some() {
+        if self.status != Status::Pending {
             return;
         }
-        // 用户可能在 WebView 首次请求前关窗。沿用 Core 已选位置，不提供默认目录。
+        // 首次读状态时另一个窗口可能占用会话。关窗时仅按原来的独占锁规则再试一次。
+        // 沿用之前的样本和 Core 已选位置，不提供默认目录，也不重试写入结果不明的记录。
         let core = crate::session::ensure(slot, locator).ok();
-        self.record(core, true);
+        self.record(core, true, None);
     }
 
-    fn record(&mut self, core: Option<&mut Core>, early_close: bool) {
+    fn record(&mut self, core: Option<&mut Core>, early_close: bool, server: Option<u32>) {
         let elapsed_us = || u64::try_from(self.started.elapsed().as_micros()).unwrap_or(u64::MAX);
-        let sample = self.sample.get_or_insert_with(|| Sample {
-            version: 1,
-            started_unix_ms: self.wall.duration_since(UNIX_EPOCH).ok()
-                .and_then(|d| u64::try_from(d.as_millis()).ok()),
-            elapsed_us: (!early_close).then(elapsed_us),
-            closed_before_state_us: early_close.then(elapsed_us),
-            resources: ProcessResources::current(),
+        let sample = self.sample.get_or_insert_with(|| {
+            let host = ProcessResources::current();
+            Sample {
+                version: 1,
+                started_unix_ms: self
+                    .wall
+                    .duration_since(UNIX_EPOCH)
+                    .ok()
+                    .and_then(|d| u64::try_from(d.as_millis()).ok()),
+                elapsed_us: (!early_close).then(elapsed_us),
+                closed_before_state_us: early_close.then(elapsed_us),
+                resources: host,
+                footprint: StartupFootprint::measure(host, server),
+            }
         });
         let Some(core) = core else { return };
         if self.status != Status::Pending || !matches!(core.storage_state(), StorageState::Ready) {

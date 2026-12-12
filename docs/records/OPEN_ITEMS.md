@@ -19,7 +19,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-005](#oi-005) | Untested | 042 |
 | [OI-006](#oi-006) | Closed on branch `pr/054-windows11-remediation` (`TShark`/`Editcap` 4.6.10) | 054 |
 | [OI-007](#oi-007) | Deferred locally (signed driver / HVCI not modified locally) | 008, then 050 for the Linux cross-build |
-| [OI-008](#oi-008) | Known limitation | Later storage plan, not 051 |
+| [OI-008](#oi-008) | Closed on branch 061 | [061](STATUS.md#pr-061) |
 | [OI-009](#oi-009) | Partially tested on Windows 11 Edge WebView2 158.0.4370.45 | 016 |
 | [OI-010](#oi-010) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
 | [OI-011](#oi-011) | Partially tested (Windows 11 `doctor` and `build` passed) | 050 |
@@ -54,7 +54,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-042](#oi-042) | Closed on Windows Server 2022 | Clients remain [OI-001](#oi-001), plan 049 |
 | [OI-043](#oi-043) | Closed on Windows Server 2022 (`ERR-021` resolved; `main` job `141358973597`) | 049 for [OI-001](#oi-001) |
 | [OI-044](#oi-044) | Windows 11 idle page verified. Interactive editing and execution remain open. | 027, 042 |
-| [OI-045](#oi-045) | Known limitation | 027 |
+| [OI-045](#oi-045) | Windows Server passed, Windows 11 pending | [061](STATUS.md#pr-061) |
 | [OI-046](#oi-046) | Untested | 024, then 048 for the load scenario |
 | [OI-047](#oi-047) | Partially addressed (`strata.disk` drive health in 032); service/driver/hybrid/GUI health open | 022, 030, 042 |
 | [OI-048](#oi-048) | Known limitation | No roadmap row |
@@ -81,6 +81,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="oi-001"></a>
 
 ## OI-001
+
+- [061](STATUS.md#pr-061) · The owner has Windows 11 only. Keep Windows 10 x64 open for a separate client or VM. Server CI cannot certify either client.
 
 - Related requirement: [REQ-29.03](../roadmap/REQUIREMENTS.md)
 - Source PR: plans 004 and 006 through 013. Earlier Windows jobs were Windows Server 2022. Plan 054 ran local ordinary-user verification on Windows 11 Home Chinese x64 (10.0.26200, build 26200).
@@ -166,6 +168,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## OI-007
 
+- [061](STATUS.md#pr-061) · 061 rechecked the WDK link probe. The probe cannot provide a production driver or a load/unload result.
+
 - [060](STATUS.md#pr-060) · The pinned SDK/WDK probe links on Linux. The only `DriverEntry` belongs to a linkage probe. Four catalog entries still refuse missing images. No signed product driver, Secure Boot or HVCI run.
 
 - Related requirement: [AS-001](STATUS.md) and plan 008 acceptance, which requires Windows load and unload
@@ -183,10 +187,10 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 ## OI-008
 
 - Related requirement: [REQ-14.01](../roadmap/REQUIREMENTS.md)
-- Source PR: plan 013. [Core storage](../architecture/CORE-STORAGE.md) says a crash between the segment rewrite and the vault rewrap can leave new ciphertext under the old wrap. If rewrap fails in-process, Core tries to write the previous key back. This is not a crash-safe rotation.
-- Current state: known limitation
-- Reason it is incomplete: the crash window is described and was not closed. It is not accepted.
-- Responsible PR: a later storage plan after plan 052. Not plan 051, and not plan 014's plugin work.
+- Source PR: 013, interrupted rotation. [Recovery design](../architecture/CORE-STORAGE.md)
+- Current state: Closed on branch 061
+- Retest evidence: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` · `rotation_resumes_on_reopen_after_process_exit` passed across preparation, replacement, pre-cleanup and damaged staging.
+- Responsible PR: [061](STATUS.md#pr-061)
 - Handoff owner: repository owner zemeng5208
 - Verification environment: fault injection between the rewrite and the rewrap, on Linux and on Windows Server 2022
 - Acceptance criteria: that crash does not leave new ciphertext under the old wrap, and the retest is recorded
@@ -265,6 +269,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="oi-014"></a>
 
 ## OI-014
+
+- [061](STATUS.md#pr-061) · SCM callbacks now exist. Registration, account and recovery under a real service manager remain untested. No automatic installation.
 
 - [060](STATUS.md#pr-060) · Session teardown and the SCM missing-image fixture were reviewed. A persistent installed service and recovery across reboot still require an authorized host.
 
@@ -717,7 +723,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 - Related requirement: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - Source PR: plans 012 and 013
 - Current state: not done
-- Reason it is incomplete: Core encryption tests passed on Linux and on the plan 013 Windows Server 2022 review head. The scenario also needs lock and unlock while monitoring, rollback, plugin isolation, and import confinement. [OI-003](#oi-003), [OI-004](#oi-004), [OI-005](#oi-005), and [OI-008](#oi-008) are still open.
+- Reason it is incomplete: Core encryption tests passed on Linux and on the plan 013 Windows Server 2022 review head. The scenario also needs lock and unlock while monitoring, rollback, plugin isolation, and import confinement. [OI-003](#oi-003), [OI-004](#oi-004), and [OI-005](#oi-005) are still open. [OI-008](#oi-008) passed on 061.
 - Responsible PR: 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows, with the vault locked during monitoring
@@ -894,11 +900,11 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-16.03](../roadmap/REQUIREMENTS.md) and [plan 015 containment](../architecture/RUNTIMES.md)
 - Source PR: plan 027
-- Current state: known limitation
-- Reason it is incomplete: Linux user-script children use Landlock and `libwinstrata_shim.so`. The Windows AppContainer and Job Object stay private to the host language-plugin path. This plan does not copy that code and does not add a public host API. On Windows the script child starts without an AppContainer.
-- Responsible PR: 027
+- Current state: Windows Server passed, Windows 11 pending
+- Reason it is incomplete: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · Workbench passed on `c71a97c`. Repeat the script confinement check on a Windows 11 standard account. UI remains OI-044.
+- Responsible PR: [061](STATUS.md#pr-061)
 - Handoff owner: repository owner zemeng5208
-- Verification environment: Windows, after the owner approves either a shared containment entry or a script-plugin AppContainer that matches plan 015
+- Verification environment: Windows Server 2022 workbench and Windows 11 client.
 - Acceptance criteria: a user script cannot read a path outside the granted prefix and plugin state, and cannot write the presets directory. The child is not started when containment cannot be installed.
 - Close conditions: that Windows containment run is recorded. Linux Landlock evidence does not close it. Not closed by marking the Windows path as passed. The Windows plugin test on `a66da7b749ef5657d55f72cccd2d699783dd4a6f` does not close it.
 
@@ -961,6 +967,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="oi-051"></a>
 
 ## OI-051
+
+- [061](STATUS.md#pr-061) · The launch snapshot and current-budget evaluation do not measure sustained load, delayed plugin starts or peak physical system memory.
 
 - Related requirement: [REQ-08.02](../roadmap/REQUIREMENTS.md) and PL-15
 - Source PR: plan 026, `plugins/strata-budget` (network accounting updated in plan 031, `plugins/strata-net`; disk budget/cooldown updated in plan 032, `plugins/strata-disk`)
@@ -1241,6 +1249,8 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 <a id="oi-065"></a>
 
 ## OI-065
+
+- [061](STATUS.md#pr-061) · Main integrated #47 at ad4a14f. The client, catalog and platform matrix remains open.
 
 - Related requirement: PL-22 and [REQ-07.03](../roadmap/REQUIREMENTS.md).
 - Source PR: Plan 033 preparation following 058.

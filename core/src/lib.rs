@@ -45,6 +45,9 @@ pub use network::{
     flow_event, interface_event,
 };
 pub use onboarding::{ModeMarker, Onboarding};
+#[cfg(windows)]
+#[doc(hidden)]
+pub use plugins::ScriptChild;
 pub use plugins::{
     DependencyStatus, LanguageRequirement, OFFICIAL, OfficialPlugin, PluginError, PluginHost,
     PluginReport,
@@ -54,7 +57,7 @@ pub use process::{
     PROCESS_STARTED, PROCESS_UNRESOLVED, ProcessNode, ProcessTracker, THREAD_EXITED,
     THREAD_STARTED,
 };
-pub use resources::ProcessResources;
+pub use resources::{ProcessResources, StartupFootprint};
 pub use runtime::{
     Limits, MAX_ADMISSION_WAIT, MAX_QUEUE, MAX_SUBSCRIPTIONS, MAX_TASK_TIMEOUT, MAX_WORKERS,
     Runtime, RuntimeError,
@@ -401,6 +404,11 @@ impl Core {
         let target = data_dir(root, &self.user, true)?;
         capacity(&target, 1)?;
         files::probe(&target)?;
+        // 迁移不能复制中断轮换留下的混合代次。持锁直到新位置完成校验并发布。
+        let _writer = match source.as_ref() {
+            Some(dir) if vault::exists(dir)? => Some(hybrid::writer_lock(dir)?),
+            _ => None,
+        };
         let config = if let Some(source) = source {
             migration::copy_and_verify(&source, &target)?;
             let config = Config::load(&target, &self.user)?;
@@ -793,8 +801,7 @@ impl Core {
         )
     }
 
-    // 轮换会先重写分段，再重新封装保险库。两步之间进程崩溃时，新密文可能还对应旧封装。
-    // 重新封装失败时，本进程会尝试把分段写回旧密钥；那次回写再失败就必须停下来核对备份。
+    // 校验口令并生成新封装后才准备分段。提交点之后的中断由下一位写入者继续完成。
     pub fn rotate_keys(&mut self, store: &mut Hybrid, password: &str) -> io::Result<()> {
         self.require_idle()?;
         let (dir, config) = self.ready_dir()?;
@@ -808,42 +815,18 @@ impl Core {
             ));
         }
         let _writer = hybrid::writer_lock(&dir)?;
+        vault::check_generation(&dir, Some(&seal))?;
         let device = vault::device_id(&dir, &self.user, config.workspace_id())?;
         let mut next = [0u8; 32];
-        crypto::random_bytes(&mut next)?;
-        let mut previous = match seal.export_dek() {
-            Ok(key) => key,
-            Err(error) => {
-                crypto::wipe(&mut next);
-                return Err(error);
-            }
-        };
-        let seconds = seal.auto_lock_secs();
-        if let Err(error) = store.rotate_dek_locked(next) {
-            crypto::wipe(&mut next);
-            crypto::wipe(&mut previous);
-            return Err(error);
-        }
-        match vault::rewrap(
-            &dir,
-            &self.user,
-            config.workspace_id(),
-            password,
-            &next,
-            seconds,
-            device,
-        ) {
-            Ok(generation) => seal.set_generation(generation),
-            Err(error) => {
-                crypto::wipe(&mut next);
-                let rolled = store.rotate_dek_locked(previous);
-                crypto::wipe(&mut previous);
-                return Err(rolled.err().unwrap_or(error));
-            }
-        }
+        let result = (|| {
+            crypto::random_bytes(&mut next)?;
+            let (generation,wrapped) = vault::prepare_rewrap(
+                &dir, &self.user, config.workspace_id(), password, &next, seal.auto_lock_secs(), device,
+            )?;
+            store.rotate_dek_locked(&next, generation, &wrapped)
+        })();
         crypto::wipe(&mut next);
-        crypto::wipe(&mut previous);
-        Ok(())
+        result
     }
 
     pub fn backup_full(&mut self, package: &Path) -> io::Result<BackupReport> {

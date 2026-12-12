@@ -23,6 +23,11 @@ import { useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
 export function NetworkPage() {
+  const session = useHost().plugins.find((item) => item.id === 'strata.net')?.pid ?? 'idle'
+  return <NetworkPanel key={session} />
+}
+
+function NetworkPanel() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
@@ -41,9 +46,9 @@ export function NetworkPage() {
   }
 
   const running =
-    plugin?.enabled === true && (plugin.phase === 'running' || plugin.phase === 'paused')
+    plugin?.enabled === true && plugin.phase === 'running'
   const fields = result
-    ? Object.entries(result).filter(([key]) => key !== 'interfaces' && key !== 'routes')
+    ? Object.entries(result).filter(([, value]) => typeof value !== 'object')
     : []
 
   return (
@@ -73,16 +78,16 @@ export function NetworkPage() {
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' size='sm' onClick={() => void query('net.observe')}>
+            <Button type='button' size='sm' disabled={!running} onClick={() => void query('net.observe')}>
               {copy.networkObserve}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.topology')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('net.topology')}>
               {copy.networkTopology}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.policy')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('net.policy')}>
               {copy.networkPolicy}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.discover')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running} onClick={() => void query('net.discover')}>
               {copy.networkDiscover}
             </Button>
           </div>

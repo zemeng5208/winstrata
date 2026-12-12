@@ -274,6 +274,10 @@ mod windows {
         pid: u32,
     }
 
+    // SAFETY: 进程、作业和未附着的私有桌面句柄可跨线程关闭。Profile 独占 SID，
+    // 调度线程转交整个守卫，不共享可变状态，也不实现 Sync。
+    unsafe impl Send for Guard {}
+
     impl Drop for Guard {
         fn drop(&mut self) {
             // 退出码可能先于退出信号可见。先回收进程，再按字段顺序关闭作业、桌面及配置。
@@ -364,6 +368,117 @@ mod windows {
         read: &[impl AsRef<Path>],
         version: PluginVersion,
     ) -> Result<Live, PluginError> {
+        let (stdin, stdout, handles) = pipes(state)?;
+        let guard = launch_contained(
+            command,
+            state,
+            python_prefix,
+            node_prefix,
+            read,
+            &[state],
+            handles,
+        )?;
+        Live::from_pipes(Box::new(guard), stdin, stdout, version)
+    }
+
+    /// 仅供内置工作台使用。保留进程、作业、私有桌面和权限记录，直至子进程退出。
+    #[doc(hidden)]
+    pub struct ScriptChild(Guard);
+
+    impl ScriptChild {
+        pub fn spawn(
+            command: &Command,
+            state: &Path,
+            prefix: &Path,
+            python: bool,
+            allow_private: bool,
+            debug: bool,
+        ) -> Result<Self, PluginError> {
+            if !Path::new(command.get_program()).is_absolute() || !prefix.is_absolute() {
+                return Err(PluginError::new(
+                    "isolation_unavailable",
+                    "absolute interpreter required",
+                ));
+            }
+            if state.file_name() != Some(OsStr::new("strata.script")) {
+                return Err(PluginError::new(
+                    "isolation_unavailable",
+                    "invalid workbench state",
+                ));
+            }
+            let root = crate::platform::Anchor::open(&crate::drive_path(state))?;
+            let child = |name: &str| -> Result<PathBuf, PluginError> {
+                let path = state.join(name);
+                let metadata = std::fs::symlink_metadata(&path)?;
+                if !metadata.is_dir() || is_reparse_or_symlink(&metadata) {
+                    return Err(PluginError::new(
+                        "isolation_unavailable",
+                        "invalid workbench directory",
+                    ));
+                }
+                Ok(path)
+            };
+            let sources = child("sources")?;
+            let private = child("private")?;
+            let debug_dir = child("debug")?;
+            let mut read = vec![sources.as_path()];
+            let mut write = Vec::new();
+            if allow_private {
+                write.push(private.as_path());
+            } else {
+                read.push(private.as_path());
+            }
+            if debug {
+                write.push(debug_dir.as_path());
+            }
+            let output = |name: &str| -> Result<OwnedHandle, PluginError> {
+                let file = crate::files::open_lock(&root, name)?;
+                file.set_len(0)?;
+                Ok(file.into())
+            };
+            // 仅将固定的三个句柄交给解释器。输出文件由宿主创建，不授予脚本写工作台的权限。
+            let handles = [
+                File::open("NUL")?.into(),
+                output("script-stdout.log")?,
+                output("script-stderr.log")?,
+            ];
+            launch_contained(
+                command,
+                &private,
+                python.then_some(prefix),
+                (!python).then_some(prefix),
+                &read,
+                &write,
+                handles,
+            )
+            .map(Self)
+        }
+
+        pub fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+            use std::os::windows::process::ExitStatusExt;
+            self.0
+                .try_wait()
+                .map(|status| status.map(|code| std::process::ExitStatus::from_raw(code as u32)))
+        }
+
+        pub fn kill(&mut self) -> std::io::Result<()> {
+            terminate_and_wait(self.0.process.as_raw_handle()).map(|_| ())
+        }
+
+        pub fn wait(&mut self) -> std::io::Result<i32> {
+            self.0.wait()
+        }
+    }
+
+    fn launch_contained(
+        command: &Command,
+        state: &Path,
+        python_prefix: Option<&Path>,
+        node_prefix: Option<&Path>,
+        read: &[impl AsRef<Path>],
+        write: &[&Path],
+        handles: [OwnedHandle; 3],
+    ) -> Result<Guard, PluginError> {
         let (name, sid) = container_profile()?;
         let mut profile = Profile {
             name,
@@ -381,7 +496,9 @@ mod windows {
             for path in read {
                 grant_tree(path.as_ref(), profile.sid, false, &mut profile.granted)?;
             }
-            grant_tree(state, profile.sid, true, &mut profile.granted)?;
+            for path in write {
+                grant_tree(path, profile.sid, true, &mut profile.granted)?;
+            }
         }
         let job = job()?;
         let mut desktop = if node_prefix.is_some() {
@@ -397,7 +514,19 @@ mod windows {
         } else {
             None
         };
-        let (stdin, stdout, handles) = pipes(state)?;
+        for handle in &handles {
+            // SAFETY: 数组独占三个句柄，任一失败均由数组析构回收。
+            if unsafe {
+                SetHandleInformation(
+                    handle.as_raw_handle(),
+                    HANDLE_FLAG_INHERIT,
+                    HANDLE_FLAG_INHERIT,
+                )
+            } == 0
+            {
+                return Err(io_error("script stream inheritance"));
+            }
+        }
         let inherited = handles.each_ref().map(AsRawHandle::as_raw_handle);
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
@@ -482,7 +611,7 @@ mod windows {
             return Err(error);
         }
         let program = wide(command.get_program());
-        let mut cmdline = command_line(command);
+        let mut cmdline = command_line(command, node_prefix.is_some());
         let directory = wide(state.as_os_str());
         let mut info = PROCESS_INFORMATION::default();
         let created = unsafe {
@@ -522,7 +651,7 @@ mod windows {
             pid: info.dwProcessId,
         }
         .resume_in_job(&thread)?;
-        Live::from_pipes(Box::new(guard), stdin, stdout, version)
+        Ok(guard)
     }
 
     fn raw_handle(handle: &OwnedHandle) -> HANDLE {
@@ -1338,9 +1467,14 @@ mod windows {
         value.encode_wide().chain(Some(0)).collect()
     }
 
-    fn command_line(command: &Command) -> Vec<u16> {
+    fn command_line(command: &Command, node: bool) -> Vec<u16> {
         let mut parts = Vec::new();
         parts.push(quote(command.get_program()));
+        if node {
+            // SDK 与工作台入口都经过宿主检查。避免 Node 逐级读取未授权的卷根目录。
+            parts.push(quote(OsStr::new("--preserve-symlinks-main")));
+            parts.push(quote(OsStr::new("--preserve-symlinks")));
+        }
         for arg in command.get_args() {
             parts.push(quote(arg));
         }
@@ -1644,5 +1778,7 @@ mod windows {
     }
 }
 
+#[cfg(windows)]
+pub use windows::ScriptChild;
 #[cfg(windows)]
 pub(super) use windows::spawn_windows;

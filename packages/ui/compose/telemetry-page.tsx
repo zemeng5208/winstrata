@@ -23,6 +23,11 @@ import { useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
 export function TelemetryPage() {
+  const session = useHost().plugins.filter((item) => ['strata.health', 'strata.budget'].includes(item.id)).map((item) => item.pid).join('-')
+  return <TelemetryPanel key={session} />
+}
+
+function TelemetryPanel() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
@@ -75,6 +80,25 @@ export function TelemetryPage() {
                 </div>
               ))}
             </dl>
+            <h2 className='font-medium'>{copy.startupTree}</h2>
+            <dl className='grid grid-cols-2 gap-3 lg:grid-cols-5'>
+              {[
+                [copy.startupCount, startup.treeProcesses ?? '—'],
+                [copy.startupCpu, duration(startup.treeCpuUs)],
+                [copy.startupRss, memory(startup.treeRssKiB)],
+                [copy.startupMissed, startup.treeGaps ?? '—'],
+                [copy.startupIo, formatBytes(startup.treeReadBytes) + ' / ' + formatBytes(startup.treeWriteBytes)],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className='text-xs text-muted-foreground'>{label}</dt>
+                  <dd className='ws-num font-medium'>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className='text-sm'>
+              {copy.startupService} · {copy.startupRss} {memory(startup.serviceRssKiB)} · {copy.startupCpu} {duration(startup.serviceCpuUs)}
+            </p>
+            <p className='text-sm text-muted-foreground'>{copy.startupScope}</p>
             {startup.status === 'failed'
               ? <p role='alert' className='text-sm text-destructive'>{copy.startupFailed}</p>
               : <p className='text-sm text-muted-foreground'>
@@ -113,7 +137,7 @@ export function TelemetryPage() {
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div>
-              <Button type='button' size='sm' onClick={() => void queryHealth()}>
+              <Button type='button' size='sm' disabled={healthPlugin?.phase !== 'running'} onClick={() => void queryHealth()}>
                 {copy.telemetryHealthAction}
               </Button>
             </div>
@@ -147,7 +171,7 @@ export function TelemetryPage() {
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div>
-              <Button type='button' size='sm' onClick={() => void queryBudget()}>
+              <Button type='button' size='sm' disabled={budgetPlugin?.phase !== 'running'} onClick={() => void queryBudget()}>
                 {copy.telemetryBudgetAction}
               </Button>
             </div>

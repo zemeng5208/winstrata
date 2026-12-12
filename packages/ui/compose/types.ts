@@ -109,7 +109,15 @@ export type UiStyle = {
 
 export type StartupSample = {
   startedUnixMs: number | null
-  elapsedUs: number
+  elapsedUs: number | null
+  treeProcesses: number | null
+  treeGaps: number | null
+  treeRssKiB: number | null
+  treeCpuUs: number | null
+  treeReadBytes: number | null
+  treeWriteBytes: number | null
+  serviceRssKiB: number | null
+  serviceCpuUs: number | null
   cpuUs: number | null
   rssKiB: number | null
   peakRssKiB: number | null

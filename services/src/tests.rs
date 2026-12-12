@@ -38,6 +38,7 @@ fn live_socket_rejects_unprivileged_roles_and_does_not_call_the_driver_host() {
 
     let mut gui = GuiClient::connect(&endpoint).unwrap();
     let status = gui.status().unwrap();
+    assert_eq!(gui.server_pid(), Some(std::process::id()));
     assert!(status.drivers.iter().all(|driver| {
         driver.phase == "idle" && driver.subscriptions == 0 && driver.failure.is_none()
     }));
@@ -429,4 +430,40 @@ impl DriverHost for PanicHost {
     fn unload(&mut self, _driver: Driver) -> Result<(), HostError> {
         Ok(())
     }
+}
+
+#[test]
+fn shutdown_interrupts_partial_frames_and_allows_a_fresh_listener() {
+    for _ in 0..3 {
+        let mut service = Service::listen_catalog(Endpoint::unique().unwrap()).unwrap();
+        let mut conn = transport::connect(&service.client_endpoint()).unwrap();
+        write_frame(
+            &mut conn,
+            &status_request(&transport::current_user().unwrap()),
+        )
+        .unwrap();
+        let reply = protocol::read_frame(&mut conn).unwrap();
+        assert!(value(std::str::from_utf8(&reply).unwrap())["drivers"].is_array());
+        conn.write_all(&256u32.to_le_bytes()).unwrap();
+        conn.write_all(b"{").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let started = Instant::now();
+        service.shutdown();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "shutdown took {:?}",
+            started.elapsed()
+        );
+        assert!(protocol::read_frame(&mut conn).is_err());
+        service.shutdown();
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn absent_service_does_not_stall_the_gui_refresh() {
+    let absent = Endpoint::unique().unwrap();
+    let start = Instant::now();
+    assert!(GuiClient::connect(&absent).is_err());
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
 }

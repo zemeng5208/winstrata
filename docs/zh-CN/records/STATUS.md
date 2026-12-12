@@ -59,9 +59,43 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 058 | 已合并 | 所有者将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，main 两个平台作业通过。[自动门禁已验证](OPEN_ITEMS.md#oi-064)。 |
 | PR 059 | [#48 已合并](https://github.com/zemeng5208/winstrata/pull/48) | `c40e1bf` · [复核及测量](#pr-059) · [主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48894513511) |
 | PR 060 | [#49 已合并](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [复核](#pr-060) · [合并后验证](#pr-033-after-060) · [驱动待验收](OPEN_ITEMS.md#oi-007) |
-| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
+| PR 033 | [已合并 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
+| PR 061 | 待审查 | [GitHub](https://github.com/zemeng5208/winstrata/pull/50) · [补缺与实测](#pr-061) |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
+
+<a id="pr-061"></a>
+
+## 计划 061 · 已合并功能补缺验证
+
+2026-12-12 UTC。所有者批准 033 → 061 → 034。#47 由所有者合入 `ad4a14f`，[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。实现前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并核对路线图、安全、来源、错误和待项登记。所有者批准共享 Windows 内部 AppContainer 启动器及 SCM 入口。没有新增外部库、注册服务、签名、加载驱动或改变开机启动。
+
+- [服务与进程](../architecture/SERVICE-KERNEL.md) · [ERR-068–070](modules/services.md#err-068)。模块筛选在扫描过程中有上限。半帧请求原先拖延退出 1.9645 秒，新测试连续三轮中断、关闭和重新监听。查询默认端点保留活动套接字。Windows 界面缩短了服务缺失时的连接重试期限。
+- [恢复](../architecture/CORE-STORAGE.md) · [OI-008](OPEN_ITEMS.md#oi-008)。真实子进程分别在准备中、替换首个文件后及清理前退出。损坏暂存密钥文件后重新打开被拒绝，恢复正确镜像后可恢复访问。验证涵盖索引分段、日志、轮换、保留与迁移。暂存区需要额外空间。
+- [脚本](../architecture/SCRIPT.md) · [OI-045](OPEN_ITEMS.md#oi-045)、[ERR-073](modules/strata-script.md#err-073)。工作台回归覆盖授权区外真实同级文件、拒绝修改预设、私有写入和撤销权限。隔离失败无直接启动回退。4 MiB 输出文件读入前 4 KiB。
+- [桌面](../architecture/FRONTEND.md) · [ERR-071–072](modules/desktop.md#err-071)。Linux 无头 Chromium 逐项检查中英文各 12 个真实页面、三种主题、错误输入、重启保留天数、加密、错密、自动锁定、范围编辑、暂停、历史、停止及清理确认。无浏览器错误和横向溢出。16 个已实现插件默认关闭，无进程自启。另在临时工作区由 Core 预先启用四个内置插件。用户进入实时监控后，健康、预算、磁盘、留存策略、发现状态及网络查询复用相同进程。发现保持关闭且扫描次数为零。每次暂停、切换历史和停止后四个进程全部退出。页面未获得驱动控制或授权权限。
+
+[Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` 通过 273 和 293 项测试。原生复测覆盖加密中断恢复、脚本隔离和调试。WebView2 首跑超时，同一提交重跑通过，原因未知。另修复初始引用未释放，空闲定时器不再每 200 毫秒复制两个字符串。见 [ERR-074–079](ERRORS.md) 和 [#50](https://github.com/zemeng5208/winstrata/pull/50) 最新结果。
+
+### 本地检查与资源开销
+
+Debian 13 x64、Rust 1.100.0。执行 `cargo dev doctor`、`cargo dev cross-probe`、面向 x86_64 Linux GNU 与 Windows MSVC 的 `cargo check --locked --offline --workspace --all-targets --target <target>` 和 `node packages/ui/build.mjs`。合并策略 9 项通过。锁定依赖后内核与服务在调试及优化构建各通过 45 项。加上 Core 和桌面，调试构建合计通过 159 项。脚本程序 5 项通过。新增最后一项脚本测试前，`cargo test --locked --offline --workspace --no-fail-fast` 全量运行通过 266 项，5 项与本地基线同样失败。云机缺少运行时、过滤器和工作台所需的 Landlock、磁盘测试所需的物理设备以及服务插件所需的模块或服务清单。未放宽断言。原生作业结果见 PR。
+
+[启动统计](../architecture/BUDGET.md) 在已选存储时每次启动写一条。主分支与 061 使用优化构建、相同插件清单，各启动本地桌面八次，读取资源及状态后刷新 20 次。去掉首轮，宿主峰值 RSS 中位数从 4,884 变为 5,076 KiB，资源与首次状态耗时从 12.75 变为 16.02 毫秒，每次刷新从 0.91 变为 0.85 毫秒，单轮 CPU 时间从 17.55 变为 17.37 毫秒。刷新阶段均无写盘。新构建此处峰值增加 192 KiB。仅为本机观测，未计入外部浏览器、WebView2 或长期压力。
+
+复读 AG-65 版本 `849c46e03bb117de743b47016f517701a3fff86d`。同版本 Linux 优化构建另做三分钟监测，四个已授权插件持续运行，读取状态 181 次并发出 724 次查询。五个进程在测量区间共用 0.87 秒 CPU 时间，写盘 76 KiB。每隔十秒采样，19 个采样点均为 10 个线程、27 个文件描述符。RSS 合计从 12,888 KiB 起，最高 13,004，结束时 12,480。共享页可能重复统计。经过六轮暂停、历史和停止后，宿主回到两个线程、五个文件描述符。未计外部浏览器。
+
+桌面直接将插件和标记列表序列化到响应，借用请求字段，空闲时不分配监测宿主。没有子进程时，Core 跳过遍历队列分配。安装 16 个插件且全部关闭，优化前的 `849c46e` 与本次优化构建各交替启动 12 次，每次读状态 120 次。去掉首对后，首次状态的匿名内存中位数从 880 降到 832 KiB，单次运行 CPU 时间中位数从 52.03 降到 45.54 毫秒，刷新中位数从 0.91 降到 0.79 毫秒。刷新期间两版均无写盘。逐次记录与复测见 [#50](https://github.com/zemeng5208/winstrata/pull/50)。这组比较仅衡量刷新优化，前述新增启动统计另计。
+
+[存储读取](../architecture/CORE-STORAGE.md) 复测中启动实时监测，暂停和恢复 60 次后停止，每次刷新核对全部 122 条记录和顺序。两版优化构建在同一临时工作区各交替启动十次，每次刷新 30 次。排除第一对后，各次刷新中位耗时的中位数从 `849c46e` 的 5.836 毫秒降到 2.852 毫秒，单次启动含刷新所用宿主 CPU 时间中位数从 152.70 降到 58.33 毫秒。30 次刷新读取调用从 25,951 次降到 20,371 次，均无物理写盘。另在加密工作区删除一个分段，再生成 12 条标记，重启解锁后确认内容与顺序一致，重新锁定。空历史复测耗时有波动，单轮 CPU 时间从 39.93 增到 46.44 毫秒，首次状态匿名内存中位数从 876 降到 832 KiB。
+
+[ERR-085](modules/desktop.md#err-085) · 为本次启动单独创建随机命名的 WebView2 临时目录。完全退出并释放 COM 后尝试清理，保留原始目录句柄防止误删替换目录。强制退出、外部占用或身份不符时仍可能残留。程序不扫描或删除旧目录。Windows 窗口测试保留 10 秒连接上限，另等真实页面写出首次状态样本，随后检查退出清理。调试构建分别记录创建环境、请求控制器和完成连接三个阶段。此前偶发超时继续观察。
+
+历史读取优化后的本地全量测试通过 269 项，仍有同样五项环境失败。061 的脚本与桌面改动没有放宽这些要求。ERR-080 至 ERR-084 由草稿 #51 占用。
+
+`5914428` 的 [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093462) 首轮通过 274 项，[Windows Server](https://github.com/zemeng5208/winstrata/actions/runs/48916620178/job/150445093694) 首轮通过 296 项。WebView2 约 4.94 秒完成连接。调试测试进程的首次页面样本用时 6.24 秒，七个进程、无已知缺口、RSS 合计 288,304 KiB。生命周期测试核对仅一条记录，完全退出后已清理本次临时目录。Windows 客户端性能仍待实测。[ERR-086](modules/desktop.md#err-086) 另记窗口交接漏存启动样本问题。Linux 七次启动复测和 Chromium 双语操作均通过。
+
+[客户端矩阵](OPEN_ITEMS.md#oi-001) · 所有者只有 Windows 11。需用普通用户验证正式 WebView2、缩放、托盘、退出、重启及包含实际进程树的启动记录。Windows 10 单独待验。[服务安装](OPEN_ITEMS.md#oi-014)、[签名驱动及安全启动与 HVCI](OPEN_ITEMS.md#oi-007)、[持续压力](OPEN_ITEMS.md#oi-051)、硬件专项及剩余端到端场景仍需独立证据。
 
 <a id="pr-060"></a>
 

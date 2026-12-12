@@ -6,6 +6,10 @@
 
 mod format;
 mod pcap;
+mod rekey;
+#[cfg(test)]
+pub(crate) use rekey::interrupted_image;
+pub(crate) use rekey::STAGE as REKEY_STAGE;
 mod series;
 mod writer;
 
@@ -505,40 +509,36 @@ impl Hybrid {
             .is_some_and(|current| current.same_as(seal))
     }
 
-    // 外层 Core 在重写分段、发布保险库和可能的回滚期间持续持有写锁。
-    pub(crate) fn rotate_dek_locked(&mut self, mut next: [u8; 32]) -> io::Result<()> {
-        let Some(seal) = self.seal.clone() else {
-            crypto_wipe(&mut next);
-            return Err(input("encryption is not enabled"));
-        };
-        if let Err(error) = self.refresh_locked() {
-            crypto_wipe(&mut next);
-            return Err(error);
-        }
-        let mut previous = match seal.export_dek() {
-            Ok(key) => key,
-            Err(error) => {
-                crypto_wipe(&mut next);
-                return Err(error);
-            }
-        };
-        let user = seal.user();
-        let workspace = seal.workspace();
-        if let Err(error) = rewrite_sealed(
-            &self.dirs,
-            &self.index.water,
-            &user,
-            &workspace,
-            &previous,
-            &next,
-        ) {
-            crypto_wipe(&mut previous);
-            crypto_wipe(&mut next);
-            return Err(error);
-        }
+    // 写锁覆盖准备、提交标记、文件替换和索引刷新。磁盘提交后不再反向重写。
+    pub(crate) fn rotate_dek_locked(
+        &mut self,
+        next: &[u8; 32],
+        generation: [u8; 12],
+        wrapped: &[u8],
+    ) -> io::Result<()> {
+        let seal = self.seal.clone().ok_or_else(vault::locked_error)?;
+        self.refresh_locked()?;
+        let mut previous = seal.export_dek()?;
+        let prepared = rekey::prepare(self, &previous, next, wrapped)
+            .and_then(|_| rekey::commit(&self.user));
         crypto_wipe(&mut previous);
-        seal.replace_dek(next);
-        crypto_wipe(&mut next);
+        if let Err(error) = prepared {
+            // 目录同步失败时，提交标记可能已可见。按磁盘状态恢复，禁止混用两代密钥。
+            if let Err(recovery) = rekey::resume(&self.user) {
+                seal.lock();
+                return Err(recovery);
+            }
+            if vault::check_generation(&self.user, Some(&seal)).is_err() {
+                seal.lock();
+            }
+            return Err(error);
+        }
+        if let Err(error) = rekey::resume(&self.user) {
+            seal.lock();
+            return Err(error);
+        }
+        seal.replace_dek(*next);
+        seal.set_generation(generation);
         let path = self.dirs[INDEXES as usize].io_path().join(JOURNAL);
         let file = open_existing(&path, true)?;
         self.revision = None;
@@ -834,6 +834,19 @@ impl Hybrid {
         Ok((timestamp as i64, note.source, note.reason))
     }
 
+    // 只遍历当前索引中仍保留的键。后续读取正文仍逐条通过 get_object 鉴权和校验。
+    pub(crate) fn object_keys<'a>(
+        &'a self,
+        prefix: &'a str,
+    ) -> io::Result<impl Iterator<Item = &'a str>> {
+        use std::ops::Bound::{Included, Unbounded};
+        self.user_gate()?;
+        Ok(self.index.objects
+            .range::<str, _>((Included(prefix), Unbounded))
+            .map(|(key, _)| key.as_str())
+            .take_while(move |key| key.starts_with(prefix)))
+    }
+
     pub fn get_object(&self, id: &Id) -> io::Result<Option<ObjectRecord>> {
         self.user_gate()?;
         let Some((_, loc)) = self.index.objects.get(id.as_str()) else {
@@ -1101,15 +1114,7 @@ impl Hybrid {
         if seal.as_ref().is_some_and(Seal::is_locked) {
             return Err(vault::locked_error());
         }
-        let data = user.child(std::ffi::OsStr::new("data"), true, true)?;
-        let dirs = [
-            data.child(std::ffi::OsStr::new(DIRS[0]), true, true)?,
-            data.child(std::ffi::OsStr::new(DIRS[1]), true, true)?,
-            data.child(std::ffi::OsStr::new(DIRS[2]), true, true)?,
-            data.child(std::ffi::OsStr::new(DIRS[3]), true, true)?,
-            data.child(std::ffi::OsStr::new(DIRS[4]), true, true)?,
-            data.child(std::ffi::OsStr::new(DIRS[5]), true, true)?,
-        ];
+        let dirs = data_dirs(user, true)?;
         let path = dirs[INDEXES as usize].io_path().join(JOURNAL);
         let (segment_bytes, recovery, index) = match open_existing(&path, true) {
             Ok(file) => recover(&dirs, file, requested, seal.as_ref(), Replay::Open)?,
@@ -1263,12 +1268,12 @@ impl Hybrid {
         if loc.offset < HEADER_LEN as u64 {
             return Err(invalid("record frame is outside the segment"));
         }
-        let header = self.read_exact(
-            category,
-            loc.segment,
-            loc.offset - HEADER_LEN as u64,
-            HEADER_LEN as u32,
-        )?;
+        // 在同一文件句柄上连续读取头和正文，避免重复打开，也避免混用两次打开的内容。
+        let path = segment_path(&self.dirs[category as usize], loc.segment);
+        let mut file = open_existing(&path, false)?;
+        file.seek(SeekFrom::Start(loc.offset - HEADER_LEN as u64))?;
+        let mut header = [0; HEADER_LEN];
+        file.read_exact(&mut header)?;
         if header.get(..4) != Some(format::FRAME_MAGIC) {
             return Err(invalid("record frame magic does not match"));
         }
@@ -1277,11 +1282,12 @@ impl Hybrid {
         if len != loc.len || crc != loc.crc {
             return Err(invalid("record frame does not match the index"));
         }
-        let payload = self.read_exact(category, loc.segment, loc.offset, loc.len)?;
+        let mut payload = vec![0; loc.len as usize];
+        file.read_exact(&mut payload)?;
         if crc32(&payload) != loc.crc {
             return Err(invalid("record checksum does not match"));
         }
-        self.reveal(category, loc.segment, loc.offset, &payload)
+        self.reveal(category, loc.segment, loc.offset, payload)
     }
 
     fn read_range(
@@ -1296,7 +1302,7 @@ impl Hybrid {
         if crc32(&payload) != crc {
             return Err(invalid("record checksum does not match"));
         }
-        self.reveal(category, segment, offset, &payload)
+        self.reveal(category, segment, offset, payload)
     }
 
     fn read_exact(&self, category: u8, segment: u32, offset: u64, len: u32) -> io::Result<Vec<u8>> {
@@ -1322,7 +1328,7 @@ impl Hybrid {
         category: u8,
         segment: u32,
         offset: u64,
-        stored: &[u8],
+        stored: Vec<u8>,
     ) -> io::Result<Vec<u8>> {
         // 维护写入可以在锁定期间解密，用来判断对象是否已经存在。
         vault::decode_record(
@@ -1351,107 +1357,16 @@ pub(crate) fn suspends(error: &io::Error) -> bool {
     )
 }
 
-fn rewrite_sealed(
-    dirs: &[Anchor; 6],
-    committed_lengths: &BTreeMap<(u8, u32), u64>,
-    user: &str,
-    workspace: &str,
-    previous: &[u8; 32],
-    next: &[u8; 32],
-) -> io::Result<()> {
-    let journal_path = dirs[INDEXES as usize].io_path().join(JOURNAL);
-    let bytes = fs::read(&journal_path)?;
-    if bytes.len() < HEADER_LEN || bytes.get(..4) != Some(JOURNAL_MAGIC) {
-        return Err(invalid("hybrid journal header is not supported"));
-    }
-    let (frames, end) = read_frames(&bytes, HEADER_LEN);
-    if end != bytes.len() {
-        return Err(invalid("journal tail is incomplete"));
-    }
-    let mut files: BTreeMap<(u8, u32), Vec<u8>> = BTreeMap::new();
-    let mut body = Vec::with_capacity(bytes.len());
-    body.extend_from_slice(&bytes[..HEADER_LEN]);
-    for (_, payload) in &frames {
-        let mut record = decode_commit(payload)?;
-        for ref_ in &mut record.refs {
-            let key = (ref_.category, ref_.segment);
-            // 只有经过已提交清理的分段长度才为零。其他文件缺失仍应报告错误。
-            if committed_lengths.get(&key) == Some(&0) {
-                continue;
-            }
-            if !files.contains_key(&key) {
-                files.insert(
-                    key,
-                    fs::read(segment_path(&dirs[ref_.category as usize], ref_.segment))?,
-                );
-            }
-            let file = files.get_mut(&key).expect("segment was loaded");
-            let start =
-                usize::try_from(ref_.offset).map_err(|_| invalid("record offset overflows"))?;
-            let stop = start
-                .checked_add(ref_.len as usize)
-                .ok_or_else(|| invalid("record offset overflows"))?;
-            if stop > file.len() {
-                return Err(invalid("record extends past the segment"));
-            }
-            let stored = file[start..stop].to_vec();
-            if crc32(&stored) != ref_.crc {
-                return Err(invalid("record checksum does not match"));
-            }
-            let plain = vault::unpack_with(
-                previous,
-                user,
-                workspace,
-                ref_.category,
-                ref_.segment,
-                ref_.offset,
-                &stored,
-            )?;
-            let sealed = vault::pack_with(
-                next,
-                user,
-                workspace,
-                ref_.category,
-                ref_.segment,
-                ref_.offset,
-                &plain,
-            )?;
-            if sealed.len() != stored.len() {
-                return Err(invalid("rotated record changed size"));
-            }
-            file[start..stop].copy_from_slice(&sealed);
-            if ref_.category != CAPTURES {
-                let crc_at = start
-                    .checked_sub(4)
-                    .ok_or_else(|| invalid("record frame is outside the segment"))?;
-                file[crc_at..start].copy_from_slice(&crc32(&sealed).to_le_bytes());
-            }
-            ref_.crc = crc32(&sealed);
-        }
-        body.extend_from_slice(&commit_frame(&encode_commit(&record)?)?);
-    }
-    let mut temps = Vec::new();
-    let publish = (|| {
-        for ((category, segment), data) in &files {
-            let path = segment_path(&dirs[*category as usize], *segment);
-            let temp = path.with_file_name(format!("s{segment:08}.wsg.rekey"));
-            write_private(&temp, data)?;
-            temps.push((temp, path));
-        }
-        let journal_temp = journal_path.with_file_name("journal.wsj.rekey");
-        write_private(&journal_temp, &body)?;
-        temps.push((journal_temp, journal_path));
-        for (temp, target) in &temps {
-            files::replace_file(temp, target)?;
-        }
-        Ok(())
-    })();
-    if publish.is_err() {
-        for (temp, _) in &temps {
-            let _ = fs::remove_file(temp);
-        }
-    }
-    publish
+fn data_dirs(user:&Anchor,create:bool)->io::Result<[Anchor;6]> {
+        let data = user.child(std::ffi::OsStr::new("data"), create, true)?;
+        Ok([
+            data.child(std::ffi::OsStr::new(DIRS[0]), create, true)?,
+            data.child(std::ffi::OsStr::new(DIRS[1]), create, true)?,
+            data.child(std::ffi::OsStr::new(DIRS[2]), create, true)?,
+            data.child(std::ffi::OsStr::new(DIRS[3]), create, true)?,
+            data.child(std::ffi::OsStr::new(DIRS[4]), create, true)?,
+            data.child(std::ffi::OsStr::new(DIRS[5]), create, true)?,
+        ])
 }
 
 fn write_private(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
@@ -1484,7 +1399,7 @@ pub(crate) fn journal_commit(user: &Anchor) -> io::Result<u64> {
     let (frames, _) = read_frames(&bytes, HEADER_LEN);
     let mut seq = 0u64;
     for (_, payload) in frames {
-        match decode_commit(&payload) {
+        match decode_commit(payload) {
             Ok(record) => seq = record.seq,
             Err(_) => break,
         }
@@ -1661,6 +1576,8 @@ fn replay_prefix(
     access: Replay,
 ) -> io::Result<Index> {
     let mut index = Index::default();
+    // 写锁内回放。每类仅保留当前分段的句柄，在重试、截断、轮换前全部释放。
+    let mut segments: [Option<ReplaySegment>; 6] = std::array::from_fn(|_| None);
     for record in commits {
         if record.seq != index.commit + 1 {
             return Err(invalid("commit sequence is not contiguous"));
@@ -1684,7 +1601,8 @@ fn replay_prefix(
                 return Err(invalid("record category is unknown"));
             }
             let dropped = drops.contains(&(ref_.category, ref_.segment));
-            match read_ref(&dirs[ref_.category as usize], ref_) {
+            let slot = ref_.category as usize;
+            match read_ref(&dirs[slot], &mut segments[slot], ref_) {
                 Ok(stored) => {
                     let water = record
                         .waters
@@ -1708,7 +1626,7 @@ fn replay_prefix(
                         ref_.category,
                         ref_.segment,
                         ref_.offset,
-                        &stored,
+                        stored,
                         matches!(access, Replay::Open),
                     )
                     .map_err(|e| io::Error::new(ErrorKind::PermissionDenied, e))?;
@@ -1732,49 +1650,64 @@ fn replay_prefix(
     Ok(index)
 }
 
-fn read_ref(dir: &Anchor, ref_: &RefRec) -> io::Result<Vec<u8>> {
-    check_segment_header(dir, ref_)?;
-    if ref_.category == CAPTURES {
-        let block = read_file_range(dir, ref_.segment, ref_.offset, ref_.len)?;
-        if crc32(&block) != ref_.crc {
-            return Err(invalid("record checksum does not match"));
-        }
-        return Ok(block);
-    }
-    if ref_.offset < HEADER_LEN as u64 {
-        return Err(invalid("record frame is outside the segment"));
-    }
-    let header = read_file_range(
-        dir,
-        ref_.segment,
-        ref_.offset - HEADER_LEN as u64,
-        HEADER_LEN as u32,
-    )?;
-    if header.get(..4) != Some(format::FRAME_MAGIC) {
-        return Err(invalid("record frame magic does not match"));
-    }
-    let payload = read_file_range(dir, ref_.segment, ref_.offset, ref_.len)?;
-    if crc32(&payload) != ref_.crc {
-        return Err(invalid("record checksum does not match"));
-    }
-    Ok(payload)
+struct ReplaySegment {
+    id: u32,
+    file: File,
+    len: u64,
 }
 
-fn check_segment_header(dir: &Anchor, ref_: &RefRec) -> io::Result<()> {
-    if ref_.category == CAPTURES {
-        let prefix = read_file_range(dir, ref_.segment, 0, capture_header_len() as u32)?;
-        let _ = pcap::link_type(&prefix)?;
-        return Ok(());
+impl ReplaySegment {
+    fn open(dir: &Anchor, record: &RefRec) -> io::Result<Self> {
+        let mut file = open_existing(&segment_path(dir, record.segment), false)?;
+        let len = file.metadata()?.len();
+        if record.category == CAPTURES {
+            let mut prefix = vec![0; capture_header_len()];
+            file.read_exact(&mut prefix)?;
+            pcap::link_type(&prefix)?;
+        } else {
+            let mut header = [0; HEADER_LEN];
+            file.read_exact(&mut header)?;
+            let id = u32::from_le_bytes(header[5..9].try_into().expect("4 bytes"));
+            if header.get(..4) != Some(format::SEGMENT_MAGIC)
+                || header[4] != record.category
+                || id != record.segment
+            {
+                return Err(invalid("segment header does not match"));
+            }
+        }
+        Ok(Self { id: record.segment, file, len })
     }
-    let header = read_file_range(dir, ref_.segment, 0, HEADER_LEN as u32)?;
-    if header.get(..4) != Some(format::SEGMENT_MAGIC) || header[4] != ref_.category {
-        return Err(invalid("segment header does not match"));
+}
+
+fn read_ref(
+    dir: &Anchor,
+    current: &mut Option<ReplaySegment>,
+    record: &RefRec,
+) -> io::Result<Vec<u8>> {
+    let segment = match current {
+        Some(segment) if segment.id == record.segment => segment,
+        _ => current.insert(ReplaySegment::open(dir, record)?),
+    };
+    if record.offset.saturating_add(u64::from(record.len)) > segment.len {
+        return Err(invalid("record extends past the segment"));
     }
-    let id = u32::from_le_bytes(header[5..9].try_into().expect("4 bytes"));
-    if id != ref_.segment {
-        return Err(invalid("segment header does not match"));
+    let file = &mut segment.file;
+    if record.category == CAPTURES {
+        file.seek(SeekFrom::Start(record.offset))?;
+    } else {
+        let start = record.offset.checked_sub(HEADER_LEN as u64)
+            .ok_or_else(|| invalid("record frame is outside the segment"))?;
+        file.seek(SeekFrom::Start(start))?;
+        let mut header = [0; HEADER_LEN];
+        file.read_exact(&mut header)?;
+        if header.get(..4) != Some(format::FRAME_MAGIC) {
+            return Err(invalid("record frame magic does not match"));
+        }
     }
-    Ok(())
+    // 调用方对每条记录校验提交长度、CRC 和分段边界，通过后才能解密和更新索引。
+    let mut payload = vec![0; record.len as usize];
+    file.read_exact(&mut payload)?;
+    Ok(payload)
 }
 
 fn read_file_range(dir: &Anchor, segment: u32, offset: u64, len: u32) -> io::Result<Vec<u8>> {

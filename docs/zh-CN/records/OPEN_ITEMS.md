@@ -19,7 +19,7 @@
 | [OI-005](#oi-005) | 未测试 | 042 |
 | [OI-006](#oi-006) | 已在分支 `pr/054-windows11-remediation` 关闭（`TShark`/`Editcap` 4.6.10） | 054 |
 | [OI-007](#oi-007) | 本机暂缓（不加载签名驱动 / 不修改系统 HVCI） | 008，Linux 交叉构建属于 050 |
-| [OI-008](#oi-008) | 已知限制 | 052 之后的存储计划，不是 051 |
+| [OI-008](#oi-008) | 061 分支已关闭 | [061](STATUS.md#pr-061) |
 | [OI-009](#oi-009) | 已在 Windows 11 Edge WebView2 158.0.4370.45 部分实测 | 016 |
 | [OI-010](#oi-010) | 部分已测试（Windows 11 `doctor` 与 `build` 通过） | 050 |
 | [OI-011](#oi-011) | 部分已测试（Windows 11 `doctor` 与 `build` 通过） | 050 |
@@ -54,7 +54,7 @@
 | [OI-042](#oi-042) | 已在 Windows Server 2022 关闭 | 客户端仍是 [OI-001](#oi-001)，计划 049 |
 | [OI-043](#oi-043) | 已在 Windows Server 2022 关闭（[ERR-021](modules/strata-services.md#err-021) 已解决，`main` 作业 `141358973597`） | Windows 10/11 归 [OI-001](#oi-001)，计划 049 |
 | [OI-044](#oi-044) | 已验证 Windows 11 空闲页面，交互编辑和执行待验收。 | 027, 042 |
-| [OI-045](#oi-045) | 已知限制 | 027 |
+| [OI-045](#oi-045) | Windows Server 通过，待 Windows 11 | [061](STATUS.md#pr-061) |
 | [OI-046](#oi-046) | 未测试 | 024，负载场景属于 048 |
 | [OI-047](#oi-047) | 部分落实（032 已交付 `strata.disk` 磁盘健康；服务/驱动/混合/GUI 整合仍开放） | 022、030、042 |
 | [OI-048](#oi-048) | 已知限制 | 无路线图行 |
@@ -81,6 +81,8 @@
 <a id="oi-001"></a>
 
 ## OI-001
+
+- [061](STATUS.md#pr-061) · 所有者仅有 Windows 11。Windows 10 x64 留待独立客户端或虚拟机，Server CI 无法替代客户端验收。
 
 - 关联需求: [REQ-29.03](../roadmap/REQUIREMENTS.md)
 - 来源 PR: 计划 004 以及 006 至 013。先前记录的 Windows 作业是 Windows Server 2022。计划 054 在 Windows 11 家庭中文版 x64（10.0.26200，内部版本 26200）执行了本机普通用户实测。
@@ -166,6 +168,8 @@
 
 ## OI-007
 
+- [061](STATUS.md#pr-061) · 061 复核 WDK 链接探针。探针不能提供正式驱动或实际加载和卸载结果。
+
 - [060](STATUS.md#pr-060) · Linux 固定 SDK/WDK 链接探针通过。唯一的 `DriverEntry` 属于链接探针。四个目录项仍拒绝缺失的映像。未取得已签名产品驱动、Secure Boot 或 HVCI 实测。
 
 - 关联需求: [AS-001](STATUS.md) 和计划 008 验收，后者要求 Windows 加载和卸载
@@ -183,10 +187,10 @@
 ## OI-008
 
 - 关联需求: [REQ-14.01](../roadmap/REQUIREMENTS.md)
-- 来源 PR: 计划 013。[Core 存储](../architecture/CORE-STORAGE.md) 写明，分段重写和保险库重新包装之间如果崩溃，新密文可能仍由旧包装保护。进程内重新包装失败时，Core 会尝试写回先前的密钥。这不是崩溃安全的轮换。
-- 当前状态: 已知限制
-- 未完成原因: 崩溃窗口已经描述，但没有关闭。它没有被验收。
-- 负责 PR: 计划 052 之后的存储计划。不是计划 051，也不是计划 014 的插件工作。
+- 来源 PR: 013，轮换中断。见[恢复设计](../architecture/CORE-STORAGE.md)
+- 当前状态: 061 分支已关闭
+- 复测证据: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` · `rotation_resumes_on_reopen_after_process_exit` 通过。覆盖准备、替换、清理前的中断及损坏暂存。
+- 负责 PR: [061](STATUS.md#pr-061)
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 在重写和重新包装之间注入故障，环境为 Linux 和 Windows Server 2022
 - 验收标准: 这次崩溃不会让新密文留在旧包装下，并且复测被记录
@@ -265,6 +269,8 @@
 <a id="oi-014"></a>
 
 ## OI-014
+
+- [061](STATUS.md#pr-061) · 已接入 SCM 回调。实际注册、运行账户和系统恢复仍待验证。无自动安装。
 
 - [060](STATUS.md#pr-060) · 已复核会话退出与 SCM 缺失映像测试。持久安装服务和重启恢复仍待授权主机验证。
 
@@ -717,7 +723,7 @@
 - 关联需求: [E2E-10](../roadmap/ACCEPTANCE.md#e2e-10)
 - 来源 PR: 计划 012 和 013
 - 当前状态: 未完成
-- 未完成原因: Core 加密测试在 Linux 和计划 013 的 Windows Server 2022 审查头上通过。该场景还需要监视期间的锁定和解锁、回滚、插件隔离和导入限制。[OI-003](#oi-003)、[OI-004](#oi-004)、[OI-005](#oi-005) 和 [OI-008](#oi-008) 仍开放。
+- 未完成原因: Core 加密测试在 Linux 和计划 013 的 Windows Server 2022 审查头上通过。该场景还需要监视期间的锁定和解锁、回滚、插件隔离和导入限制。[OI-003](#oi-003)、[OI-004](#oi-004)、[OI-005](#oi-005) 仍开放。[OI-008](#oi-008) 已在 061 通过。
 - 负责 PR: 042
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 监视期间锁定保险库的 Windows
@@ -894,11 +900,11 @@
 
 - 关联需求: [REQ-16.03](../roadmap/REQUIREMENTS.md) 和[计划 015 的隔离](../architecture/RUNTIMES.md)
 - 来源 PR: 计划 027
-- 当前状态: 已知限制
-- 未完成原因: Linux 上的用户脚本子进程使用 Landlock 和 `libwinstrata_shim.so`。Windows 的 AppContainer 和作业对象仍留在宿主的语言插件路径里，并且是私有实现。本计划不复制那段代码，也不新增公开宿主 API。在 Windows 上，脚本子进程启动时没有 AppContainer。
-- 负责 PR: 027
+- 当前状态: Windows Server 通过，待 Windows 11
+- 未完成原因: [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423494912) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48909902258/job/150423490479) · `c71a97c` 工作台验证通过。Windows 11 普通账户仍需复测脚本访问边界。界面另见 OI-044。
+- 负责 PR: [061](STATUS.md#pr-061)
 - 交接负责人: 仓库所有者 zemeng5208
-- 验证环境: Windows。所有者先批准共享隔离入口，或批准与计划 015 一致的脚本插件 AppContainer。
+- 验证环境: Windows Server 2022 工作台及 Windows 11 客户端。
 - 验收标准: 用户脚本不能读取已授予的解释器前缀和插件状态之外的路径，也不能写入预设目录。隔离无法安装时不启动子进程。
 - 关闭条件: 记录这次 Windows 隔离运行。Linux 的 Landlock 证据不能关闭它。把 Windows 路径标成已通过也不能关闭它。头 `a66da7b749ef5657d55f72cccd2d699783dd4a6f` 上的 Windows 插件测试也不能关闭它。
 
@@ -961,6 +967,8 @@
 <a id="oi-051"></a>
 
 ## OI-051
+
+- [061](STATUS.md#pr-061) · 启动快照及按现有预算评估不覆盖持续负载、稍后启动的插件和物理内存峰值。
 
 - 关联需求: [REQ-08.02](../roadmap/REQUIREMENTS.md) 和 PL-15
 - 来源 PR: 计划 026，`plugins/strata-budget`（网络计账于计划 031 更新，磁盘冷却/限额/告警于计划 032 `plugins/strata-disk` 更新）
@@ -1241,6 +1249,8 @@
 <a id="oi-065"></a>
 
 ## OI-065
+
+- [061](STATUS.md#pr-061) · #47 已合入主分支 ad4a14f，客户端、目录签名和平台矩阵继续待验。
 
 - 关联需求: PL-22 和 [REQ-07.03](../roadmap/REQUIREMENTS.md)。
 - 来源 PR: 058 后的计划 033 验收准备。

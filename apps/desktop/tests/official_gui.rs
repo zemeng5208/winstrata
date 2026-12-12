@@ -21,6 +21,47 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn bridge_rejects_incomplete_commands_and_reaps_slow_connections() {
+    use std::time::{Duration, Instant};
+
+    let root = scratch("incomplete");
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(root.join("prefs"), assets, root.join("state"), None).unwrap();
+    let cookie = cookie_value(&first_page(&bridge));
+    let body = r#"{"command":"set-theme","theme":"black-acrylic"}"#;
+    let mut stream = TcpStream::connect(bridge.address()).unwrap();
+    write!(stream, "POST /command HTTP/1.1\r\nCookie: winstrata_gui={cookie}\r\nContent-Length: {}\r\n\r\n{body}", body.len()+1).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(response.is_empty(), "{response}");
+    assert!(Preferences::load(&root.join("prefs")).unwrap().theme.is_none());
+
+    let mut clients = Vec::new();
+    for _ in 0..16 {
+        let mut client = TcpStream::connect(bridge.address()).unwrap();
+        client.write_all(b"GET /state HTTP/1.1\r\n").unwrap();
+        clients.push(client);
+    }
+    let mut excess = TcpStream::connect(bridge.address()).unwrap();
+    excess.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    let closed = |socket: &mut TcpStream| match socket.read(&mut [0u8; 1]) {
+        Ok(0) => true,
+        Err(e) => matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted),
+        _ => false,
+    };
+    assert!(closed(&mut excess));
+    let now = Instant::now();
+    drop(bridge);
+    assert!(now.elapsed() < Duration::from_secs(1));
+    for mut client in clients {
+        client.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        assert!(closed(&mut client));
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn preferences_round_trip_and_reject_corruption() {
     let directory = scratch("gui");
     let _ = std::fs::remove_dir_all(&directory);
@@ -232,6 +273,44 @@ fn gui_client_reads_status_without_taking_the_service() {
 }
 
 #[test]
+fn pending_launch_is_saved_once_if_the_first_session_exits_before_the_next_poll() {
+    let root = scratch("overlapping-windows");
+    let locator = root.join("state");
+    let storage = root.join("data");
+    std::fs::create_dir_all(&locator).unwrap();
+    std::fs::create_dir_all(&storage).unwrap();
+    let mut owner = winstrata_core::Core::open_at(&locator, None).unwrap();
+    owner.select_directory(&storage).unwrap();
+    let log = storage.join(owner.current_user()).join("logs/desktop-startup.log");
+    let start = || Bridge::start(root.join("prefs"), root.join("assets"), locator.clone(), None).unwrap();
+    let blocked = |bridge: &Bridge| {
+        let state = json_body(&http(bridge, "GET", "/state", None, true));
+        assert_eq!(state["run"], "not_observed");
+        assert_eq!(state["storage"], "unavailable: session_busy");
+        assert_eq!(state["startup"]["status"], "pending");
+        assert!(state["selectedRoot"].is_null());
+        state
+    };
+    let closed_first = start();
+    blocked(&closed_first);
+    drop(closed_first);
+    assert!(!log.exists(), "a busy workspace must not admit a second writer");
+
+    let next = start();
+    let first = blocked(&next);
+    assert_eq!(blocked(&next)["startup"], first["startup"]);
+    drop(owner);
+    drop(next);
+    let lines = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(lines.lines().count(), 1);
+    let saved: serde_json::Value = serde_json::from_str(&lines).unwrap();
+    let mut expected = first["startup"].clone();
+    expected.as_object_mut().unwrap().remove("status");
+    assert_eq!(saved, expected);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn desktop_exit_before_first_state_is_recorded_only_for_a_selected_workspace() {
     let root = scratch("closed-during-startup");
     let locator = root.join("state");
@@ -287,7 +366,14 @@ fn bridge_checks_setup_inputs_and_keeps_an_encrypted_workspace_stopped_on_restar
     assert!(!locator.join("WinStrata/logs").exists());
     assert!(initial["protection"].is_null());
     assert_eq!(initial["plugins"].as_array().unwrap().len(), OFFICIAL.len());
-    assert!(initial["plugins"].as_array().unwrap().iter().all(|p| p["availability"] == "not_observed"));
+    for plugin in initial["plugins"].as_array().unwrap() {
+        let fields = plugin.as_object().unwrap();
+        let expected = ["id", "name", "plan", "kind", "phase", "availability", "enabled", "grants", "pending", "pid"];
+        assert_eq!(fields.len(), expected.len(), "{plugin}");
+        assert!(expected.iter().all(|&key| fields.contains_key(key)), "{plugin}");
+        assert_eq!(plugin["availability"], "not_observed");
+        assert!(plugin["pid"].is_null());
+    }
     send(json!({"command":"choose-location","root":chosen}), "HTTP/1.1 200");
     let saved = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(saved["startup"]["status"], "saved");
@@ -385,7 +471,7 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
         &bridge,
         "POST",
         "/command",
-        Some(r#"{"command":"opt-in","ids":["strata.trace"]}"#),
+        Some(r#"{"command":"opt-in","ids":["strata.trace","strata.health"]}"#),
         true,
     );
     assert!(opted.contains("200"), "{opted}");
@@ -470,6 +556,9 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
     let running = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(running["run"], "live", "{running}");
     assert_eq!(running["paused"], false, "{running}");
+    // 勾选仅代表意愿。未获启用授权的健康插件在实时模式也不能被网页启动。
+    let health = json_body(&http(&bridge, "POST", "/command", Some(r#"{"command":"health-query"}"#), true));
+    assert_eq!(health["enabled"], false, "{health}");
     let collectors = running["collectors"].as_str().unwrap();
     assert!(collectors == "unsupported" || collectors == "ready", "{running}");
     let paused = http(&bridge, "POST", "/command", Some(r#"{"command":"pause"}"#), true);
@@ -477,7 +566,11 @@ fn bridge_onboarding_keeps_scope_pause_history_and_loss_distinct() {
     let held = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(held["paused"], true, "{held}");
     assert!(held["markers"].as_array().unwrap().iter().any(|marker| {
-        marker["activity"] == "pause" && marker["reason"] == "paused" && marker["releaseDrivers"] == false
+        marker.as_object().is_some_and(|fields| fields.len() == 4)
+            && marker["sequence"].is_u64()
+            && marker["activity"] == "pause"
+            && marker["reason"] == "paused"
+            && marker["releaseDrivers"] == false
     }), "{held}");
     let resumed = http(&bridge, "POST", "/command", Some(r#"{"command":"resume"}"#), true);
     assert!(resumed.contains("200"), "{resumed}");
@@ -694,7 +787,11 @@ fn http(bridge: &Bridge, method: &str, path: &str, body: Option<&str>, cookie: b
     );
     stream.write_all(request.as_bytes()).unwrap();
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    stream.read_to_string(&mut response).unwrap_or_else(|error| {
+        let command = serde_json::from_str::<serde_json::Value>(body).ok();
+        let verb = command.as_ref().and_then(|v| v["command"].as_str()).unwrap_or("");
+        panic!("{method} {path} {verb} failed: {error}");
+    });
     response
 }
 
@@ -806,6 +903,17 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     );
     assert!(set_tray.contains("200"), "{set_tray}");
 
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir()).unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let existing = profiles();
+    let log = storage.join(&user).join("logs/desktop-startup.log");
+    assert!(!log.exists());
     let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
     let token = bridge.token().to_owned();
     let action = bridge.action();
@@ -824,6 +932,21 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
         last_window_snapshot().0,
         "WebView2 controller did not attach within 10s"
     );
+    // 不代替 WebView 发状态请求。真实页面完成认证和首次读状态后才会写启动记录。
+    let added = profiles().difference(&existing).cloned().collect::<Vec<_>>();
+    assert_eq!(added.len(), 1, "the window must have a dedicated profile");
+    let ready = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let sample = loop {
+        if let Ok(line) = std::fs::read_to_string(&log)
+            && let Ok(row) = serde_json::from_str::<serde_json::Value>(&line)
+        {
+            break row;
+        }
+        assert!(std::time::Instant::now() < ready, "WebView2 did not load the official state");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert!(sample["elapsedUs"].is_u64() && sample["rssKiB"].as_u64().is_some_and(|v| v > 0));
+    let _ = writeln!(std::io::stderr(), "WebView2 launch counters {sample}");
     assert!(resize_current_window(480, 700));
     assert!(close_current_window());
     let hide_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -860,7 +983,9 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     assert!(set_exit.contains("200"), "{set_exit}");
     assert!(close_current_window());
     thread.join().unwrap();
+    assert!(!added[0].try_exists().unwrap(), "WebView2 profile still present after exit");
     drop(bridge);
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -1046,6 +1171,19 @@ fn new_plugin_queries_stay_idle_before_location() {
         assert!(response.contains("200"), "{command}: {response}");
         let parsed = json_body(&response);
         assert_eq!(parsed["enabled"], false, "{command}: {parsed}");
+    }
+
+    for (command, capability, payload) in [
+        ("net-query", "net.discover", r#"{"action":"start"}"#),
+        ("net-query", "net.policy", r#"{"mode":"tagged_only"}"#),
+        ("disk-query", "disk.observe", r#"{"persist":true}"#),
+        ("budget-query", "budget.regulate", "rss=1"),
+    ] {
+        let body = serde_json::json!({
+            "command": command, "capability": capability, "payload": payload,
+        });
+        let response = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(response.starts_with("HTTP/1.1 400"), "{response}");
     }
 
     assert!(

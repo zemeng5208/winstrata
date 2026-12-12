@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use winstrata_core::{Core, StorageState};
+use winstrata_core::{Core, DiskPolicy, PluginHost, RunState, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
@@ -34,14 +34,57 @@ struct Shared {
     close_pending: bool,
     token: String,
     core: Option<Core>,
+    monitor: Option<Box<PluginHost>>,
     drivers: String,
     startup: Startup,
 }
 
 impl Shared {
-    fn record_startup(&mut self) {
-        self.startup.observe(self.core.as_mut());
+    fn check_monitor(&mut self) {
+        if self.monitor.is_some() && !self.core.as_mut().is_some_and(can_monitor) {
+            self.monitor = None;
+        }
     }
+
+    fn record_startup(&mut self, server: Option<u32>) {
+        self.startup.observe(self.core.as_mut(), server);
+    }
+}
+
+fn can_monitor(core: &mut Core) -> bool {
+    core.run_state() == RunState::Live
+        && !core.paused()
+        && matches!(core.storage_state(), StorageState::Ready)
+        && core.protection().is_ok_and(|p| !p.locked)
+}
+
+// 页面只能在明确进入实时模式时恢复宿主已启用且用户选择的内置插件。
+// 查询不启动进程，不修改授权、留存策略或采集范围。
+fn start_monitor(core: &mut Core) -> Option<Box<PluginHost>> {
+    if !can_monitor(core) {
+        return None;
+    }
+    let record = core.onboarding().ok()?;
+    let selected = ["strata.disk", "strata.net", "strata.health", "strata.budget"]
+        .into_iter()
+        .filter(|id| record.opted_in.iter().any(|item| item == id))
+        .filter(|id| *id != "strata.net" || !record.scope.interfaces.is_empty())
+        .collect::<Vec<_>>();
+    if selected.is_empty() || record.scope.roots.is_empty() {
+        return None;
+    }
+    let mut host = core.open_plugins(&observe::runtime_binary()?).ok()?;
+    host.set_collection_scope(record.scope).ok()?;
+    let mut started = false;
+    for id in selected {
+        if let Ok(report) = host.report(id)
+            && report.kind == "builtin" && report.enabled && report.pending.is_empty()
+            && host.start(id).is_ok()
+        {
+            started = true;
+        }
+    }
+    started.then(|| Box::new(host))
 }
 
 pub struct Bridge {
@@ -102,6 +145,7 @@ impl Bridge {
             close_pending: false,
             token: token.clone(),
             core: None,
+            monitor: None,
             drivers: drivers.to_owned(),
             startup,
         }));
@@ -167,6 +211,9 @@ fn accept_loop(
     action: Arc<AtomicU8>,
     appearance: Arc<AtomicU8>,
 ) {
+    // 浏览器只需少量并发连接。弱引用让完成的套接字立刻关闭，退出时仍能打断未完成的请求。
+    const MAX_CLIENTS: usize = 16;
+    let mut workers: Vec<(JoinHandle<()>, std::sync::Weak<TcpStream>)> = Vec::new();
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -174,16 +221,34 @@ fn accept_loop(
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
+                // 已关闭连接的线程可能尚在执行平台退出回调，不再占用连接名额。
+                workers.retain(|(worker, socket)| socket.strong_count() != 0 && !worker.is_finished());
+                if workers.len() >= MAX_CLIENTS {
+                    continue;
+                }
                 let shared = Arc::clone(&shared);
                 let action = Arc::clone(&action);
                 let appearance = Arc::clone(&appearance);
-                thread::spawn(move || {
-                    let _ = handle(stream, &shared, &action, &appearance);
-                });
+                let socket = Arc::new(stream);
+                let weak = Arc::downgrade(&socket);
+                let stopping = Arc::clone(&stop);
+                if let Ok(worker) = thread::Builder::new().spawn(move || {
+                    let _ = handle(&socket, &shared, &action, &appearance, &stopping);
+                }) {
+                    workers.push((worker, weak));
+                }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
+    }
+    for (_, socket) in &workers {
+        if let Some(socket) = socket.upgrade() {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
+    }
+    for (worker, _) in workers {
+        let _ = worker.join();
     }
     if stop.load(Ordering::Acquire) && let Ok(mut guard) = shared.lock() {
         let Shared { startup, core, locator, .. } = &mut *guard;
@@ -192,46 +257,70 @@ fn accept_loop(
 }
 
 fn handle(
-    mut stream: TcpStream,
+    stream: &TcpStream,
     shared: &Mutex<Shared>,
     action: &AtomicU8,
     appearance: &AtomicU8,
+    stop: &AtomicBool,
 ) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let read_chunk = |bytes: &mut [u8]| {
+        let mut socket = stream;
+        loop {
+            if stop.load(Ordering::Acquire) {
+                return Ok(0);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::Error::from(ErrorKind::TimedOut));
+            }
+            // Windows 上 shutdown 未必能立即打断另一个线程中已阻塞的读取。
+            socket.set_read_timeout(Some(left.min(Duration::from_millis(100))))?;
+            match socket.read(bytes) {
+                Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+                result => return result,
+            }
+        }
+    };
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 1024];
     let header_end;
     loop {
-        let read = stream.read(&mut chunk)?;
+        let read = read_chunk(&mut chunk)?;
         if read == 0 {
             return Ok(());
         }
         buffer.extend_from_slice(&chunk[..read]);
         if buffer.len() > 16 * 1024 {
-            return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
         }
         if let Some(end) = buffer.windows(4).position(|mark| mark == b"\r\n\r\n") {
             header_end = end;
             break;
         }
     }
-    let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+    let head = String::from_utf8_lossy(&buffer[..header_end]);
     let mut lines = head.lines();
     let request = lines.next().unwrap_or("");
     let mut parts = request.split(' ');
     let method = parts.next().unwrap_or("");
     let target = parts.next().unwrap_or("/");
-    let length = content_length(&head);
+    let Some(length) = content_length(&head) else {
+        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+    };
+    if length > 16 * 1024 {
+        return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+    }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
-        let read = stream.read(&mut chunk)?;
+        let read = read_chunk(&mut chunk)?;
         if read == 0 {
-            break;
+            return Ok(());
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
-            return write_status(&mut stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
         }
     }
     body.truncate(length);
@@ -240,43 +329,40 @@ fn handle(
         shared.lock().ok().is_some_and(|guard| guard.token == value)
     });
     if path == "/" && method == "GET" {
-        let presented = query_token(query);
         let expected = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-        if presented.as_deref() != Some(expected.token.as_str()) {
-            return write_status(&mut stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
-        }
+        let Some(token) = query_token(query).filter(|t| *t == expected.token) else {
+            return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
+        };
         let file = expected.assets.join("index.html");
         drop(expected);
         let page = std::fs::read(&file).unwrap_or_else(|_| b"missing official gui".to_vec());
-        let token = shared.lock().map_err(|_| io::Error::other("preference lock"))?.token.clone();
-        return write_page(&mut stream, &page, &token);
+        return write_page(stream, &page, token);
     }
     if !cookie_ok && path != "/close-request" {
-        return write_status(&mut stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
+        return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
     }
     match (method, path) {
-        ("GET", "/state") => state_response(&mut stream, shared),
-        ("GET", "/close-request") => close_request(&mut stream, shared),
-        ("POST", "/command") => command_response(&mut stream, shared, action, appearance, &body),
-        ("GET", "/shell.js") => file_response(&mut stream, shared, "shell.js", "text/javascript; charset=utf-8"),
-        ("GET", "/layout.css") => file_response(&mut stream, shared, "layout.css", "text/css; charset=utf-8"),
-        ("GET", "/glass.css") => file_response(&mut stream, shared, "glass.css", "text/css; charset=utf-8"),
-        ("GET", "/shell.css") => file_response(&mut stream, shared, "shell.css", "text/css; charset=utf-8"),
-        ("GET", "/moments.css") => file_response(&mut stream, shared, "moments.css", "text/css; charset=utf-8"),
-        ("GET", "/NOTICES.txt") => file_response(&mut stream, shared, "NOTICES.txt", "text/plain; charset=utf-8"),
-        _ => write_status(&mut stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
+        ("GET", "/state") => state_response(stream, shared),
+        ("GET", "/close-request") => close_request(stream, shared),
+        ("POST", "/command") => command_response(stream, shared, action, appearance, &body),
+        ("GET", "/shell.js") => file_response(stream, shared, "shell.js", "text/javascript; charset=utf-8"),
+        ("GET", "/layout.css") => file_response(stream, shared, "layout.css", "text/css; charset=utf-8"),
+        ("GET", "/glass.css") => file_response(stream, shared, "glass.css", "text/css; charset=utf-8"),
+        ("GET", "/shell.css") => file_response(stream, shared, "shell.css", "text/css; charset=utf-8"),
+        ("GET", "/moments.css") => file_response(stream, shared, "moments.css", "text/css; charset=utf-8"),
+        ("GET", "/NOTICES.txt") => file_response(stream, shared, "NOTICES.txt", "text/plain; charset=utf-8"),
+        _ => write_status(stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
     }
 }
 
-fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
+fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-    let locator = guard.locator.clone();
-    let drivers = guard.drivers.clone();
-    let endpoint = guard.endpoint.take();
-    let mut body = session::view(&mut guard.core, &locator, endpoint.as_ref(), &drivers);
-    guard.endpoint = endpoint;
-    guard.record_startup();
-    if let Some(object) = body.as_object_mut() {
+    let mut server = None;
+    guard.check_monitor();
+    let Shared { core, locator, drivers, endpoint, monitor, .. } = &mut *guard;
+    let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_deref());
+    guard.record_startup(server);
+    if let Some(object) = body.fields.as_object_mut() {
         object.insert("startup".into(), guard.startup.view());
         let onboarding_language = object
             .get("onboarding")
@@ -298,11 +384,12 @@ fn state_response(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<
         object.insert("nativeChrome".into(), json!(cfg!(windows)));
     }
     drop(guard);
-    let bytes = serde_json::to_vec(&body).map_err(|error| io::Error::other(error.to_string()))?;
+    let mut bytes = Vec::with_capacity(8192);
+    serde_json::to_writer(&mut bytes, &body).map_err(io::Error::other)?;
     write_status(stream, 200, "application/json", &bytes)
 }
 
-fn close_request(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
+fn close_request(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     match guard.preferences.close {
         Some(ClosePreference::Tray) => {
@@ -319,7 +406,7 @@ fn close_request(stream: &mut TcpStream, shared: &Mutex<Shared>) -> io::Result<(
 }
 
 fn command_response(
-    stream: &mut TcpStream,
+    stream: &TcpStream,
     shared: &Mutex<Shared>,
     action: &AtomicU8,
     appearance: &AtomicU8,
@@ -340,6 +427,7 @@ fn command_response(
         return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
     }
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
     match name {
         "set-theme" => {
             let Some(theme) = command.get("theme").cloned().and_then(|value| serde_json::from_value(value).ok()) else {
@@ -415,6 +503,7 @@ fn command_response(
             }
         }
         "choose-location" => {
+            guard.monitor = None;
             let chosen_language = if command.get("skipLanguage").and_then(Value::as_bool) == Some(true)
             {
                 None
@@ -439,7 +528,7 @@ fn command_response(
                 }
                 Err(error) => return error_status(stream, &error),
             }
-            guard.record_startup();
+            guard.record_startup(None);
             if let Some(language) = chosen_language {
                 guard.preferences.language = Some(language);
                 if let Err(error) = guard.preferences.save(&guard.directory) {
@@ -465,6 +554,7 @@ fn command_response(
             guard.preferences.dashboard = None;
         }
         "vault-lock" => {
+            guard.monitor = None;
             let locator = guard.locator.clone();
             let core = match session::ensure(&mut guard.core, &locator) {
                 Ok(core) => core,
@@ -497,6 +587,9 @@ fn command_response(
         "skip-onboarding" | "opt-in" | "set-rescue" | "set-scope"
         | "confirm-retention" | "set-boot" | "enable-encryption" | "set-mcp" | "build-baseline"
         | "pause" | "resume" | "start-live" | "enter-history" | "stop" => {
+            if matches!(name, "pause" | "stop" | "enter-history" | "set-scope" | "opt-in" | "enable-encryption") {
+                guard.monitor = None;
+            }
             let locator = guard.locator.clone();
             let follow = {
                 let core = match session::ensure(&mut guard.core, &locator) {
@@ -506,7 +599,11 @@ fn command_response(
                 session::apply(core, &command)
             };
             match follow {
-                Ok(FollowUp::None) => {}
+                Ok(FollowUp::None) => {
+                    if matches!(name, "start-live" | "resume") {
+                        guard.monitor = guard.core.as_mut().and_then(start_monitor);
+                    }
+                }
                 Ok(FollowUp::ReleaseDrivers) => {
                     let endpoint = guard.endpoint.take();
                     guard.drivers = match endpoint.as_ref() {
@@ -589,80 +686,35 @@ fn command_response(
                 .map_err(|error| io::Error::other(error.to_string()))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "disk-query" => {
-            let capability = command
-                .get("capability")
-                .and_then(Value::as_str)
-                .unwrap_or("disk.observe");
-            if !matches!(
-                capability,
-                "disk.observe" | "disk.smart" | "disk.io" | "disk.budget"
-            ) {
+        "disk-query" | "net-query" | "health-query" | "budget-query" => {
+            // 绝不透传网页自定义参数。用固定的只读请求或现有限额评估。
+            if let Some(value) = command.get("payload")
+                && !matches!(value.as_str(), Some("") | Some("{}"))
+            {
                 return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
             }
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
+            let capability = command.get("capability").and_then(Value::as_str);
+            let monitor = guard.monitor.as_deref_mut();
+            let body = match name {
+                "disk-query" => {
+                    let op = capability.unwrap_or("disk.observe");
+                    if !matches!(op, "disk.observe" | "disk.smart" | "disk.io" | "disk.budget") {
+                        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+                    }
+                    plugin_json_query(monitor, "strata.disk", op)?
+                }
+                "net-query" => {
+                    let op = capability.unwrap_or("net.observe");
+                    if !matches!(op, "net.observe" | "net.topology" | "net.policy" | "net.discover") {
+                        return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
+                    }
+                    plugin_json_query(monitor, "strata.net", op)?
+                }
+                "health-query" => plugin_kv_query(monitor, "strata.health", "health.observe")?,
+                _ => plugin_kv_query(monitor, "strata.budget", "budget.regulate")?,
             };
-            let body = plugin_json_query(core, "strata.disk", capability, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "net-query" => {
-            let capability = command
-                .get("capability")
-                .and_then(Value::as_str)
-                .unwrap_or("net.observe");
-            if !matches!(
-                capability,
-                "net.observe" | "net.topology" | "net.policy" | "net.discover"
-            ) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("{}");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_json_query(core, "strata.net", capability, payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "health-query" => {
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_kv_query(core, "strata.health", "health.observe", "")?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
-            return write_status(stream, 200, "application/json", &bytes);
-        }
-        "budget-query" => {
-            let payload = command.get("payload").and_then(Value::as_str).unwrap_or("");
-            if payload.len() > 1024 || payload.chars().any(char::is_control) {
-                return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
-            }
-            let locator = guard.locator.clone();
-            let core = match session::ensure(&mut guard.core, &locator) {
-                Ok(core) => core,
-                Err(error) => return error_status(stream, &error),
-            };
-            let body = plugin_kv_query(core, "strata.budget", "budget.regulate", payload)?;
-            let bytes = serde_json::to_vec(&body)
-                .map_err(|error| io::Error::other(error.to_string()))?;
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
         _ => return write_status(stream, 404, "application/json", b"{\"error\":\"not_found\"}"),
@@ -764,34 +816,36 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
     Ok(body)
 }
 
-fn call_running_plugin(
-    core: &mut Core,
-    plugin_id: &str,
-    capability: &str,
-    payload: &str,
-) -> Option<Result<String, &'static str>> {
-    if !matches!(core.storage_state(), StorageState::Ready) {
-        return None;
-    }
-    let runtime = observe::runtime_binary()?;
-    let mut host = core.open_plugins(&runtime).ok()?;
-    let report = host.report(plugin_id).ok()?;
-    if report.phase != "running" && report.phase != "paused" {
-        return None;
-    }
-    Some(host.call(plugin_id, capability, payload).map_err(|e| e.code()))
+fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {
+    let host = monitor?;
+    (host.report(plugin_id).ok()?.phase == "running").then_some(host)
 }
 
 fn plugin_json_query(
-    core: &mut Core,
+    monitor: Option<&mut PluginHost>,
     plugin_id: &str,
     capability: &str,
-    payload: &str,
 ) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "status": "idle"});
-    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
-        return Ok(idle);
+    let Some(host) = running_host(monitor, plugin_id) else {
+        return Ok(json!({"enabled": false, "status": "idle"}));
     };
+    if capability == "net.policy" {
+        let (mode, cap, retained, staged, discarded) = host.net_ledger_stats();
+        let policy = match mode {
+            DiskPolicy::MemoryOnly => "memory_only",
+            DiskPolicy::TaggedOnly => "tagged_only",
+        };
+        return Ok(json!({"enabled": true, "ok": true, "policy": policy, "cap_bytes": cap,
+                         "retained_bytes": retained, "staged": staged, "discarded": discarded}));
+    }
+    // topology 在没有快照时会自行采集，先让宿主注入用户选定的接口。
+    if capability == "net.topology"
+        && let Err(error) = host.call(plugin_id, "net.observe", "{}")
+    {
+        return Ok(json!({"enabled": true, "ok": false, "code": error.code()}));
+    }
+    let payload = if capability == "net.discover" { r#"{"action":"status"}"# } else { "{}" };
+    let called = host.call(plugin_id, capability, payload).map_err(|e| e.code());
     let detail = match called {
         Ok(detail) => detail,
         Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),
@@ -805,15 +859,14 @@ fn plugin_json_query(
 }
 
 fn plugin_kv_query(
-    core: &mut Core,
+    monitor: Option<&mut PluginHost>,
     plugin_id: &str,
     capability: &str,
-    payload: &str,
 ) -> io::Result<Value> {
-    let idle = json!({"enabled": false, "status": "idle"});
-    let Some(called) = call_running_plugin(core, plugin_id, capability, payload) else {
-        return Ok(idle);
+    let Some(host) = running_host(monitor, plugin_id) else {
+        return Ok(json!({"enabled": false, "status": "idle"}));
     };
+    let called = host.call(plugin_id, capability, "").map_err(|e| e.code());
     let detail = match called {
         Ok(detail) => detail,
         Err(code) => return Ok(json!({"enabled": true, "ok": false, "code": code})),
@@ -858,7 +911,7 @@ fn script_workbench(core: &mut Core, payload: &str) -> io::Result<Value> {
     Ok(serde_json::from_str(&detail).unwrap_or(idle))
 }
 
-fn error_status(stream: &mut TcpStream, error: &std::io::Error) -> io::Result<()> {
+fn error_status(stream: &TcpStream, error: &std::io::Error) -> io::Result<()> {
     let body = serde_json::to_vec(&json!({"error": error.to_string()}))
         .unwrap_or_else(|_| b"{\"error\":\"invalid_record\"}".to_vec());
     let status = if error.kind() == ErrorKind::NotFound { 404 } else { 400 };
@@ -873,7 +926,7 @@ fn close_action(close: ClosePreference) -> u8 {
     }
 }
 
-fn file_response(stream: &mut TcpStream, shared: &Mutex<Shared>, name: &str, content_type: &str) -> io::Result<()> {
+fn file_response(mut stream: &TcpStream, shared: &Mutex<Shared>, name: &str, content_type: &str) -> io::Result<()> {
     let guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     let path = guard.assets.join(name);
     drop(guard);
@@ -881,13 +934,13 @@ fn file_response(stream: &mut TcpStream, shared: &Mutex<Shared>, name: &str, con
     let file = std::fs::File::open(path)?;
     let length = file.metadata()?.len();
     write_header(stream, 200, content_type, length)?;
-    if io::copy(&mut file.take(length), stream)? != length {
+    if io::copy(&mut file.take(length), &mut stream)? != length {
         return Err(io::Error::new(ErrorKind::UnexpectedEof, "asset changed during read"));
     }
     Ok(())
 }
 
-fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()> {
+fn write_page(mut stream: &TcpStream, page: &[u8], token: &str) -> io::Result<()> {
     let header = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nSet-Cookie: winstrata_gui={token}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n",
         page.len()
@@ -897,12 +950,12 @@ fn write_page(stream: &mut TcpStream, page: &[u8], token: &str) -> io::Result<()
     Ok(())
 }
 
-fn write_status(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
+fn write_status(mut stream: &TcpStream, status: u16, content_type: &str, body: &[u8]) -> io::Result<()> {
     write_header(stream, status, content_type, body.len() as u64)?;
     stream.write_all(body)
 }
 
-fn write_header(stream: &mut TcpStream, status: u16, content_type: &str, length: u64) -> io::Result<()> {
+fn write_header(mut stream: &TcpStream, status: u16, content_type: &str, length: u64) -> io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -918,44 +971,48 @@ fn write_header(stream: &mut TcpStream, status: u16, content_type: &str, length:
     stream.write_all(header.as_bytes())
 }
 
-fn content_length(head: &str) -> usize {
-    head.lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            if name.eq_ignore_ascii_case("content-length") {
-                value.trim().parse().ok()
-            } else {
-                None
+fn content_length(head: &str) -> Option<usize> {
+    let mut length = None;
+    for line in head.lines().skip(1) {
+        let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("content-length") {
+            if length.is_some() {
+                return None;
             }
-        })
-        .unwrap_or(0)
+            length = Some(value.trim().parse().ok()?);
+        }
+    }
+    Some(length.unwrap_or(0))
 }
 
-fn cookie_token(head: &str) -> Option<String> {
+fn cookie_token(head: &str) -> Option<&str> {
     let cookie = head.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
-        name.eq_ignore_ascii_case("cookie").then(|| value.trim().to_owned())
+        name.eq_ignore_ascii_case("cookie").then(|| value.trim())
     })?;
     for part in cookie.split(';') {
         let (name, value) = part.trim().split_once('=')?;
         if name == "winstrata_gui" {
-            return Some(value.to_owned());
+            return Some(value);
         }
     }
     None
 }
 
-fn query_token(query: &str) -> Option<String> {
+fn query_token(query: &str) -> Option<&str> {
     for part in query.split('&') {
         let (name, value) = part.split_once('=')?;
         if name == "token" && !value.is_empty() {
-            return Some(value.to_owned());
+            return Some(value);
         }
     }
     None
 }
 
-fn random_token() -> io::Result<String> {
+pub(crate) fn random_token() -> io::Result<String> {
     let mut bytes = [0u8; 16];
     #[cfg(unix)]
     {

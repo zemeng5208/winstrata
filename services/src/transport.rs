@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use winstrata_kernel::DriverHost;
 
@@ -83,8 +83,13 @@ impl Endpoint {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn connect(endpoint: &Endpoint) -> io::Result<Connection> {
-    platform::connect(&endpoint.address)
+    connect_for(endpoint, false)
+}
+
+pub(crate) fn connect_for(endpoint: &Endpoint, gui: bool) -> io::Result<Connection> {
+    platform::connect(&endpoint.address, gui)
 }
 
 pub(crate) fn serve<H>(
@@ -102,4 +107,57 @@ pub(crate) fn next_name(prefix: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(1);
     let number = COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("{prefix}-{}-{number}", std::process::id())
+}
+
+// 一个帧共用同一截止时间。分片到达不能延长等待，退出时也不再接受新请求。
+struct FrameIo<'a> {
+    stream: &'a mut Connection,
+    stop: &'a AtomicBool,
+    deadline: Instant,
+}
+
+impl<'a> FrameIo<'a> {
+    fn new(stream: &'a mut Connection, stop: &'a AtomicBool) -> Self {
+        Self {
+            stream,
+            stop,
+            deadline: Instant::now() + IO_TIMEOUT,
+        }
+    }
+}
+
+fn wait_ms(stop: Option<&AtomicBool>, deadline: Instant) -> io::Result<u32> {
+    if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
+        return Err(io::ErrorKind::ConnectionAborted.into());
+    }
+    let left = deadline
+        .checked_duration_since(Instant::now())
+        .ok_or(io::ErrorKind::TimedOut)?;
+    let interval = if stop.is_some() {
+        left.min(Duration::from_millis(100))
+    } else {
+        left
+    };
+    Ok(interval.as_millis().max(1) as u32)
+}
+
+fn conversation<H: DriverHost>(
+    mut stream: Connection,
+    session: &mut Session<H>,
+    peer: &str,
+    stop: &AtomicBool,
+) {
+    use crate::protocol::{read_frame, write_frame};
+    while !stop.load(Ordering::Acquire) {
+        let Ok(input) = read_frame(&mut FrameIo::new(&mut stream, stop)) else {
+            return;
+        };
+        if stop.load(Ordering::Acquire) {
+            return;
+        }
+        let output = crate::session::dispatch(session, peer, &input);
+        if write_frame(&mut FrameIo::new(&mut stream, stop), &output).is_err() {
+            return;
+        }
+    }
 }

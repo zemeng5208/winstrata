@@ -10,7 +10,25 @@ use serde_json::{Value, json};
 use winstrata_core::{CollectionScope, Core, Onboarding};
 use winstrata_service::{CoreClient, Driver, Endpoint, GuiClient};
 
-use crate::observe::describe;
+use crate::observe::{PluginView, describe};
+
+// 将列表直接序列化进最终响应。避免每次刷新构建并再复制每条记录的 JSON 树。
+#[derive(serde::Serialize)]
+pub(crate) struct View {
+    #[serde(flatten)]
+    pub(crate) fields: Value,
+    plugins: Vec<PluginView>,
+    markers: Vec<Marker>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Marker {
+    sequence: u64,
+    activity: String,
+    reason: String,
+    release_drivers: bool,
+}
 
 pub enum FollowUp {
     None,
@@ -29,12 +47,17 @@ pub fn view(
     locator: &Path,
     endpoint: Option<&Endpoint>,
     drivers: &str,
-) -> Value {
+    server: &mut Option<u32>,
+    monitor: Option<&winstrata_core::PluginHost>,
+) -> View {
     let core = match ensure(slot, locator) {
         Ok(core) => core,
+        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+            return unavailable("session_busy", endpoint, drivers);
+        }
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
     };
-    let observed = describe(core, endpoint);
+    let observed = describe(core, endpoint, server, monitor);
     let onboarding = match core.onboarding() {
         Ok(record) => record,
         Err(error) => return unavailable(&error.to_string(), endpoint, drivers),
@@ -44,13 +67,11 @@ pub fn view(
         Ok(markers) => (
             markers
                 .into_iter()
-                .map(|marker| {
-                    json!({
-                        "sequence": marker.sequence,
-                        "activity": marker.activity,
-                        "reason": marker.reason,
-                        "releaseDrivers": marker.release_drivers,
-                    })
+                .map(|marker| Marker {
+                    sequence: marker.sequence,
+                    activity: marker.activity,
+                    reason: marker.reason,
+                    release_drivers: marker.release_drivers,
                 })
                 .collect::<Vec<_>>(),
             Value::Null,
@@ -77,7 +98,7 @@ pub fn view(
     } else {
         None
     };
-    json!({
+    let fields = json!({
         "user": observed.user,
         "storage": observed.storage,
         "selectedRoot": selected_root,
@@ -85,27 +106,15 @@ pub fn view(
         "storageSummary": storage_summary,
         "run": observed.run,
         "service": observed.service,
-        "plugins": observed.plugins.iter().map(|plugin| json!({
-            "id": plugin.id,
-            "name": plugin.name,
-            "plan": plugin.plan,
-            "kind": plugin.kind,
-            "phase": plugin.phase,
-            "availability": plugin.availability,
-            "enabled": plugin.enabled,
-            "grants": plugin.grants,
-            "pending": plugin.pending,
-            "pid": plugin.pid,
-        })).collect::<Vec<_>>(),
         "privilege": observed.privilege,
         "paused": core.paused(),
         "collectors": core.collector_note(),
         "drivers": drivers,
         "onboarding": onboarding_json(&onboarding),
-        "markers": markers,
         "markersNote": markers_note,
         "settings": settings_json(settings.as_ref()),
-    })
+    });
+    View { fields, plugins: observed.plugins, markers }
 }
 
 pub fn apply(core: &mut Core, command: &Value) -> io::Result<FollowUp> {
@@ -231,8 +240,8 @@ pub fn release_subscribed(endpoint: &Endpoint) -> String {
     "released".into()
 }
 
-fn unavailable(detail: &str, endpoint: Option<&Endpoint>, drivers: &str) -> Value {
-    json!({
+fn unavailable(detail: &str, endpoint: Option<&Endpoint>, drivers: &str) -> View {
+    let fields = json!({
         "user": "",
         "storage": format!("unavailable: {detail}"),
         "selectedRoot": Value::Null,
@@ -240,16 +249,15 @@ fn unavailable(detail: &str, endpoint: Option<&Endpoint>, drivers: &str) -> Valu
         "storageSummary": Value::Null,
         "run": "not_observed",
         "service": endpoint.map(|_| "not_observed").unwrap_or("not_configured"),
-        "plugins": [],
         "privilege": "not_observed",
         "paused": false,
         "collectors": "",
         "drivers": drivers,
         "onboarding": onboarding_json(&Onboarding::default()),
-        "markers": [],
         "markersNote": Value::Null,
         "settings": settings_json(None),
-    })
+    });
+    View { fields, plugins: Vec::new(), markers: Vec::new() }
 }
 
 fn onboarding_json(record: &Onboarding) -> Value {

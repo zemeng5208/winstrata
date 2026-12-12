@@ -157,30 +157,52 @@ pub(crate) fn image_text(value: &str) -> Option<String> {
     if image.is_empty() { None } else { Some(image) }
 }
 
-pub(crate) fn limit_modules(
-    mut modules: BTreeMap<String, u64>,
-    preferred: Option<&str>,
-) -> (Vec<ModuleRow>, bool) {
-    let truncated = modules.len() > MAX_MODULES;
-    let mut kept = Vec::new();
-    if let Some(preferred) = preferred {
-        let key = modules
-            .keys()
-            .find(|name| module_names_match(name, preferred))
-            .cloned();
-        if let Some(key) = key
-            && let Some(base) = modules.remove(&key)
+// 只保留排序靠前的条目，主映像即使排在末尾也须优先保留。
+struct Modules<'a> {
+    preferred: Option<&'a str>,
+    rows: BTreeMap<String, u64>,
+    truncated: bool,
+}
+
+impl<'a> Modules<'a> {
+    fn new(preferred: Option<&'a str>) -> Self {
+        Self {
+            preferred,
+            rows: BTreeMap::new(),
+            truncated: false,
+        }
+    }
+
+    fn insert(&mut self, name: String, base: u64) {
+        self.rows
+            .entry(name)
+            .and_modify(|old| *old = (*old).min(base))
+            .or_insert(base);
+        if self.rows.len() <= MAX_MODULES {
+            return;
+        }
+        self.truncated = true;
+        let (name, base) = self.rows.pop_last().expect("full module set");
+        if self.preferred.is_some_and(|p| module_names_match(&name, p))
+            && !self
+                .rows
+                .keys()
+                .any(|other| module_names_match(other, &name))
         {
-            kept.push(ModuleRow { name: key, base });
+            self.rows.pop_last();
+            self.rows.insert(name, base);
         }
     }
-    for (name, base) in modules {
-        if kept.len() == MAX_MODULES {
-            break;
-        }
-        kept.push(ModuleRow { name, base });
+
+    fn finish(self) -> (Vec<ModuleRow>, bool) {
+        (
+            self.rows
+                .into_iter()
+                .map(|(name, base)| ModuleRow { name, base })
+                .collect(),
+            self.truncated,
+        )
     }
-    (kept, truncated)
 }
 
 fn module_names_match(left: &str, right: &str) -> bool {
@@ -228,6 +250,24 @@ fn finish_services(services: &mut Vec<ServiceRow>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn module_scan_bounds_live_storage_and_keeps_the_lowest_image_base() {
+        let mut modules = Modules::new(Some("z-main"));
+        for i in (0..4096).rev() {
+            modules.insert(format!("lib-{i:04}"), i);
+            if i % 256 == 0 {
+                modules.insert("z-main".into(), i + 10);
+            }
+            assert!(modules.rows.len() <= MAX_MODULES);
+        }
+        let (rows, truncated) = modules.finish();
+        assert!(truncated);
+        assert_eq!(rows.len(), MAX_MODULES);
+        assert_eq!(rows[MAX_MODULES - 2].name, "lib-0062");
+        assert_eq!(rows.last().unwrap().base, 10);
+        assert_eq!(rows.last().unwrap().name, "z-main");
+    }
 
     #[test]
     fn process_compaction_reuses_storage_and_keeps_the_first_known_start() {

@@ -111,3 +111,115 @@ With a previously selected workspace, closing the desktop before the first authe
 On orderly shutdown the bridge now samples once if no request has done so. Core reuses the selected location without supplying a default. An interrupted startup has `closedBeforeStateUs` and null `elapsedUs` so it cannot be counted as a completed startup. A forced termination before sampling cannot run this cleanup.
 
 Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with one entry. It now finds two distinct records and no log or location selection on an unconfigured profile.
+
+<a id="err-071"></a>
+
+## ERR-071
+
+- Error ID: ERR-071
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux / Windows
+- Reproduction method: Keep multiple HTTP requests incomplete and close the desktop.
+- Evidence: The old accept loop detached a thread per socket. A valid JSON prefix could execute after early EOF.
+- Root cause: No worker limit, join or complete-body check.
+- Impact: Resource growth, late actions and partial preference updates.
+- Fix plan: Bound workers at 16, require complete requests, close sockets and join before recording exit.
+- Retest result: The regression rejects a truncated theme change and an excess client. All 16 sockets close in under one second.
+- Current state: Fixed and checked locally
+
+<a id="err-072"></a>
+
+## ERR-072
+
+- Error ID: ERR-072
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux Chromium
+- Reproduction method: Select a previously enabled plugin, start live mode and request its status.
+- Evidence: Every query created a fresh host whose live process map was empty.
+- Root cause: The desktop discarded the owner of the process between requests.
+- Impact: Counters were always idle.
+- Fix plan: Share a session host for approved disk, network, health and budget plugins. Restrict query inputs and release on lifecycle changes.
+- Retest result: Real plugin PIDs remained stable on refresh and disappeared on pause, history and stop. Discovery stayed off with zero scans. Opt-in alone and custom mutation payloads remained blocked.
+- Current state: Fixed and checked locally
+
+<a id="err-075"></a>
+
+## ERR-075
+
+- Error ID: ERR-075
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150419093957](https://github.com/zemeng5208/winstrata/actions/runs/48908963922/job/150419093957)
+- Reproduction method: Run the real onboarding and saturated socket shutdown tests.
+- Evidence: 92363af returned WSAECONNRESET during the walkthrough. Closing the bridge waited for the two-second read timeout.
+- Root cause: The acceptor counted thread termination instead of socket lifetime, and shutting down a duplicate socket did not reliably interrupt a blocked read.
+- Impact: Commands could lose their reply and slow connections delayed exit.
+- Fix plan: Use the original socket throughout, track socket ownership, check stop every 100 ms within the two-second total deadline, and identify failing commands without logging arguments.
+- Retest result: All 19 Linux GUI tests passed in three consecutive runs. Windows all-target desktop check passed.
+- Current state: Corrected, native results on PR
+
+<a id="err-078"></a>
+
+## ERR-078
+
+- Error ID: ERR-078
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [run](https://github.com/zemeng5208/winstrata/actions/runs/48909902258)
+- Reproduction method: Run the native WebView2 lifecycle test at `c71a97c`.
+- Evidence: Job 150422301366 exceeded the 10 s controller limit. Job 150423490479 passed at the identical revision.
+- Root cause: Unknown. The retry did not reproduce the timeout. See the separate lifetime finding ERR-079.
+- Impact: Windows CI stopped before the remaining tests.
+- Fix plan: Keep the limit. Report loader, profile and COM failures without session details.
+- Retest result: The same-revision retry passed all 293 Windows tests. Monitor subsequent native runs.
+- Current state: Passed on retry, cause unknown
+
+<a id="err-079"></a>
+
+## ERR-079
+
+- Error ID: ERR-079
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows x64 · `apps/desktop/src/host.rs`
+- Reproduction method: Follow both COM callback registrations through success and synchronous failure, then inspect the idle timer.
+- Evidence: Both initial callback references began at one and remained owned after submission. The timer cloned two strings every 200 ms.
+- Root cause: Missing caller releases and an unpaired successful COM initialization. Only quit needs the two strings.
+- Impact: Callback allocations survived window close. Idle windows made avoidable allocations.
+- Fix plan: Balance registration and apartment lifetimes, cache the verified loader, skip string copies until quit and reject late callbacks.
+- Retest result: Windows MSVC cross-check passed with the reference count regression. Native lifecycle and callback tests run on #50.
+- Current state: Corrected, native results on PR
+
+<a id="err-085"></a>
+
+## ERR-085
+
+- Error ID: ERR-085
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows x64 · `apps/desktop/src/host.rs`
+- Reproduction method: Follow a normal WebView2 window launch through tray restore and full exit.
+- Evidence: At `849c46e` the loader creates `winstrata-official-gui-<pid>` under the temporary directory. Controller and COM teardown have no corresponding directory cleanup.
+- Root cause: The profile had no owner beyond the WebView initialization call. A later process could reuse a PID-based directory.
+- Impact: WebView cache and session data could accumulate across ordinary starts. The historical disk cost was not measured.
+- Fix plan: Use an independent random name and an exclusive create. On full exit release COM first and verify the original directory handle against its current volume and file ID before each bounded cleanup attempt. Leave unexplained replacements and prior profiles alone.
+- Retest result: MSVC x64 all-target checks passed. The native identity test swaps two current temporary directories. The window test requires a real first state, one startup record and removal on exit. Forced termination and persistent file locks can still leave a directory.
+- Current state: Corrected, native results on PR
+
+<a id="err-086"></a>
+
+## ERR-086
+
+- Error ID: ERR-086
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Linux x86_64 · Debian 13 · `5914428`
+- Reproduction method: Start a second window while the first holds the workspace. Read status in both, then close the first and close the second before its next refresh.
+- Evidence: Seven real launches produced six lines. The focused integration test failed with a missing log. The blocked window showed a generic directory error.
+- Root cause: The shutdown path returned whenever a sample existed. An in-memory sample can still be pending if another session held the exclusive Core lock.
+- Impact: One launch was missing despite the workspace being available by shutdown. The generic message suggested checking permissions.
+- Fix plan: Retry acquiring the normal exclusive session once on orderly close for a pending sample, preserving its original counters. Never bypass an active lock or retry ambiguous writes. Use the existing localized alert with a busy-workspace message.
+- Retest result: Seven starts produced seven matching lines including a handoff without polling. A separate test closes the blocked window first and verifies it writes nothing. Chromium reproduced the busy alert in both languages, then recovered the original directory and recorded both launches after handoff.
+- Current state: Corrected, native results on PR
