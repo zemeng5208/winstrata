@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../vendor/shadcn-admin/src/components/ui/card'
-import { formatBytes, implemented, pluginChecked, runningPhase } from './api'
+import { formatBytes, implemented, normalizeDashboard, pluginChecked, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
 import { usePluginQuery } from './telemetry-page'
@@ -32,6 +32,10 @@ type DiskVolume = {
 const PULSE_QUERY = { command: 'pulse-query' }
 const DISK_QUERY = { command: 'disk-query', capability: 'disk.observe' }
 const NET_QUERY = { command: 'net-query', capability: 'net.observe' }
+
+// Persist live sparkline series across SPA route switches so returning to Overview keeps trend continuity
+let persistedCpuHistory: number[] = []
+let persistedNetHistory: number[] = []
 
 function measuredNumber(readings: Reading[], id: string): number | null {
   const found = readings.find((r) => r?.id === id)
@@ -86,6 +90,15 @@ export function MemoryBlockMatrix({ pct }: { pct: number | null }) {
   )
 }
 
+function movingAverage(points: number[], windowSize = 4): number[] {
+  return points.map((_, idx) => {
+    const start = Math.max(0, idx - windowSize + 1)
+    let sum = 0
+    for (let i = start; i <= idx; i += 1) sum += points[i]
+    return Number((sum / (idx - start + 1)).toFixed(2))
+  })
+}
+
 export function SparkAreaSvg({
   points,
   secondaryPoints,
@@ -93,6 +106,8 @@ export function SparkAreaSvg({
   secondaryColor = '#8b5cf6',
   gradId,
   height = 46,
+  minSpan = 6,
+  live = false,
 }: {
   points: number[]
   secondaryPoints?: number[]
@@ -100,37 +115,58 @@ export function SparkAreaSvg({
   secondaryColor?: string
   gradId: string
   height?: number
+  minSpan?: number
+  live?: boolean
 }) {
-  const safe = points.length >= 2 ? points : [4, 4]
+  const safe = points.length >= 2 ? points : points.length === 1 ? [points[0], points[0]] : [0, 0]
+  const secSafe =
+    secondaryPoints && secondaryPoints.length >= 2
+      ? secondaryPoints
+      : secondaryPoints && secondaryPoints.length === 1
+        ? [secondaryPoints[0], secondaryPoints[0]]
+        : null
+  const allValues = secSafe ? [...safe, ...secSafe] : safe
+  const rawMin = Math.min(...allValues)
+  const rawMax = Math.max(...allValues)
+  const span = Math.max(rawMax - rawMin, minSpan)
+  const domainMin = Math.max(0, rawMin - span * 0.22)
+  const domainMax = domainMin + span * 1.44
+
   const w = 260
   const h = height
+  const padTop = 6
+  const padBottom = 5
+  const usableH = Math.max(8, h - padTop - padBottom)
   const buildCoords = (arr: number[]) => {
     const step = w / Math.max(1, arr.length - 1)
     return arr.map((v, idx) => {
-      const clamped = Math.max(0, Math.min(100, v))
+      const ratio = Math.max(0, Math.min(1, (v - domainMin) / Math.max(0.001, domainMax - domainMin)))
       const x = Number((idx * step).toFixed(1))
-      const y = Number((h - 4 - (clamped / 100) * (h - 10)).toFixed(1))
+      const y = Number((h - padBottom - ratio * usableH).toFixed(1))
       return [x, y] as const
     })
   }
   const coords = buildCoords(safe)
   const line = coords.map(([x, y]) => `${x},${y}`).join(' ')
   const area = `0,${h} ${line} ${w},${h}`
-  const secLine =
-    secondaryPoints && secondaryPoints.length >= 2
-      ? buildCoords(secondaryPoints).map(([x, y]) => `${x},${y}`).join(' ')
-      : null
+  const last = coords[coords.length - 1]
+  const secLine = secSafe
+    ? buildCoords(secSafe)
+        .map(([x, y]) => `${x},${y}`)
+        .join(' ')
+    : null
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className='w-full block' style={{ height }}>
       <defs>
         <linearGradient id={gradId} x1='0' y1='0' x2='0' y2='1'>
-          <stop offset='0%' stopColor={color} stopOpacity='0.34' />
-          <stop offset='100%' stopColor={color} stopOpacity='0.02' />
+          <stop offset='0%' stopColor={color} stopOpacity='0.36' />
+          <stop offset='100%' stopColor={color} stopOpacity='0.03' />
         </linearGradient>
       </defs>
+      <line x1='0' y1={h * 0.35} x2={w} y2={h * 0.35} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
+      <line x1='0' y1={h * 0.7} x2={w} y2={h * 0.7} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
       <polygon points={area} fill={`url(#${gradId})`} />
-      <polyline points={line} fill='none' stroke={color} strokeWidth='2' strokeLinejoin='round' strokeLinecap='round' />
       {secLine ? (
         <polyline
           points={secLine}
@@ -142,6 +178,13 @@ export function SparkAreaSvg({
           strokeLinecap='round'
           opacity='0.82'
         />
+      ) : null}
+      <polyline points={line} fill='none' stroke={color} strokeWidth='2.1' strokeLinejoin='round' strokeLinecap='round' />
+      {live && last ? (
+        <>
+          <circle cx={last[0]} cy={last[1]} r='5.5' fill={color} opacity='0.24' />
+          <circle cx={last[0]} cy={last[1]} r='2.8' fill={color} stroke='#ffffff' strokeWidth='1.1' />
+        </>
       ) : null}
     </svg>
   )
@@ -198,8 +241,9 @@ export function PowerBlocksBar({
             style={
               on
                 ? {
-                    background: `hsl(${hue} 88% 50%)`,
-                    boxShadow: `0 0 8px hsla(${hue}, 88%, 50%, 0.4)`,
+                    background: `linear-gradient(135deg, hsl(${hue} 92% 42%), hsl(${Math.min(228, hue + 12)} 92% 52%))`,
+                    border: '1px solid rgb(255 255 255 / 0.62)',
+                    boxShadow: `0 2px 8px hsla(${hue}, 92%, 44%, 0.45)`,
                   }
                 : undefined
             }
@@ -241,25 +285,48 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
     return raw !== null ? raw / 1000 : null
   })()
 
-  const cpuHistoryRef = useRef<number[]>([])
-  const [cpuHistory, setCpuHistory] = useState<number[]>([])
+  const cpuHistoryRef = useRef<number[]>(persistedCpuHistory)
+  const [cpuHistory, setCpuHistory] = useState<number[]>(persistedCpuHistory)
   useEffect(() => {
     if (cpuPct === null) return
     const next = [...cpuHistoryRef.current, cpuPct].slice(-24)
     cpuHistoryRef.current = next
+    persistedCpuHistory = next
     setCpuHistory(next)
   }, [cpuPct, pulse.result])
 
-  const netHistoryRef = useRef<number[]>([])
-  const [netHistory, setNetHistory] = useState<number[]>([])
+  const netHistoryRef = useRef<number[]>(persistedNetHistory)
+  const [netHistory, setNetHistory] = useState<number[]>(persistedNetHistory)
   const netFlows = typeof net.result?.flows === 'number' ? net.result.flows : null
   useEffect(() => {
     if (netFlows === null) return
-    const scaled = Math.min(95, Math.max(8, netFlows * 4))
-    const next = [...netHistoryRef.current, scaled].slice(-20)
+    const next = [...netHistoryRef.current, netFlows].slice(-24)
     netHistoryRef.current = next
+    persistedNetHistory = next
     setNetHistory(next)
   }, [netFlows, net.result])
+
+  const netQueryRef = useRef(net.query)
+  netQueryRef.current = net.query
+  const dashboardRefreshMs = normalizeDashboard(state.dashboard).refreshMs
+  useEffect(() => {
+    if (!net.running || state.run !== 'live' || state.paused || state.protection?.locked) return
+    const interval = Math.max(2000, dashboardRefreshMs || 2000)
+    const id = window.setInterval(() => {
+      if (!document.hidden) netQueryRef.current(NET_QUERY)
+    }, interval)
+    return () => window.clearInterval(id)
+  }, [net.running, state.run, state.paused, state.protection?.locked, dashboardRefreshMs])
+
+  const cpuAvgHistory = useMemo(() => (cpuHistory.length >= 2 ? movingAverage(cpuHistory, 4) : undefined), [cpuHistory])
+  const netAvgHistory = useMemo(() => (netHistory.length >= 2 ? movingAverage(netHistory, 4) : undefined), [netHistory])
+  const friendlyService = !state.service
+    ? copy.serviceDown
+    : state.service.startsWith('unavailable')
+      ? zh
+        ? '用户态运行（未安装提权服务）'
+        : 'User-mode host (privileged service not installed)'
+      : state.service
 
   const volumes = Array.isArray(disk.result?.volumes) ? (disk.result.volumes as DiskVolume[]) : []
   const topVolumes = volumes.slice(0, 2)
@@ -298,10 +365,14 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
           </div>
 
           <SparkAreaSvg
-            points={cpuHistory.length >= 2 ? cpuHistory : [6, 6]}
+            points={cpuHistory}
+            secondaryPoints={cpuAvgHistory}
             color='#0ea5e9'
+            secondaryColor='#6366f1'
             gradId='ws-cpu-area'
             height={48}
+            minSpan={8}
+            live={pulse.running && cpuHistory.length > 0}
           />
 
           <div className='ws-anim-bar'>
@@ -343,7 +414,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
               <span className='ws-mono text-[10.5px]' style={{ color: '#2563eb' }}>{userShort}</span>
             </div>
             <span className='text-muted-foreground text-[10px] truncate'>
-              {zh ? `服务: ${state.service || copy.serviceDown}` : `Service: ${state.service || copy.serviceDown}`}
+              {zh ? `服务: ${friendlyService}` : `Service: ${friendlyService}`}
             </span>
           </div>
 
@@ -619,7 +690,9 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                     ? copy.vaultLocked
                     : copy.vaultUnlocked
                   : copy.vaultUnencrypted}
-              {` · ${zh ? '启用 StrataDisk 查看实时盘符与 I/O' : 'Enable StrataDisk for live volumes'}`}
+              {disk.running
+                ? ` · ${zh ? 'StrataDisk 实时监测中 · 卷容量已同步' : 'StrataDisk live · volumes synced'}`
+                : ` · ${zh ? '启用 StrataDisk 查看实时盘符与 I/O' : 'Enable StrataDisk for live volumes'}`}
             </span>
           </div>
 
@@ -672,12 +745,14 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
           </div>
 
           <SparkAreaSvg
-            points={netHistory.length >= 2 ? netHistory : [10, 10]}
-            secondaryPoints={netHistory.length >= 2 ? netHistory.map((v) => Math.max(4, Math.round(v * 0.45))) : [4, 4]}
+            points={netHistory}
+            secondaryPoints={netAvgHistory}
             color='#ec4899'
             secondaryColor='#8b5cf6'
             gradId='ws-net-area'
             height={38}
+            minSpan={6}
+            live={net.running && netHistory.length > 0}
           />
 
           <div className='ws-sub-pills'>
@@ -902,39 +977,46 @@ export function AnalyticsPage() {
   }, [state.storageSummary, zh])
 
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{zh ? '综合统计分析仪表盘' : 'Analytics Dashboard'}</h1>
-        <p className='text-sm text-muted-foreground'>
-          {zh
-            ? '基于当前宿主真实状态、25 插件运行矩阵、启动资源实测与存储占用汇总。'
-            : 'Aggregated from live host state, 25-plugin matrix, startup telemetry, and storage usage.'}
-        </p>
+    <section className='flex flex-col gap-3'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={cardKind}>
+        <div className='min-w-0'>
+          <h1 className='text-lg font-bold tracking-tight'>{zh ? '综合统计分析仪表盘' : 'Analytics Dashboard'}</h1>
+          <p className='text-xs text-muted-foreground mt-0.5'>
+            {zh
+              ? '基于当前宿主真实状态、25 插件运行矩阵、启动资源实测、监控作用域与存储占用汇总。'
+              : 'Aggregated from live host state, 25-plugin matrix, startup telemetry, scope, and storage usage.'}
+          </p>
+        </div>
+        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+          <span className='ws-badge-green'>{zh ? `${stats.running} 运行中` : `${stats.running} Running`}</span>
+          <span className='ws-badge-blue'>{zh ? `${stats.ready} 已实现` : `${stats.ready} Ready`}</span>
+        </div>
       </div>
 
       <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
         {[
-          [zh ? '已实现插件' : 'Implemented', `${stats.ready} / ${stats.total}`],
-          [zh ? '运行中监控' : 'Running Monitors', String(stats.running)],
-          [zh ? '监控根目录' : 'Monitored Roots', String(state.settings.monitoredRoots.length)],
-          [zh ? '模式缺口记录' : 'Gap Markers', String(state.markers.length)],
-        ].map(([label, val]) => (
-          <Card key={label} className='glass ws-card-glass py-4 gap-1' data-kind={cardKind}>
-            <CardHeader>
-              <CardDescription>{label}</CardDescription>
+          [zh ? '已实现插件' : 'Implemented', `${stats.ready} / ${stats.total}`, zh ? '内置官方目录' : 'Official catalog'],
+          [zh ? '运行中监控' : 'Running Monitors', String(stats.running), zh ? `已勾选 ${stats.opted} 项` : `${stats.opted} opted in`],
+          [zh ? '监控根目录' : 'Monitored Roots', String(state.settings.monitoredRoots.length), state.selectedRoot ?? '—'],
+          [zh ? '宿主进程树 RSS' : 'Host Tree RSS', state.startup?.treeRssKiB != null ? formatBytes(state.startup.treeRssKiB * 1024) : '—', zh ? `缺口 ${state.markers.length} 条` : `${state.markers.length} markers`],
+        ].map(([label, val, sub]) => (
+          <Card key={label} className='glass ws-card-glass py-3.5 gap-1' data-kind={cardKind}>
+            <CardHeader className='pb-0'>
+              <CardDescription className='text-xs'>{label}</CardDescription>
               <CardTitle className='ws-num text-2xl'>{val}</CardTitle>
+              <div className='text-[11px] text-muted-foreground truncate'>{sub}</div>
             </CardHeader>
           </Card>
         ))}
       </div>
 
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-        <Card className='glass ws-card-glass' data-kind={cardKind}>
-          <CardHeader>
-            <CardTitle>{zh ? '官方 25 插件状态分布' : 'Official 25-Plugin Breakdown'}</CardTitle>
-            <CardDescription>{zh ? '已实现 / 运行中 / 已勾选 / 规划中' : 'Implemented / Running / Opted-in / Planned'}</CardDescription>
+      <div className='ws-grid-2col'>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader className='pb-0'>
+            <CardTitle className='text-base'>{zh ? '官方 25 插件状态分布' : 'Official 25-Plugin Breakdown'}</CardTitle>
+            <CardDescription className='text-xs'>{zh ? '已实现 / 运行中 / 已勾选 / 规划中' : 'Implemented / Running / Opted-in / Planned'}</CardDescription>
           </CardHeader>
-          <CardContent className='h-56'>
+          <CardContent className='h-52'>
             <ResponsiveContainer width='100%' height='100%'>
               <BarChart data={stats.chart} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
@@ -947,25 +1029,92 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card className='glass ws-card-glass' data-kind={cardKind}>
-          <CardHeader>
-            <CardTitle>{zh ? '存储占用与启动开销实测' : 'Storage & Startup Overhead'}</CardTitle>
-            <CardDescription>
+        <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
+          <CardHeader className='pb-0'>
+            <CardTitle className='text-base'>{zh ? '存储占用与启动开销实测' : 'Storage & Startup Overhead'}</CardTitle>
+            <CardDescription className='text-xs'>
               {zh
                 ? `启动延迟: ${state.startup?.elapsedUs != null ? `${(state.startup.elapsedUs / 1000).toFixed(1)} ms` : '—'} · 宿主峰值 RSS: ${state.startup?.peakRssKiB != null ? formatBytes(state.startup.peakRssKiB * 1024) : '—'}`
                 : `Startup: ${state.startup?.elapsedUs != null ? `${(state.startup.elapsedUs / 1000).toFixed(1)} ms` : '—'} · Peak RSS: ${state.startup?.peakRssKiB != null ? formatBytes(state.startup.peakRssKiB * 1024) : '—'}`}
             </CardDescription>
           </CardHeader>
-          <CardContent className='h-56'>
+          <CardContent className='h-52'>
             <ResponsiveContainer width='100%' height='100%'>
               <BarChart data={storageChart} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                 <XAxis dataKey='name' tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <ChartTooltip />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatBytes(Number(v))} />
+                <ChartTooltip formatter={(v) => formatBytes(Number(v))} />
                 <Bar dataKey='bytes' fill='#10b981' radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Detailed Real Runtime & Scope Matrix (fills lower viewport with rich real diagnostics) */}
+      <div className='ws-grid-2col'>
+        <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
+          <CardHeader className='pb-0'>
+            <CardTitle className='text-base'>{zh ? '运行中与就绪插件实时清单' : 'Active & Ready Plugin Inventory'}</CardTitle>
+            <CardDescription className='text-xs'>{zh ? '逐项展示实时进程 PID、运行阶段与已授能力' : 'Live PIDs, execution phase, and granted capabilities'}</CardDescription>
+          </CardHeader>
+          <CardContent className='flex flex-col gap-1.5 max-h-64 overflow-y-auto'>
+            {state.plugins.filter(implemented).map((p) => (
+              <div key={p.id} className='ws-sub-pill p-2 flex-row items-center justify-between gap-2'>
+                <div className='min-w-0'>
+                  <div className='font-semibold text-xs truncate'>{p.name} <span className='ws-mono text-[10px] text-muted-foreground'>({p.id})</span></div>
+                  <div className='text-[10px] text-muted-foreground truncate'>
+                    {p.grants.length > 0 ? p.grants.join(', ') : zh ? '按需只读 · 未运行' : 'Opt-in · idle'}
+                  </div>
+                </div>
+                <div className='flex items-center gap-1.5 shrink-0'>
+                  {p.pid != null ? <span className='ws-mono text-[10px] text-muted-foreground'>PID {p.pid}</span> : null}
+                  <span className={p.phase === 'running' ? 'ws-badge-green' : 'ws-badge-blue'}>{p.phase}</span>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
+          <CardHeader className='pb-0'>
+            <CardTitle className='text-base'>{zh ? '当前生效监控作用域与启动 I/O 画像' : 'Active Monitoring Scope & Startup I/O'}</CardTitle>
+            <CardDescription className='text-xs'>{zh ? '所有采集均严格限制在以下用户显式授权范围之内' : 'All collection is strictly bounded to these user-approved scopes'}</CardDescription>
+          </CardHeader>
+          <CardContent className='flex flex-col gap-2 text-xs'>
+            <div className='grid grid-cols-2 gap-2'>
+              <div className='ws-mem-pill'>
+                <span>{zh ? '宿主启动读取' : 'Host Read'}</span>
+                <strong style={{ color: '#2563eb' }}>{formatBytes(state.startup?.readBytes)}</strong>
+              </div>
+              <div className='ws-mem-pill'>
+                <span>{zh ? '宿主启动写入' : 'Host Write'}</span>
+                <strong style={{ color: '#10b981' }}>{formatBytes(state.startup?.writeBytes)}</strong>
+              </div>
+              <div className='ws-mem-pill'>
+                <span>{zh ? '进程树总读取' : 'Tree Read'}</span>
+                <strong>{formatBytes(state.startup?.treeReadBytes)}</strong>
+              </div>
+              <div className='ws-mem-pill'>
+                <span>{zh ? '进程树总写入' : 'Tree Write'}</span>
+                <strong>{formatBytes(state.startup?.treeWriteBytes)}</strong>
+              </div>
+            </div>
+            <div className='ws-sub-pill p-2'>
+              <span className='text-[10px] text-muted-foreground'>{zh ? '授权监控目录' : 'Monitored Roots'}</span>
+              <strong className='ws-mono text-[11px] break-all'>{state.onboarding.scope.roots.join(', ') || '—'}</strong>
+            </div>
+            <div className='ws-sub-pill p-2'>
+              <span className='text-[10px] text-muted-foreground'>{zh ? '授权监控网卡' : 'Scoped NICs'}</span>
+              <strong className='ws-mono text-[11px] break-all'>{state.onboarding.scope.interfaces.join(', ') || '—'}</strong>
+            </div>
+            <div className='ws-sub-pill p-2'>
+              <span className='text-[10px] text-muted-foreground'>{zh ? '监控进程 / 软件 / 扩展名' : 'Processes / Software / Extensions'}</span>
+              <strong className='ws-mono text-[11px] break-all'>
+                {[...state.onboarding.scope.processes, ...state.onboarding.scope.software, ...state.onboarding.scope.fileTypes].join(' · ') || '—'}
+              </strong>
+            </div>
           </CardContent>
         </Card>
       </div>

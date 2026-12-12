@@ -528,9 +528,9 @@ html[data-theme='liquid-glass'] .ws-nav-btn.active {
 }
 
 .ws-h-center {
-  flex: 1;
-  min-width: 140px;
-  max-width: 360px;
+  flex: 1 1 140px;
+  min-width: 110px;
+  max-width: 300px;
 }
 .ws-cmd-trigger {
   width: 100%;
@@ -845,6 +845,22 @@ html[data-theme='black-acrylic'] .ws-badge-blue {
 }
 html[data-theme='black-acrylic'] .ws-badge-green {
   color: #34d399;
+}
+
+.ws-badge-red {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #dc2626;
+  background: rgb(239 68 68 / 0.14);
+  border: 1px solid rgb(239 68 68 / 0.28);
+  white-space: nowrap;
+}
+html[data-theme='black-acrylic'] .ws-badge-red {
+  color: #f87171;
 }
 
 /* 200-Square Dense Memory Matrix (Crisp visible empty cells on every theme!) */
@@ -1308,6 +1324,71 @@ html[data-controls='8C'] [data-slot='button'] { border-radius: 6px; }
 [data-slot='dialog-content'] {
   background-color: var(--popover);
   color: var(--popover-foreground);
+}
+
+/* Compact Page Header Strip & Explicit Responsive Grid Layouts (Independent of Tailwind arbitrary brackets) */
+.ws-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: calc((var(--ws-radius-px) + 2) * 1px);
+}
+.ws-grid-telem {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.ws-grid-activity {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.ws-grid-net {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(265px, 0.8fr);
+  gap: 12px;
+  align-items: start;
+}
+.ws-grid-disks {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(270px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+.ws-grid-tags {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(270px, 0.95fr);
+  gap: 12px;
+  align-items: start;
+}
+.ws-grid-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1060px) {
+  .ws-grid-net, .ws-grid-disks, .ws-grid-tags, .ws-grid-2col {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 920px) {
+  .ws-grid-telem, .ws-grid-activity {
+    grid-template-columns: 1fr;
+  }
+}
+.ws-topo-3d-stage {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.ws-topo-3d-stage:active {
+  cursor: grabbing;
 }
 
 /* Responsive & Narrow Window (480x700 official_gui.rs check) */

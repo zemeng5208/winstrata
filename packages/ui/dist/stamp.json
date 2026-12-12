@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "3cc76bb11068500ebfc81a458ade2cf8b5c0e5799cfc1790fc8d2307a839ddff"
+      "sha256": "0a02a5b7b3e50c2a3acb9b15453ffcf4c4e5e05cf9db32849366a0fbda75ee83"
     },
     {
       "path": "compose/api.ts",
@@ -10,15 +10,19 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "a0dc7c4027673bf1b617abcdd1c1e1d2ec50133c281ee0e436094dcf9ce0c8fb"
+      "sha256": "ad09ec5230c84f04830437d1e51c316bb4eff2eeda3101feec0d538c306bfeab"
     },
     {
       "path": "compose/copy.ts",
       "sha256": "fa1ff3aff8a16060329f8f5cdac5a8e226b62d2949cbd569e293e43903520a58"
     },
     {
+      "path": "compose/data-viz.tsx",
+      "sha256": "52a96da120469426ff19306ecfbe08b69193b9c6e2f4905919aa3ee1b493b91a"
+    },
+    {
       "path": "compose/disks-page.tsx",
-      "sha256": "61692f6194358440a12f42cf6bf11b8580503619d34d24ecbc9007eef8e68ab1"
+      "sha256": "65a5f281cf485518341bc94bcc047477fe90a4262ae572251e3f447984264d3f"
     },
     {
       "path": "compose/entry.tsx",
@@ -26,7 +30,7 @@
     },
     {
       "path": "compose/filter-page.tsx",
-      "sha256": "d1f25f936c4c6bdb99513cd22a610e1f82b5562b967d17d826535e4841eda1e1"
+      "sha256": "68ff569cd6264be3c53205e4c57974f47a968a1ce1d4d8c37603764fc27b6344"
     },
     {
       "path": "compose/ink-switch.js",
@@ -38,7 +42,7 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "42e8494d6cd1b41d2e3069e8f6d9fea71f9ee615428606c027264120316bd4ba"
+      "sha256": "0b21151997cb08361a7736577d59f2db9bc31ad95fc34bf8d6884374fe870b3c"
     },
     {
       "path": "compose/script-page.tsx",
@@ -46,11 +50,11 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "79445fa296d91857afff0b9c17cb13f37fb6faca1e6f3f3de21f7135a3bdf110"
+      "sha256": "b54a94cf0cda8213bf5b6ad6a6080f753f3448bfbf98ff18697060628fe7fb83"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "b86181005af530b72966b83f3985d36e410067e771d500f44b476798dae9666e"
+      "sha256": "93aec49fe8a0bd6739ecb2bf74a2ba5900eac85e149608b614758d85d8bb32f5"
     },
     {
       "path": "compose/slots.tsx",
@@ -58,15 +62,15 @@
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "a2899be333a6e80a61b2122ffbb30ab29946e0888d98bdbadb21425bfef9547c"
+      "sha256": "a5a86efae222724f5ac77d268a3a8ac952bf6215884a66e86befc75b144da712"
     },
     {
       "path": "compose/tag-page.tsx",
-      "sha256": "fbdad47f4e792a1248ab916e9903cf3dd128c279fbdc4f5980c9e6e2db5acc94"
+      "sha256": "551b9f29d7294364f2bc49c3c5b023eec58f8d231ce7bfebedcc8e4d00b40c18"
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "fc9d6519e3dfe3eb392494332a34b61a1062e00b37a01b8a4c73973de26bda37"
+      "sha256": "60ac60521f5cc39d31fcd8ef6d3c3a516d745e9e0d9c474e8a452e455a3b2ff2"
     },
     {
       "path": "compose/types.ts",

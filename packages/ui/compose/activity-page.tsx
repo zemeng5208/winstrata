@@ -155,7 +155,7 @@ export function ActivityPage() {
       </div>
 
       {/* Left Source List + Right Master-Detail with Sort & Search Rules */}
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-[180px_minmax(0,1fr)] items-start'>
+      <div className='ws-grid-activity'>
         <Card className='glass ws-card-glass py-3 gap-2' data-kind={cardKind}>
           <CardHeader className='px-3 pb-1'>
             <CardTitle className='text-xs uppercase tracking-wide text-muted-foreground'>
@@ -332,7 +332,7 @@ export function ActivityPage() {
                   ) : (
                     <div className='flex flex-wrap gap-1.5'>
                       {items.map((item) => (
-                        <Badge key={item} variant='outline' className='ws-mono text-xs'>
+                        <Badge key={item} variant='outline' className='ws-mono text-xs break-all whitespace-normal max-w-full'>
                           {item}
                         </Badge>
                       ))}

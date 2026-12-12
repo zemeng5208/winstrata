@@ -2152,21 +2152,36 @@ export function PluginsPage() {
 export function ServicePage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const dark = isDarkAppearance(state.theme, uiStyle)
   const connected = state.service.startsWith('connected')
+  const runningPlugins = state.plugins.filter((p) => p.phase === 'running' || p.pid != null)
+  const serviceSummary = connected
+    ? state.service
+    : zh
+      ? '用户态本地控制面运行中（未安装独立 Windows 系统服务，零内核驱动）'
+      : 'User-mode local control plane active (standalone Windows service not installed; zero kernel drivers)'
 
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.service}</h1>
-        <p className='text-sm text-muted-foreground'>{copy.honestStateNote}</p>
+    <section className='flex flex-col gap-3'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
+        <div className='min-w-0'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-lg font-bold tracking-tight'>{copy.service}</h1>
+            <Badge variant={connected ? 'default' : 'secondary'}>{connected ? (zh ? '系统服务已连接' : 'Service Connected') : (zh ? '用户态独立运行' : 'User-Mode Local')}</Badge>
+            <Badge variant='outline'>{state.run}</Badge>
+          </div>
+          <p className='text-xs text-muted-foreground mt-0.5'>{copy.honestStateNote}</p>
+        </div>
       </div>
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+
+      <div className='ws-grid-2col'>
         <Card className={card.className} data-kind={card.kind}>
-          <CardHeader>
-            <CardTitle>{copy.widgetService}</CardTitle>
+          <CardHeader className='pb-2'>
+            <CardTitle className='text-base'>{copy.widgetService}</CardTitle>
+            <CardDescription className='text-xs'>{serviceSummary}</CardDescription>
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div className='flex items-center gap-3'>
@@ -2174,29 +2189,99 @@ export function ServicePage() {
                 <SmartLoader
                   loaderKey={uiStyle.loader}
                   dark={dark}
-                  size={72}
+                  size={56}
                   label={copy.service}
                 />
               )}
-              <div className='min-w-0'>
-                <div className='font-medium'>{state.service || copy.serviceDown}</div>
-                <div className='ws-mono text-xs text-muted-foreground'>
+              <div className='min-w-0 flex-1'>
+                <div className='text-xs font-medium break-all'>{state.service || copy.serviceDown}</div>
+                <div className='ws-mono text-[11px] text-muted-foreground mt-0.5'>
                   {copy.privilegeLabel}: {state.privilege || copy.none}
                 </div>
+              </div>
+            </div>
+            <div className='grid grid-cols-2 gap-2'>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '工作区位置' : 'Workspace Root'}</span>
+                <strong className='ws-mono text-xs truncate' title={state.selectedRoot ?? ''}>{state.selectedRoot ?? copy.none}</strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '加密保险库' : 'Encrypted Vault'}</span>
+                <strong className='text-xs'>
+                  {!state.protection
+                    ? copy.none
+                    : state.protection.encrypted
+                      ? state.protection.locked
+                        ? copy.vaultLocked
+                        : copy.vaultUnlocked
+                      : copy.vaultUnencrypted}
+                </strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '监控根目录 / 网卡' : 'Roots / NICs'}</span>
+                <strong className='ws-num text-xs'>
+                  {state.onboarding.scope.roots.length} {zh ? '目录' : 'roots'} · {state.onboarding.scope.interfaces.length} {zh ? '网卡' : 'NICs'}
+                </strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '本地 MCP / 缺口数' : 'Local MCP / Gaps'}</span>
+                <strong className='ws-num text-xs'>
+                  {state.onboarding.localMcp ? (zh ? '已开启' : 'On') : (zh ? '关闭' : 'Off')} · {state.markers.length} {zh ? '条标记' : 'markers'}
+                </strong>
               </div>
             </div>
           </CardContent>
         </Card>
 
         <Card className={card.className} data-kind={card.kind}>
-          <CardHeader>
-            <CardTitle>{copy.modeTitle}</CardTitle>
+          <CardHeader className='pb-2'>
+            <CardTitle className='text-base'>{copy.modeTitle}</CardTitle>
+            <CardDescription className='text-xs'>
+              {zh ? '控制实时采集、暂停、历史回放与完全停止；所有状态变更自动写入诚实缺口时间线' : 'Switch live, pause, history, or stop; all transitions emit honest gap markers'}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <ModeControlPanel state={state} />
           </CardContent>
         </Card>
       </div>
+
+      {/* Active Monitor Processes & Runtime Detail */}
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader className='pb-2'>
+          <div className='flex items-center justify-between gap-2'>
+            <CardTitle className='text-base'>{zh ? '运行中采集器与宿主进程状态' : 'Active Collectors & Host Processes'}</CardTitle>
+            <span className='ws-badge-blue'>{runningPlugins.length} / {state.plugins.length} {zh ? '运行中' : 'running'}</span>
+          </div>
+          <CardDescription className='text-xs'>
+            {zh ? '实时展示已启动的原生采集插件 PID、权限授权与可用状态；关闭或停止监控时按序释放句柄' : 'Live native collector PIDs, granted permissions, and availability status'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {runningPlugins.length === 0 ? (
+            <div className='ws-sub-pill p-3 text-xs text-muted-foreground'>
+              {zh ? '当前无运行中的采集插件，可在上方点击“启动实时监控”或在插件市场启用采集器。' : 'No active collector plugins. Click Start Live above or enable monitors in Plugins.'}
+            </div>
+          ) : (
+            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'>
+              {runningPlugins.map((p) => (
+                <div key={p.id} className='ws-sub-pill p-2.5 gap-1'>
+                  <div className='flex items-center justify-between gap-2'>
+                    <strong className='text-xs truncate'>{p.name}</strong>
+                    <span className='ws-badge-green'>{p.phase}</span>
+                  </div>
+                  <div className='ws-mono text-[10.5px] text-muted-foreground'>
+                    {p.id} · PID {p.pid ?? '—'}
+                  </div>
+                  <div className='text-[10.5px] text-muted-foreground'>
+                    {zh ? '已授权' : 'Grants'}: {p.grants.length} · {p.availability}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   )
 }
@@ -2344,17 +2429,18 @@ export function SettingsPage() {
 
   return (
     <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.settings}</h1>
-        <p className='text-sm text-muted-foreground'>
-          {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
-        </p>
+      <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
+        <div className='min-w-0'>
+          <h1 className='text-lg font-bold tracking-tight'>{copy.settings}</h1>
+          <p className='text-xs text-muted-foreground mt-0.5'>
+            {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
+          </p>
+        </div>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
-        <CardHeader>
-          <CardTitle>{copy.theme}</CardTitle>
-          <CardDescription>{copy.themeDefaultNotice}</CardDescription>
+        <CardHeader className='pb-2'>
+          <CardTitle className='text-base'>{copy.theme}</CardTitle>
         </CardHeader>
         <CardContent className='grid grid-cols-1 gap-3 md:grid-cols-3'>
           {themes.map((item) => {
@@ -2370,7 +2456,7 @@ export function SettingsPage() {
                 <div className='flex flex-col gap-1'>
                   <div className='flex items-center justify-between gap-2'>
                     <span className='font-semibold text-sm'>{item.label}</span>
-                    {selected ? <Badge>{copy.yes}</Badge> : null}
+                    {selected ? <Badge>{isZh ? '当前生效' : 'Active'}</Badge> : null}
                   </div>
                   <p className='text-xs text-muted-foreground'>{item.desc}</p>
                 </div>
@@ -2391,7 +2477,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+      <div className='ws-grid-2col items-start'>
         <Card className={card.className} data-kind={card.kind}>
           <CardHeader>
             <CardTitle>{copy.language}</CardTitle>

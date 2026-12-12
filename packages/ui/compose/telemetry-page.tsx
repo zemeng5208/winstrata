@@ -19,6 +19,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { formatBytes, normalizeDashboard, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
+import { StructuredDataView } from './data-viz'
 import { useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
@@ -152,17 +153,35 @@ export function TelemetryPage() {
   const memory = (kib: number | null) => kib == null ? '—' : formatBytes(kib * 1024)
 
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.telemetryTitle}</h1>
-        <p className='text-sm text-muted-foreground'>{copy.telemetryBody}</p>
+    <section className='flex flex-col gap-3'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={cardKind}>
+        <div className='min-w-0'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-lg font-bold tracking-tight'>{copy.telemetryTitle}</h1>
+            <Badge variant={pulse.running ? 'default' : 'secondary'}>Pulse: {pulse.plugin?.phase ?? 'stopped'}</Badge>
+            <Badge variant={healthQuery.running ? 'default' : 'secondary'}>Health: {healthQuery.plugin?.phase ?? 'stopped'}</Badge>
+            <Badge variant={budgetQuery.running ? 'default' : 'secondary'}>Budget: {budgetQuery.plugin?.phase ?? 'stopped'}</Badge>
+          </div>
+          <p className='text-xs text-muted-foreground mt-0.5'>{copy.telemetryBody}</p>
+        </div>
+        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+          <Button type='button' size='sm' disabled={!pulse.running || pulse.busy} onClick={() => pulse.query(pulseQuery)}>
+            {copy.refresh}
+          </Button>
+          <Button type='button' size='sm' variant='outline' disabled={!healthQuery.running || healthQuery.busy} onClick={() => healthQuery.query({ command: 'health-query' })}>
+            {copy.telemetryHealthAction}
+          </Button>
+          <Button type='button' size='sm' variant='outline' disabled={!budgetQuery.running || budgetQuery.busy} onClick={() => budgetQuery.query({ command: 'budget-query' })}>
+            {copy.telemetryBudgetAction}
+          </Button>
+        </div>
       </div>
 
-      {/* Animated Visual Telemetry Hero (Health Breathing Ring + Live Waveform + Budget Bars) */}
-      <div className='grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1.3fr)_minmax(0,1fr)]'>
+      {/* Animated Visual Telemetry Hero (True 3-Column Grid: Health Ring + Oscilloscope + Budget Bars) */}
+      <div className='ws-grid-telem'>
         <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>
-          <CardHeader className='pb-0'>
-            <CardTitle className='text-sm'>{zh ? '健康评分环' : 'Health Ring'}</CardTitle>
+          <CardHeader className='pb-0 w-full flex flex-col items-center'>
+            <CardTitle className='text-sm whitespace-nowrap'>{zh ? '健康评分环' : 'Health Ring'}</CardTitle>
           </CardHeader>
           <CardContent className='flex flex-col items-center gap-2'>
             <div className='ws-pulse-ring'>
@@ -170,7 +189,7 @@ export function TelemetryPage() {
                 <div className='ws-num text-2xl font-extrabold text-emerald-500'>
                   {pulse.running ? 'OK' : '—'}
                 </div>
-                <div className='text-[10px] text-muted-foreground'>
+                <div className='text-[10px] text-muted-foreground whitespace-nowrap'>
                   {pulse.running ? (zh ? '采集正常' : 'Healthy') : copy.unobserved}
                 </div>
               </div>
@@ -180,27 +199,41 @@ export function TelemetryPage() {
 
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader className='pb-1'>
-            <CardTitle className='text-sm'>{zh ? '实时遥测示波器' : 'Live Telemetry Oscilloscope'}</CardTitle>
-            <CardDescription>
-              {pulse.running ? (zh ? 'StrataPulse 实时采集中' : 'StrataPulse live stream') : copy.telemetryIdleHint}
+            <div className='flex items-center justify-between gap-2'>
+              <CardTitle className='text-sm'>{zh ? '实时遥测示波器' : 'Live Telemetry Oscilloscope'}</CardTitle>
+              <span className='ws-badge-green'>{pulse.running ? (zh ? '采样活跃' : 'Streaming') : (zh ? '待机' : 'Idle')}</span>
+            </div>
+            <CardDescription className='text-xs'>
+              {pulse.running ? (zh ? 'StrataPulse 硬件与热区连续遥测通道' : 'StrataPulse live hardware telemetry stream') : copy.telemetryIdleHint}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <svg viewBox='0 0 400 76' className='w-full h-20'>
+            <svg viewBox='0 0 400 84' className='w-full h-24 block'>
               <defs>
                 <linearGradient id='ws-telem-grad' x1='0%' y1='0%' x2='100%' y2='0%'>
                   <stop offset='0%' stopColor='#10b981' />
                   <stop offset='50%' stopColor='#0ea5e9' />
                   <stop offset='100%' stopColor='#6366f1' />
                 </linearGradient>
+                <linearGradient id='ws-telem-fill' x1='0%' y1='0%' x2='0%' y2='100%'>
+                  <stop offset='0%' stopColor='#0ea5e9' stopOpacity='0.28' />
+                  <stop offset='100%' stopColor='#0ea5e9' stopOpacity='0.02' />
+                </linearGradient>
               </defs>
+              <line x1='0' y1='26' x2='400' y2='26' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
+              <line x1='0' y1='56' x2='400' y2='56' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
               <path
-                d='M0,52 Q30,22 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42'
+                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42 L400,84 L0,84 Z'
+                fill='url(#ws-telem-fill)'
+                opacity={pulse.running ? 0.9 : 0.35}
+              />
+              <path
+                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42'
                 fill='none'
                 stroke='url(#ws-telem-grad)'
                 strokeWidth='2.5'
-                className={pulse.running ? 'ws-wave-line' : undefined}
-                opacity={pulse.running ? 1 : 0.35}
+                strokeLinecap='round'
+                opacity={pulse.running ? 1 : 0.45}
               />
             </svg>
           </CardContent>
@@ -384,7 +417,7 @@ export function TelemetryPage() {
                 </TableBody>
               </Table>
             ) : health ? (
-              <pre className='ws-pre ws-mono'>{JSON.stringify(health, null, 2)}</pre>
+              <StructuredDataView data={health} zh={zh} />
             ) : null}
           </CardContent>
         </Card>
@@ -419,7 +452,7 @@ export function TelemetryPage() {
                 </TableBody>
               </Table>
             ) : budget ? (
-              <pre className='ws-pre ws-mono'>{JSON.stringify(budget, null, 2)}</pre>
+              <StructuredDataView data={budget} zh={zh} />
             ) : null}
           </CardContent>
         </Card>
