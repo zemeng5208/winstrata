@@ -20,4 +20,50 @@
 - 重测结果: `fe4b59117f7b3948f2e1a6ecdcc181ab11ea9795` 通过 7 项 Windows 服务测试，包括管道交换和受限令牌拒绝。[Windows 作业](https://github.com/zemeng5208/winstrata/actions/runs/45999706617/job/140507919585)。
 - 当前状态: 已解决
 
-没有登记其他服务错误。`winstrata-service` 没有注册到服务控制管理器，这是 [OI-014](../OPEN_ITEMS.md#oi-014)，不是一次已运行测试的已确认功能失败。
+<a id="err-068"></a>
+
+## ERR-068
+
+- Error ID: ERR-068
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061)
+- 环境: Linux IPC / Windows pipes
+- 复现方法: 只发送半帧后停止服务。
+- 证据: 旧实现等待 1.9645 秒。
+- 根因: 帧读取阻塞时未检查停止标志。
+- 影响: 客户端拖延服务退出。
+- 修复计划: 整帧共用期限，中断未完成的 I/O。
+- 重测结果: 本地连续三次停止并重新监听均低于一秒，见 `shutdown_interrupts_partial_frames_and_allows_a_fresh_listener`。
+- 当前状态: 已修复并本地验证
+
+<a id="err-069"></a>
+
+## ERR-069
+
+- Error ID: ERR-069
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061)
+- 环境: Linux
+- 复现方法: 再次查询当前用户的服务端点。
+- 证据: 查询操作删除了正在监听的套接字。
+- 根因: 解析地址时尚未取得所有权就清理路径。
+- 影响: 后续客户端无法连接。
+- 修复计划: 仅由持有目录锁的监听者回收失效套接字。
+- 重测结果: 查询、重新绑定、保留无关文件通过，见 `lookup_preserves_live_service_and_restart_reclaims_only_stale_sockets`。
+- 当前状态: 已修复并本地验证
+
+<a id="err-070"></a>
+
+## ERR-070
+
+- Error ID: ERR-070
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061)
+- 环境: Windows
+- 复现方法: 未启动服务时刷新界面。
+- 证据: 连接重试每次可达两秒。
+- 根因: 界面与 Core 共用连接等待期限。
+- 影响: 缺失服务会拖慢其他界面操作。
+- 修复计划: 界面连接重试上限改为 80 毫秒，保留 Core 期限。
+- 重测结果: 交叉检查通过，Windows 作业验证 `absent_service_does_not_stall_the_gui_refresh`。
+- 当前状态: 已修复，Windows 证据见 PR

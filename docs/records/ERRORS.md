@@ -26,6 +26,12 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-065 | Fixed and retested locally | [Kernel](modules/kernel.md#err-065) |
 | ERR-066 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-066) |
 | ERR-067 | Corrected and cross-checked, native evidence on PR | [Kernel](modules/kernel.md#err-067) |
+| ERR-068 | Fixed and checked locally | [services](modules/services.md#err-068) |
+| ERR-069 | Fixed and checked locally | [services](modules/services.md#err-069) |
+| ERR-070 | Corrected, Windows evidence on PR | [services](modules/services.md#err-070) |
+| ERR-071 | Fixed and checked locally | [desktop](modules/desktop.md#err-071) |
+| ERR-072 | Fixed and checked locally | [desktop](modules/desktop.md#err-072) |
+| ERR-073 | Fixed and checked locally | [strata-script](modules/strata-script.md#err-073) |
 | ERR-009 | Resolved | [Core](modules/core.md#err-009) |
 | ERR-010 | Resolved | [Core](modules/core.md#err-010) |
 | ERR-011 | Resolved | [Core](modules/core.md#err-011) |

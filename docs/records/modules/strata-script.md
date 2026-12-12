@@ -37,3 +37,19 @@ Authoritative error records for `plugins/strata-script`.
 - Fix plan: keep reading until the file contains a line number or the debug wait ends. Kill the child when that wait ends in `faulted`. The Linux unit test `a_partial_pause_file_is_read_after_it_is_complete` covers a file that starts empty.
 - Retest result: resolved only for the Windows retest on head `a4f2edd6efd32a504723664f037677f294279592`. Windows Server 2022 job 140790098053 in run 46084283846 completed success at 2026-11-27T23:47:48Z. The log shows `editor_languages_debug_triggers_logs_permissions_and_empty_presets ... ok` and `a_partial_pause_file_is_read_after_it_is_complete ... ok`. [Windows job](https://github.com/zemeng5208/winstrata/actions/runs/46084283846/job/140790098053). The Linux unit test and the Linux workbench rerun do not close this record. This retest does not close [OI-044](../OPEN_ITEMS.md#oi-044), [OI-045](../OPEN_ITEMS.md#oi-045), [OI-054](../OPEN_ITEMS.md#oi-054), [OI-056](../OPEN_ITEMS.md#oi-056), [OI-052](../OPEN_ITEMS.md#oi-052), or [OI-053](../OPEN_ITEMS.md#oi-053). It does not close [OI-055](../OPEN_ITEMS.md#oi-055); that row is closed separately by the two tag tests in the same job. A later head does not inherit this job.
 - Current state: resolved
+
+<a id="err-073"></a>
+
+## ERR-073
+
+- Error ID: ERR-073
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux / Windows
+- Reproduction method: Read a script output longer than 4 KiB.
+- Evidence: Both files were read to EOF and then truncated in memory.
+- Root cause: The limit applied after allocation.
+- Impact: Large output caused unnecessary memory growth.
+- Fix plan: Apply `Read::take(4096)` before reading each stream.
+- Retest result: Both targets compile. The cap is on reads into memory, not bytes written by the interpreter.
+- Current state: Fixed and checked locally

@@ -37,3 +37,19 @@
 - 修复计划: 继续读取，直到文件里有行号，或调试等待结束。等待以 `faulted` 结束时终止子进程。Linux 单元测试 `a_partial_pause_file_is_read_after_it_is_complete` 覆盖了从空文件开始的情况。
 - 复测结果: 只对头 `a4f2edd6efd32a504723664f037677f294279592` 的 Windows 复测解决。Windows Server 2022 作业 140790098053，运行 46084283846，于 2026-11-27T23:47:48Z 成功完成。日志显示 `editor_languages_debug_triggers_logs_permissions_and_empty_presets ... ok` 和 `a_partial_pause_file_is_read_after_it_is_complete ... ok`。[Windows 作业](https://github.com/zemeng5208/winstrata/actions/runs/46084283846/job/140790098053)。Linux 单元测试和 Linux 工作台复跑不关闭本记录。这次复测不关闭 [OI-044](../OPEN_ITEMS.md#oi-044)、[OI-045](../OPEN_ITEMS.md#oi-045)、[OI-054](../OPEN_ITEMS.md#oi-054)、[OI-056](../OPEN_ITEMS.md#oi-056)、[OI-052](../OPEN_ITEMS.md#oi-052) 或 [OI-053](../OPEN_ITEMS.md#oi-053)。它不关闭 [OI-055](../OPEN_ITEMS.md#oi-055)；那一行由同一作业里的两项标记测试另行关闭。更后的头不沿用这个作业。
 - 当前状态: 已解决
+
+<a id="err-073"></a>
+
+## ERR-073
+
+- Error ID: ERR-073
+- 发现时间: 2026-12-12 UTC
+- 关联 PR: [061](../STATUS.md#pr-061)
+- 环境: Linux / Windows
+- 复现方法: 读取超过 4 KiB 的脚本输出。
+- 证据: 两个文件先读到末尾再截断。
+- 根因: 在分配内存之后才限制长度。
+- 影响: 大量输出导致额外内存占用。
+- 修复计划: 分别在读取前调用 `Read::take(4096)`。
+- 重测结果: 两平台编译检查通过。该上限约束读入内存的量，解释器写入磁盘的字节数另计。
+- 当前状态: 已修复并本地验证

@@ -127,3 +127,5 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 整体布局仍是 shadcn-admin。该 UI Moments 修订里的 Fluent UI 和 Astryx 示例树不是产品文件。没有入库 Geist 字体文件；控件保留上游字体栈及其系统回退。该修订的 WebView2 和性能测量仍是 [OI-009](OPEN_ITEMS.md#oi-009)。
 
 059 保持锁定组件来源和许可不变。`packages/ui/build.mjs` 仅把 `react-remove-scroll-bar` 引用的内联样式渲染替换为 `shell.css` 外部滚动锁。Radix 弹窗保留计数、键盘操作和焦点限制。重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`。[回归证据](STATUS.md#pr-059)。
+
+[061](STATUS.md#pr-061) · `winstrata-telemetry-page`、`winstrata-network-page`、`winstrata-disks-page` 复用已登记的 Card、Badge、Button 和 Table。仅调整 `packages/ui/compose` 组合层，增加可空启动计数，禁用未运行的查询，进程变化时清除旧结果。使用 `node packages/ui/build.mjs` 重建。上游版本、资产、许可和声明不变。

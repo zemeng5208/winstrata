@@ -111,3 +111,35 @@ With a previously selected workspace, closing the desktop before the first authe
 On orderly shutdown the bridge now samples once if no request has done so. Core reuses the selected location without supplying a default. An interrupted startup has `closedBeforeStateUs` and null `elapsedUs` so it cannot be counted as a completed startup. A forced termination before sampling cannot run this cleanup.
 
 Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with one entry. It now finds two distinct records and no log or location selection on an unconfigured profile.
+
+<a id="err-071"></a>
+
+## ERR-071
+
+- Error ID: ERR-071
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux / Windows
+- Reproduction method: Keep multiple HTTP requests incomplete and close the desktop.
+- Evidence: The old accept loop detached a thread per socket. A valid JSON prefix could execute after early EOF.
+- Root cause: No worker limit, join or complete-body check.
+- Impact: Resource growth, late actions and partial preference updates.
+- Fix plan: Bound workers at 16, require complete requests, close sockets and join before recording exit.
+- Retest result: The regression rejects a truncated theme change and an excess client. All 16 sockets close in under one second.
+- Current state: Fixed and checked locally
+
+<a id="err-072"></a>
+
+## ERR-072
+
+- Error ID: ERR-072
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux Chromium
+- Reproduction method: Select a previously enabled plugin, start live mode and request its status.
+- Evidence: Every query created a fresh host whose live process map was empty.
+- Root cause: The desktop discarded the owner of the process between requests.
+- Impact: Counters were always idle.
+- Fix plan: Share a session host for approved disk, network, health and budget plugins. Restrict query inputs and release on lifecycle changes.
+- Retest result: Real plugin PIDs remained stable on refresh and disappeared on pause, history and stop. Discovery stayed off with zero scans. Opt-in alone and custom mutation payloads remained blocked.
+- Current state: Fixed and checked locally

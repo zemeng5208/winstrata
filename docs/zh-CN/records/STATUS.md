@@ -59,9 +59,29 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 058 | 已合并 | 所有者将 [#46](https://github.com/zemeng5208/winstrata/pull/46) 合入 7652bdf，main 两个平台作业通过。[自动门禁已验证](OPEN_ITEMS.md#oi-064)。 |
 | PR 059 | [#48 已合并](https://github.com/zemeng5208/winstrata/pull/48) | `c40e1bf` · [复核及测量](#pr-059) · [主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48894513511) |
 | PR 060 | [#49 已合并](https://github.com/zemeng5208/winstrata/pull/49) | `552b3dc` · [复核](#pr-060) · [合并后验证](#pr-033-after-060) · [驱动待验收](OPEN_ITEMS.md#oi-007) |
-| PR 033 | [草稿 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
+| PR 033 | [已合并 #47](https://github.com/zemeng5208/winstrata/pull/47) | [StrataTrust 与共享存储](#pr-033-implementation) · [与 060 集成](#pr-033-after-060) · [客户端覆盖](OPEN_ITEMS.md#oi-065) |
+| PR 061 | 待审查 | [GitHub](https://github.com/zemeng5208/winstrata/compare/main...pr/061-acceptance-gaps) · [补缺与实测](#pr-061) |
 | PR 034–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 16 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，其余采集实现属于计划 034–047。 |
+
+<a id="pr-061"></a>
+
+## 计划 061 · 已合并功能补缺验证
+
+2026-12-12 UTC。所有者批准 033 → 061 → 034。#47 由所有者合入 `ad4a14f`，[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。实现前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并核对路线图、安全、来源、错误和待项登记。所有者批准共享 Windows 内部 AppContainer 启动器及 SCM 入口。没有新增外部库、注册服务、签名、加载驱动或改变开机启动。
+
+- [服务与进程](../architecture/SERVICE-KERNEL.md) · [ERR-068–070](modules/services.md#err-068)。模块筛选在扫描过程中有上限。半帧请求原先拖延退出 1.9645 秒，新测试连续三轮中断、关闭和重新监听。查询默认端点保留活动套接字。Windows 界面缩短了服务缺失时的连接重试期限。
+- [恢复](../architecture/CORE-STORAGE.md) · [OI-008](OPEN_ITEMS.md#oi-008)。真实子进程分别在准备中、替换首个文件后及清理前退出。损坏暂存密钥文件后重新打开被拒绝，恢复正确镜像后可恢复访问。验证涵盖索引分段、日志、轮换、保留与迁移。暂存区需要额外空间。
+- [脚本](../architecture/SCRIPT.md) · [OI-045](OPEN_ITEMS.md#oi-045)、[ERR-073](modules/strata-script.md#err-073)。工作台回归覆盖授权区外真实同级文件、拒绝修改预设、私有写入和撤销权限。隔离失败无直接启动回退。4 MiB 输出文件读入前 4 KiB。
+- [桌面](../architecture/FRONTEND.md) · [ERR-071–072](modules/desktop.md#err-071)。Linux 无头 Chromium 逐项检查中英文各 12 个真实页面、三种主题、错误输入、重启保留天数、加密、错密、自动锁定、范围编辑、暂停、历史、停止及清理确认。无浏览器错误和横向溢出。16 个已实现插件默认关闭，无进程自启。另在临时工作区由 Core 预先启用四个内置插件。用户进入实时监控后，健康、预算、磁盘、留存策略、发现状态及网络查询复用相同进程。发现保持关闭且扫描次数为零。每次暂停、切换历史和停止后四个进程全部退出。页面未获得驱动控制或授权权限。
+
+### 本地检查与资源开销
+
+Debian 13 x64、Rust 1.100.0。执行 `cargo dev doctor`、`cargo dev cross-probe`、面向 x86_64 Linux GNU 与 Windows MSVC 的 `cargo check --locked --offline --workspace --all-targets --target <target>` 和 `node packages/ui/build.mjs`。合并策略 9 项通过。锁定依赖后内核与服务在调试及优化构建各通过 45 项。加上 Core 和桌面，调试构建合计通过 159 项。脚本程序 5 项通过。新增最后一项脚本测试前，`cargo test --locked --offline --workspace --no-fail-fast` 全量运行通过 266 项，5 项与本地基线同样失败。云机缺少运行时、过滤器和工作台所需的 Landlock、磁盘测试所需的物理设备以及服务插件所需的模块或服务清单。未放宽断言。原生作业结果见 PR。
+
+[启动统计](../architecture/BUDGET.md) 在已选存储时每次启动写一条。主分支与 061 使用优化构建、相同插件清单，各启动本地桌面八次，读取资源及状态后刷新 20 次。去掉首轮，宿主峰值 RSS 中位数从 4,884 变为 5,076 KiB，资源与首次状态耗时从 12.75 变为 16.02 毫秒，每次刷新从 0.91 变为 0.85 毫秒，单轮 CPU 时间从 17.55 变为 17.37 毫秒。刷新阶段均无写盘。新构建此处峰值增加 192 KiB。仅为本机观测，未计入外部浏览器、WebView2 或长期压力。
+
+[客户端矩阵](OPEN_ITEMS.md#oi-001) · 所有者只有 Windows 11。需用普通用户验证正式 WebView2、缩放、托盘、退出、重启及包含实际进程树的启动记录。Windows 10 单独待验。[服务安装](OPEN_ITEMS.md#oi-014)、[签名驱动及安全启动与 HVCI](OPEN_ITEMS.md#oi-007)、[持续压力](OPEN_ITEMS.md#oi-051)、硬件专项及剩余端到端场景仍需独立证据。
 
 <a id="pr-060"></a>
 

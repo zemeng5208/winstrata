@@ -26,6 +26,12 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-065 | 已修复并本地复测 | [内核](modules/kernel.md#err-065) |
 | ERR-066 | 已修正并交叉检查，原生证据见 PR | [内核](modules/kernel.md#err-066) |
 | ERR-067 | 已修正并交叉检查，原生证据见 PR | [内核](modules/kernel.md#err-067) |
+| ERR-068 | 已修复并本地验证 | [services](modules/services.md#err-068) |
+| ERR-069 | 已修复并本地验证 | [services](modules/services.md#err-069) |
+| ERR-070 | 已修复，Windows 证据见 PR | [services](modules/services.md#err-070) |
+| ERR-071 | 已修复并本地验证 | [desktop](modules/desktop.md#err-071) |
+| ERR-072 | 已修复并本地验证 | [desktop](modules/desktop.md#err-072) |
+| ERR-073 | 已修复并本地验证 | [strata-script](modules/strata-script.md#err-073) |
 | ERR-009 | 已解决 | [Core](modules/core.md#err-009) |
 | ERR-010 | 已解决 | [Core](modules/core.md#err-010) |
 | ERR-011 | 已解决 | [Core](modules/core.md#err-011) |

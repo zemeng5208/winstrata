@@ -43,3 +43,5 @@
 版本 1 记录 Unix 毫秒时间、从桥接初始化至备好首份状态的微秒数、进程累计 CPU 微秒、驻留和峰值驻留 KiB，以及逻辑读写字节数。缺测值为 null。耗时包含等候浏览器打开页面的时间，无法代表首屏绘制。范围仅含桌面宿主，不含独立 WebView、服务和插件进程。[完整性能验收](../roadmap/ACCEPTANCE.md#section-10)仍需覆盖整个进程树和代表性负载。见[前后对照](../records/STATUS.md#pr-059)。
 
 已选工作区时，如在首次状态请求或位置选择前正常关闭，记录 `closedBeforeStateUs` 并将 `elapsedUs` 置空。这个时长包含关闭过程，不纳入成功启动耗时统计。首次采样前被强制终止可能无法记录。[回归记录](../records/modules/desktop.md#err-057)。
+
+[061](../records/STATUS.md#pr-061) · 原启动记录新增可空字段 `treeProcesses`、`treeGaps`、`treeRssKiB`、`treeCpuUs`、`treeReadBytes`、`treeWriteBytes`、`serviceRssKiB`、`serviceCpuUs`。仅单列已连接的服务。进程树上限 512 项，进程表上限 65,536 项。无法确认的合计留空。工作集相加可能重复计算共享页。记录只代表启动采样瞬间，不覆盖后启动的进程，不含进程身份。
