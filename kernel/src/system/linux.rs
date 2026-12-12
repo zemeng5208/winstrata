@@ -3,7 +3,6 @@
 //! `/proc/<pid>/stat` 的启动时间以时钟滴答计。用户态服务关联只接受 cgroup 路径里的
 //! `.service` 单元，并跳过包裹用户会话的 `user@*.service`。
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::path::Path;
@@ -131,9 +130,9 @@ fn parse_stat(text: &str) -> Option<ParsedStat> {
         return None;
     }
     let pid = text[..open].trim().parse().ok()?;
-    let fields = text[close + 1..].split_whitespace().collect::<Vec<_>>();
-    let parent_pid = fields.get(1)?.parse().ok()?;
-    let start_ticks = fields.get(19)?.parse().ok()?;
+    let mut fields = text[close + 1..].split_whitespace();
+    let parent_pid = fields.nth(1)?.parse().ok()?;
+    let start_ticks = fields.nth(17)?.parse().ok()?;
     Some(ParsedStat {
         pid,
         parent_pid,
@@ -168,7 +167,7 @@ fn read_threads(dir: &Path) -> (Vec<u32>, bool) {
 
 fn read_modules(path: &Path, preferred: Option<&str>) -> io::Result<(Vec<ModuleRow>, bool)> {
     let mut reader = BufReader::new(fs::File::open(path)?);
-    let mut bases = BTreeMap::<String, u64>::new();
+    let mut bases = super::Modules::new(preferred);
     let mut line = String::new();
     loop {
         line.clear();
@@ -178,12 +177,9 @@ fn read_modules(path: &Path, preferred: Option<&str>) -> io::Result<(Vec<ModuleR
         let Some((base, name)) = executable_mapping(line.trim_end_matches('\n')) else {
             continue;
         };
-        bases
-            .entry(name)
-            .and_modify(|current| *current = (*current).min(base))
-            .or_insert(base);
+        bases.insert(name, base);
     }
-    Ok(super::limit_modules(bases, preferred))
+    Ok(bases.finish())
 }
 
 fn executable_mapping(line: &str) -> Option<(u64, String)> {

@@ -262,7 +262,7 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
     if unsafe { Module32FirstW(snap.as_raw_handle(), &mut entry) } == 0 {
         return (Vec::new(), true, false);
     }
-    let mut modules = BTreeMap::<String, u64>::new();
+    let mut modules = super::Modules::new(preferred);
     loop {
         let path = wide_slice(&entry.szExePath);
         let name = if path.is_empty() {
@@ -272,10 +272,7 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
         };
         if !name.is_empty() {
             let base = entry.modBaseAddr as u64;
-            modules
-                .entry(name)
-                .and_modify(|current| *current = (*current).min(base))
-                .or_insert(base);
+            modules.insert(name, base);
         }
         if unsafe { Module32NextW(snap.as_raw_handle(), &mut entry) } == 0 {
             if unsafe { GetLastError() } != ERROR_NO_MORE_FILES {
@@ -284,7 +281,7 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
             break;
         }
     }
-    let (modules, truncated) = super::limit_modules(modules, preferred);
+    let (modules, truncated) = modules.finish();
     (modules, false, truncated)
 }
 

@@ -2,8 +2,8 @@ use std::ffi::c_void;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use windows_sys::Win32::Foundation::{
@@ -34,8 +34,7 @@ use windows_sys::Win32::System::Threading::{
 use winstrata_kernel::DriverHost;
 
 use super::{Endpoint, Privilege};
-use crate::protocol::{read_frame, write_frame};
-use crate::session::{self, Session};
+use crate::session::Session;
 
 const GENERIC_READ_WRITE: u32 =
     windows_sys::Win32::Foundation::GENERIC_READ | windows_sys::Win32::Foundation::GENERIC_WRITE;
@@ -46,7 +45,13 @@ pub(crate) struct Connection(OwnedHandle);
 
 impl Read for Connection {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        transfer(self.0.as_raw_handle(), buf.as_mut_ptr(), buf.len(), false)
+        transfer(
+            self.0.as_raw_handle(),
+            buf.as_mut_ptr(),
+            buf.len(),
+            false,
+            None,
+        )
     }
 }
 
@@ -57,6 +62,7 @@ impl Write for Connection {
             buf.as_ptr() as *mut u8,
             buf.len(),
             true,
+            None,
         )
     }
 
@@ -138,9 +144,15 @@ pub(super) fn user_endpoint() -> io::Result<Endpoint> {
     })
 }
 
-pub(super) fn connect(address: &str) -> io::Result<Connection> {
+pub(super) fn connect(address: &str, gui: bool) -> io::Result<Connection> {
     let name = wide(address)?;
-    let deadline = std::time::Instant::now() + super::IO_TIMEOUT;
+    // 未安装服务时，界面每次刷新仅允许短暂的实例切换等待。
+    let deadline = std::time::Instant::now()
+        + if gui {
+            std::time::Duration::from_millis(80)
+        } else {
+            super::IO_TIMEOUT
+        };
     loop {
         let handle = unsafe {
             CreateFileW(
@@ -176,11 +188,10 @@ where
 {
     let descriptor = user_descriptor()?;
     let name = address.to_owned();
-    let shared = Arc::new(Mutex::new(session));
     // 返回前创建实例，避免客户端在监听线程启动前连接。
     let first = create_pipe(&name, descriptor.0)?;
     Ok(thread::spawn(move || {
-        accept_loop(&name, &descriptor, Some(first), shared, &stop)
+        accept_loop(&name, &descriptor, Some(first), session, &stop)
     }))
 }
 
@@ -188,7 +199,7 @@ fn accept_loop<H>(
     name: &str,
     descriptor: &LocalBlock,
     mut ready: Option<OwnedHandle>,
-    shared: Arc<Mutex<Session<H>>>,
+    mut session: Session<H>,
     stop: &AtomicBool,
 ) where
     H: DriverHost,
@@ -199,7 +210,7 @@ fn accept_loop<H>(
             None => match create_pipe(name, descriptor.0) {
                 Ok(pipe) => pipe,
                 Err(_) => {
-                    lock(&shared).record_fault();
+                    session.record_fault();
                     break;
                 }
             },
@@ -207,45 +218,24 @@ fn accept_loop<H>(
         // 等待期间保留同一个实例。超时只检查停止标志，不关闭管道。
         match connect_pipe(pipe.as_raw_handle(), stop) {
             Err(error) if error.kind() == ErrorKind::Interrupted => break,
+            Err(error)
+                if matches!(
+                    error.raw_os_error().map(|v| v as u32),
+                    Some(ERROR_NO_DATA | ERROR_BROKEN_PIPE)
+                ) =>
+            {
+                session.record_fault();
+                continue;
+            }
             Err(_) => {
-                lock(&shared).record_fault();
+                session.record_fault();
                 break;
             }
             Ok(()) if stop.load(Ordering::Acquire) => break,
             Ok(()) => match peer_user(pipe.as_raw_handle()) {
-                Ok(peer) => conversation(Connection(pipe), &shared, &peer),
-                Err(_) => lock(&shared).record_fault(),
+                Ok(peer) => super::conversation(Connection(pipe), &mut session, &peer, stop),
+                Err(_) => session.record_fault(),
             },
-        }
-    }
-}
-
-fn conversation<H>(mut pipe: Connection, shared: &Mutex<Session<H>>, peer: &str)
-where
-    H: DriverHost,
-{
-    loop {
-        let input = match read_frame(&mut pipe) {
-            Ok(input) => input,
-            Err(_) => return,
-        };
-        let output = {
-            let mut session = lock(shared);
-            session::dispatch(&mut session, peer, &input)
-        };
-        if write_frame(&mut pipe, &output).is_err() {
-            return;
-        }
-    }
-}
-
-fn lock<H: DriverHost>(shared: &Mutex<Session<H>>) -> std::sync::MutexGuard<'_, Session<H>> {
-    match shared.lock() {
-        Ok(guard) => guard,
-        Err(poison) => {
-            let mut guard = poison.into_inner();
-            guard.record_fault();
-            guard
         }
     }
 }
@@ -305,7 +295,9 @@ fn connect_pipe(handle: HANDLE, stop: &AtomicBool) -> io::Result<()> {
             continue;
         }
         if waited != WAIT_OBJECT_0 {
-            return Err(io::Error::last_os_error());
+            let error = io::Error::last_os_error();
+            cancel_overlapped(handle, &overlapped);
+            return Err(error);
         }
         let mut transferred = 0u32;
         let ok = unsafe { GetOverlappedResult(handle, &overlapped, &mut transferred, 0) };
@@ -324,7 +316,42 @@ fn cancel_overlapped(handle: HANDLE, overlapped: &OVERLAPPED) {
     unsafe { GetOverlappedResult(handle, overlapped, &mut ignored, 1) };
 }
 
-fn transfer(handle: HANDLE, bytes: *mut u8, len: usize, write: bool) -> io::Result<usize> {
+impl Read for super::FrameIo<'_> {
+    fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
+        transfer(
+            self.stream.0.as_raw_handle(),
+            data.as_mut_ptr(),
+            data.len(),
+            false,
+            Some((self.stop, self.deadline)),
+        )
+    }
+}
+impl Write for super::FrameIo<'_> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        transfer(
+            self.stream.0.as_raw_handle(),
+            data.as_ptr().cast_mut(),
+            data.len(),
+            true,
+            Some((self.stop, self.deadline)),
+        )
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn transfer(
+    handle: HANDLE,
+    bytes: *mut u8,
+    len: usize,
+    write: bool,
+    window: Option<(&AtomicBool, std::time::Instant)>,
+) -> io::Result<usize> {
+    if let Some((stop, deadline)) = window {
+        super::wait_ms(Some(stop), deadline)?;
+    }
     if len == 0 {
         return Ok(0);
     }
@@ -358,32 +385,32 @@ fn transfer(handle: HANDLE, bytes: *mut u8, len: usize, write: bool) -> io::Resu
     if error != ERROR_IO_PENDING {
         return Err(io::Error::from_raw_os_error(error as i32));
     }
-    finish_overlapped(
-        handle,
-        &overlapped,
-        event.0,
-        super::IO_TIMEOUT.as_millis() as u32,
-    )
+    finish_overlapped(handle, &overlapped, event.0, window)
 }
 
 fn finish_overlapped(
     handle: HANDLE,
     overlapped: &OVERLAPPED,
     event: HANDLE,
-    timeout_ms: u32,
+    window: Option<(&AtomicBool, std::time::Instant)>,
 ) -> io::Result<usize> {
-    let waited = unsafe { WaitForSingleObject(event, timeout_ms) };
-    if waited == WAIT_TIMEOUT {
-        unsafe { CancelIoEx(handle, overlapped) };
-        let mut ignored = 0;
-        unsafe { GetOverlappedResult(handle, overlapped, &mut ignored, 1) };
-        return Err(io::Error::new(
-            ErrorKind::TimedOut,
-            "pipe operation timed out",
-        ));
-    }
-    if waited != WAIT_OBJECT_0 {
-        return Err(io::Error::last_os_error());
+    let stop = window.map(|w| w.0);
+    let deadline = window
+        .map(|w| w.1)
+        .unwrap_or_else(|| std::time::Instant::now() + super::IO_TIMEOUT);
+    loop {
+        // OVERLAPPED 和缓冲在栈上，任何提前退出都必须先等待取消完成。
+        let ms = super::wait_ms(stop, deadline)
+            .inspect_err(|_| cancel_overlapped(handle, overlapped))?;
+        match unsafe { WaitForSingleObject(event, ms) } {
+            WAIT_TIMEOUT => continue,
+            WAIT_OBJECT_0 => break,
+            _ => {
+                let error = io::Error::last_os_error();
+                cancel_overlapped(handle, overlapped);
+                return Err(error);
+            }
+        }
     }
     let mut transferred = 0u32;
     let ok = unsafe { GetOverlappedResult(handle, overlapped, &mut transferred, 0) };

@@ -234,6 +234,11 @@ impl Service {
         self.endpoint.anonymous()
     }
 
+    #[cfg(windows)]
+    pub fn listener_exited(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
     pub fn shutdown(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
@@ -259,7 +264,7 @@ struct Client {
 impl Client {
     fn connect(endpoint: &Endpoint, role: Role) -> std::io::Result<Self> {
         Ok(Self {
-            stream: transport::connect(endpoint)?,
+            stream: transport::connect_for(endpoint, matches!(role, Role::Gui))?,
             user: transport::current_user()?,
             role,
             next_id: 1,
