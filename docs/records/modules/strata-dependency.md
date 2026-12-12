@@ -84,3 +84,19 @@ Separately, the real host enabled the release collector eight times. For each st
 - Fix plan: Invalidate the sample on loss of either permission. Detach it on pause, shutdown, replacement or fault. Require a new baseline after session changes.
 - Retest result: All six lifecycle tests pass, including the previously failing case, a cross-caller denial and stop plus restart.
 - Current state: Corrected, native retest on draft
+
+<a id="err-084"></a>
+
+## ERR-084
+
+- Error ID: ERR-084
+- Discovery time: 2026-12-12 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Windows Server 2022 · [job 150436068936](https://github.com/zemeng5208/winstrata/actions/runs/48913943074/job/150436068936)
+- Reproduction method: Start two real dynamically linked programs from different user temporary folders and query both.
+- Evidence: At fae06d9, all scope, lock, replacement and SCM checks passed, but neither running program appeared in the selected set.
+- Root cause: The graph compared only canonical targets to OS image records. Validated short input paths were discarded by the host.
+- Impact: A live program and its private DLL could appear absent.
+- Fix plan: Carry differing authorized aliases on Windows. Normalize only exact image aliases and direct siblings of those verified directories. No basename fallback or filesystem lookup of other processes.
+- Retest result: Both strict package checks and all Linux dependency and lifecycle tests passed. Native test observations on #51.
+- Current state: Corrected, native retest on draft

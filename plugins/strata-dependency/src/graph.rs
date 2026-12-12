@@ -52,6 +52,27 @@ fn key(path: &Path) -> Option<String> {
     Some(s.to_owned())
 }
 
+// 主程序和 DLL 可能分别报告原始短路径及展开后的长路径。只合并宿主核验过的
+// 完整程序路径和它的直接同目录项。绝不为分辨别名而访问其他进程报告的路径。
+impl Selection {
+    fn observed_key(&self, path: &Path) -> Option<String> {
+        let observed = key(path)?;
+        #[cfg(windows)]
+        for (index, alias) in &self.aliases {
+            let target = self.paths.get(*index)?;
+            let original = key(alias)?;
+            if observed == original {
+                return key(target);
+            }
+            let record = Path::new(&observed);
+            if record.parent() == Path::new(&original).parent() {
+                return key(&target.parent()?.join(record.file_name()?));
+            }
+        }
+        Some(observed)
+    }
+}
+
 fn leaf(path: &Path) -> Option<&str> {
     path.file_name()?.to_str().filter(|name| {
         !name.is_empty() && name.len() <= MAX_NAME && !name.chars().any(char::is_control)
@@ -178,7 +199,7 @@ impl Graph {
         // 释放全局进程、线程与模块快照后再采集配置，避免同时保留两份系统清单。
         drop(snapshot);
         #[cfg(windows)]
-        graph.services(&targets);
+        graph.services(&targets, select);
         Ok(graph)
     }
 
@@ -194,7 +215,11 @@ impl Graph {
         let mut names = BTreeMap::<String, usize>::new();
         let mut seen = BTreeMap::new();
         for p in &snapshot.processes {
-            let Some(image) = p.image.as_deref().and_then(|s| key(Path::new(s))) else {
+            let Some(image) = p
+                .image
+                .as_deref()
+                .and_then(|s| select.observed_key(Path::new(s)))
+            else {
                 continue;
             };
             let Some(app) = targets.iter().position(|t| t == &image) else {
@@ -213,7 +238,7 @@ impl Graph {
                 "startedNs":p.start_unix_ns.map(|v|v.to_string()),"partial":partial}));
             for m in &p.modules {
                 let path = Path::new(&m.name);
-                let Some(module) = key(path) else {
+                let Some(module) = select.observed_key(path) else {
                     self.limited = true;
                     continue;
                 };
@@ -227,7 +252,7 @@ impl Graph {
                 let id = libraries.len();
                 let local = select
                     .siblings
-                    .then(|| sibling(&select.paths[app], path))
+                    .then(|| sibling(&select.paths[app], Path::new(&module)))
                     .flatten();
                 if let Some(file) = &local {
                     if self.local.len() < MAX_LIBRARIES {
@@ -308,7 +333,7 @@ impl Graph {
     }
 
     #[cfg(windows)]
-    fn services(&mut self, targets: &[String]) {
+    fn services(&mut self, targets: &[String], select: &Selection) {
         let Ok(services) = winstrata_strata_services::capture() else {
             return;
         };
@@ -327,7 +352,12 @@ impl Graph {
         };
         // SCM 先提供服务后提供驱动，逆序让被大量服务共用的宿主不会挤掉选定驱动。
         for fact in services.facts.into_iter().rev() {
-            let Some(binary) = fact.binary.as_deref().and_then(configured_path) else {
+            let Some(binary) = fact
+                .binary
+                .as_deref()
+                .and_then(configured_path)
+                .and_then(|p| select.observed_key(Path::new(&p)))
+            else {
                 continue;
             };
             let Some(app) = targets.iter().position(|p| p == &binary) else {
@@ -436,6 +466,7 @@ mod tests {
             caller: "strata.dependency".to_owned(),
             paths: vec![service, path.into()],
             siblings: false,
+            aliases: Vec::new(),
         };
         let graph = Graph::capture(&selection, None, 1).unwrap();
         let rows: Vec<Value> = graph

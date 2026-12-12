@@ -17,6 +17,9 @@ struct Selection {
     caller: String,
     paths: Vec<PathBuf>,
     siblings: bool,
+    #[cfg(windows)]
+    #[serde(default)]
+    aliases: Vec<(usize, PathBuf)>,
 }
 
 #[derive(Deserialize)]

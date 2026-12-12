@@ -151,12 +151,19 @@ impl PluginHost {
         self.trust_unlocked()?;
         let scope = self.trust_scope()?;
         let mut targets = Vec::new();
+        #[cfg(windows)]
+        let mut aliases = Vec::new();
         let mut parents = Vec::new();
         for path in paths {
             let (canonical, parent) = self.inspection_path(INSPECT, &scope, true, &path)?;
             let target = crate::drive_path(&canonical);
             if targets.contains(&target) {
                 return Err(invalid());
+            }
+            #[cfg(windows)]
+            if !path.as_os_str().eq_ignore_ascii_case(target.as_os_str()) {
+                // 只转发已通过原始和规范范围核验的别名，不展开来自其他进程的任意路径。
+                aliases.push((targets.len(), path));
             }
             targets.push(target);
             parents.push(parent);
@@ -184,6 +191,10 @@ impl PluginHost {
             frame["compare"] = json!(same);
         }
         frame["selection"] = json!({"paths": targets, "caller": caller, "siblings": siblings});
+        #[cfg(windows)]
+        if !aliases.is_empty() {
+            frame["selection"]["aliases"] = json!(aliases);
+        }
         let body = frame.to_string();
         if body.len() > 1024 {
             return Err(invalid());
