@@ -243,6 +243,7 @@ function friendlyUserName(raw: string, zh: boolean): string {
 
 function OfficialSidebar({
   copy,
+  activeLang,
   user,
   theme,
   uiStyle,
@@ -252,6 +253,7 @@ function OfficialSidebar({
   pathname,
 }: {
   copy: Copy
+  activeLang: Language
   user: string
   theme: ThemeName | null
   uiStyle: UiStyle
@@ -262,7 +264,7 @@ function OfficialSidebar({
 }) {
   const glass = glassSurface(theme, uiStyle)
   const dark = isDarkAppearance(theme, uiStyle)
-  const isZh = copy.overview === '总览'
+  const isZh = activeLang === 'zh-CN'
   const displayName = friendlyUserName(user, isZh)
   const initials = displayName.slice(0, 1).toUpperCase() || 'W'
   const liveChipText =
@@ -733,6 +735,7 @@ export function Shell() {
       <div className={`ws-app${sidebarCollapsed ? ' collapsed' : ''}`}>
         <OfficialSidebar
           copy={copy}
+          activeLang={activeLang}
           user={state.user}
           theme={state.theme}
           uiStyle={uiStyle}
