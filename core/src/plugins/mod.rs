@@ -980,10 +980,12 @@ impl PluginHost {
         if permission == Permission::EventSubscribe {
             self.drop_subscriptions(id);
         }
-        self.audit(id, "revoke", "ok", permission.as_str())?;
-        if matches!(permission, Permission::HistoryRead | Permission::PluginCall) {
+        if matches!(permission, Permission::HistoryRead | Permission::PluginCall)
+            && (id == dependency::PLUGIN || self.owns_dependency_sample(id))
+        {
             self.forget_dependencies()?;
         }
+        self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
 

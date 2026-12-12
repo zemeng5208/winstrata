@@ -93,14 +93,15 @@ pub(super) struct Active {
 }
 
 impl PluginHost {
+    pub(super) fn owns_dependency_sample(&self, id: &str) -> bool {
+        self.dependency_sample
+            .as_ref()
+            .is_some_and(|a| a.selection.caller == id)
+    }
+
     // 当前插件退出时不等待其他进程。移除授权后下一次查询只能创建新基线。
     pub(super) fn detach_dependency_caller(&mut self, id: &str) {
-        if id == PLUGIN
-            || self
-                .dependency_sample
-                .as_ref()
-                .is_some_and(|a| a.selection.caller == id)
-        {
+        if id == PLUGIN || self.owns_dependency_sample(id) {
             self.dependency_sample = None;
         }
     }
@@ -119,10 +120,12 @@ impl PluginHost {
     ) -> Result<String, PluginError> {
         let result = self.authorized_dependencies(caller, payload);
         if let Err(e) = &result
-            && matches!(
-                e.code(),
-                "locked" | "permission_denied" | "changed_during_inspection"
-            )
+            && (e.code() == "locked"
+                || self.owns_dependency_sample(caller)
+                    && matches!(
+                        e.code(),
+                        "permission_denied" | "not_found" | "changed_during_inspection"
+                    ))
         {
             self.forget_dependencies()?;
         }
@@ -167,7 +170,15 @@ impl PluginHost {
         let mut aliases = Vec::new();
         let mut parents = Vec::new();
         for path in paths {
-            let (canonical, parent) = self.inspection_path(INSPECT, &scope, true, &path)?;
+            let checked = self.inspection_path(INSPECT, &scope, true, &path);
+            // 路径检查已确认文件缺失时，放回同一文件也不能恢复旧页。
+            // 提供方拒绝过期游标也会返回 missing，此时应保留更新的采样。
+            if checked.as_ref().is_err_and(|e| e.code() == "missing")
+                && self.owns_dependency_sample(caller)
+            {
+                self.forget_dependencies()?;
+            }
+            let (canonical, parent) = checked?;
             let target = crate::drive_path(&canonical);
             if targets.contains(&target) {
                 return Err(invalid());
@@ -197,11 +208,7 @@ impl PluginHost {
             .is_some_and(|a| a.selection == selection && a.images == stamp);
         let body = if let Some((sample, offset)) = cursor {
             if !same {
-                if self
-                    .dependency_sample
-                    .as_ref()
-                    .is_some_and(|a| a.selection.caller == caller)
-                {
+                if self.owns_dependency_sample(caller) {
                     self.forget_dependencies()?;
                 }
                 return Err(PluginError::new("missing", "no matching dependency sample"));

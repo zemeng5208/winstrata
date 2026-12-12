@@ -27,6 +27,8 @@ Use the existing `PluginHost::call` capability `dependency.inspect`. The native 
 
 The host retains one ordered selection for a trace. For every page the caller must still send the paths, sample and offset. Core checks the same canonical paths, any Windows aliases, caller, sibling policy and file generations again. The internal request sent to the provider contains only the verified caller, sample token and offset. The provider rechecks the caller and token against its current graph. This keeps a trace near the request limit pageable without changing either 1,024-byte limit. [ERR-087](../records/modules/strata-dependency.md#err-087).
 
+Losing a required grant on the caller or provider ends the sample. Changing an unrelated plugin’s grants or denying its request leaves the current query intact. If verification finds a selected image missing, restoring that same file requires a fresh trace. Rejecting an older token leaves the newer sample available. See [ERR-088](../records/modules/strata-dependency.md#err-088) and [ERR-089](../records/modules/strata-dependency.md#err-089).
+
 ## Limits and platform coverage
 
 Reuse [kernel process samples](SERVICE-KERNEL.md) with at most 64 modules per process. Keep up to 64 matching processes, 256 unique module paths, 256 local associations and 512 rows. Names over 160 bytes and oversized rows are omitted with the partial flag. Consult both the partial flag and the service coverage field before drawing conclusions. Paths are compared exactly on Linux and with local drive prefix normalization and ASCII case folding on Windows. Windows also matches the original short path validated by the host and its direct siblings. Other aliases and non-ASCII case variants can remain distinct.

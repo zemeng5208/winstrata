@@ -358,6 +358,10 @@ fn scope_authorization_and_pages_are_bound_to_the_same_live_session() {
     assert_ne!(first["sample"], fresh["sample"]);
     assert_eq!(call(&mut host, old).unwrap_err().code(), "missing");
     let cursor = page(&paths, &fresh, 0);
+    assert_eq!(
+        call(&mut host, cursor.clone()).unwrap()["sample"],
+        fresh["sample"]
+    );
     host.pause(PLUGIN).unwrap();
     assert_eq!(call(&mut host, trace(&paths)).unwrap_err().code(), "paused");
     host.resume(PLUGIN).unwrap();
@@ -445,4 +449,27 @@ fn replacing_a_selected_image_invalidates_its_cached_page() {
         "missing"
     );
     assert!(call(&mut host, trace(&paths)).is_ok());
+}
+
+#[test]
+fn a_missing_image_ends_the_sample_even_if_the_same_file_is_restored() {
+    let temp = TestDir::new();
+    let selected = temp.chosen().join("selected.bin");
+    let away = temp.chosen().join("moved.bin");
+    fs::copy(std::env::current_exe().unwrap(), &selected).unwrap();
+    let paths = [selected.clone()];
+    let (_core, mut host) = temp.host();
+    let first = call(&mut host, trace(&paths)).unwrap();
+    let cursor = page(&paths, &first, 0);
+    fs::rename(&selected, &away).unwrap();
+    assert_eq!(
+        call(&mut host, cursor.clone()).unwrap_err().code(),
+        "missing"
+    );
+    fs::rename(&away, &selected).unwrap();
+    assert_eq!(call(&mut host, cursor).unwrap_err().code(), "missing");
+    assert_ne!(
+        call(&mut host, trace(&paths)).unwrap()["sample"],
+        first["sample"]
+    );
 }

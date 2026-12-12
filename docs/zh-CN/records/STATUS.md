@@ -730,8 +730,12 @@ Debian 13 x64 的 `cargo dev doctor` 通过。Linux x64 和 Windows x64 MSVC 均
 
 2026-12-12 UTC。开发基线 `ad4a14f71ba50b1948fff625bbe8402568a84db7` 已含所有者合并的 [#47](https://github.com/zemeng5208/winstrata/pull/47) 及前置 018、021、022、033。[主分支 CI](https://github.com/zemeng5208/winstrata/actions/runs/48902836468) 通过 Linux 265 项、Windows Server 285 项。所有者授权推进下一份草稿。合并顺序为 033 → [061 #50](https://github.com/zemeng5208/winstrata/pull/50) → 034 → 035。061 合入后须复核实际主分支。开发前主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`，并复查路线图、待验项、错误记录、插件契约及安全边界。
 
-[PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含每次启动测量和 ERR-080–084。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
+[PL-21 和 REQ-07.03](../roadmap/REQUIREMENTS.md) 由[原生插件](../architecture/DEPENDENCY.md)提供。Core 核验既有授权、路径和文件身份。插件观察加载库、进程及服务和驱动配置，负责依赖图和一次前后对比，回复在内存中有明确上限。未引入第三方依赖、界面控件、安装、提权或删除操作。[工程记录](modules/strata-dependency.md) 包含逐次启动测量、ERR-080–084 和 ERR-087–089。[OI-066](OPEN_ITEMS.md#oi-066) 记录客户端与集成证据。E2E-03、E2E-09 保持开放。
 
 Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通过。Linux GNU 和 Windows MSVC 均通过新插件的 Clippy 检查，参数为 `--all-targets --no-deps -- -D warnings`。Linux 两种构建各通过 5 项依赖测试，调试构建另通过 6 项运行时生命周期和 6 项信任宿主测试。首次修复清单后本地全量通过 265 项，已有的 5 项环境失败涉及 Landlock、磁盘设备及服务或模块清单。没有为通过而跳过或放宽断言。托管结果见草稿。
 
 复读 AG-65 修订 `2d45527424501046d77b59427dbe6da71e2ba9b4`。[上一版草稿](https://github.com/zemeng5208/winstrata/actions/runs/48914432346) 通过 Linux 271 项和 Windows Server 292 项。与 #50 的 `4a449f2` 组合预检通过 Linux 179 项、MSVC 检查和双语 Chromium 流程。[ERR-087](modules/strata-dependency.md#err-087) 修复长路径翻页。Linux 调试和优化构建分别通过六项依赖测试，覆盖真实 942 字节请求、完整翻页和调换路径顺序后拒绝旧页。本地全量通过 267 项，仍有同样五项环境失败。ERR-085 和 ERR-086 属于 #50。所有者合并 #50 后还需重新核对实际合并树。
+
+收尾时复核 AG-65 的 034 修订 `2d45527424501046d77b59427dbe6da71e2ba9b4` 和 061 修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a`，核对两份登记。[上轮 CI](https://github.com/zemeng5208/winstrata/actions/runs/48918664638) 通过 Linux 272 项和 Windows Server 293 项。随后复现并修复[无关插件撤权中断当前查询](modules/strata-dependency.md#err-088)和[文件放回后可读旧页](modules/strata-dependency.md#err-089)。Linux 调试和发布构建各通过 7 项依赖测试，另通过 6 项生命周期、6 项信任测试及 9 项策略检查。两目标严格插件检查通过。`cargo test --locked --offline --workspace --no-fail-fast` 通过 268 项，忽略 0 项，仍有同样 5 项环境失败。逐次启动记录见[模块实测](modules/strata-dependency.md)。
+
+与 #50 的 `4a449f2` 组合预检通过 MSVC 全目标检查、Linux 工作区构建和 181 项回归。两个便携程序同时运行时，移除一方的测试库不会影响另一方。替换程序后 StrataTrust 识别变化，重开宿主保留信任历史并丢弃临时依赖图。Linux 的 StrataTrace 不支持文件事件归因。Chromium 中英文各 12 个页面、三种主题、窗口交接、加密重启、自动锁定、清理确认和四个监测进程的退出均通过。真实客户端验收仍按 [OI-066](OPEN_ITEMS.md#oi-066) 跟进。

@@ -720,4 +720,20 @@ fn dependency_pages_are_private_to_the_granted_caller_session() {
         "missing"
     );
     assert!(host.call(caller, capability, &request).is_ok());
+
+    // 用户切换到内置提供方查询。撤销另一插件的权限不应中断这一次翻页。
+    let own: serde_json::Value =
+        serde_json::from_str(&host.call(provider, capability, &request).unwrap()).unwrap();
+    let own_page = serde_json::json!({"op":"page","paths":[file],"sample":own["sample"],"offset":0})
+        .to_string();
+    host.revoke(caller, "history.read").unwrap();
+    assert!(host.call(provider, capability, &own_page).is_ok());
+    assert_eq!(
+        host.call(caller, capability, &own_page).unwrap_err().code(),
+        "permission_denied"
+    );
+    assert!(host.call(provider, capability, &own_page).is_ok());
+    host.grant(caller, "history.read").unwrap();
+    host.revoke(caller, "plugin.call").unwrap();
+    assert!(host.call(provider, capability, &own_page).is_ok());
 }

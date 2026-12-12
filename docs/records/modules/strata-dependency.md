@@ -21,7 +21,26 @@ Separately, the real host enabled the release collector eight times. For each st
 | 7 | 4740 | 4700 | 15.09 | 13.57 | 1516 | 1844 | 13 | 5466 |
 | 8 | 4740 | 4696 | 17.54 | 18.42 | 1460 | 1856 | 15 | 6003 |
 
-The first follow-up collector series had a median peak of 1,888 KiB versus 1,832 KiB in the earlier run. Rebuild `b3a6b60` and alternate eight fresh collector launches per build, reversing order on each pair. Each run queried all pages 32 times for 12 real program instances. The paired median peaks were 1,894 and 1,862 KiB. The medians of per-run trace medians were 7.069 and 7.086 ms. There were no observed physical writes or CPU ticks during the half-second pauses. Brief runs are sensitive to host load. See [#51](https://github.com/zemeng5208/winstrata/pull/51) for the individual runs.
+The first follow-up collector series had a median peak of 1,888 KiB versus 1,832 KiB in the earlier run. The comparison used a rebuild of `b3a6b60` and the `4d0a82b` collector, reversing order on each of eight pairs. Each run queried all pages 32 times for 12 real program instances. The paired median peaks were 1,894 and 1,862 KiB. The medians of per-run trace medians were 7.069 and 7.086 ms. There were no observed physical writes or CPU ticks during the half-second pauses. Brief runs are sensitive to host load. See [#51](https://github.com/zemeng5208/winstrata/pull/51) for the individual runs.
+
+### Launches after the permission and file lifetime corrections
+
+Using the release procedure above, start the desktop and collector independently eight times each. The desktop saved one record per launch and wrote zero physical bytes during 160 refreshes. Median host peak after the first launch was 4,812 KiB. The collector median peak over all eight launches was 1,884 KiB. The median of the per-run query medians was 7.514 ms. No CPU tick was observed during each 500 ms pause. Sampling wrote zero physical bytes and the collector exited on disable. This series ran separately from the paired comparison.
+
+| Run | Desktop peak KiB | Desktop CPU ms | Median refresh ms | Plugin start KiB | Plugin peak KiB | Plugin CPU ticks | Median trace µs |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3972 | 53.51 | 0.90 | 1468 | 1880 | 20 | 7541 |
+| 2 | 4812 | 13.24 | 0.89 | 1464 | 1860 | 24 | 7567 |
+| 3 | 4752 | 18.64 | 1.05 | 1492 | 1888 | 20 | 7545 |
+| 4 | 4792 | 19.36 | 0.92 | 1404 | 1872 | 21 | 7516 |
+| 5 | 4848 | 18.60 | 0.95 | 1512 | 1908 | 21 | 7507 |
+| 6 | 4848 | 22.81 | 0.83 | 1508 | 1904 | 21 | 7511 |
+| 7 | 4812 | 19.56 | 0.87 | 1504 | 1900 | 20 | 7502 |
+| 8 | 4756 | 12.01 | 0.92 | 1468 | 1864 | 21 | 7448 |
+
+## Native retests
+
+At `4d0a82b`, [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48918664638/job/150452014768) passed 272 tests and [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/48918664638/job/150452014221) passed 293. Both covered ERR-080 through ERR-084 and ERR-087. Windows also checked real service and driver configurations. GitHub candidate `e90c4a4` had the same tree as the submitted commit. Windows 11 client validation remains in [OI-066](../OPEN_ITEMS.md#oi-066).
 
 <a id="err-080"></a>
 
@@ -37,7 +56,7 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Impact: Old associations could be applied to a different executable.
 - Fix plan: Compare file ID, volume, size and modification time in host memory. Discard the previous selection on mismatch.
 - Retest result: The failing case now passes in debug and release with a fresh trace after rejection.
-- Current state: Fixed and retested locally
+- Current state: Retested on Linux and Windows Server 2022
 
 <a id="err-081"></a>
 
@@ -53,7 +72,7 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Impact: A correct disabled built-in failed the workspace gate.
 - Fix plan: Use one table for native programs. Check all 25 identities for disabled status, availability and retention. Check each absent implementation refuses enable.
 - Retest result: All five lifecycle tests passed. The full local rerun left only the five previously documented environment failures.
-- Current state: Fixed and retested locally
+- Current state: Retested on Linux and Windows Server 2022
 
 <a id="err-082"></a>
 
@@ -68,8 +87,8 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Root cause: File checks used the normalized root but process checks compared the normalized target with the original root. Windows 8.3 names can differ from expanded names.
 - Impact: An authorized application was refused.
 - Fix plan: Use the same canonical root and image for both checks. Keep the original root, file type, reparse and user checks in force.
-- Retest result: The locked MSVC workspace check, four Linux host cases and six trust cases passed. Verify the Windows host on #51.
-- Current state: Corrected, native retest on draft
+- Retest result: The locked MSVC workspace check, four Linux host cases and six trust cases passed. The Windows host passed on `4d0a82b`.
+- Current state: Retested on Linux and Windows Server 2022
 
 <a id="err-083"></a>
 
@@ -85,7 +104,7 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Impact: A later session of the same caller could use a previous selection.
 - Fix plan: Invalidate the sample on loss of either permission. Detach it on pause, shutdown, replacement or fault. Require a new baseline after session changes.
 - Retest result: All six lifecycle tests pass, including the previously failing case, a cross-caller denial and stop plus restart.
-- Current state: Corrected, native retest on draft
+- Current state: Retested on Linux and Windows Server 2022
 
 <a id="err-084"></a>
 
@@ -101,7 +120,7 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Impact: A live program and its private DLL could appear absent.
 - Fix plan: Carry differing authorized aliases on Windows. Normalize only exact image aliases and direct siblings of those verified directories. No basename fallback or filesystem lookup of other processes.
 - Retest result: Both strict package checks and all Linux dependency and lifecycle tests passed. Native test observations on #51.
-- Current state: Corrected, native retest on draft
+- Current state: Retested on Linux and Windows Server 2022
 
 <a id="err-087"></a>
 
@@ -117,4 +136,36 @@ The first follow-up collector series had a median peak of 1,888 KiB versus 1,832
 - Impact: An accepted multi-program request could have unreachable rows.
 - Fix plan: Pin one ordered selection and its file generations in the host. On each page recheck the complete selection, grants, scope, lock and files, then forward only the actual caller, sample and offset. Keep the plugin caller and sample check. Serialize the page without a temporary joined string.
 - Retest result: The original request, full traversal and rejection after reordering passed in debug and release. Six lifecycle tests, six trust host tests and both strict target checks passed.
-- Current state: Corrected, native retest on draft
+- Current state: Retested on Linux and Windows Server 2022
+
+<a id="err-088"></a>
+
+## ERR-088
+
+- Error ID: ERR-088
+- Discovery time: 2026-12-12 08:03 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Debian 13 x64 · Rust 1.100.0 · `4d0a82b`
+- Reproduction method: Revoke history.read from a different plugin after the provider starts its own query. Then attempt access from the ungranted client.
+- Evidence: The real runtime failed the next provider page at lifecycle.rs line 730. The client had no role in that sample.
+- Root cause: Grant changes cleared the single cache regardless of its owner. Rejected calls could also clear another caller’s selection.
+- Impact: Changing an unrelated plugin permission interrupted a valid query.
+- Fix plan: Check which session owns the selection. Revoke access immediately for the provider or active caller. A denied request from another caller leaves that selection intact.
+- Retest result: The lifecycle test covers both permissions, a rejected call, active revocation and restart. All six lifecycle cases passed on Linux.
+- Current state: Fixed and retested locally
+
+<a id="err-089"></a>
+
+## ERR-089
+
+- Error ID: ERR-089
+- Discovery time: 2026-12-12 08:03 UTC
+- Related PR: [034](../STATUS.md#pr-034) · [#51](https://github.com/zemeng5208/winstrata/pull/51)
+- Environment: Debian 13 x64 · Rust 1.100.0 · `4d0a82b`
+- Reproduction method: Move a selected file away, request its page, restore the same file and retry the old page.
+- Evidence: The first request reported missing. The retry returned the original sample at host.rs line 463.
+- Root cause: Path validation returned early. The retained identity still matched when the original file returned.
+- Impact: An interrupted observation could be resumed as if the selection had remained available.
+- Fix plan: End the current caller’s sample on observed file loss. Distinguish this from a stale page token, which must leave the newer sample available.
+- Retest result: The original cursor stays invalid after restoration and a new trace works. A separate assertion reads the newer page after rejecting an older token.
+- Current state: Fixed and retested locally
