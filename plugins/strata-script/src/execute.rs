@@ -131,16 +131,20 @@ pub(crate) fn signal_debug(state: &Path, action: &str) -> io::Result<()> {
     fs::write(state.join("debug").join("control"), action)
 }
 
+fn read_output(path: &Path) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    if let Ok(file) = File::open(path) {
+        let _ = file.take(4096).read_to_end(&mut bytes);
+    }
+    bytes
+}
+
 pub(crate) fn read_captured(child: &ChildIo, code: i32) -> Captured {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    if let Ok(file) = File::open(&child.output) {
-        let _ = file.take(4096).read_to_end(&mut stdout);
+    Captured {
+        code,
+        stdout: read_output(&child.output),
+        stderr: read_output(&child.error),
     }
-    if let Ok(file) = File::open(&child.error) {
-        let _ = file.take(4096).read_to_end(&mut stderr);
-    }
-    Captured { code, stdout, stderr }
 }
 
 fn module_check(tools: &Tools, state: &Path, language: &str, modules: &[String]) -> Result<(), String> {
@@ -439,6 +443,21 @@ await import(pathToFileURL(job.wrapped).href)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_output_is_bounded_before_allocation() {
+        let path = std::env::temp_dir().join(format!("winstrata-output-{}", std::process::id()));
+        let mut file = File::create_new(&path).unwrap();
+        use std::io::Write;
+        file.write_all(b"header").unwrap();
+        file.set_len(4 * 1024 * 1024).unwrap();
+        drop(file);
+        let bytes = read_output(&path);
+        fs::remove_file(path).unwrap();
+        assert!(bytes.starts_with(b"header"));
+        assert_eq!(bytes.len(), 4096);
+        assert!(bytes.capacity() <= 8192);
+    }
 
     #[test]
     fn a_partial_pause_file_is_read_after_it_is_complete() {
