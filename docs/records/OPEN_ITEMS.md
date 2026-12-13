@@ -91,6 +91,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 **U02 · [069](STATUS.md#pr-069).** Process checkpoints and live counts have initial coverage. The developer of each subsequent U02 slice must test Startup and Services independently, retain readable prior data, run all 25 together and include stop and crash behavior on Windows clients. High process churn can still trigger frequent compatibility writes. Keep U02 open until the [acceptance matrix](../roadmap/UPGRADE.md#delivery) passes.
 
+[070](STATUS.md#pr-070) covers Startup. Keep incomplete sources, restart and client evidence in the U02 matrix.
+
 <a id="oi-001"></a>
 
 ## OI-001
