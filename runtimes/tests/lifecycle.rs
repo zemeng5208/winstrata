@@ -136,7 +136,7 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     // 维护一份已实现的进程外程序清单。存在时必须默认禁用，缺失时不能启动。
     let native = [
         "process", "services", "script", "startup", "pulse", "health", "budget", "filter",
-        "tag", "storage", "net", "disk", "trust", "dependency",
+        "tag", "storage", "net", "disk", "trust", "dependency", "apps",
     ];
     let resident = ["registry", "env", "trace"];
     for name in native.iter().chain(&resident) {

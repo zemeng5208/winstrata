@@ -65,9 +65,19 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 061 | [已合并 #50](https://github.com/zemeng5208/winstrata/pull/50) | `7eaa198` · [补缺与实测](#pr-061) |
 | PR 034 | [已合并 #51](https://github.com/zemeng5208/winstrata/pull/51) | `d20f3af` · [StrataDependency](#pr-034) · [Windows 客户端待验](OPEN_ITEMS.md#oi-066) · [独立客户端实测](CLIENT_061.md) |
 | PR 062 | [已合并 #52](https://github.com/zemeng5208/winstrata/pull/52) | `a151f99` · [官方 V1 新前端落地](#pr-062) |
-| PR 063 | 待审查（`pr/063-live-processes`） | [全机实时进程与软件分组监控](#pr-063) · 只读按需 `process-query`（Windows `windows-sys` Toolhelp/ProcessStatus/Threading + Linux `/proc` 储备）、`/activity` 按软件分组折叠树与全进程明细表及首页 Top 进程摘要。 |
-| PR 035–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
-| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 17 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，其余采集实现属于计划 035–047。 |
+| PR 063 | [已合并 #53](https://github.com/zemeng5208/winstrata/pull/53) | `ef46aa2` · [全机实时进程与软件分组监控](#pr-063) |
+| PR 035 | 草稿（`pr/035-strata-apps`） | [StrataApps](#pr-035) · `plugins/strata-apps` 与 `core/src/plugins/apps.rs`（Windows 11 宿主集成测试 `4/4` 通过）。 |
+| PR 036–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
+| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 18 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+
+<a id="pr-035"></a>
+
+## 计划 035 · StrataApps 软件生命周期、归因、残留与磁盘占用
+
+2026-12-13。基于 `main`（`ef46aa2e33407cfba1b29e05d417cd8afecf38e4`）实施。开发前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `ef46aa2e33407cfba1b29e05d417cd8afecf38e4`（[AG-65](../AGENTS.md#ag-65)）。
+
+- **原生插件与 Core 宿主边界（`plugins/strata-apps`、`core/src/plugins/apps.rs`）**：新增默认禁用的 `strata.apps`（`winstrata-strata-apps`），提供 1,024 字节有界分页的 `apps.observe`、`apps.session` 与 `apps.profile` 能力，在宿主侧强制核验授权范围、加密锁定、权限与暂停状态，并将生命周期变化投影为版本 1 `EventBus` 事件。
+- **验证证据**：`cargo test --locked -p winstrata-strata-apps` 在 Windows 11 x64 实机通过 `4/4` 项集成测试，覆盖重建基线、真实编译可执行文件安装/运行/更新/卸载、只读残留证据、防时间重合误归因手动会话（`ambiguous` / `timing_overlap_only`）、硬链接去重与 NTFS 稀疏文件 9 类逻辑/物理磁盘占用分离、跨应用共享所有权、真实 OS 卸载注册表/MSIX 只读扫描及加密锁定/越界/暂停/撤权拒绝。[APPS.md](../architecture/APPS.md) · [模块错误登记](modules/strata-apps.md)。
 
 <a id="pr-063"></a>
 
