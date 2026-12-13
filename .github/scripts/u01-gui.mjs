@@ -44,9 +44,11 @@ try {
   console.log("WebView2",await evaluate('navigator.userAgent'),await evaluate('[innerWidth,innerHeight]'))
   await click('a[href="/settings"]')
   await click('a[href="/self-usage"]')
-  await until("document.querySelector('tbody td')?.innerText==='WinStrata'",'host row')
-  await until("!!document.querySelector('tbody td:nth-child(3)')?.innerText.match(/^[0-9.]+$/)",'cores after second sample')
-  console.log("host CPU, RSS and IO",await evaluate("Array.from(document.querySelector('tbody tr').cells).slice(2).map(c=>c.innerText)"))
+  const host="Array.from(document.querySelectorAll('tbody tr')).find(r=>r.cells[0].innerText==='WinStrata')"
+  console.log("rows, host position, alerts",await evaluate("[document.querySelectorAll('tbody tr').length, Array.from(document.querySelectorAll('tbody tr')).findIndex(r=>r.cells[0].innerText==='WinStrata'), document.querySelectorAll('[role=alert]').length]"))
+  await until("!!"+host,'host row')
+  await until("!!"+host+"?.cells[2].innerText.match(/^[0-9.]+$/)",'cores after second sample')
+  console.log("host CPU, RSS and IO",await evaluate("Array.from("+host+".cells).slice(2).map(c=>c.innerText)"))
   const clickText=async names=>{
     const find='Array.from(document.querySelectorAll("button")).find(b=>'+JSON.stringify(names)+'.includes(b.innerText.trim()))'
     await until('!!'+find,'button '+names.join('/'))
@@ -56,7 +58,7 @@ try {
   await clickText(['Pause updates','暂停刷新'])
   await clickText(['Refresh','刷新'])
   await clickText(['Resume updates','恢复刷新'])
-  await click('button[aria-pressed="false"]')
+  await clickText(['CPU cores','CPU 逻辑核'])
   await click('a[href="/settings"]')
   await click('a[href="/self-usage"]')
   await until("!!document.querySelector('tbody td')",'reopened')
