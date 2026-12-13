@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
@@ -17,33 +16,20 @@ import {
   TableHeader,
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { postCommand } from './api'
-import { copyFor } from './copy'
+import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
-import type { PluginQueryResult } from './types'
+import { usePluginQuery } from './telemetry-page'
+
+const observe = { command: 'net-query', capability: 'net.observe' }
 
 export function NetworkPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
-  const plugin = state.plugins.find((item) => item.id === 'strata.net')
-  const [result, setResult] = useState<PluginQueryResult | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  async function query(capability: 'net.observe' | 'net.topology' | 'net.policy' | 'net.discover') {
-    const res = await postCommand<PluginQueryResult>({
-      command: 'net-query',
-      capability,
-      payload: '{}',
-    })
-    setNotice(res.error)
-    setResult(res.data)
-  }
-
-  const running =
-    plugin?.enabled === true && (plugin.phase === 'running' || plugin.phase === 'paused')
+  const { plugin, result, notice, failed, running, busy, query } = usePluginQuery('strata.net', observe)
   const fields = result
-    ? Object.entries(result).filter(([key]) => key !== 'interfaces' && key !== 'routes')
+    ? Object.entries(result).filter(([key, value]) => key !== 'enabled' && key !== 'ok' && typeof value !== 'object')
     : []
 
   return (
@@ -51,6 +37,10 @@ export function NetworkPage() {
       <div>
         <h1 className='text-2xl font-semibold'>{copy.networkTitle}</h1>
         <p className='text-sm text-muted-foreground'>{copy.networkBody}</p>
+        {running ? <p className='text-sm text-muted-foreground'>
+          {zh ? '进入此页时读取一次网络快照并更新本地汇总统计。需要最新数据时请手动刷新。'
+            : 'Opening this page reads one network snapshot and updates local aggregate statistics. Refresh for the latest data.'}
+        </p> : null}
       </div>
 
       <div className='flex flex-wrap items-center gap-2'>
@@ -73,20 +63,24 @@ export function NetworkPage() {
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' size='sm' onClick={() => void query('net.observe')}>
+            <Button type='button' size='sm' disabled={!running || busy}
+              onClick={() => query(observe)}>
               {copy.networkObserve}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.topology')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'net-query', capability: 'net.topology' })}>
               {copy.networkTopology}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.policy')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'net-query', capability: 'net.policy' })}>
               {copy.networkPolicy}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('net.discover')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'net-query', capability: 'net.discover' })}>
               {copy.networkDiscover}
             </Button>
           </div>
-          {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+          {notice ? <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-destructive' : 'text-sm'}>{notice}</p> : null}
           {fields.length > 0 ? (
             <Table>
               <TableHeader>
@@ -99,13 +93,14 @@ export function NetworkPage() {
                 {fields.map(([key, value]) => (
                   <TableRow key={key}>
                     <TableCell className='ws-mono text-xs'>{key}</TableCell>
-                    <TableCell className='ws-mono text-xs'>{JSON.stringify(value)}</TableCell>
+                    <TableCell className='ws-mono text-xs'>{String(value)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           ) : null}
-          {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
+          {result && (!fields.length || Object.values(result).some((value) => value && typeof value === 'object'))
+            ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
         </CardContent>
       </Card>
     </section>

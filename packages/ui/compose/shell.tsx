@@ -106,6 +106,9 @@ import {
   fetchHostState,
   formatBytes,
   implemented,
+  pluginChecked,
+  pluginToggle,
+  quickSteps,
   linesFromText,
   normalizeDashboard,
   normalizeUiStyle,
@@ -596,7 +599,7 @@ export function Shell() {
   )
 
   const windowControls = state.nativeChrome ? (
-    <div className='ws-no-drag ms-1 inline-flex items-center gap-0.5'>
+    <div className='ws-no-drag ws-window-controls ms-1 inline-flex items-center gap-0.5'>
       <Button
         type='button'
         size='icon-sm'
@@ -666,7 +669,7 @@ export function Shell() {
               {runBadge}
             </Badge>
           </div>
-          <div className='ws-no-drag ms-auto flex flex-wrap items-center gap-1.5'>
+          <div className='ws-no-drag ws-header-actions ms-auto flex shrink-0 items-center gap-1.5'>
             <Button
               type='button'
               size='sm'
@@ -677,7 +680,7 @@ export function Shell() {
               <Search className='size-3.5' />
               <span>{copy.commandSearch}</span>
             </Button>
-            <div className='inline-flex items-center rounded-md border border-input bg-background/50 p-0.5'>
+            <div className='ws-header-language inline-flex items-center rounded-md border border-input bg-background/50 p-0.5'>
               <Button
                 type='button'
                 size='sm'
@@ -773,7 +776,7 @@ export function Shell() {
             {unavailable ? (
               <Alert variant='destructive'>
                 <AlertDescription>
-                  {copy.stateFailed}
+                  {state.storage === 'unavailable: session_busy' ? copy.sessionBusy : copy.stateFailed}
                   <Button variant='outline' size='sm' onClick={() => void refresh()}>{copy.refresh}</Button>
                 </AlertDescription>
               </Alert>
@@ -790,6 +793,30 @@ export function Shell() {
         onSwitchTheme={(theme) => void switchTheme(theme)}
       />
     </HostContext.Provider>
+  )
+}
+
+function FolderButton({ onSelect }: { onSelect: (path: string) => void }) {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (!state.nativeChrome) return null
+  async function select() {
+    setPending(true)
+    try {
+      const result = await postCommand<{ path: string | null }>({ command: 'pick-folder' })
+      setFailed(!result.ok)
+      if (result.ok && result.data.path) onSelect(result.data.path)
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <div>
+      <Button type='button' size='sm' variant='outline' disabled={pending} onClick={() => void select()}>{copy.browse}</Button>
+      {failed ? <p role='alert'>{copy.stateFailed}</p> : null}
+    </div>
   )
 }
 
@@ -810,10 +837,13 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
         <p className='text-sm text-muted-foreground'>{copy.scopeBody}</p>
       </div>
       <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
-        <label className='flex flex-col gap-1.5 text-sm'>
-          <span className='font-medium'>{copy.rootsLabel}</span>
-          <Textarea className='ws-mono min-h-20' value={roots} onChange={(e) => setRoots(e.target.value)} />
-        </label>
+        <div className='flex flex-col gap-1.5'>
+          <label className='flex flex-col gap-1.5 text-sm'>
+            <span className='font-medium'>{copy.rootsLabel}</span>
+            <Textarea className='ws-mono min-h-20' value={roots} onChange={(e) => setRoots(e.target.value)} />
+          </label>
+          <FolderButton onSelect={(path) => setRoots([...new Set([...linesFromText(roots), path])].join('\n'))} />
+        </div>
         <label className='flex flex-col gap-1.5 text-sm'>
           <span className='font-medium'>{copy.typesLabel}</span>
           <Textarea className='ws-mono min-h-20' value={types} onChange={(e) => setTypes(e.target.value)} />
@@ -870,6 +900,11 @@ function OnboardingPanel({ state }: { state: HostState }) {
   const { notice, setNotice, busy, run } = useCommandRunner()
   const [selectedLang, setSelectedLang] = useState<Language>(activeLang)
   const [root, setRoot] = useState(state.selectedRoot ?? '')
+  const [folder, setFolder] = useState('')
+  const [custom, setCustom] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const refresh = useRefreshState()
+  const navigate = useNavigate()
   const [days, setDays] = useState('')
   const [boot, setBoot] = useState(state.settings.startAtLogin)
   const [password, setPassword] = useState('')
@@ -886,6 +921,35 @@ function OnboardingPanel({ state }: { state: HostState }) {
 
   const steps = ['language', 'plugins', 'scope', 'retention', 'boot', 'encryption', 'mcp', 'baseline']
   const stepIdx = Math.max(0, steps.indexOf(step))
+
+  async function quickStart() {
+    if (starting || busy || !root.trim() || !folder.trim()) return
+    setStarting(true)
+    setNotice(null)
+    try {
+      const location = await postCommand({ command: 'choose-location', root: root.trim(), language: selectedLang })
+      if (!location.ok) {
+        setNotice(commandMessage(location.error, copy))
+        return
+      }
+      // Never replace choices when reopening an existing workspace.
+      const fresh = await fetchHostState()
+      if (!fresh || fresh.onboarding.step !== 'plugins' || fresh.onboarding.optedIn.length) return
+      for (const step of quickSteps(folder.trim())) {
+        const next = await postCommand(step)
+        if (!next.ok) {
+          setNotice(commandMessage(next.error, copy))
+          return
+        }
+      }
+      await navigate({ to: '/telemetry' })
+    } catch {
+      setNotice(copy.stateFailed)
+    } finally {
+      await refresh()
+      setStarting(false)
+    }
+  }
 
   function confirmRetention() {
     const value = retentionDays(days)
@@ -914,12 +978,36 @@ function OnboardingPanel({ state }: { state: HostState }) {
             <CardDescription>{copy.onboardingBody}</CardDescription>
           </div>
           <Badge variant='outline'>
-            {copy.onboardingProgress}: {stepIdx + 1} / {steps.length}
+            {!custom && step === 'language' ? copy.quickTitle : `${copy.onboardingProgress} ${stepIdx + 1} / ${steps.length}`}
           </Badge>
         </div>
       </CardHeader>
       <CardContent className='flex flex-col gap-4'>
-        {step === 'language' ? (
+        {step === 'language' && !custom ? (
+          <div className='flex flex-col gap-3'>
+            <p className='text-sm'>{copy.quickDetail}</p>
+            <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
+              <div className='flex flex-col gap-2'>
+                <label className='flex flex-col gap-1.5 text-sm'>{copy.locationLabel}
+                  <Input value={root} disabled={starting} onChange={(event) => setRoot(event.target.value)} />
+                </label>
+                <FolderButton onSelect={setRoot} />
+              </div>
+              <div className='flex flex-col gap-2'>
+                <label className='flex flex-col gap-1.5 text-sm'>{copy.quickScope}
+                  <Input value={folder} disabled={starting} onChange={(event) => setFolder(event.target.value)} />
+                </label>
+                <FolderButton onSelect={setFolder} />
+              </div>
+            </div>
+            <p className='text-sm text-muted-foreground'>{copy.quickDefaults}</p>
+            <div className='flex flex-wrap gap-2'>
+              <Button type='button' disabled={starting || !root.trim() || !folder.trim()} onClick={() => void quickStart()}>{copy.quickAction}</Button>
+              <Button type='button' variant='outline' disabled={starting} onClick={() => setCustom(true)}>{copy.advancedSetup}</Button>
+            </div>
+          </div>
+        ) : null}
+        {step === 'language' && custom ? (
           <div className='flex flex-col gap-4'>
             <div className='flex flex-col gap-2'>
               <h3 className='text-sm font-semibold'>{copy.languageSelectStepTitle}</h3>
@@ -973,6 +1061,8 @@ function OnboardingPanel({ state }: { state: HostState }) {
               >
                 {copy.useLocation}
               </Button>
+              <FolderButton onSelect={setRoot} />
+              <Button type='button' variant='outline' disabled={busy} onClick={() => setCustom(false)}>{copy.quickTitle}</Button>
               <Button
                 type='button'
                 variant='outline'
@@ -1002,6 +1092,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
                     >
                       <Checkbox
                         checked={checked}
+                        disabled={busy || !state.supportedMonitors.includes(plugin.id)}
                         onCheckedChange={(value) => {
                           setChosen((current) =>
                             value === true
@@ -1013,7 +1104,8 @@ function OnboardingPanel({ state }: { state: HostState }) {
                       <div className='flex min-w-0 flex-col'>
                         <span className='font-medium truncate'>{plugin.name}</span>
                         <span className='ws-mono text-xs text-muted-foreground'>
-                          {plugin.id} · {plugin.availability}
+                          {plugin.id} · {plugin.availability === 'implementation_absent' ? copy.setupLater
+                          : state.supportedMonitors.includes(plugin.id) ? plugin.availability : copy.pluginUnavailable}
                         </span>
                       </div>
                     </label>
@@ -1044,7 +1136,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
                   })
                 }
               >
-                {copy.plugins}
+                {copy.pluginsNext}
               </Button>
               <Button
                 type='button'
@@ -1073,7 +1165,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
                 disabled={busy}
                 onClick={confirmRetention}
               >
-                {copy.retentionLabel}
+                {copy.setupContinue}
               </Button>
               <Button
                 type='button'
@@ -1099,7 +1191,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
                 disabled={busy}
                 onClick={() => void run({ command: 'set-boot', startAtLogin: boot })}
               >
-                {copy.bootLabel}
+                {copy.setupContinue}
               </Button>
               <Button
                 type='button'
@@ -1167,7 +1259,7 @@ function OnboardingPanel({ state }: { state: HostState }) {
                 disabled={busy}
                 onClick={() => void run({ command: 'set-mcp', enabled: mcp })}
               >
-                {copy.mcpLabel}
+                {copy.setupContinue}
               </Button>
               <Button
                 type='button'
@@ -1225,6 +1317,9 @@ function ModeControlPanel({ state }: { state: HostState }) {
     <div className='flex flex-col gap-3'>
       <p className='text-sm text-muted-foreground'>{copy.modeBody}</p>
       {!state.protection ? <p role='alert'>{copy.stateFailed}</p> : null}
+      {live && !state.paused && state.plugins.some((p) => p.id === 'strata.pulse' && p.phase === 'running') ? (
+        <Link className='text-sm underline' to='/telemetry'>{copy.telemetryNav}</Link>
+      ) : null}
       {locked || noScope ? (
         <Link className='text-sm underline' to='/settings'>
           {locked ? copy.unlockFirst : copy.missingScope}
@@ -1335,6 +1430,7 @@ export function OverviewPage() {
   }
 
   const pluginStats = useMemo(() => {
+    const optedIn = state.plugins.filter((plugin) => pluginChecked(state, plugin)).length
     const ready = state.plugins.filter(implemented).length
     const running = state.plugins.filter(runningPhase).length
     const absent = state.plugins.filter((p) => p.availability === 'implementation_absent').length
@@ -1344,15 +1440,15 @@ export function OverviewPage() {
       ready: unobserved ? '—' : ready,
       running: unobserved ? '—' : running,
       unobserved,
-      optedIn: state.onboarding.optedIn.length,
+      optedIn,
       chart: [
         { name: copy.pluginsCountImplemented, value: ready },
         { name: copy.pluginsCountRunning, value: running },
-        { name: copy.pluginsCountOptedIn, value: state.onboarding.optedIn.length },
+        { name: copy.pluginsCountOptedIn, value: optedIn },
         { name: copy.pluginsFilterPlanned, value: absent },
       ],
     }
-  }, [state.plugins, state.onboarding.optedIn, copy])
+  }, [state, copy])
 
   const captureUsage = state.storageSummary?.capture?.usage
   const logsUsage = state.storageSummary?.logs?.usage
@@ -1688,7 +1784,7 @@ export function OverviewPage() {
 export function PluginsPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
-  const { notice, run } = useCommandRunner()
+  const { notice, run, busy } = useCommandRunner()
   const card = cardSurface(state.theme)
   const dark = effectiveTheme(state.theme) === 'black-acrylic'
   const [search, setSearch] = useState('')
@@ -1712,17 +1808,19 @@ export function PluginsPage() {
         return plugin.availability === 'implementation_absent'
       }
       if (tab === 'opted') {
-        return state.onboarding.optedIn.includes(plugin.id)
+        return pluginChecked(state, plugin)
       }
       return true
     })
-  }, [batch, search, tab, state.onboarding.optedIn])
+  }, [batch, search, tab, state])
 
   return (
     <section className='flex flex-col gap-4'>
       <div>
         <h1 className='text-2xl font-semibold'>{copy.plugins}</h1>
-        <p className='text-sm text-muted-foreground'>{copy.pluginsBody}</p>
+        <p className='text-sm text-muted-foreground'>{copy.pluginsSwitch}</p>
+        {state.protection?.locked ? <Link to='/settings' className='text-sm underline'>{copy.unlockFirst}</Link> : null}
+        {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
@@ -1762,12 +1860,16 @@ export function PluginsPage() {
               </TableHeader>
               <TableBody>
                 {filtered.map((plugin) => {
-                  const optedIn = state.onboarding.optedIn.includes(plugin.id)
+                  const optedIn = pluginChecked(state, plugin)
                   const route = pluginRoute(plugin.id)
+                  const action = pluginToggle(state, plugin)
                   return (
                     <TableRow key={plugin.id}>
                       <TableCell>
                         <Checkbox
+                          aria-label={plugin.name}
+                          disabled={busy || !state.onboarding.complete || !state.protection || state.protection.locked ||
+                            (action !== 'enable' && action !== 'disable')}
                           checked={optedIn}
                           onCheckedChange={(checked) => {
                             const ids = checked === true
@@ -1780,11 +1882,23 @@ export function PluginsPage() {
                               : state.onboarding.optedIn.filter(
                                   (id) => id !== plugin.id && id !== 'strata.rescue',
                                 )
-                            void run({ command: 'opt-in', ids })
+                            void run({ command: 'opt-in', ids, changed: plugin.id })
                           }}
                         />
                       </TableCell>
-                      <TableCell className='font-medium'>{plugin.name}</TableCell>
+                      <TableCell className='font-medium'>
+                        <div className='flex flex-col items-start gap-1'>
+                          <span>{plugin.name}</span>
+                          {action === 'scope' ? (
+                            <Link className='text-xs underline' to='/settings'>{copy.pluginsScope}</Link>
+                          ) : action === 'pending' || action === 'unavailable' ? (
+                            <span className='text-xs text-muted-foreground'>
+                              {action === 'pending' ? `${copy.pluginNeeded} · ${plugin.pending.join(', ')}`
+                                : plugin.availability === 'implementation_absent' ? copy.setupLater : copy.pluginUnavailable}
+                            </span>
+                          ) : null}
+                        </div>
+                      </TableCell>
                       <TableCell className='ws-mono text-xs'>{plugin.id}</TableCell>
                       <TableCell className='ws-mono text-xs'>{plugin.plan || '-'}</TableCell>
                       <TableCell>
@@ -1801,6 +1915,7 @@ export function PluginsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className='ws-mono text-xs'>
+                        {state.supportedMonitors.includes(plugin.id) ? <span className='block'>{plugin.enabled ? copy.pluginsActive : copy.pluginsOff}</span> : null}
                         {plugin.phase}
                         {plugin.pid ? ` (${plugin.pid})` : ''}
                       </TableCell>
@@ -1842,7 +1957,6 @@ export function PluginsPage() {
           />
         </AlertDescription>
       </Alert>
-      {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </section>
   )
 }

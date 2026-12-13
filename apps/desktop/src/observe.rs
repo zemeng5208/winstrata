@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use winstrata_core::{Core, OFFICIAL, RunState, StorageState};
+use winstrata_core::{Core, OFFICIAL, PluginHost, RunState, StorageState};
 use winstrata_service::{Endpoint, GuiClient, Privilege, current_privilege};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PluginView {
     pub id: String,
     pub name: String,
@@ -32,13 +32,18 @@ pub fn observe_at(locator: &Path, endpoint: Option<&Endpoint>) -> Observation {
         return unavailable(&error.to_string());
     }
     match Core::open_at(locator, None) {
-        Ok(mut core) => describe(&mut core, endpoint),
+        Ok(mut core) => describe(&mut core, endpoint, &mut None, None),
         Err(error) => unavailable(&error.to_string()),
     }
 }
 
-pub(crate) fn describe(core: &mut Core, endpoint: Option<&Endpoint>) -> Observation {
-    let mut observation = core_view(core);
+pub(crate) fn describe(
+    core: &mut Core,
+    endpoint: Option<&Endpoint>,
+    server: &mut Option<u32>,
+    monitor: Option<&PluginHost>,
+) -> Observation {
+    let mut observation = core_view(core, monitor);
     observation.privilege = match current_privilege() {
         Ok(Privilege::WindowsElevated) => "windows_elevated".to_owned(),
         Ok(Privilege::WindowsOrdinary) => "windows_ordinary".to_owned(),
@@ -46,18 +51,23 @@ pub(crate) fn describe(core: &mut Core, endpoint: Option<&Endpoint>) -> Observat
         Err(error) => format!("unavailable: {error}"),
     };
     observation.service = endpoint
-        .map(observe_service)
+        .map(|ep| service_status(ep,server))
         .unwrap_or_else(|| "not_configured".to_owned());
     observation
 }
 
 pub fn observe_service(endpoint: &Endpoint) -> String {
+    service_status(endpoint,&mut None)
+}
+
+fn service_status(endpoint:&Endpoint, server:&mut Option<u32>) -> String {
     let mut client = match GuiClient::connect(endpoint) {
         Ok(client) => client,
         Err(error) => return format!("unavailable: {error}"),
     };
     match client.status() {
         Ok(snapshot) => {
+            *server = client.server_pid();
             let drivers = snapshot
                 .drivers
                 .iter()
@@ -78,7 +88,7 @@ pub fn observe_service(endpoint: &Endpoint) -> String {
     }
 }
 
-fn core_view(core: &mut Core) -> Observation {
+fn core_view(core: &mut Core, monitor: Option<&PluginHost>) -> Observation {
     let storage = match core.storage_state() {
         StorageState::Ready => "ready".to_owned(),
         StorageState::NeedsDirectory { detail, .. } => format!("needs_directory: {detail}"),
@@ -90,9 +100,12 @@ fn core_view(core: &mut Core) -> Observation {
     };
     let ready = matches!(core.storage_state(), StorageState::Ready);
     let plugins = if ready {
-        match runtime_binary().and_then(|path| core.open_plugins(&path).ok()) {
-            Some(host) => host
-                .list()
+        let reports = monitor.map(PluginHost::list).or_else(|| {
+            let runtime = runtime_binary()?;
+            Some(core.open_plugins(&runtime).ok()?.list())
+        });
+        match reports {
+            Some(reports) => reports
                 .into_iter()
                 .map(|report| PluginView {
                     plan: OFFICIAL

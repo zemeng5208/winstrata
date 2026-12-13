@@ -68,6 +68,7 @@ export type Copy = {
   dashboardHidden: string
   dashboardEmpty: string
   unobserved: string
+  sessionBusy: string
   stateFailed: string
   invalidPath: string
   missingScope: string
@@ -117,6 +118,22 @@ export type Copy = {
   skipLanguage: string
   skipStep: string
   pluginsBody: string
+  pluginsNext: string
+  quickTitle: string
+  quickDetail: string
+  quickDefaults: string
+  quickAction: string
+  quickScope: string
+  advancedSetup: string
+  browse: string
+  pluginsSwitch: string
+  pluginUnavailable: string
+  pluginNeeded: string
+  pluginSession: string
+  scriptMissing: string
+  pluginsScope: string
+  pluginsActive: string
+  pluginsOff: string
   rescue: string
   rescueBody: string
   rescueWarning: string
@@ -187,6 +204,11 @@ export type Copy = {
   activityExportCsv: string
   activityExportJson: string
   startupTitle: string
+  startupTree: string
+  startupCount: string
+  startupMissed: string
+  startupService: string
+  startupScope: string
   startupBody: string
   startupLatency: string
   startupCpu: string
@@ -216,6 +238,11 @@ export type Copy = {
   disksSmart: string
   disksIo: string
   disksBudget: string
+  volumeCount: string
+  freeSpace: string
+  totalSpace: string
+  volumeMount: string
+  volumeFs: string
   disksIdleHint: string
   disksChartTitle: string
   filtersTitle: string
@@ -241,6 +268,24 @@ export type Copy = {
   scriptsComplete: string
   scriptsSave: string
   scriptsIdle: string
+  scriptsNew: string
+  scriptsEnable: string
+  scriptsDisable: string
+  scriptsRun: string
+  scriptsDebug: string
+  scriptsLine: string
+  scriptsStep: string
+  scriptsContinue: string
+  scriptsStop: string
+  scriptsTrigger: string
+  scriptsInstructions: string
+  scriptsSaved: string
+  scriptsOutput: string
+  scriptsFailed: string
+  scriptsMissing: string
+  pluginInstructions: string
+  setupContinue: string
+  setupLater: string
   scriptsPresets: string
   tagsTitle: string
   tagsBody: string
@@ -385,6 +430,7 @@ const en: Copy = {
   dashboardHidden: 'Hidden',
   dashboardEmpty: 'Customize which real host widgets appear on your home console.',
   unobserved: 'Not observed',
+  sessionBusy: 'WinStrata is already using this workspace. Return to the other window or open it from the system tray. After exiting there, refresh here.',
   stateFailed: 'Cannot read the current workspace. Check its location and access, then refresh.',
   invalidPath: 'Enter the full path to a local folder with an accessible parent.',
   missingScope: 'Enter at least one folder to monitor. You can change it later in Settings.',
@@ -423,8 +469,8 @@ const en: Copy = {
   serviceDown: 'Service did not answer.',
   officialGui: 'Built-in default & recovery GUI',
   recovery: 'Protected built-in recovery shell.',
-  onboardingTitle: 'First-Launch Setup Wizard',
-  onboardingBody: 'Choose interface language, a real storage root, opted-in plugins, and collection boundaries. A missing path is never silently substituted.',
+  onboardingTitle: 'Set up WinStrata',
+  onboardingBody: 'Save data locally and choose what to monitor.',
   onboardingProgress: 'Step',
   locationLabel: 'Storage Directory (Absolute Path)',
   locationHint: 'Example: D:\\WinStrataData — must be on an existing accessible local directory.',
@@ -433,7 +479,23 @@ const en: Copy = {
   useLocation: 'Use This Location',
   skipLanguage: 'Use Folder with System Language',
   skipStep: 'Skip This Step',
-  pluginsBody: 'Batch opt-in updates onboarding preferences only. The GUI never auto-starts collectors or bypasses plugin host permissions.',
+  pluginsBody: 'Choose plugins to use for this workspace. You can change them later in Plugins.',
+  pluginsNext: 'Save selection and continue',
+  quickTitle: 'Quick setup',
+  quickDetail: 'Choose where to save data and which folder to monitor. Quick start enables performance, health and budget monitoring, with no automatic startup, network discovery or scripts.',
+  quickDefaults: 'Data stays on this PC and is kept indefinitely. For encryption or different settings, choose custom setup before recording.',
+  quickAction: 'Start monitoring',
+  quickScope: 'Folder to monitor',
+  advancedSetup: 'Custom setup',
+  browse: 'Browse…',
+  pluginsSwitch: 'Switch a plugin on or off here. While live, changes take effect immediately. Otherwise selected plugins start the next time you choose Live.',
+  pluginUnavailable: 'No live control on this page',
+  pluginNeeded: 'Permissions needed',
+  pluginSession: 'Rules apply to this monitoring session.',
+  scriptMissing: 'An interpreter is unavailable. You can still edit scripts.',
+  pluginsScope: 'Set monitoring scope',
+  pluginsActive: 'Enabled',
+  pluginsOff: 'Off',
   rescue: 'StrataRescue',
   rescueBody: 'Rescue stays excluded from batch enablement and remains off unless explicitly chosen.',
   rescueWarning: 'StrataRescue is restricted and managed separately on the trusted host.',
@@ -444,7 +506,7 @@ const en: Copy = {
   processesLabel: 'Process names',
   softwareLabel: 'Software names',
   registryLabel: 'Current-user registry keys',
-  interfacesLabel: 'Network interfaces',
+  interfacesLabel: 'Network interface names (one per line)',
   watchProcesses: 'Watch processes under selected directories',
   saveScope: 'Save Scope',
   retentionLabel: 'Retention days',
@@ -487,7 +549,7 @@ const en: Copy = {
   pluginsColPlan: 'Plan',
   pluginsColState: 'Availability',
   pluginsColPhase: 'Phase',
-  pluginsColOptIn: 'Opt-In',
+  pluginsColOptIn: 'Enabled',
   pluginsColGrants: 'Permissions',
   pluginsColPage: 'View',
   pluginsOpenPage: 'Open',
@@ -504,7 +566,12 @@ const en: Copy = {
   activityExportCsv: 'Export CSV',
   activityExportJson: 'Export JSON',
   startupTitle: 'Desktop startup',
-  startupBody: 'Measured at the first local state request. CPU time and memory cover the desktop host only. I/O is logical transfer volume.',
+  startupTree: 'Desktop & child processes',
+  startupCount: 'Processes sampled',
+  startupMissed: 'Missing branches',
+  startupService: 'Connected service',
+  startupScope: 'Resident totals can include shared pages more than once. The service is shown separately. CPU time and I/O cover process lifetimes. A dash means unavailable.',
+  startupBody: 'Desktop host at the first local state request. I/O shows logical transfers.',
   startupLatency: 'Time to first state',
   startupCpu: 'CPU time',
   startupRss: 'Resident memory',
@@ -516,24 +583,29 @@ const en: Copy = {
   telemetryTitle: 'Pulse, Health & Resource Budget',
   telemetryBody: 'Inspect hardware/system telemetry (strata.pulse), internal Core bus/scheduler health (strata.health), and budget limits (strata.budget).',
   telemetryHealthAction: 'Query Health Counters',
-  telemetryBudgetAction: 'Query Budget Status',
-  telemetryIdleHint: 'Start/enable the corresponding plugin via Core host runtime to query live counters. Idle pages do not create plugin directories.',
+  telemetryBudgetAction: 'Evaluate current budget',
+  telemetryIdleHint: 'Select the plugin in Plugins, then start live monitoring from the dashboard.',
   telemetryKey: 'Metric',
   telemetryValue: 'Observed Value',
   networkTitle: 'Network Monitoring (StrataNet)',
-  networkBody: 'Observe network interfaces, routing topology, memory-only / tagged-only capture ledger policy, and on-demand local discovery.',
+  networkBody: 'Check interface activity, routing summaries, capture policy and discovery status. Viewing status does not start a network scan.',
   networkObserve: 'Observe Network Snapshot',
   networkTopology: 'Query Topology',
   networkPolicy: 'Inspect Capture Policy',
-  networkDiscover: 'Run Local Discovery',
-  networkIdleHint: 'StrataNet is currently idle or stopped. No mock packets or fake topology are displayed.',
+  networkDiscover: 'Discovery status',
+  networkIdleHint: 'Save a network interface in Settings, select StrataNet in Plugins and start live monitoring.',
   disksTitle: 'Disks, SMART & Write Attribution (StrataDisk)',
   disksBody: 'Inspect physical disk health, NVMe/ATA SMART telemetry, logical volumes, per-process I/O attribution, and WinStrata vs external write share.',
   disksObserve: 'Observe Drives & Volumes',
   disksSmart: 'Query SMART Health',
   disksIo: 'Query Process I/O',
   disksBudget: 'Query Disk Budget',
-  disksIdleHint: 'StrataDisk is currently idle or stopped. Unsupported / privilege-denied SMART counters remain explicitly marked null.',
+  volumeCount: 'Volumes',
+  freeSpace: 'Available',
+  totalSpace: 'Total',
+  volumeMount: 'Mount',
+  volumeFs: 'File system',
+  disksIdleHint: 'Select StrataDisk in Plugins and start live monitoring. Unavailable SMART readings stay empty.',
   disksChartTitle: 'Volume Capacity Breakdown',
   filtersTitle: 'StrataFilter Rules',
   filtersBody: 'Configure live capture filter rules without auto-enabling the plugin. Self-writes stay suppressed when idle.',
@@ -558,6 +630,24 @@ const en: Copy = {
   scriptsComplete: 'Complete',
   scriptsSave: 'Save Source',
   scriptsIdle: 'Workbench not running',
+  scriptsNew: 'New script',
+  scriptsEnable: 'Enable script',
+  scriptsDisable: 'Disable script',
+  scriptsRun: 'Run',
+  scriptsDebug: 'Start debugging',
+  scriptsLine: 'Break at line',
+  scriptsStep: 'Step',
+  scriptsContinue: 'Continue',
+  scriptsStop: 'Stop debugging',
+  scriptsTrigger: 'Trigger once',
+  scriptsInstructions: 'Save and enable a script to run it. Disable it before editing.',
+  scriptsSaved: 'Saved',
+  scriptsOutput: 'Output',
+  scriptsFailed: 'Could not complete this action. Check the script, workspace and runtime.',
+  scriptsMissing: 'The configured Python or Node.js runtime is unavailable.',
+  pluginInstructions: 'Turn on this plugin in Plugins, then start monitoring on the dashboard.',
+  setupContinue: 'Save and continue',
+  setupLater: 'Available in a later release',
   scriptsPresets: 'Presets',
   tagsTitle: 'StrataTag Attribution',
   tagsBody: 'Attach explicit attribution tags with evidence to events, packets, files, or processes. Absence of a tag is never treated as safety.',
@@ -702,6 +792,7 @@ const zh: Copy = {
   dashboardHidden: '已隐藏',
   dashboardEmpty: '可自由调整各真实数据卡片的显示/隐藏、排列顺序、紧凑度与刷新间隔。',
   unobserved: '尚未检测',
+  sessionBusy: 'WinStrata 已在使用这个工作区。请切回原窗口，或从系统托盘打开它。如果要改用此窗口，请先退出原窗口，再点刷新。',
   stateFailed: '无法读取当前工作区。请检查目录及访问权限，然后刷新。',
   invalidPath: '请填写本地文件夹的完整路径，并确认上一级目录存在且可访问。',
   missingScope: '请至少填写一个要监视的目录。之后可在设置中修改。',
@@ -740,8 +831,8 @@ const zh: Copy = {
   serviceDown: '后台服务未连接或未配置。',
   officialGui: '内置官方默认界面（兼具恢复界面职责）',
   recovery: '受保护的内置恢复外壳。',
-  onboardingTitle: '首次启动初始化向导',
-  onboardingBody: '按步骤选择显示语言、真实存储目录、预选插件与监测范围。缺失的路径不会被悄悄替换为其它盘符。',
+  onboardingTitle: '开始使用 WinStrata',
+  onboardingBody: '选择本机存储位置和监测范围。',
   onboardingProgress: '进度',
   locationLabel: '存储根目录（绝对路径）',
   locationHint: '例如：D:\\WinStrataData —— 必须位于真实存在且可访问的目录中。',
@@ -750,7 +841,23 @@ const zh: Copy = {
   useLocation: '使用此存储位置',
   skipLanguage: '使用此目录并跟随系统语言',
   skipStep: '跳过此步',
-  pluginsBody: '此处的勾选仅记录启用意向，页面不会越权替你启动采集器或授予系统权限。',
+  pluginsBody: '勾选需要的插件，之后可以在插件中心随时调整。',
+  pluginsNext: '保存选择并继续',
+  quickTitle: '快速设置',
+  quickDetail: '选择数据保存位置和要监测的文件夹。快速开始会启用性能、健康和预算监测，不开启自动启动、网络发现或脚本。',
+  quickDefaults: '数据默认在本机长期保存。如需加密或调整其他选项，请在首次记录前选择自定义设置。',
+  quickAction: '快速开始监控',
+  quickScope: '要监测的文件夹',
+  advancedSetup: '自定义设置',
+  browse: '选择文件夹',
+  pluginsSwitch: '勾选即可启用，取消勾选即可停用。实时监控期间立即生效，停止时会在下次监控时生效。',
+  pluginUnavailable: '此页暂无实时开关',
+  pluginNeeded: '缺少权限',
+  pluginSession: '规则在本次监控期间生效。',
+  scriptMissing: '当前缺少解释器，仍可编辑脚本。',
+  pluginsScope: '设置监测范围',
+  pluginsActive: '已启用',
+  pluginsOff: '未启用',
   rescue: 'StrataRescue（救援通道）',
   rescueBody: '救援模块不参与批量启用，除非在此单独开启否则始终保持关闭。',
   rescueWarning: 'StrataRescue 属于高敏受限通道，必须在受信任宿主中单独授权。',
@@ -761,7 +868,7 @@ const zh: Copy = {
   processesLabel: '进程名称过滤',
   softwareLabel: '软件名称过滤',
   registryLabel: '当前用户注册表键 (HKCU)',
-  interfacesLabel: '网络接口范围',
+  interfacesLabel: '网卡名称（每行一个）',
   watchProcesses: '监视上述选定目录下的进程活动',
   saveScope: '保存范围设置',
   retentionLabel: '数据保留天数',
@@ -798,20 +905,20 @@ const zh: Copy = {
   pluginsFilterAll: '全部（救援插件单列）',
   pluginsFilterImplemented: '已落地实现',
   pluginsFilterPlanned: '待后续计划实现',
-  pluginsFilterOptedIn: '已纳入意向',
+  pluginsFilterOptedIn: '已勾选',
   pluginsColId: '插件标识',
   pluginsColName: '名称',
   pluginsColPlan: '计划',
   pluginsColState: '可用状态',
   pluginsColPhase: '运行阶段',
-  pluginsColOptIn: '意向开关',
+  pluginsColOptIn: '启用',
   pluginsColGrants: '权限状态',
   pluginsColPage: '专属页面',
   pluginsOpenPage: '进入',
   pluginsCountTotal: '官方插件总数',
   pluginsCountImplemented: '可观测 / 已存在',
   pluginsCountRunning: '运行 / 暂停中',
-  pluginsCountOptedIn: '已加入启用意向',
+  pluginsCountOptedIn: '已勾选',
   pluginsCatalogChartTitle: '官方 25 插件就绪分布',
   pluginsCatalogChartHint: '基于 PluginHost::list() 实时统计',
   activityTitle: '系统与活动监测总览',
@@ -821,7 +928,12 @@ const zh: Copy = {
   activityExportCsv: '导出 CSV',
   activityExportJson: '导出 JSON',
   startupTitle: '本次桌面启动',
-  startupBody: '首次读取本地状态时采样。仅统计桌面宿主进程，不含浏览器、WebView 或其他进程。读写为逻辑传输量。',
+  startupTree: '桌面及子进程',
+  startupCount: '采样进程数',
+  startupMissed: '缺测分支',
+  startupService: '已连接的服务',
+  startupScope: '驻留内存合计可能重复计算共享页。服务单列。CPU 用时和读写量从各进程启动时算起。横线代表未获取。',
+  startupBody: '首次读取本地状态时采样。第一行显示桌面宿主，读写为逻辑传输量。',
   startupLatency: '到首次状态用时',
   startupCpu: 'CPU 用时',
   startupRss: '驻留内存',
@@ -833,24 +945,29 @@ const zh: Copy = {
   telemetryTitle: '性能脉搏、自检诊断与资源预算',
   telemetryBody: '查看硬件/系统遥测 (strata.pulse)、Core 总线与调度器自检计数 (strata.health) 及资源限额调节 (strata.budget)。',
   telemetryHealthAction: '查询健康诊断快照',
-  telemetryBudgetAction: '查询预算调节状态',
-  telemetryIdleHint: '请先在选定存储后由受信任运行时启动对应插件；未运行时页面诚实显示空闲且不会提前创建插件目录。',
+  telemetryBudgetAction: '按现有预算评估',
+  telemetryIdleHint: '在插件中心勾选所需插件，再从仪表盘开始实时监控。',
   telemetryKey: '指标键',
   telemetryValue: '观测值',
   networkTitle: '网络监测与抓包策略 (StrataNet)',
-  networkBody: '观测本机接口流量、路由与 ARP 拓扑、仅内存/仅风险标记落盘策略及按需局域网发现。',
+  networkBody: '查看接口活动、路由摘要、抓包保留策略和发现状态。查看状态不会启动网络扫描。',
   networkObserve: '刷新网络快照',
   networkTopology: '查询拓扑状态',
   networkPolicy: '查看抓包留存策略',
-  networkDiscover: '执行局域网发现',
-  networkIdleHint: 'StrataNet 当前处于空闲或未启动状态，页面不展示模拟报文或虚假拓扑。',
+  networkDiscover: '查看发现状态',
+  networkIdleHint: '在设置中保存网卡名称，在插件中心勾选 StrataNet，再开始实时监控。',
   disksTitle: '磁盘健康、SMART 与写入归因 (StrataDisk)',
   disksBody: '查看物理磁盘健康度、NVMe/ATA SMART 指标、逻辑卷空间、进程 I/O 排行及 WinStrata 自身与外部写入区分。',
   disksObserve: '刷新磁盘与卷信息',
   disksSmart: '查询 SMART 健康',
   disksIo: '查询进程 I/O 归因',
   disksBudget: '查询磁盘预算状态',
-  disksIdleHint: 'StrataDisk 当前未运行；对无权访问或硬件不支持的 SMART 指标将诚实显示 unsupported / null。',
+  volumeCount: '逻辑卷数量',
+  freeSpace: '可用空间',
+  totalSpace: '总容量',
+  volumeMount: '挂载点',
+  volumeFs: '文件系统',
+  disksIdleHint: '在插件中心勾选 StrataDisk，再开始实时监控。无法读取的 SMART 指标留空。',
   disksChartTitle: '逻辑卷空间使用分布',
   filtersTitle: 'StrataFilter 过滤规则',
   filtersBody: '为正在运行的过滤器配置包含/排除规则并读取真实过滤计数；插件空闲时不会越权启用，且抑制自写事件。',
@@ -875,6 +992,24 @@ const zh: Copy = {
   scriptsComplete: '触发补全',
   scriptsSave: '保存源码',
   scriptsIdle: '工作台未运行',
+  scriptsNew: '新建脚本',
+  scriptsEnable: '启用脚本',
+  scriptsDisable: '禁用脚本',
+  scriptsRun: '运行',
+  scriptsDebug: '开始调试',
+  scriptsLine: '断点行号',
+  scriptsStep: '单步',
+  scriptsContinue: '继续调试',
+  scriptsStop: '结束调试',
+  scriptsTrigger: '手动触发一次',
+  scriptsInstructions: '保存并启用脚本后即可运行。编辑前请先禁用。',
+  scriptsSaved: '已保存',
+  scriptsOutput: '输出',
+  scriptsFailed: '操作未完成，请检查脚本、工作区和运行环境。',
+  scriptsMissing: '已配置的 Python 或 Node.js 运行环境不可用。',
+  pluginInstructions: '请在插件中心启用此插件，并在仪表盘开始实时监控。',
+  setupContinue: '保存并继续',
+  setupLater: '后续版本开放',
   scriptsPresets: '预设数',
   tagsTitle: 'StrataTag 归因标记',
   tagsBody: '为事件、报文、文件或进程附带证据依据的人工标记；未被打标绝不代表系统将其判定为安全。',

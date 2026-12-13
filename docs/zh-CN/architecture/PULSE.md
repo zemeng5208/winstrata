@@ -28,20 +28,20 @@ CPU 利用率是忙时计数差分除以总计数差分，单位是百万分之�
 
 采样文档保留进程数、RSS 最高的八个进程，以及 CPU 时间差分最高的八个进程。逐进程行不是指标序列。进程 CPU 的第一次采样是基线。读不到 RSS 的进程不进入 RSS 列表，并且该采样标为 limited。这个采集器不发布 `process.started` 或其他进程生命周期事件。
 
-Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`、`GetSystemPowerStatus`，以及 Toolhelp、`GetProcessTimes` 和 `GetProcessMemoryInfo` 填写同一份文档。负载、交换区、GPU、显存、温度、RAPL 和 perf 保持不支持，原因是 `reader_absent`、`no_loadavg` 或 `no_swap`。`reader_absent` 表示这个采集器没有调用该 API，不是设备报告计数器不存在。电池百分比 255 和无电池标志保持不支持，并且没有数值。[OI-046](../records/OPEN_ITEMS.md#oi-046) 追踪 Windows 的 GPU、显存和温度读取器。
+Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`、`GetSystemPowerStatus`，以及 Toolhelp、`GetProcessTimes` 和 `GetProcessMemoryInfo` 填写同一份文档。061 通过 PDH 读取 GPU 引擎利用率、专用显存用量和热区温度，通过 D3DKMT 按适配器 LUID 查询专用显存容量。普通热区归入传感器读数，只有明确对应 CPU 的来源才会提供 CPU 温度。负载、交换区、RAPL 和 perf 保持不支持，原因是 `reader_absent`、`no_loadavg` 或 `no_swap`。`reader_absent` 表示这个采集器没有调用该 API，不是设备报告计数器不存在。电池百分比 255 和无电池标志保持不支持，并且没有数值。[OI-046](../records/OPEN_ITEMS.md#oi-046) 追踪 Windows 的 GPU、显存和温度读取器。
 
 驱动 SMART、逻辑和物理写入以及磨损属于计划 032 的 `strata.disk`（见[磁盘插件](DISK.md)）。这个采集器不读取它们，也不编造它们。
 
 ## 历史
 
-每次保留的采样都往私有状态目录的 `history.jsonl` 追加一个 JSON 对象，并替换 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是已保留的采样次数。暂停停止新采样并保持进程运行。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
+每次保留的采样都往私有状态目录的 `history.jsonl` 追加一个 JSON 对象，并替换 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是已保留的采样次数。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
 
-测得的值还通过 `Core::commit_plugin_metrics` 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时提交被拒绝，采样把 `store` 记为 `locked`，私有历史仍然写入。没有测得值的采样记为 `private_only`，并且不打开存储。这些观察不通过 `emit` 发布。对 `pulse.observe` 的 `invoke` 返回最近一次采样数、测得数和不支持数。
+测得的值还通过 `Core::commit_plugin_metrics` 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时提交被拒绝，采样把 `store` 记为 `locked`，私有历史仍然写入。没有测得值的采样记为 `private_only`，并且不打开存储。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中的最新采样读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有测得的字段才带数值。
 
-官方外壳已经列出这个插件。本计划不新增页面、图表、主题或视觉体系。[GUI_SOURCES.md](../records/GUI_SOURCES.md) 不变。首次启用仍属于计划 017。StrataHealth 仍属于计划 025。StrataBudget 是计划 026，说明见[资源限额](BUDGET.md)。它不替换这些计数器。
+计划 024 提供计数器。[061 快速设置](FRONTEND.md)同时选择性能、[健康](HEALTH.md)与[预算](BUDGET.md)。性能页支持手动和定时刷新，隐藏时暂停查询。
 
 ## 验证
 
 在这台 Linux x86_64 主机上，脉冲测试读取了 `/proc/stat`、`/proc/meminfo` 和 `/proc/loadavg`。这台主机没有 DRM GPU 计数器、cpufreq、温度区、hwmon、电池或 RAPL 目录，因此这些读数是不支持。观测测试要求测得的内存总量、不超过总量的可用内存、等于二者之差的已用内存、0 到 1,000,000 ppm 的 CPU 差分、至少为 1 的进程数、首行历史里没有数值的 CPU 基线、内存总量峰值、已提交的混合序列 `pulse.memory.total.bytes`，以及不支持的 GPU 读数没有对应的混合序列。暂停期间采样计数不变。禁用写入了 `joined`。工作区运行的计数见[工程记录](../records/STATUS.md)。
 
-这台主机没有运行 Windows 测试。E2E-08 未完成。
+最初的 Linux 主机未运行 Windows 测试。后续 [061 Windows 11 实测](../records/CLIENT_061.md)观察到 GPU 利用率变化、专用显存和热区温度。该设备没有可用的 CPU 温度读数。E2E-08 仍未完成。

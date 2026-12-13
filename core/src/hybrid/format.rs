@@ -159,7 +159,7 @@ pub(crate) fn put_str(out: &mut Vec<u8>, value: &str) {
 }
 
 /// 从 `start` 起读取完整帧。校验失败或尾部不足时返回已接受的结束位置。
-pub(crate) fn read_frames(data: &[u8], start: usize) -> (Vec<(usize, Vec<u8>)>, usize) {
+pub(crate) fn read_frames(data: &[u8], start: usize) -> (Vec<(usize, &[u8])>, usize) {
     let mut frames = Vec::new();
     let mut pos = start;
     while data.len() - pos >= HEADER_LEN {
@@ -181,7 +181,7 @@ pub(crate) fn read_frames(data: &[u8], start: usize) -> (Vec<(usize, Vec<u8>)>, 
         if crc32(payload) != crc {
             break;
         }
-        frames.push((end, payload.to_vec()));
+        frames.push((end, payload));
         pos = end;
     }
     (frames, pos)

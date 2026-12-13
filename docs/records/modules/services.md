@@ -20,4 +20,50 @@ Authoritative error records for `services`. The crate directory is `services/`.
 - Retest result: `fe4b59117f7b3948f2e1a6ecdcc181ab11ea9795` passed 7 Windows service tests, including the pipe exchange and the restricted-token denial. [Windows job](https://github.com/zemeng5208/winstrata/actions/runs/45999706617/job/140507919585).
 - Current state: resolved
 
-No other services error is registered. The missing Service Control Manager registration of `winstrata-service` is [OI-014](../OPEN_ITEMS.md#oi-014), not a confirmed functional failure of a test that was run.
+<a id="err-068"></a>
+
+## ERR-068
+
+- Error ID: ERR-068
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux IPC / Windows pipes
+- Reproduction method: Send a partial service frame and shut down the listener.
+- Evidence: The old listener waited 1.9645 s.
+- Root cause: A blocked frame read ignored the stop flag.
+- Impact: Shutdown waited for a client.
+- Fix plan: Use a frame deadline and interrupt pending I/O.
+- Retest result: Three local shutdown and rebind cycles under one second. See `shutdown_interrupts_partial_frames_and_allows_a_fresh_listener`.
+- Current state: Fixed and checked locally
+
+<a id="err-069"></a>
+
+## ERR-069
+
+- Error ID: ERR-069
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux
+- Reproduction method: Look up the active user endpoint a second time.
+- Evidence: Lookup unlinked the live socket.
+- Root cause: Address resolution removed the path before ownership was established.
+- Impact: Subsequent clients could lose the service.
+- Fix plan: Only the listener holding the directory lease can reclaim a stale socket.
+- Retest result: Lookup, rebind and unrelated file preservation passed in `lookup_preserves_live_service_and_restart_reclaims_only_stale_sockets`.
+- Current state: Fixed and checked locally
+
+<a id="err-070"></a>
+
+## ERR-070
+
+- Error ID: ERR-070
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Windows
+- Reproduction method: Refresh GUI status without a service pipe.
+- Evidence: The connection retry loop allowed two seconds for each refresh.
+- Root cause: GUI and Core used the same connection budget.
+- Impact: The missing service delayed other GUI commands.
+- Fix plan: Limit GUI connect retries to 80 ms. Keep the Core deadline.
+- Retest result: Cross-checked `absent_service_does_not_stall_the_gui_refresh`. Windows job tracked on the PR.
+- Current state: Corrected, Windows evidence on PR

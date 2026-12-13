@@ -455,6 +455,20 @@ impl Anchor {
             == handle_key(other.pin.handle.as_raw_handle())?)
     }
 
+    /// 在短暂共享冲突后复核卷 GUID 路径仍指向原先固定的普通目录。
+    pub(crate) fn verify_path(&self) -> io::Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let current = File::options()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(self.io_path())?;
+        verify_directory(current.as_raw_handle())?;
+        if file_key(&current)? != handle_key(self.pin.handle.as_raw_handle())? {
+            return Err(invalid_path());
+        }
+        Ok(())
+    }
+
     pub(crate) fn io_path(&self) -> &Path {
         &self.path
     }

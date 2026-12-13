@@ -37,7 +37,8 @@ Under [OI-025](../records/OPEN_ITEMS.md#oi-025), untagged raw packets and untagg
 
 - [OI-025](../records/OPEN_ITEMS.md#oi-025) stays open until the owner decides whether lightweight untagged connection metadata may ever be persisted optionally under log budgets.
 - Signed WFP/NDIS kernel driver `strata-net.sys` remains [OI-007](../records/OPEN_ITEMS.md#oi-007). User-mode non-loopback TLS capture in elevated/CI environments remains tracked in [OI-034](../records/OPEN_ITEMS.md#oi-034).
-- Official GUI `/network` page and customizable dashboard widgets remain [PR 042](../roadmap/PLAN.md#pr-042), MCP exposure remains [PR 045](../roadmap/PLAN.md#pr-045), sustained performance measurement remains [PR 048](../roadmap/PLAN.md#pr-048), and full end-to-end [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) remains open.
+- [061](../records/CLIENT_061.md) connects `/network` to a running Net instance with a selected folder and interface. The page reads a passive snapshot on entry and supports manual refresh. Discovery status cannot start a scan. Windows 11 reported 134 flows and zero scans in one sample. Raw capture returned 10013 for the ordinary user.
+- The full page and customizable dashboard widgets remain under [PR 042](../roadmap/PLAN.md#pr-042), MCP exposure remains [PR 045](../roadmap/PLAN.md#pr-045), sustained performance measurement remains [PR 048](../roadmap/PLAN.md#pr-048), and full end-to-end [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) remains open.
 
 ## Verification
 

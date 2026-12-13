@@ -6,15 +6,15 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "baf954081574ac527c1900f54d723d4b157bf75d30a85a5461ea723aaae66ce6"
+      "sha256": "a81735ad39d3d9ce4ab65377817cbb7b70333e6efd99d66ce804ebb4e520263e"
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "a4be3ebb5c1a0327e362de5aa4aaa780936280ceba0b1a9003b13e77f333d9dd"
+      "sha256": "fa1ff3aff8a16060329f8f5cdac5a8e226b62d2949cbd569e293e43903520a58"
     },
     {
       "path": "compose/disks-page.tsx",
-      "sha256": "9f95d603b519bda8fb0e95fadf77840b2f25d77771592f5223dc23d9831af345"
+      "sha256": "3baecb53f08b1235b69bde621e5a2bd2b4f09413c67e60eefb6f9ad31d7dfce0"
     },
     {
       "path": "compose/entry.tsx",
@@ -22,7 +22,7 @@
     },
     {
       "path": "compose/filter-page.tsx",
-      "sha256": "b758dc16dc5e4b84a75aa3beeb1cebf31d4d78f93e41bb011c932c8d64700dbb"
+      "sha256": "39ddfd3d148869abbd7c85422cd8127b9b64e0f041398cfb3ef8477043d0bffd"
     },
     {
       "path": "compose/ink-switch.js",
@@ -34,19 +34,19 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "9741345b9986528399bda6d6a9acf0a277339282c671e53b7ee87efee501dfe3"
+      "sha256": "7ca2618aeae1b5091f4279b4b3732e363fb18e8a1899c33f77cd2b42b03f63ea"
     },
     {
       "path": "compose/script-page.tsx",
-      "sha256": "e35f8392f71652fbf4a697bc3e45845122b375c97fe686bbc23361811253bf0c"
+      "sha256": "63dc9e0883a125b23a6b7aac995b53e6f98a2bf572741229e755afdbc11aa8be"
     },
     {
       "path": "compose/shell.css",
-      "sha256": "dcb938fd6c296ab62c9627e9001fc7a625b1b2d8b1435aa0dffe814c924a1b03"
+      "sha256": "2d02653152de65a2fc0df0a39e67824419cb1bbb50792debbce168e1c5a0eed2"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "08b2169110fe7258a44144ac2adddbc2e43e1cf56fe0a05e364fddde913eae97"
+      "sha256": "440aa046a8fb72fa234fdfc179816e4c6569fd7fc9e81b134acf3a50e2713d14"
     },
     {
       "path": "compose/slots.tsx",
@@ -62,11 +62,11 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "2163d2debb8df991ca1b4ca0a91d159dc411e5401abdcc3310dd959b195117fb"
+      "sha256": "9ef53581e1361b7fe30b9afc609a3e55b62872ffdcf1117155e04f38ed5a9c9e"
     },
     {
       "path": "compose/types.ts",
-      "sha256": "e372b2565768435366de86237b17cb4c493bc01ec10d3af57d701e75af8a0b57"
+      "sha256": "a74ff5c5db141a17216dd1626c617ce0f0d66af732c38f396dc4c615c3d70ae8"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",

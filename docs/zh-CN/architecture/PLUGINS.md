@@ -2,7 +2,17 @@
 
 [English](../../architecture/PLUGINS.md) · [文档索引](../INDEX.md) · [Rust 宿主](../../../core/src/plugins/mod.rs) · [运行时](../../../runtimes/src/main.rs) · [语言运行时](RUNTIMES.md) · [计划 014](../roadmap/PLAN.md#pr-014)
 
-计划 014 增加原生包契约、依赖检查和进程生命周期。25 个官方身份保留在目录中。它们的采集实现、界面、用户选择启用、语言 SDK、操作系统隔离、市场和签名回退仍属于后续计划。
+计划 014 引入原生包契约、依赖检查和进程生命周期。官方目录保留 25 个身份。
+
+<a id="desktop-monitors"></a>
+
+## 061 桌面监控
+
+[061 Windows 客户端实测](../records/CLIENT_061.md)在测试构建中识别出 16 个实现。桌面通过 `/state` 的 `supportedMonitors` 提供性能、健康、预算、网络、磁盘、过滤和脚本七项实时开关。其他条目保留各自入口或显示为不可用。第三方安装、授权及通用生命周期接口保持独立。
+
+- 引导期间，`opt-in` 记录选择。完成引导时，宿主为符合条件的选择保存启用状态，并核对已安装程序、清单及已有授权。待批权限会阻止启用。监测必须指定目录，已选网络插件补齐网卡后可启用。
+- 引导完成后，在已就绪且解锁的工作区选择一次即可切换启用状态。`changed` 标识本次变更或重试的单项。发生故障、失去范围或权限后，仍可取消选择以停用插件。开关不能授予新权限、授权救援或确认删除。
+- 这些实例只在实时监控期间运行。实时切换只影响所选实例，其他进程继续运行。查询不会启动缺失的实例。桌面暂停、切换历史、停止、锁定和退出会释放监控会话，与通用宿主接口单独暂停一个插件的语义不同。重开工作区时保留偏好，监控处于停止状态。
 
 ## 契约
 
@@ -82,4 +92,4 @@
 
 ## 本计划未完成的部分
 
-计划 014 对原生运行时实际使用的隔离是独立进程、私有目录，以及一个插件失败时另一个插件继续运行。这不是 AppContainer、Job Object 或 seccomp 沙箱。语言运行时及其操作系统隔离属于[计划 015](RUNTIMES.md)。官方默认界面属于计划 016。计划 017 把首次启用选择写入 `onboarding.json`，不调用 `enable`，也不启动官方采集器。救援是单独的标志，并且不进入该批量选择。计划 018 提供 `strata.process` 采集实现，见[进程来源](PROCESS.md#plugin)。只有 `winstrata-strata-process` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 以计划 018 登记 `strata.process` 的同一方式登记 `strata.services`。采集说明见[服务插件](SERVICES.md)。计划 023 以同一方式登记 `strata.startup`。采集说明见[启动插件](STARTUP.md)。计划 024 提供 `strata.pulse` 采集实现，见[脉冲计数器](PULSE.md)。只有 `winstrata-strata-pulse` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 025 只在 `winstrata-strata-health` 位于运行时旁边时运行 `strata.health`，并且在启用前保持禁用。计划 026 只在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。调节说明见[资源限额](BUDGET.md)。计划 027 在[脚本插件](SCRIPT.md)提供脚本工作台。只有 `winstrata-strata-script` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。该计划不改变 `strata.process`、`strata.registry`、`strata.env`、`strata.trace`、`strata.services`、`strata.startup`、`strata.pulse`、`strata.health` 或 `strata.budget` 的采集。计划 028 提供[过滤插件](FILTER.md)。只有 `winstrata-strata-filter` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 029 在[标记插件](TAG.md)提供标记。只有 `winstrata-strata-tag` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 030 在[存储插件](STORAGE.md)提供确认后的清理。只有 `winstrata-strata-storage` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 031 在[网络插件](NET.md)提供网络观测、拓扑、授权发现与 PCAPNG 导出；只有 `winstrata-strata-net` 位于运行时旁边时，宿主才登记 `strata.net`，并且在启用前保持禁用。计划 032 在[磁盘插件](DISK.md)提供磁盘健康、SMART 遥测、逐进程 I/O 归因与逻辑写入监测；只有 `winstrata-strata-disk` 位于运行时旁边时，宿主才登记 `strata.disk`，并且在启用前保持禁用。计划 033 在运行时旁存在原生程序时登记默认禁用的 [StrataTrust](TRUST.md)。其余采集实现属于计划 034 至 047。市场属于计划 043。签名更新和事务回退属于计划 044。救援行为属于计划 047。完整 GUI 替换是 [AG-64](../AGENTS.md#ag-64)，记为计划 053。这里没有实现它，它也不是计划 016 的验收。计划 053 不另加实现计划编号。E2E-06、E2E-11 和 E2E-15 未完成。证据见[工程记录](../records/STATUS.md)。
+计划 014 对原生运行时实际使用的隔离是独立进程、私有目录，以及一个插件失败时另一个插件继续运行。这不是 AppContainer、Job Object 或 seccomp 沙箱。语言运行时及其操作系统隔离属于[计划 015](RUNTIMES.md)。官方默认界面属于计划 016。计划 017 原有的 `Core::opt_in` 将选择写入 `onboarding.json`，不调用 `enable` 或启动采集器。[061 桌面宿主](#desktop-monitors)单独处理启用。救援是单独的标志，并且不进入该批量选择。计划 018 提供 `strata.process` 采集实现，见[进程来源](PROCESS.md#plugin)。只有 `winstrata-strata-process` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 以计划 018 登记 `strata.process` 的同一方式登记 `strata.services`。采集说明见[服务插件](SERVICES.md)。计划 023 以同一方式登记 `strata.startup`。采集说明见[启动插件](STARTUP.md)。计划 024 提供 `strata.pulse` 采集实现，见[脉冲计数器](PULSE.md)。只有 `winstrata-strata-pulse` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 025 只在 `winstrata-strata-health` 位于运行时旁边时运行 `strata.health`，并且在启用前保持禁用。计划 026 只在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。调节说明见[资源限额](BUDGET.md)。计划 027 在[脚本插件](SCRIPT.md)提供脚本工作台。只有 `winstrata-strata-script` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。该计划不改变 `strata.process`、`strata.registry`、`strata.env`、`strata.trace`、`strata.services`、`strata.startup`、`strata.pulse`、`strata.health` 或 `strata.budget` 的采集。计划 028 提供[过滤插件](FILTER.md)。只有 `winstrata-strata-filter` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 029 在[标记插件](TAG.md)提供标记。只有 `winstrata-strata-tag` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 030 在[存储插件](STORAGE.md)提供确认后的清理。只有 `winstrata-strata-storage` 位于运行时旁边时，宿主才登记它，并且在启用前保持禁用。计划 031 在[网络插件](NET.md)提供网络观测、拓扑、授权发现与 PCAPNG 导出；只有 `winstrata-strata-net` 位于运行时旁边时，宿主才登记 `strata.net`，并且在启用前保持禁用。计划 032 在[磁盘插件](DISK.md)提供磁盘健康、SMART 遥测、逐进程 I/O 归因与逻辑写入监测；只有 `winstrata-strata-disk` 位于运行时旁边时，宿主才登记 `strata.disk`，并且在启用前保持禁用。计划 033 在运行时旁存在原生程序时登记默认禁用的 [StrataTrust](TRUST.md)。其余采集实现属于计划 034 至 047。市场属于计划 043。签名更新和事务回退属于计划 044。救援行为属于计划 047。完整 GUI 替换是 [AG-64](../AGENTS.md#ag-64)，记为计划 053。这里没有实现它，它也不是计划 016 的验收。计划 053 不另加实现计划编号。E2E-06、E2E-11 和 E2E-15 未完成。证据见[工程记录](../records/STATUS.md)。

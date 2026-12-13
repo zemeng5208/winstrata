@@ -97,6 +97,7 @@ export const emptyState: HostState = {
   dashboard: null,
   uiStyle: null,
   nativeChrome: false,
+  supportedMonitors: [],
   user: '',
   storage: '',
   selectedRoot: null,
@@ -135,11 +136,13 @@ export async function fetchHostState(): Promise<HostState | null> {
 
 export async function postCommand<T = Record<string, unknown>>(
   body: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; error: string | null; data: T }> {
   const response = await fetch('/command', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   }).catch(() => null)
   if (!response) return { ok: false, error: 'host_unavailable', data: {} as T }
   const data = (await response.json().catch(() => ({}))) as T & { error?: string }
@@ -178,6 +181,35 @@ export function wholeNumber(text: string, min: number, max: number): number | un
 
 export function retentionDays(text: string) {
   return text.trim() === '' ? null : wholeNumber(text, 1, 0xffffffff)
+}
+
+// The host advertises its adapters. Existing grants and pending permissions stay authoritative.
+export function pluginChecked(state: HostState, plugin: PluginInfo) {
+  if (plugin.id === 'strata.rescue') return false
+  return state.supportedMonitors.includes(plugin.id)
+    ? plugin.enabled === true
+    : state.onboarding.optedIn.includes(plugin.id)
+}
+
+export function pluginToggle(state: HostState, plugin: PluginInfo) {
+  if (plugin.id === 'strata.rescue') return 'unavailable'
+  if (pluginChecked(state, plugin)) {
+    return 'disable'
+  }
+  if (plugin.pending.length) return 'pending'
+  if (!state.supportedMonitors.includes(plugin.id)) return 'unavailable'
+  const { roots, interfaces } = state.onboarding.scope
+  if (!roots.length || (plugin.id === 'strata.net' && !interfaces.length)) return 'scope'
+  return 'enable'
+}
+
+export function quickSteps(folder: string) {
+  return [
+    { command: 'opt-in', ids: ['strata.pulse', 'strata.health', 'strata.budget'] },
+    { command: 'set-scope', roots: [folder], fileTypes: [], processes: [], software: [], registry: [], interfaces: [], watchProcesses: false },
+    ...['retention', 'boot', 'encryption', 'mcp', 'baseline'].map(step => ({ command: 'skip-onboarding', step })),
+    { command: 'start-live' },
+  ]
 }
 
 export function implemented(plugin: PluginInfo) {

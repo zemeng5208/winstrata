@@ -28,11 +28,11 @@
 
 ## 本计划不做的事
 
-磁盘 I/O、网络、存储和 GUI 刷新限额没有实现，也不报成零。这个缺口是 [OI-051](../records/OPEN_ITEMS.md#oi-051)。本计划不读取另一个进程的 CPU 或驻留集。服务和驱动快照、磁盘健康和界面页不在本计划中，见 [OI-047](../records/OPEN_ITEMS.md#oi-047)。文件和注册表采集器仍使用计划 009 的独立总线。本计划不附着那些总线。[OI-048](../records/OPEN_ITEMS.md#oi-048) 保持开放。持续压力仍属于计划 048。官方壳已经列出这个插件。本计划不新增页面、主题或视觉体系。[GUI_SOURCES.md](../records/GUI_SOURCES.md) 不变。首次启用仍属于计划 017。E2E-08 和 E2E-15 未完成。
+计划 026 未实现磁盘 I/O、网络、存储和 GUI 刷新限额。后续[网络](NET.md)和[磁盘](DISK.md)各自计账，统一限额仍待完成。这个缺口是 [OI-051](../records/OPEN_ITEMS.md#oi-051)。本计划不读取另一个进程的 CPU 或驻留集。服务和驱动快照、磁盘健康和界面页不在本计划中，见 [OI-047](../records/OPEN_ITEMS.md#oi-047)。文件和注册表采集器仍使用计划 009 的独立总线。本计划不附着那些总线。[OI-048](../records/OPEN_ITEMS.md#oi-048) 保持开放。持续压力仍属于计划 048。[061 快速设置](FRONTEND.md)会选择预算监测。手动发起 `budget-query` 时，宿主在运行实例上调用 `budget.regulate`。[桌面启动采样](#desktop-startup)独立于该评估。E2E-08 和 E2E-15 未完成。
 
 ## 验证
 
-证据在[工程记录](../records/STATUS.md)。Linux 编写主机没有运行 Windows 测试。这个缺口是 [OI-050](../records/OPEN_ITEMS.md#oi-050)。它不关闭 [OI-001](../records/OPEN_ITEMS.md#oi-001)。
+Linux 编写主机没有运行 Windows 测试。后续 Windows Server 2022 结果满足 [OI-050](../records/OPEN_ITEMS.md#oi-050)。[061 Windows 11 实测](../records/CLIENT_061.md)覆盖了桌面实时控件。[OI-001](../records/OPEN_ITEMS.md#oi-001) 仍待完成。
 
 <a id="desktop-startup"></a>
 
@@ -43,3 +43,7 @@
 版本 1 记录 Unix 毫秒时间、从桥接初始化至备好首份状态的微秒数、进程累计 CPU 微秒、驻留和峰值驻留 KiB，以及逻辑读写字节数。缺测值为 null。耗时包含等候浏览器打开页面的时间，无法代表首屏绘制。范围仅含桌面宿主，不含独立 WebView、服务和插件进程。[完整性能验收](../roadmap/ACCEPTANCE.md#section-10)仍需覆盖整个进程树和代表性负载。见[前后对照](../records/STATUS.md#pr-059)。
 
 已选工作区时，如在首次状态请求或位置选择前正常关闭，记录 `closedBeforeStateUs` 并将 `elapsedUs` 置空。这个时长包含关闭过程，不纳入成功启动耗时统计。首次采样前被强制终止可能无法记录。[回归记录](../records/modules/desktop.md#err-057)。
+
+[061](../records/STATUS.md#pr-061) · 原启动记录新增可空字段 `treeProcesses`、`treeGaps`、`treeRssKiB`、`treeCpuUs`、`treeReadBytes`、`treeWriteBytes`、`serviceRssKiB`、`serviceCpuUs`。仅单列已连接的服务。进程树上限 512 项，进程表上限 65,536 项。无法确认的合计留空。工作集相加可能重复计算共享页。记录只代表启动采样瞬间，不覆盖后启动的进程，不含进程身份。
+
+另一个会话持有独占锁时，新窗口提示工作区被占用，启动样本暂存内存。原窗口完全退出后，下一次刷新或正常关闭会经 Core 尝试保存原始计数。若关闭时仍被占用，则不能写入，也不会改写到其他目录。见 [ERR-086](../records/modules/desktop.md#err-086)。

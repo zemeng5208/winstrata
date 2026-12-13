@@ -12,7 +12,7 @@ use serde::Deserialize;
 use winstrata_protocols::Manifest;
 
 use super::PluginError;
-use super::process::Live;
+use super::process::{Live, background_command};
 
 #[derive(Clone, Debug)]
 pub struct LanguageRequirement {
@@ -55,7 +55,7 @@ impl Toolchain {
                 ));
             }
         }
-        let python_text = command_text(Command::new(&python).arg("--version"))?;
+        let python_text = command_text(background_command(&python).arg("--version"))?;
         let python_version = parse_version(&python_text).ok_or_else(|| {
             PluginError::new("toolchain_mismatch", "Python version could not be read")
         })?;
@@ -65,7 +65,7 @@ impl Toolchain {
                 format!("Python {} is below the project minimum", python_text.trim()),
             ));
         }
-        let node_text = command_text(Command::new(&node).arg("--version"))?;
+        let node_text = command_text(background_command(&node).arg("--version"))?;
         let node_version = parse_version(&node_text).ok_or_else(|| {
             PluginError::new("toolchain_mismatch", "Node.js version could not be read")
         })?;
@@ -78,7 +78,7 @@ impl Toolchain {
                 ),
             ));
         }
-        let info = command_text(Command::new(&python).args([
+        let info = command_text(background_command(&python).args([
             "-c",
             "import sys; print(sys.base_prefix); print(getattr(sys, '_base_executable', sys.executable))",
         ]))?;
@@ -91,7 +91,7 @@ impl Toolchain {
         } else {
             python
         };
-        let node_root = command_text(Command::new(&node).args([
+        let node_root = command_text(background_command(&node).args([
             "-e",
             "const path=require('path'); const dir=path.dirname(process.execPath); console.log(path.basename(dir)==='bin'?path.dirname(dir):dir)",
         ]))?;
@@ -245,11 +245,6 @@ pub(super) fn launch(
         )
     };
     let mut command = Command::new(&program);
-    // 入口、SDK 与插件目录已由宿主校验。禁止 Node 为求 realpath 逐级读取未授权的卷根目录。
-    #[cfg(windows)]
-    if !python {
-        command.args(["--preserve-symlinks-main", "--preserve-symlinks"]);
-    }
     if runtime == "typescript" {
         command.arg("--experimental-strip-types");
     }
@@ -403,7 +398,7 @@ fn ensure_venv(python: &Path, directory: &Path) -> Result<(), PluginError> {
     if directory.exists() {
         fs::remove_dir_all(directory)?;
     }
-    let status = Command::new(python)
+    let status = background_command(python)
         .arg("-m")
         .arg("venv")
         .arg("--without-pip")

@@ -151,6 +151,16 @@ export async function invoke(capability, payload) {
 
 #[test]
 fn windows_node_plugins_start_together_and_enforce_isolation() {
+    check_node_plugins(false);
+    desktop::signal_restricted_host();
+}
+
+#[test]
+fn windows_node_plugins_start_below_an_unreadable_package_manifest() {
+    check_node_plugins(true);
+}
+
+fn check_node_plugins(with_manifest: bool) {
     let _sdk = SDK.read().unwrap();
     let original = desktop::host_security();
     let root = scratch();
@@ -180,6 +190,14 @@ fn windows_node_plugins_start_together_and_enforce_isolation() {
     listener.set_nonblocking(true).unwrap();
     let secret = root.join("secret.txt");
     fs::write(&secret, "not granted").unwrap();
+    // 上级配置真实存在但不在授权范围内，Node 不能依赖它来判断 .ts 的模块类型。
+    let ancestor = root.join("package.json");
+    let config = r#"{"type":"commonjs"}"#;
+    let mut inaccessible = vec![&secret];
+    if with_manifest {
+        fs::write(&ancestor, config).unwrap();
+        inaccessible.push(&ancestor);
+    }
     let mut processes = Vec::new();
     for (id, runtime, entry, types) in [
         ("fixture.jswin", "javascript", "plugin.mjs", ""),
@@ -216,10 +234,12 @@ fn windows_node_plugins_start_together_and_enforce_isolation() {
         assert_eq!(host.call(id, id, "pid").unwrap(), pid.to_string());
         host.pause(id).unwrap();
         host.resume(id).unwrap();
-        let read = host
-            .call(id, id, &format!("read {}", secret.display()))
-            .unwrap();
-        assert!(matches!(read.as_str(), "EPERM" | "EACCES"), "{id}: {read}");
+        for denied in &inaccessible {
+            let read = host
+                .call(id, id, &format!("read {}", denied.display()))
+                .unwrap();
+            assert!(matches!(read.as_str(), "EPERM" | "EACCES"), "{id}: {read}");
+        }
         let net = host.call(id, id, &format!("net {port}")).unwrap();
         // Windows 过滤平台也可能直接丢弃连接，Node 返回 ETIMEDOUT。服务端必须未收到连接。
         assert!(
@@ -232,6 +252,9 @@ fn windows_node_plugins_start_together_and_enforce_isolation() {
         );
         let child = host.call(id, id, "child").unwrap();
         assert_eq!(child, "blocked", "{id}");
+    }
+    if with_manifest {
+        assert_eq!(fs::read_to_string(&ancestor).unwrap(), config);
     }
     host.disable("fixture.jswin").unwrap();
     desktop::check_exited(&processes[0]);
@@ -246,7 +269,6 @@ fn windows_node_plugins_start_together_and_enforce_isolation() {
     drop(host);
     drop(core);
     fs::remove_dir_all(root).unwrap();
-    desktop::signal_restricted_host();
 }
 
 #[test]

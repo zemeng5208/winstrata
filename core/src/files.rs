@@ -262,6 +262,66 @@ pub(crate) fn replace_file(source: &Path, destination: &Path) -> io::Result<()> 
 #[cfg(target_os = "linux")]
 pub(crate) use fs::rename as replace_file;
 
+// Windows 控制文件操作仅对暂时的共享或锁冲突等待，每次调用总等待不超过 504 ms。
+#[cfg(windows)]
+pub(crate) fn retry_control<T>(
+    dir: &Anchor,
+    mut operation: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+    for delay in [8, 16, 32, 64, 128, 256] {
+        match operation() {
+            Err(error)
+                if matches!(
+                    error.raw_os_error().map(|code| code as u32),
+                    Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+                ) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                dir.verify_path()?;
+            }
+            result => return result,
+        }
+    }
+    operation()
+}
+
+// 在提交模式事件前取得已有控制文件的替换访问权。没有删除文件或修改其 ACL。
+// 保留句柄期间新的读者必须共享删除，避免提交后才发现不能替换原文件。
+#[cfg(windows)]
+pub(crate) fn prepare_control(dir: &Anchor, name: &str) -> io::Result<Option<File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Foundation::GENERIC_READ;
+    use windows_sys::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
+
+    let path = control_path(dir, name)?;
+    let original = match retry_control(dir, || open_existing(&path, false)) {
+        Ok(file) => crate::platform::file_key(&file)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    retry_control(dir, || {
+        let file = File::options()
+            .access_mode(GENERIC_READ | DELETE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&path)?;
+        verify(&file)?;
+        if crate::platform::file_key(&file)? != original {
+            return Err(invalid("control file was replaced during update"));
+        }
+        Ok(Some(file))
+    })
+}
+
+#[cfg(windows)]
+fn control_identity(path: &Path) -> io::Result<Option<(u64, u128)>> {
+    match open_existing(path, false) {
+        Ok(file) => crate::platform::file_key(&file).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 pub(crate) fn write_encoded(dir: &Anchor, name: &str, bytes: &[u8]) -> io::Result<()> {
     if bytes.len() > MAX_JSON_BYTES {
         return Err(io::Error::new(
@@ -270,6 +330,9 @@ pub(crate) fn write_encoded(dir: &Anchor, name: &str, bytes: &[u8]) -> io::Resul
         ));
     }
     let dest = control_path(dir, name)?;
+    #[cfg(windows)]
+    let expected = retry_control(dir, || control_identity(&dest))?;
+    #[cfg(not(windows))]
     match open_existing(&dest, false) {
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -279,6 +342,24 @@ pub(crate) fn write_encoded(dir: &Anchor, name: &str, bytes: &[u8]) -> io::Resul
     let mut temp = Temporary::create(dir)?;
     temp.file.write_all(bytes)?;
     temp.file.sync_all()?;
+    #[cfg(windows)]
+    {
+        // MoveFileExW 自身也可能短暂遇到共享冲突。仅重试同一份已同步的临时文件，
+        // 复核原目录、临时文件和原目标，不重新执行插件操作、模式提交或清理。
+        use crate::platform::file_key;
+        let mut first = true;
+        retry_control(dir, || {
+            if !first
+                && (control_identity(&dest)? != expected
+                    || control_identity(&temp.path)? != Some(file_key(&temp.file)?))
+            {
+                return Err(invalid("control file changed during replacement"));
+            }
+            first = false;
+            replace_file(&temp.path, &dest)
+        })?;
+    }
+    #[cfg(not(windows))]
     replace_file(&temp.path, &dest)?;
     temp.cleanup = false;
     #[cfg(target_os = "linux")]

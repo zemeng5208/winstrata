@@ -109,7 +109,15 @@ export type UiStyle = {
 
 export type StartupSample = {
   startedUnixMs: number | null
-  elapsedUs: number
+  elapsedUs: number | null
+  treeProcesses: number | null
+  treeGaps: number | null
+  treeRssKiB: number | null
+  treeCpuUs: number | null
+  treeReadBytes: number | null
+  treeWriteBytes: number | null
+  serviceRssKiB: number | null
+  serviceCpuUs: number | null
   cpuUs: number | null
   rssKiB: number | null
   peakRssKiB: number | null
@@ -119,6 +127,7 @@ export type StartupSample = {
 }
 
 export type HostState = {
+  supportedMonitors: string[]
   startup: StartupSample | null
   theme: ThemeName | null
   language: Language | null
@@ -167,6 +176,12 @@ export type TagResult = {
 }
 
 export type ScriptResult = {
+  toolsReady?: boolean
+  error?: string
+  scriptEnabled?: boolean
+  output?: string
+  state?: string
+  line?: number
   enabled?: boolean
   presets?: number
   ok?: boolean

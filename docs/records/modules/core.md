@@ -377,3 +377,51 @@ The 033 writer refresh treated a fresh user open as internal maintenance. After 
 On 2026-12-11 [Ubuntu CI](https://github.com/zemeng5208/winstrata/actions/runs/48896436135) for #47 at `7284ac7` failed at the commit unwrap in `independently_opened_writers_preserve_every_acknowledged_commit`. Four independent handles synchronize and each writes five objects. One commit returned `WouldBlock`. No acknowledged loss was demonstrated. The two-second polling loop allowed a just-released writer to overtake waiting peers. The trace did not identify the slow I/O or scheduling event.
 
 Queue local contenders by the identity of the opened private lock file, with one condition variable per waiter. Only the head polls the OS lock. Close it before notifying the successor. Cancellation removes the ticket. Keep the original two-second budget, private-file checks and cross-process exclusion. On Debian 13 x64 `cargo test --locked --offline -p winstrata-core` passed 93 tests including deterministic queue order, timeout removal and independent keys. The unchanged four-writer test passed 30 additional runs, verifying all 600 acknowledged objects across reopens. Both x64 targets passed workspace checks. [Global register](../ERRORS.md).
+
+<a id="err-074"></a>
+
+## ERR-074
+
+- Error ID: ERR-074
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150417637694](https://github.com/zemeng5208/winstrata/actions/runs/48908535308/job/150417637694)
+- Reproduction method: Rotate keys, then select a new directory.
+- Evidence: At c502e93, `password_rotation_and_migration_preserve_plaintext` failed with Win32 error 33. The Linux regression reproduced a copied lock.
+- Root cause: Migration read the source writer lock with a second handle while holding it.
+- Impact: Encrypted workspaces could fail to move.
+- Fix plan: Keep the source locked through publication. Exclude only a verified empty root lock during transfer and verification. Preserve nested names and reject unexpected bytes.
+- Retest result: Nine migration tests passed locally, including the formerly failing new regression, and Windows MSVC all-target checks passed.
+- Current state: Corrected, native results on PR
+
+<a id="err-096"></a>
+
+## ERR-096
+
+- Error ID: ERR-096
+- Discovery time: 2026-12-12 09:23:26 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [OI-005](../OPEN_ITEMS.md#oi-005) · [Global record](../ERRORS.md#err-096)
+- Environment: Windows 11 25H2 x64 26200.9457, non-elevated official GUI and Core. AG-65 read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`.
+- Reproduction method: Choose encrypted storage, start live monitoring, lock immediately, pause and inspect history after unlocking.
+- Evidence: Both the first run and the repeat at 09:24:10 UTC showed paused state and HTTP 400 `storage is locked`. History lacked the pause marker. The new Core regression failed at pause with the same error.
+- Root cause: Recording a gap reopened storage after the read lock took effect. Pause had already stopped the collectors. Stop ended the live session before writing its final gap.
+- Impact: A locked session could lose pause and stop markers and the corresponding gap events.
+- Fix plan: Retain the encrypted writer opened at live start for mode records only. Verify directory, user, workspace, seal and generation before committing. Complete the final write before releasing the writer, including cleanup on failure. Keep history, new sessions and restart behind the existing unlock checks.
+- Retest result: 50 targeted debug tests and both new release tests passed on Windows. They cover manual and idle locking, a concurrent writer, denied reads and resume, restart, wrong password, gap recovery and writer release.
+- Current state: Core corrected and retested. See the [global record](../ERRORS.md#err-096) for end-to-end verification.
+
+<a id="err-098"></a>
+
+## ERR-098
+
+- **Error ID** · ERR-098
+- **Discovery time** · 2026-12-12 09:43:29 UTC
+- **Related PR** · [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [Global record](../ERRORS.md#err-098)
+- **Environment** · Windows 11 25H2 x64 26200.9457, non-elevated desktop and isolated local workspaces. AG-65 read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`.
+- **Reproduction method** · Keep Pulse, Health, Budget, Filter and Script running. Exercise the three script languages, confirm removal of one test log, add the loopback interface to the scope and enable Net. Switch to history after pause and resume.
+- **Evidence** · The client returned HTTP 400 with Windows error 32 on Net and at 09:44:53 UTC on history. An isolated run failed on the 19th toggle. A diagnostic run located the failure at `MoveFileExW` publishing `onboarding.json`. The storage settings command also reproduced error 32.
+- **Root cause** · Core tried to replace a control file once. A temporary sharing conflict could prevent publication even after a successful preflight. The process holding the conflicting handle is unknown.
+- **Impact** · A selection could remain unsaved. A mode change could precede a failed history update. A storage error could close the HTTP connection without a response.
+- **Fix plan** · Retry only Windows errors 32 and 33, waiting at most 504 ms per operation. Verify the pinned directory and both file identities before repeating the same atomic rename. Check the onboarding record before mode commits, release the old handle before replacement, and apply pause or history only after recording succeeds. Preserve the encrypted writer and return storage errors to the caller.
+- **Retest result** · Four independent runs of 30 Net enable and disable cycles preserved all five other PIDs. A 100 ms reader allowed Net and history to proceed after release. A longer conflict returned error 32 and preserved live state, PID and history. After release the retry produced one history marker. Desktop plugin tests passed 8/8, Core onboarding 11/11 and Trust host 9/9.
+- **Current state** · Corrected and retested locally. See the [global record](../ERRORS.md#err-098) for client verification and owner closure.

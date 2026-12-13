@@ -46,6 +46,8 @@ impl EngineError {
 struct ObserveArgs {
     host_pid: Option<u32>,
     budget_paused: bool,
+    volumes_only: bool,
+    offset: usize,
     force_smart: bool,
     persist: bool,
     persist_stats: bool,
@@ -175,6 +177,23 @@ impl DiskEngine {
             })));
         }
 
+        // The desktop's automatic refresh must not open physical devices, inspect
+        // processes, traverse the workspace or change the SMART cache.
+        if args.volumes_only {
+            if args.persist || args.persist_stats || args.force_smart {
+                return Err(EngineError::new(
+                    "invalid_input",
+                    "volume queries are read-only",
+                ));
+            }
+            #[cfg(windows)]
+            let volumes = windows::collect_volumes(false);
+            #[cfg(target_os = "linux")]
+            let volumes = linux::collect_volumes();
+            #[cfg(not(any(windows, target_os = "linux")))]
+            let volumes = Vec::new();
+            return volume_page(&volumes, args.offset);
+        }
         let (snapshot, smart_cached) = self.collect_with_smart_cache(args.force_smart);
         let footprint = Core::plugin_workspace_footprint(&self.state)
             .map_err(|e| EngineError::new("storage_error", e.to_string()))?;
@@ -589,6 +608,39 @@ impl DiskEngine {
     }
 }
 
+fn volume_page(volumes: &[VolumeInfo], offset: usize) -> Result<String, EngineError> {
+    let mut page = json!({ "volume_count": volumes.len(), "volumes": [] });
+    for (index, volume) in volumes.iter().enumerate().skip(offset) {
+        let row = json!({
+            "mount": volume.mount,
+            "fs": (!volume.filesystem.is_empty()).then_some(&volume.filesystem),
+            "total_bytes": volume.total_bytes,
+            "free_bytes": volume.available_bytes,
+        });
+        let list = page["volumes"].as_array_mut().expect("volume list");
+        list.push(row);
+        if index + 1 < volumes.len() {
+            page["next_offset"] = json!(index + 1);
+        } else {
+            page.as_object_mut()
+                .expect("volume page")
+                .remove("next_offset");
+        }
+        if compact_json(&page).len() > MAX_FRAME_JSON_BYTES {
+            if index == offset {
+                return Err(EngineError::new(
+                    "invalid_record",
+                    "volume exceeds frame limit",
+                ));
+            }
+            page["volumes"].as_array_mut().expect("volume list").pop();
+            page["next_offset"] = json!(index);
+            break;
+        }
+    }
+    Ok(compact_json(&page))
+}
+
 fn collect_platform(include_smart: bool) -> PlatformSnapshot {
     #[cfg(windows)]
     {
@@ -737,6 +789,41 @@ fn unix_ns() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_pages_obey_frame_limit_and_preserve_every_row_and_quota() {
+        let drives: Vec<_> = ('A'..='Z')
+            .map(|letter| VolumeInfo {
+                mount: format!("{letter}:\\"),
+                filesystem: "NTFS".into(),
+                kind: "fixed".into(),
+                total_bytes: 1_000_000_000_000,
+                free_bytes: 900_000_000_000,
+                available_bytes: 800_000_000_000,
+            })
+            .collect();
+        let mut offset = 0;
+        loop {
+            let text = volume_page(&drives, offset).unwrap();
+            assert!(text.len() <= MAX_FRAME_JSON_BYTES);
+            let page: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(page["volume_count"], drives.len());
+            let rows = page["volumes"].as_array().unwrap();
+            assert!(!rows.is_empty());
+            for row in rows {
+                assert_eq!(row["mount"], drives[offset].mount);
+                assert_eq!(row["free_bytes"], drives[offset].available_bytes);
+                offset += 1;
+            }
+            if offset == drives.len() {
+                assert!(page.get("next_offset").is_none());
+                break;
+            }
+            assert_eq!(page["next_offset"], offset);
+        }
+        let empty: Value = serde_json::from_str(&volume_page(&[], 0).unwrap()).unwrap();
+        assert_eq!(empty, json!({ "volume_count": 0, "volumes": [] }));
+    }
 
     #[test]
     fn sum_ok_or_state_never_invents_zero_when_denied_or_unsupported() {

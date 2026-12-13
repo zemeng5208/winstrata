@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
@@ -10,7 +10,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { Textarea } from '../vendor/shadcn-admin/src/components/ui/textarea'
-import { runningPhase } from './api'
+import { runningPhase, wholeNumber } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
 import type { ScriptResult } from './types'
@@ -30,7 +30,8 @@ async function workbench(payload: string): Promise<ScriptResult> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ command: 'script-workbench', payload }),
   })
-  return response.json().catch(() => ({}))
+  if (!response.ok) return { ok: false, code: 'host_error' }
+  return response.json().catch(() => ({ ok: false, code: 'invalid_response' }))
 }
 
 async function sendSource(op: string, fields: Record<string, unknown>, source: string) {
@@ -52,10 +53,18 @@ async function sendSource(op: string, fields: Record<string, unknown>, source: s
         data: data.slice(index, index + size),
       }),
     )
-    if (last.enabled === false || (last.pending === false && last.ok === false)) return last
+    if (last.enabled === false || last.ok === false || (!end && last.pending !== true)) return last
     part += 1
   }
   return last
+}
+
+function decodeOutput(encoded: string) {
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)))
+  } catch {
+    return ''
+  }
 }
 
 export function ScriptPage() {
@@ -70,28 +79,68 @@ export function ScriptPage() {
   const [scriptId, setScriptId] = useState('')
   const [result, setResult] = useState<ScriptResult | null>(null)
 
-  async function check() {
-    setResult(await workbench(JSON.stringify({ op: 'empty' })))
-  }
-
-  async function save() {
-    const fields = scriptId ? { id: scriptId } : { language, name }
-    const next = await sendSource(scriptId ? 'edit' : 'create', fields, source)
-    if (typeof next.id === 'string') setScriptId(next.id)
-    setResult(next)
-  }
-
-  async function ask(op: 'diagnose' | 'highlight' | 'complete') {
-    if (!scriptId) {
-      setResult(await workbench(JSON.stringify({ op: 'empty' })))
-      return
-    }
-    const payload = op === 'complete' ? { op, id: scriptId, prefix } : { op, id: scriptId }
-    setResult(await workbench(JSON.stringify(payload)))
-  }
-
+  const [busy, setBusy] = useState(false)
+  const [active, setActive] = useState(false)
+  const [debugging, setDebugging] = useState(false)
+  const [line, setLine] = useState('1')
+  const [saved, setSaved] = useState('')
+  const [presetCount, setPresetCount] = useState<number>()
   const running = runningPhase(plugin)
-  const presets = running && result?.enabled ? result.presets ?? '—' : '—'
+  const presets = running ? presetCount ?? '—' : '—'
+  const breakpoint = wholeNumber(line, 1, source.split('\n').length)
+  const current = !!scriptId && source === saved
+  const ready = running === 'running' && !busy
+  const canRun = ready && current && active && !debugging
+
+  useEffect(() => {
+    setScriptId('')
+    setSaved('')
+    setActive(false)
+    setDebugging(false)
+    setResult(null)
+    setPresetCount(undefined)
+  }, [plugin?.pid])
+
+  function newScript() {
+    setSource('')
+    setSaved('')
+    setName('draft')
+    setScriptId('')
+    setLine('1')
+    setResult(null)
+  }
+
+  async function request(op: string) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const payload = op === 'empty' || ['debug-step', 'debug-continue', 'debug-stop'].includes(op)
+        ? { op }
+        : { op, id: scriptId,
+            ...(op === 'complete' ? { prefix } : {}),
+            ...(op === 'trigger' ? { kind: 'manual' } : {}),
+            ...(op === 'debug-start' ? { line: breakpoint } : {}) }
+      const next = op === 'save'
+        ? await sendSource(scriptId ? 'edit' : 'create', scriptId ? { id: scriptId } : { language, name }, source)
+        : await workbench(JSON.stringify(payload))
+      setResult(next)
+      if (typeof next.presets === 'number') setPresetCount(next.presets)
+      if (next.ok === false || next.error || !next.enabled) return
+      if (op === 'save' && !next.pending && (scriptId || next.id)) {
+        setScriptId(next.id ?? scriptId)
+        setSaved(source)
+      }
+      if (typeof next.scriptEnabled === 'boolean') setActive(next.scriptEnabled)
+      if (op.startsWith('debug-')) setDebugging(next.state === 'paused')
+      if (op === 'disable-script') setDebugging(false)
+    } catch {
+      setResult({ ok: false, code: 'host_unavailable' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const output = result?.output ? decodeOutput(result.output) : ''
   return (
     <section className='flex flex-col gap-4'>
       <div>
@@ -110,7 +159,7 @@ export function ScriptPage() {
 
       {running ? null : (
         <Alert>
-          <AlertDescription>{copy.scriptsBody}</AlertDescription>
+          <AlertDescription>{copy.pluginInstructions}</AlertDescription>
         </Alert>
       )}
 
@@ -126,6 +175,7 @@ export function ScriptPage() {
                 type='button'
                 size='sm'
                 variant={language === item ? 'default' : 'outline'}
+                disabled={busy || !!scriptId}
                 onClick={() => setLanguage(item)}
               >
                 {item}
@@ -136,7 +186,7 @@ export function ScriptPage() {
           <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
             <label className='flex flex-col gap-1.5 text-sm'>
               <span className='font-medium'>{copy.scriptsName}</span>
-              <Input value={name} onChange={(event) => setName(event.target.value)} />
+              <Input disabled={busy || !!scriptId} value={name} onChange={(event) => setName(event.target.value)} />
             </label>
             <label className='flex flex-col gap-1.5 text-sm'>
               <span className='font-medium'>{copy.scriptsPrefix}</span>
@@ -147,6 +197,7 @@ export function ScriptPage() {
           <label className='flex flex-col gap-1.5 text-sm'>
             <span className='font-medium'>{copy.scriptsSource}</span>
             <Textarea
+              disabled={busy || active}
               value={source}
               onChange={(event) => setSource(event.target.value)}
               className='ws-mono min-h-48'
@@ -154,13 +205,36 @@ export function ScriptPage() {
           </label>
 
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' variant='outline' onClick={() => void check()}>{copy.scriptsCheck}</Button>
-            <Button type='button' onClick={() => void save()}>{copy.scriptsSave}</Button>
-            <Button type='button' variant='outline' onClick={() => void ask('diagnose')}>{copy.scriptsDiagnose}</Button>
-            <Button type='button' variant='outline' onClick={() => void ask('highlight')}>{copy.scriptsHighlight}</Button>
-            <Button type='button' variant='outline' onClick={() => void ask('complete')}>{copy.scriptsComplete}</Button>
+            <Button type='button' variant='outline' disabled={busy} onClick={() => void request('empty')}>{copy.scriptsCheck}</Button>
+            <Button type='button' disabled={!ready || active || !source.trim() || !name.trim() || current} onClick={() => void request('save')}>{copy.scriptsSave}</Button>
+            <Button type='button' variant='outline' disabled={!ready || !current} onClick={() => void request('diagnose')}>{copy.scriptsDiagnose}</Button>
+            <Button type='button' variant='outline' disabled={!ready || !current} onClick={() => void request('highlight')}>{copy.scriptsHighlight}</Button>
+            <Button type='button' variant='outline' disabled={!ready || !current} onClick={() => void request('complete')}>{copy.scriptsComplete}</Button>
+            <Button type='button' variant='outline' disabled={busy || active || !current} onClick={newScript}>{copy.scriptsNew}</Button>
+          </div>
+          <p className='text-sm text-muted-foreground'>{result?.toolsReady === false ? copy.scriptMissing : copy.scriptsInstructions}</p>
+          <div className='flex flex-wrap items-center gap-2'>
+            {current ? <Badge variant='outline'>{copy.scriptsSaved} · {scriptId}</Badge> : null}
+            <Button type='button' disabled={!ready || !current} onClick={() => void request(active ? 'disable-script' : 'enable-script')}>
+              {active ? copy.scriptsDisable : copy.scriptsEnable}
+            </Button>
+            <Button type='button' disabled={!canRun} onClick={() => void request('run')}>{copy.scriptsRun}</Button>
+            <Button type='button' variant='outline' disabled={!canRun} onClick={() => void request('trigger')}>{copy.scriptsTrigger}</Button>
+            <label className='flex items-center gap-2 text-sm'>{copy.scriptsLine}
+              <Input className='w-20' inputMode='numeric' value={line} disabled={busy || debugging} onChange={(event) => setLine(event.target.value)} />
+            </label>
+            <Button type='button' variant='outline' disabled={!canRun || !breakpoint} onClick={() => void request('debug-start')}>{copy.scriptsDebug}</Button>
+            {debugging ? <>
+              <Button type='button' disabled={!ready} onClick={() => void request('debug-step')}>{copy.scriptsStep}</Button>
+              <Button type='button' disabled={!ready} onClick={() => void request('debug-continue')}>{copy.scriptsContinue}</Button>
+              <Button type='button' variant='outline' disabled={!ready} onClick={() => void request('debug-stop')}>{copy.scriptsStop}</Button>
+            </> : null}
           </div>
 
+          {result?.ok === false || result?.error ? (
+            <p role='alert'>{result.code === 'toolchain_missing' ? copy.scriptsMissing : copy.scriptsFailed}</p>
+          ) : null}
+          {output ? <div role='status'>{copy.scriptsOutput}<pre className='ws-pre ws-mono'>{output}</pre></div> : null}
           {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
         </CardContent>
       </Card>

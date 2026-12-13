@@ -111,3 +111,231 @@ With a previously selected workspace, closing the desktop before the first authe
 On orderly shutdown the bridge now samples once if no request has done so. Core reuses the selected location without supplying a default. An interrupted startup has `closedBeforeStateUs` and null `elapsedUs` so it cannot be counted as a completed startup. A forced termination before sampling cannot run this cleanup.
 
 Fixed and retested on [059](../STATUS.md#pr-059). The regression was red with one entry. It now finds two distinct records and no log or location selection on an unconfigured profile.
+
+<a id="err-071"></a>
+
+## ERR-071
+
+- Error ID: ERR-071
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux / Windows
+- Reproduction method: Keep multiple HTTP requests incomplete and close the desktop.
+- Evidence: The old accept loop detached a thread per socket. A valid JSON prefix could execute after early EOF.
+- Root cause: No worker limit, join or complete-body check.
+- Impact: Resource growth, late actions and partial preference updates.
+- Fix plan: Bound workers at 16, require complete requests, close sockets and join before recording exit.
+- Retest result: The regression rejects a truncated theme change and an excess client. All 16 sockets close in under one second.
+- Current state: Fixed and checked locally
+
+<a id="err-072"></a>
+
+## ERR-072
+
+- Error ID: ERR-072
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061)
+- Environment: Linux Chromium
+- Reproduction method: Select a previously enabled plugin, start live mode and request its status.
+- Evidence: Every query created a fresh host whose live process map was empty.
+- Root cause: The desktop discarded the owner of the process between requests.
+- Impact: Counters were always idle.
+- Fix plan: Share a session host for approved disk, network, health and budget plugins. Restrict query inputs and release on lifecycle changes.
+- Retest result: Real plugin PIDs remained stable on refresh and disappeared on pause, history and stop. Discovery stayed off with zero scans. Opt-in alone and custom mutation payloads remained blocked.
+- Current state: Fixed and checked locally
+
+<a id="err-075"></a>
+
+## ERR-075
+
+- Error ID: ERR-075
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [150419093957](https://github.com/zemeng5208/winstrata/actions/runs/48908963922/job/150419093957)
+- Reproduction method: Run the real onboarding and saturated socket shutdown tests.
+- Evidence: 92363af returned WSAECONNRESET during the walkthrough. Closing the bridge waited for the two-second read timeout.
+- Root cause: The acceptor counted thread termination instead of socket lifetime, and shutting down a duplicate socket did not reliably interrupt a blocked read.
+- Impact: Commands could lose their reply and slow connections delayed exit.
+- Fix plan: Use the original socket throughout, track socket ownership, check stop every 100 ms within the two-second total deadline, and identify failing commands without logging arguments.
+- Retest result: All 19 Linux GUI tests passed in three consecutive runs. Windows all-target desktop check passed.
+- Current state: Corrected, native results on PR
+
+<a id="err-078"></a>
+
+## ERR-078
+
+- Error ID: ERR-078
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows Server 2022 · [run](https://github.com/zemeng5208/winstrata/actions/runs/48909902258)
+- Reproduction method: Run the native WebView2 lifecycle test at `c71a97c`.
+- Evidence: Job 150422301366 exceeded the 10 s controller limit. Job 150423490479 passed at the identical revision.
+- Root cause: Unknown. The retry did not reproduce the timeout. See the separate lifetime finding ERR-079.
+- Impact: Windows CI stopped before the remaining tests.
+- Fix plan: Keep the limit. Report loader, profile and COM failures without session details.
+- Retest result: The same-revision retry passed all 293 Windows tests. Monitor subsequent native runs.
+- Current state: Passed on retry, cause unknown
+
+<a id="err-079"></a>
+
+## ERR-079
+
+- Error ID: ERR-079
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows x64 · `apps/desktop/src/host.rs`
+- Reproduction method: Follow both COM callback registrations through success and synchronous failure, then inspect the idle timer.
+- Evidence: Both initial callback references began at one and remained owned after submission. The timer cloned two strings every 200 ms.
+- Root cause: Missing caller releases and an unpaired successful COM initialization. Only quit needs the two strings.
+- Impact: Callback allocations survived window close. Idle windows made avoidable allocations.
+- Fix plan: Balance registration and apartment lifetimes, cache the verified loader, skip string copies until quit and reject late callbacks.
+- Retest result: Windows MSVC cross-check passed with the reference count regression. Native lifecycle and callback tests run on #50.
+- Current state: Corrected, native results on PR
+
+<a id="err-085"></a>
+
+## ERR-085
+
+- Error ID: ERR-085
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Windows x64 · `apps/desktop/src/host.rs`
+- Reproduction method: Follow a normal WebView2 window launch through tray restore and full exit.
+- Evidence: At `849c46e` the loader creates `winstrata-official-gui-<pid>` under the temporary directory. Controller and COM teardown have no corresponding directory cleanup.
+- Root cause: The profile had no owner beyond the WebView initialization call. A later process could reuse a PID-based directory.
+- Impact: WebView cache and session data could accumulate across ordinary starts. The historical disk cost was not measured.
+- Fix plan: Use an independent random name and an exclusive create. On full exit release COM first and verify the original directory handle against its current volume and file ID before each bounded cleanup attempt. Leave unexplained replacements and prior profiles alone.
+- Retest result: MSVC x64 all-target checks passed. The native identity test swaps two current temporary directories. The window test requires a real first state, one startup record and removal on exit. Forced termination and persistent file locks can still leave a directory.
+- Current state: Corrected, native results on PR
+
+<a id="err-086"></a>
+
+## ERR-086
+
+- Error ID: ERR-086
+- Discovery time: 2026-12-12 UTC
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50)
+- Environment: Linux x86_64 · Debian 13 · `5914428`
+- Reproduction method: Start a second window while the first holds the workspace. Read status in both, then close the first and close the second before its next refresh.
+- Evidence: Seven real launches produced six lines. The focused integration test failed with a missing log. The blocked window showed a generic directory error.
+- Root cause: The shutdown path returned whenever a sample existed. An in-memory sample can still be pending if another session held the exclusive Core lock.
+- Impact: One launch was missing despite the workspace being available by shutdown. The generic message suggested checking permissions.
+- Fix plan: Retry acquiring the normal exclusive session once on orderly close for a pending sample, preserving its original counters. Never bypass an active lock or retry ambiguous writes. Use the existing localized alert with a busy-workspace message.
+- Retest result: Seven starts produced seven matching lines including a handoff without polling. A separate test closes the blocked window first and verifies it writes nothing. Chromium reproduced the busy alert in both languages, then recovered the original directory and recorded both launches after handoff.
+- Current state: Corrected, native results on PR
+
+## Plan 061 · Windows 11 client checks
+
+The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9d79811be`. The [platform standard](../../standards/PLATFORM_ISOLATION.md) was read at `5914428fec9d75fcb06fff69bd6d509efd24c44a` under [AG-65](../../../AGENTS.md#ag-65). The first three checks used an isolated launcher with the candidate’s native window, WebView2 and Core, separate storage and no service connection. The fourth concerns the normal entry point.
+
+<a id="err-091"></a>
+
+## ERR-091
+
+- Error ID: ERR-091
+- Discovery time: 2026-12-12 09:06:18 UTC. Repeated at 09:06:33 UTC.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-091)
+- Environment: Windows 11 x64 26200.9457, ordinary user, WebView2 · `50c90af`
+- Reproduction method: Hide the window in the tray. Send the native tray callback `0x8001` for icon `1` with `WM_MOUSEMOVE` (`0x0200`) and no click.
+- Evidence: The visibility probe changed from hidden to visible on both deliveries. The probe sent the Shell notification directly to the test window.
+- Root cause: `window_proc` called `ShowWindow` for every tray message. Restoring left the old icon registered, so the next hide could reuse an outdated tooltip.
+- Impact: Moving the pointer over a tray icon could interrupt work by opening the window.
+- Fix plan: Check the icon ID and allow only primary-button release or selection by mouse or keyboard. Remove the icon on restore, refresh its tooltip on the next hide and retain a taskbar entry if the Shell cannot register the icon.
+- Retest result: In the real Windows tray, hovering left the window hidden. A primary click and keyboard activation each restored it. The Windows host tests also rejected hover, right-button release and unrelated icon IDs.
+- Current state: Windows client retested. Owner closure pending
+
+<a id="err-092"></a>
+
+## ERR-092
+
+- Error ID: ERR-092
+- Discovery time: 2026-12-12 08:59 UTC.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-092)
+- Environment: Windows 11 x64 26200.9457, ordinary user, WebView2 · `50c90af`
+- Reproduction method: Open Storage in White Acrylic, preview the test log `qa.log` and open the final deletion confirmation over the usage chart.
+- Evidence: The WebView2 capture at 08:59:20 UTC showed the chart and threshold labels through the confirmation text. Cancelling retained both test files. A later explicit confirmation removed only `qa.log`.
+- Root cause: The shared dialog used the shell’s transparent `--background` for its content surface.
+- Impact: The background obscured the deletion warning and target at the final decision.
+- Fix plan: Apply the existing `--popover` surface to `dialog-content` in `packages/ui/compose/shell.css`. Keep the same host confirmation and selection checks.
+- Retest result: In two themes the real WebView2 confirmation was opaque. The warning and file name were legible and the controls worked. This check covers only those two themes.
+- Current state: Retested in two themes. Owner closure pending
+
+<a id="err-093"></a>
+
+## ERR-093
+
+- Error ID: ERR-093
+- Discovery time: 2026-12-12 09:00 UTC.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-093)
+- Environment: Windows 11 x64 26200.9457, ordinary user, WebView2 · `50c90af`
+- Reproduction method: In a fresh workspace, select plugins in onboarding and look for an enable action. Save a filter rule, refresh counters, inspect presets and request a script diagnosis.
+- Evidence: At 09:00:30–33 UTC the filter and script responses reported `enabled: false`. The script page had no run or debug controls. The four monitor processes seen later required prior Core setup outside the GUI.
+- Root cause: Onboarding stored intent only. The desktop offered no trusted path to persist enablement. Filter and script commands opened new hosts without the live session.
+- Impact: A first-time user could not start the chosen plugins, apply a rule to an active filter or run and debug a script from the desktop.
+- Fix plan: Use the selection made in the official client as the single opt-in. The host checks the supported options and scope, persists the selection and reuses the live session for filter and workbench commands. Quick setup lets the user choose a folder in the Windows picker. The owner removed the second plugin prompt. Script actions remain limited to scripts created in this session without extra permissions.
+- Retest result: Quick setup worked in the official client. Cancelling the system folder picker left the field unchanged. Confirming returned the selected folder. The seven supported options were exercised for Pulse, Disk, Net, Health, Budget, Filter and Script. An earlier run hit Windows error 32 on Net and in history. After [ERR-098](core.md#err-098), the [client](../CLIENT_061.md) passed seven-process activation, history and restart checks. The workbench results are in [ERR-095](strata-script.md#err-095). [OI-044](../OPEN_ITEMS.md#oi-044) and [OI-053](../OPEN_ITEMS.md#oi-053) remain separate.
+- Current state: Quick setup and seven plugin options retested. See ERR-098. Owner closure pending
+
+<a id="err-094"></a>
+
+## ERR-094
+
+- Error ID: ERR-094
+- Discovery time: 2026-12-12 during the 09:00 UTC hour. Exact minute and second unknown.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-094)
+- Environment: Windows 11 x64 26200.9457, ordinary user, `winstrata-desktop` · `50c90af`
+- Reproduction method: Inspect the Windows entry point and launch the desktop with standard output captured privately. Check for the presence of an authenticated URL without recording its value.
+- Evidence: On the candidate, `apps/desktop/src/main.rs` printed `Bridge::url()` before the platform branch. `apps/desktop/src/bridge.rs` includes the session token in that address. Whether anyone else saw the token is unknown.
+- Root cause: The Windows entry point shared the URL output used to start the Linux development page.
+- Impact: The console or redirected output could expose a live session credential.
+- Fix plan: Use the Windows GUI subsystem and pass the address to the window in process. Keep console URL output only for the Linux development host.
+- Retest result: The Windows PE header declares the GUI subsystem. A real desktop launch produced no terminal output or authenticated URL. Child console behavior is tracked separately in [ERR-097](#err-097).
+- Current state: Windows GUI launch retested. Owner closure pending
+
+<a id="err-097"></a>
+
+## ERR-097
+
+- Error ID: ERR-097
+- Discovery time: 2026-12-12 around 17:28 UTC+8 (09:28 UTC). Exact time unknown.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-097)
+- Environment: Windows 11 x64 26200.9457, ordinary user, official desktop. Under AG-65 the [platform standard](../../standards/PLATFORM_ISOLATION.md) was read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`.
+- Reproduction method: Open the official client from Explorer. Enable plugins, refresh monitoring and open the script workbench while watching for console windows.
+- Evidence: The owner reported repeated terminal windows. The exact count and executable behind each window are unknown. Native plugin startup and interpreter probes used default console creation flags in `core/src/plugins/process.rs` and `language.rs`.
+- Root cause: A Windows GUI process can allocate a new console for each console child. The desktop subsystem change in [ERR-094](#err-094) only covered the parent.
+- Impact: Background plugin activity repeatedly interrupted foreground use.
+- Fix plan: Apply `CREATE_NO_WINDOW` to native runtimes and interpreter probes on Windows. Retain the existing job limits, pipes and isolated launcher, which already sets this flag.
+- Retest result: The real child in `background_child_keeps_pipes_without_a_console` confirmed a null console handle and exchanged data over pipes. Runtime lifecycle tests passed 5/5 and script tests 7/7. No terminal appeared during the repeat in the official Windows client.
+- Current state: Child process and client retested. Owner closure pending
+
+<a id="err-099"></a>
+
+## ERR-099
+
+- Error ID: ERR-099
+- Discovery time: During a test before 09:44:59 UTC on 2026-12-12. Exact time unknown.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-099)
+- Environment: Windows 11 x64 26200.9457, ordinary user, official client and WebView2. Under AG-65 the [platform standard](../../standards/PLATFORM_ISOLATION.md) was read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`.
+- Reproduction method: Start the official desktop and choose safe exit. After the process ends, check whether the WebView2 temporary profile created by that instance was removed.
+- Evidence: A WebView2 cache remained after the official client (PID 14220) exited safely. The holder and release time of the last handle in that run are unknown.
+- Root cause: A cache handle can outlive the WebView2 controller. The previous cleanup could end before the final handle was released. A controlled test reproduced that timing.
+- Impact: Temporary browsing data could remain on the computer after a normal exit.
+- Fix plan: Use bounded retries in `apps/desktop/src/host.rs`. Verify the directory identity before each removal and stop if the path was replaced. A missing child file counts as success only after verifying that the original directory is gone.
+- Retest result: Desktop library tests passed 6/6. In `temporary_profile_retries_until_the_last_cache_handle_is_released`, cleanup succeeded after the test released a cache handle held for 900 ms. A separate test preserved a replacement directory. The official client exited normally at 10:04:09 and again after reopening at 10:05:01 UTC. Both times the cache directory for that process was gone. The older test directory was tracked separately.
+- Current state: Controlled test and two safe exits after reopening passed. Owner closure pending
+
+<a id="err-100"></a>
+
+## ERR-100
+
+- Error ID: ERR-100
+- Discovery time: 2026-12-12, reported with an owner screenshot. Exact time unknown.
+- Related PR: [061](../STATUS.md#pr-061) · [#50](https://github.com/zemeng5208/winstrata/pull/50) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11) · [Global register](../ERRORS.md#err-100)
+- Environment: Windows 11 x64 26200.9457, ordinary user, official client and WebView2. Under AG-65 the [platform standard](../../standards/PLATFORM_ISOLATION.md) was read at `5914428fec9d75fcb06fff69bd6d509efd24c44a`.
+- Reproduction method: Use the official client with viewport widths of 1280 and 480 CSS pixels. Compare the root element width with the viewport and inspect the right edge and narrow title bar.
+- Evidence: The owner screenshot showed a white strip at the right edge. In WebView2 the root measured 1270 pixels in a 1280-pixel viewport and 470 pixels in a 480-pixel viewport. Both lost 10 pixels.
+- Root cause: `scrollbar-gutter: stable` on `html` reserved a scrollbar width even though the content scrolled independently.
+- Impact: A white strip appeared at the right edge and left less room for title bar controls in a narrow window.
+- Fix plan: In `packages/ui/compose/shell.css`, size the root to the viewport and reserve the scrollbar gutter inside the content area. Reduce the header padding and spacing and hide the language shortcut at narrow widths.
+- Retest result: The root and backdrop reached the right edge at 1280 and 480 CSS pixels in all three themes. At 480 pixels the final title, theme and window controls fit on one line.
+- Current state: Both viewport widths retested. Owner closure pending

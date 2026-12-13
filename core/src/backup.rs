@@ -527,8 +527,8 @@ fn file_path(dir: &Anchor, relative: &str) -> io::Result<PathBuf> {
 
 fn validate_relative(path: &str) -> io::Result<()> {
     if path.split('/').next().is_some_and(|part| {
-        part.trim_end_matches(['.', ' '])
-            .eq_ignore_ascii_case(hybrid::WRITER_LOCK)
+        let name=part.trim_end_matches(['.', ' ']);
+        name.eq_ignore_ascii_case(hybrid::WRITER_LOCK) || name.eq_ignore_ascii_case(hybrid::REKEY_STAGE)
     }) {
         return Err(invalid("backup contains a reserved workspace lock"));
     }

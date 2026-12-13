@@ -49,7 +49,7 @@ export function FilterPage() {
     <section className='flex flex-col gap-4'>
       <div>
         <h1 className='text-2xl font-semibold'>{copy.filtersTitle}</h1>
-        <p className='text-sm text-muted-foreground'>{copy.filtersBody}</p>
+        <p className='text-sm text-muted-foreground'>{running ? copy.filtersBody + ' ' + copy.pluginSession : copy.pluginInstructions}</p>
       </div>
 
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-4'>
@@ -138,7 +138,7 @@ export function FilterPage() {
           </label>
 
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' onClick={() => void save()}>{copy.filtersSave}</Button>
+            <Button type='button' disabled={!running || !value.trim()} onClick={() => void save()}>{copy.filtersSave}</Button>
             <Button type='button' variant='outline' onClick={() => void show()}>{copy.filtersShow}</Button>
           </div>
           {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}

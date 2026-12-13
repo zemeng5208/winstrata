@@ -3,8 +3,11 @@
 //! 控制器槽位对照 Microsoft.Web.WebView2 1.0.2903.40 的 `WebView2.h`。
 //! 找不到已安装的加载器时，窗口仍在，并写明页面地址。界面不因此取得服务权限。
 
+mod folder;
+pub(crate) use folder::pick_folder;
+
 use std::ffi::c_void;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,23 +22,24 @@ use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, COLOR_WINDOW, EndPaint, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromWindow, PAINTSTRUCT, TextOutW,
 };
-use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
+    NIN_SELECT, NINF_KEY, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect, HTBOTTOM,
     HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
-    IDI_APPLICATION, IsWindow, IsWindowVisible, IsZoomed, LoadIconW, NCCALCSIZE_PARAMS,
+    IDI_APPLICATION, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LoadIconW, NCCALCSIZE_PARAMS,
     PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
     SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetTimer,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_CREATE,
-    WM_DESTROY, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    WM_DESTROY, WM_LBUTTONUP, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE,
+    WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 
 use crate::bridge::{
@@ -44,6 +48,8 @@ use crate::bridge::{
 };
 
 const TRAY_MESSAGE: u32 = 0x8001;
+const TRAY_ICON_ID: u32 = 1;
+const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 struct WindowData {
@@ -52,10 +58,8 @@ struct WindowData {
     action: Arc<AtomicU8>,
     appearance: Option<Arc<AtomicU8>>,
     last_appearance: u8,
-    url: String,
     controller: *mut c_void,
     attached: bool,
-    last_tip: String,
 }
 
 static CURRENT_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -132,7 +136,8 @@ pub fn restore_current_window() -> bool {
     if unsafe { IsWindow(hwnd) } == 0 {
         return false;
     }
-    unsafe { PostMessageW(hwnd, TRAY_MESSAGE, 0, 0) != 0 }
+    let activation = (TRAY_ICON_ID << 16) | NIN_KEYSELECT;
+    unsafe { PostMessageW(hwnd, TRAY_MESSAGE, 0, activation as LPARAM) != 0 }
 }
 
 #[doc(hidden)]
@@ -158,7 +163,21 @@ pub fn run_window_with_appearance(
     action: Arc<AtomicU8>,
     appearance: Option<Arc<AtomicU8>>,
 ) {
-    unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            // SAFETY: 每次成功初始化都在同一个窗口线程配对释放，包括 S_FALSE。
+            unsafe { CoUninitialize() };
+        }
+    }
+    let result = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 COM initialization failed ({result:#x})");
+        return;
+    }
+    // 先声明临时目录守卫，使其在 COM 单元释放后才执行退出清理。
+    let _profile;
+    let _apartment = Apartment;
     reset_snapshot();
     let origin = url.split("/?").next().unwrap_or(url).to_owned();
     let initial_appearance = appearance
@@ -171,10 +190,8 @@ pub fn run_window_with_appearance(
         action,
         appearance,
         last_appearance: initial_appearance,
-        url: url.to_owned(),
         controller: null_mut(),
         attached: false,
-        last_tip: "WinStrata".to_owned(),
     });
     let class_name = wide("WinStrataOfficialGui");
     let title = wide("WinStrata");
@@ -217,7 +234,7 @@ pub fn run_window_with_appearance(
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
         );
         ShowWindow(hwnd, SW_SHOW);
-        attach_webview(hwnd, url);
+        _profile = attach_webview(hwnd, url);
         let mut message = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
             TranslateMessage(&message);
@@ -330,12 +347,21 @@ unsafe extern "system" fn window_proc(
             }
             0
         }
+        folder::PICK_FOLDER => {
+            if !data.is_null() {
+                // 系统窗口使用嵌套消息循环，不跨调用持有 WindowData 借用。
+                let token = unsafe { (*data).token.clone() };
+                folder::dispatch(hwnd, &token);
+            }
+            0
+        }
         WM_CLOSE => {
             if data.is_null() {
                 return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
             }
             let origin = unsafe { (*data).origin.clone() };
             let token = unsafe { (*data).token.clone() };
+            folder::cancel(hwnd);
             let decision = request_close(&origin);
             match decision.as_str() {
                 "hide" => {
@@ -354,7 +380,7 @@ unsafe extern "system" fn window_proc(
             if data.is_null() {
                 return 0;
             }
-            let (origin, token, action_code, appearance_now, changed) = unsafe {
+            let (quit, action_code, appearance_now, changed) = unsafe {
                 let state = &mut *data;
                 let now = state
                     .appearance
@@ -363,21 +389,22 @@ unsafe extern "system" fn window_proc(
                     .unwrap_or(state.last_appearance);
                 let changed = now != state.last_appearance;
                 state.last_appearance = now;
-                (
-                    state.origin.clone(),
-                    state.token.clone(),
-                    state.action.swap(0, Ordering::AcqRel),
-                    now,
-                    changed,
-                )
+                let action = state.action.swap(0, Ordering::AcqRel);
+                let quit = (action == QUIT).then(|| (state.origin.clone(), state.token.clone()));
+                (quit, action, now, changed)
             };
             if changed || action_code == SYNC_APPEARANCE {
                 apply_dwm_appearance(hwnd, appearance_now);
             }
+            if matches!(action_code, HIDE | MINIMIZE | QUIT) {
+                folder::cancel(hwnd);
+            }
             match action_code {
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
-                    stop_session(&origin, &token);
+                    if let Some((origin, token)) = quit {
+                        stop_session(&origin, &token);
+                    }
                     unsafe { DestroyWindow(hwnd) };
                 }
                 MINIMIZE => {
@@ -400,10 +427,24 @@ unsafe extern "system" fn window_proc(
             0
         }
         TRAY_MESSAGE => {
-            unsafe { ShowWindow(hwnd, SW_SHOW) };
+            if tray_activation(wparam, lparam) && unsafe { IsWindowVisible(hwnd) } == 0 {
+                remove_tray(hwnd);
+                unsafe {
+                    let show = if IsIconic(hwnd) != 0 {
+                        SW_RESTORE
+                    } else {
+                        SW_SHOW
+                    };
+                    ShowWindow(hwnd, show);
+                }
+            }
             0
         }
         WM_DESTROY => {
+            CURRENT_HWND
+                .compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire)
+                .ok();
+            folder::cancel(hwnd);
             remove_tray(hwnd);
             if !data.is_null() {
                 unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
@@ -421,7 +462,6 @@ unsafe extern "system" fn window_proc(
             if !data.is_null() && unsafe { !(*data).attached } {
                 let text = unsafe {
                     let state = &*data;
-                    let _ = &state.url;
                     state.origin.encode_utf16().collect::<Vec<u16>>()
                 };
                 let mut paint = unsafe { std::mem::zeroed::<PAINTSTRUCT>() };
@@ -495,31 +535,64 @@ fn stop_session(origin: &str, token: &str) {
     let _ = std::io::Read::read_to_string(&mut stream, &mut buffer);
 }
 
+fn tray_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
+    // v4 把图标 ID 放在高位。旧版回调把 ID 放在 wParam。
+    let notification = lparam as u32;
+    let own_icon = match notification >> 16 {
+        0 => wparam == TRAY_ICON_ID as WPARAM,
+        id => id == TRAY_ICON_ID,
+    };
+    own_icon
+        && matches!(
+            notification & 0xffff,
+            WM_LBUTTONUP | NIN_SELECT | NIN_KEYSELECT
+        )
+}
+
+#[test]
+fn only_an_activation_of_our_tray_icon_restores_the_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_RBUTTONUP};
+    for event in [WM_MOUSEMOVE, WM_RBUTTONUP, 0] {
+        assert!(!tray_activation(1, event as LPARAM));
+        assert!(!tray_activation(0, (1 << 16 | event) as LPARAM));
+    }
+    for event in [WM_LBUTTONUP, NIN_SELECT, NIN_KEYSELECT] {
+        assert!(tray_activation(1, event as LPARAM));
+        assert!(tray_activation(0, (1 << 16 | event) as LPARAM));
+        assert!(!tray_activation(2, event as LPARAM));
+        assert!(!tray_activation(1, (2 << 16 | event) as LPARAM));
+    }
+}
+
 fn hide_to_tray(hwnd: HWND) {
     let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
     let tip_text = if data.is_null() {
         "WinStrata".to_owned()
     } else {
-        let state = unsafe { &mut *data };
+        let state = unsafe { &*data };
         let status = query_storage_status(&state.origin, &state.token);
-        let formatted = crate::prefs::format_tray_tip(&status);
-        state.last_tip = formatted.clone();
-        set_tip_snapshot(formatted.clone());
-        formatted
+        crate::prefs::format_tray_tip(&status)
     };
     let mut tip = [0u16; 128];
     let encoded: Vec<u16> = tip_text.encode_utf16().take(127).collect();
     tip[..encoded.len()].copy_from_slice(&encoded);
+    set_tip_snapshot(tip_text);
     let mut icon = unsafe { std::mem::zeroed::<NOTIFYICONDATAW>() };
     icon.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     icon.hWnd = hwnd;
-    icon.uID = 1;
-    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    icon.uID = TRAY_ICON_ID;
+    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     icon.uCallbackMessage = TRAY_MESSAGE;
     icon.hIcon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION) };
     icon.szTip = tip;
     unsafe {
-        Shell_NotifyIconW(NIM_ADD, &icon);
+        if Shell_NotifyIconW(NIM_ADD, &icon) == 0 && Shell_NotifyIconW(NIM_MODIFY, &icon) == 0 {
+            // 通知区域不可用时保留任务栏入口，避免用户无法恢复窗口。
+            ShowWindow(hwnd, SW_MINIMIZE);
+            return;
+        }
+        icon.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &icon);
         ShowWindow(hwnd, SW_HIDE);
     }
 }
@@ -528,30 +601,121 @@ fn remove_tray(hwnd: HWND) {
     let mut icon = unsafe { std::mem::zeroed::<NOTIFYICONDATAW>() };
     icon.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     icon.hWnd = hwnd;
-    icon.uID = 1;
+    icon.uID = TRAY_ICON_ID;
     unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
 }
 
-fn attach_webview(hwnd: HWND, url: &str) {
-    let Some(loader) = find_loader() else {
-        return;
-    };
-    let wide_loader = wide(loader.to_string_lossy().as_ref());
-    let module = unsafe { LoadLibraryW(wide_loader.as_ptr()) };
-    if module.is_null() {
-        return;
+// 只清理本次成功新建并持有句柄的 WebView2 临时目录。不要遍历或接管以往的目录。
+struct WebViewProfile {
+    path: PathBuf,
+    owner: std::fs::File,
+}
+
+impl WebViewProfile {
+    fn open_directory(path: &Path) -> std::io::Result<std::fs::File> {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_READ_ATTRIBUTES,
+        };
+        let file = std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        Ok(file)
     }
-    let symbol = std::ffi::CString::new("CreateCoreWebView2EnvironmentWithOptions").ok();
-    let Some(symbol) = symbol else { return };
-    let create = unsafe { GetProcAddress(module, symbol.as_ptr().cast()) };
-    let Some(create) = create else { return };
-    let create: CreateEnvironment = unsafe { std::mem::transmute(create) };
-    let profile = std::env::temp_dir().join(format!("winstrata-official-gui-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&profile);
-    let profile_wide = wide(profile.to_string_lossy().as_ref());
-    let url_wide = wide(url);
-    let handler = Handler::environment(hwnd, url_wide);
-    unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
+
+    fn create() -> std::io::Result<Self> {
+        // 随机名独立生成，不能把桥接令牌写到目录名里。
+        let nonce = crate::bridge::random_token()?;
+        let path = std::env::temp_dir().join(format!(
+            "winstrata-official-gui-{}-{nonce}", std::process::id()
+        ));
+        std::fs::create_dir(&path)?;
+        let owner = Self::open_directory(&path)?;
+        Ok(Self { path, owner })
+    }
+
+    fn remove_owned(&self) -> std::io::Result<()> {
+        use winstrata_core::file_identity;
+        let identity = file_identity(&self.owner)?.0;
+        // WebView2 可能在控制器关闭后短暂持有缓存。每次重试均重新核对目录身份。
+        let mut delays = [25, 50, 100, 200, 400, 500, 500, 500].into_iter();
+        loop {
+            let current = match Self::open_directory(&self.path) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(error),
+            };
+            if file_identity(&current)?.0 != identity {
+                return Err(std::io::ErrorKind::InvalidData.into());
+            }
+            match std::fs::remove_dir_all(&self.path) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    // A cache child can disappear during traversal. Only the root
+                    // identity check above can establish that our profile is gone.
+                    let Some(delay) = delays.next() else { return Err(error) };
+                    std::thread::sleep(Duration::from_millis(delay));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for WebViewProfile {
+    fn drop(&mut self) {
+        if let Err(error) = self.remove_owned() {
+            let _ = writeln!(std::io::stderr(), "WebView2 temporary profile retained ({:?})", error.kind());
+        }
+    }
+}
+
+fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
+    // WebView2 回调是异步的。只保留一份进程级加载器引用，避免每次打开窗口重复加载。
+    static CREATE: OnceLock<Option<CreateEnvironment>> = OnceLock::new();
+    let Some(create) = CREATE.get_or_init(|| {
+        let loader = find_loader()?;
+        let wide_loader = wide(loader.to_string_lossy().as_ref());
+        let module = unsafe { LoadLibraryW(wide_loader.as_ptr()) };
+        if module.is_null() {
+            return None;
+        }
+        let symbol = c"CreateCoreWebView2EnvironmentWithOptions";
+        let Some(create) = (unsafe { GetProcAddress(module, symbol.as_ptr().cast()) }) else {
+            unsafe { windows_sys::Win32::Foundation::FreeLibrary(module) };
+            return None;
+        };
+        // SAFETY: 符号签名来自已核验的 x64 WebView2Loader，模块保留至进程退出。
+        let function: CreateEnvironment = unsafe { std::mem::transmute(create) };
+        Some(function)
+    }) else {
+        let _ = writeln!(std::io::stderr(), "WebView2 loader unavailable");
+        return None;
+    };
+    let profile = match WebViewProfile::create() {
+        Ok(profile) => profile,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "WebView2 profile unavailable ({:?})", error.kind());
+            return None;
+        }
+    };
+    use std::os::windows::ffi::OsStrExt;
+    let profile_wide: Vec<_> = profile.path.as_os_str().encode_wide().chain([0]).collect();
+    #[cfg(debug_assertions)]
+    let _ = writeln!(std::io::stderr(), "WebView2 requesting environment");
+    let handler = Handler::environment(hwnd, wide(url));
+    let result = unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
+    // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
+    unsafe { release(handler) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 environment request failed ({result:#x})");
+    }
+    Some(profile)
 }
 
 fn is_amd64_pe(path: &Path) -> bool {
@@ -599,6 +763,16 @@ fn walk_webview_loader(dir: &Path, depth: usize) -> Option<PathBuf> {
 }
 
 fn find_loader() -> Option<PathBuf> {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(path) = PATH.get().filter(|p| is_amd64_pe(p)) {
+        return Some(path.clone());
+    }
+    let path = discover_loader()?;
+    let _ = PATH.set(path.clone());
+    Some(path)
+}
+
+fn discover_loader() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let beside = dir.join("WebView2Loader.dll");
@@ -780,7 +954,7 @@ unsafe extern "system" fn add_ref(this: *mut Handler) -> u32 {
 }
 
 unsafe extern "system" fn release(this: *mut Handler) -> u32 {
-    let remaining = unsafe { (*this).refs.fetch_sub(1, Ordering::Release) - 1 };
+    let remaining = unsafe { (*this).refs.fetch_sub(1, Ordering::AcqRel) - 1 };
     if remaining == 0 {
         unsafe { drop(Box::from_raw(this)) };
     }
@@ -789,9 +963,15 @@ unsafe extern "system" fn release(this: *mut Handler) -> u32 {
 
 unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, environment: *mut c_void) -> i32 {
     if result < 0 || environment.is_null() || this.is_null() {
+        let _ = writeln!(std::io::stderr(), "WebView2 environment callback failed ({result:#x})");
         return 0;
     }
     let handler = unsafe { &*this };
+    if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
+        return 0;
+    }
+    #[cfg(debug_assertions)]
+    let _ = writeln!(std::io::stderr(), "WebView2 requesting controller");
     let controller = Box::into_raw(Box::new(Handler {
         vtbl: &CONTROLLER_VTBL,
         refs: AtomicU32::new(1),
@@ -801,14 +981,24 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
     }));
     type CreateController = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
     let vtbl = unsafe { *(environment as *const *const CreateController) };
-    unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) }
+    let result = unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) };
+    // SAFETY: 注册成功后由控制器持有自己的回调引用。同步失败也要释放初始引用。
+    unsafe { release(controller) };
+    if result < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 controller request failed ({result:#x})");
+    }
+    result
 }
 
 unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, controller: *mut c_void) -> i32 {
     if result < 0 || controller.is_null() || this.is_null() {
+        let _ = writeln!(std::io::stderr(), "WebView2 controller callback failed ({result:#x})");
         return 0;
     }
     let handler = unsafe { &*this };
+    if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
+        return 0;
+    }
     type AddRef = unsafe extern "system" fn(*mut c_void) -> u32;
     type PutBool = unsafe extern "system" fn(*mut c_void, i32) -> i32;
     type GetWebView = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
@@ -839,6 +1029,11 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
         state.controller = controller;
         state.attached = true;
         set_attached_snapshot(true);
+        #[cfg(debug_assertions)]
+        let _ = writeln!(std::io::stderr(), "WebView2 controller attached");
+    } else {
+        unsafe { release_controller(controller) };
+        return 0;
     }
     let mut bounds = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetClientRect(handler.hwnd, &mut bounds) };
@@ -888,4 +1083,64 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-use std::io::Write;
+#[test]
+fn temporary_profile_retries_until_the_last_cache_handle_is_released() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::sync::mpsc;
+    let profile = WebViewProfile::create().unwrap();
+    let directory = profile.path.join("cache");
+    std::fs::create_dir(&directory).unwrap();
+    let busy = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(directory.join("active"))
+        .unwrap();
+    let (begin, ready) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        ready.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        drop(busy);
+    });
+    begin.send(()).unwrap();
+    profile.remove_owned().unwrap();
+    closer.join().unwrap();
+    assert!(!profile.path.exists());
+}
+
+#[test]
+fn temporary_profile_preserves_a_replacement_and_removes_only_its_own_files() {
+    let profile = WebViewProfile::create().unwrap();
+    let path = profile.path.clone();
+    let replacement = WebViewProfile::create().unwrap();
+    let original = replacement.path.clone();
+    let displaced = path.with_extension("moved");
+    std::fs::write(path.join("cache"), b"temporary").unwrap();
+    std::fs::write(original.join("keep"), b"other profile").unwrap();
+    std::fs::rename(&path, &displaced).unwrap();
+    std::fs::rename(&original, &path).unwrap();
+    assert_eq!(profile.remove_owned().unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(std::fs::read(path.join("keep")).unwrap(), b"other profile");
+    std::fs::rename(&path, &original).unwrap();
+    std::fs::rename(&displaced, &path).unwrap();
+    drop(profile);
+    assert!(!path.exists());
+    assert!(original.join("keep").exists());
+    drop(replacement);
+    assert!(!original.exists());
+}
+
+#[test]
+fn webview_callback_balances_registration_and_caller_references() {
+    let handler = Handler::environment(null_mut(), Vec::new());
+    let mut registered = null_mut();
+    // SAFETY: 只使用本模块构造的真实回调。每份引用只释放一次，归零后不再访问。
+    unsafe {
+        assert_eq!(query_interface(handler, &ENV_HANDLER, &mut registered), 0);
+        assert_eq!(registered, handler.cast());
+        assert_eq!(release(handler), 1);
+        assert_eq!(release(registered.cast()), 0);
+        let rejected = Handler::environment(null_mut(), Vec::new());
+        assert_eq!(release(rejected), 0);
+    }
+}

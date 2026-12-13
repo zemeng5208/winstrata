@@ -234,6 +234,11 @@ impl Service {
         self.endpoint.anonymous()
     }
 
+    #[cfg(windows)]
+    pub fn listener_exited(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
     pub fn shutdown(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
@@ -259,7 +264,7 @@ struct Client {
 impl Client {
     fn connect(endpoint: &Endpoint, role: Role) -> std::io::Result<Self> {
         Ok(Self {
-            stream: transport::connect(endpoint)?,
+            stream: transport::connect_for(endpoint, matches!(role, Role::Gui))?,
             user: transport::current_user()?,
             role,
             next_id: 1,
@@ -341,6 +346,11 @@ pub struct GuiClient {
 }
 
 impl GuiClient {
+    /// 仅读取已连接端点的系统进程号，不接受对端 JSON 声明的身份。
+    pub fn server_pid(&self) -> Option<u32> {
+        self.inner.stream.server_pid()
+    }
+
     pub fn connect(endpoint: &Endpoint) -> std::io::Result<Self> {
         Ok(Self {
             inner: Client::connect(endpoint, Role::Gui)?,

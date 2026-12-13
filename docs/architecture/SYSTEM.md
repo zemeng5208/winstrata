@@ -25,7 +25,7 @@ Core remains installed and supplies GUI hosting, market and plugin lifecycle, ca
 
 The GUI and Core use ordinary user privileges. The controlled service performs necessary privileged work. Drivers run in kernel mode. Versioned IPC checks identity, current-user ownership, parameters, and capabilities and records audits. Plugins and scripts use capability APIs. Standard plugins receive neither direct driver access nor service privileges. Rescue has a separate explicit contract. The current service, IPC and driver subscription manager are specified in [Service and kernel control](SERVICE-KERNEL.md).
 
-The active GUI is replaceable under [AG-64](../../AGENTS.md#ag-64). Core does not own its visual system. The official default GUI stays installed as the default and the recovery interface. Replacing the GUI does not stop collection, restart unrelated services, or discard stored data. The diagram above remains the privilege split. It is not a choice of GUI toolkit. Tauri, React, TypeScript, and Vite stay unapproved candidates for the official shell. They are not an approved design for third-party replacement.
+The active GUI is replaceable under [AG-64](../../AGENTS.md#ag-64). Core does not own its visual system. The official default GUI stays installed as the default and the recovery interface. Replacing the GUI does not stop collection, restart unrelated services, or discard stored data. The diagram above remains the privilege split. It is not a choice of GUI toolkit. Tauri, React, TypeScript and Vite were candidates at the planning stage. The [061 Windows 11 client](../records/CLIENT_061.md) runs the [official shell](FRONTEND.md) in WebView2. The third-party replacement design still requires separate approval.
 
 ### Collection and drivers
 

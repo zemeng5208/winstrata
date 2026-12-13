@@ -27,7 +27,10 @@ const RESCUE: &str = "strata.rescue";
 const MCP: &str = "strata.mcp";
 
 pub(crate) fn read_at(dir: &crate::platform::Anchor) -> io::Result<Onboarding> {
-    match crate::files::read_json::<Onboarding>(dir, FILE_NAME) {
+    let read = || crate::files::read_json::<Onboarding>(dir, FILE_NAME);
+    #[cfg(windows)]
+    let read = || crate::files::retry_control(dir, read);
+    match read() {
         Ok(record) if record.version == VERSION => Ok(record),
         Ok(_) => Err(invalid_data("unsupported onboarding record")),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Onboarding::default()),
@@ -403,9 +406,10 @@ impl Core {
         if self.run_state() != RunState::Live || self.paused {
             return Err(invalid_input("pause applies to live monitoring"));
         }
+        let marker = self.record_gap(GapReason::Paused, "paused", "pause", false)?;
         self.stop_collectors();
         self.paused = true;
-        self.record_gap(GapReason::Paused, "paused", "pause", false)
+        Ok(marker)
     }
 
     pub fn resume_monitoring(&mut self) -> io::Result<ModeMarker> {
@@ -424,21 +428,20 @@ impl Core {
 
     pub fn switch_to_history(&mut self) -> io::Result<ModeMarker> {
         self.check_mode_access()?;
-        let was_live = self.run_state() == RunState::Live;
-        self.stop_collectors();
-        self.enter_history();
-        if was_live {
-            self.record_gap(GapReason::Paused, "paused", "history", true)
+        let marker = if self.run_state() == RunState::Live {
+            self.record_gap(GapReason::Paused, "paused", "history", true)?
         } else {
-            self.record_marker("paused", "history", true)
-        }
+            self.record_marker("paused", "history", true)?
+        };
+        self.enter_history();
+        Ok(marker)
     }
 
     pub fn stop_monitoring(&mut self) -> io::Result<ModeMarker> {
         let was_live = self.run_state() == RunState::Live;
         self.stop_collectors();
-        self.stop();
-        if was_live {
+        // 采集已停，最后一笔加密缺口仍属于原会话。即使提交失败也必须释放写入者。
+        let result = if was_live {
             self.record_gap(GapReason::Paused, "paused", "stop", true)
         } else {
             Ok(ModeMarker {
@@ -447,7 +450,9 @@ impl Core {
                 sequence: 0,
                 release_drivers: false,
             })
-        }
+        };
+        self.stop();
+        result
     }
 
     pub fn note_collection_gap(&mut self, reason: &str) -> io::Result<ModeMarker> {
@@ -475,8 +480,20 @@ impl Core {
         }
         let store = self.open_hybrid_with_activity(false)?;
         let mut markers = Vec::new();
-        for sequence in 1..=record.marker_count {
-            let id = Id::new(format!("mode-{sequence}"))
+        // 基线也会占用序号，清理后序号还可能有空洞。只访问保留的正规编号。
+        const PREFIX: &str = "mode-";
+        for key in store.object_keys(PREFIX)? {
+            let digits = &key[PREFIX.len()..];
+            if digits.starts_with(['0', '+']) {
+                continue;
+            }
+            let Ok(sequence) = digits.parse::<u64>() else {
+                continue;
+            };
+            if sequence > record.marker_count {
+                continue;
+            }
+            let id = Id::new(key)
                 .map_err(|_| invalid_data("stored mode identifier is invalid"))?;
             let Some(object) = store.get_object(&id)? else {
                 continue;
@@ -503,6 +520,8 @@ impl Core {
                 release_drivers: release,
             });
         }
+        // 字符串索引会把 mode-10 排在 mode-2 前面。
+        markers.sort_unstable_by_key(|marker| marker.sequence);
         Ok(markers)
     }
 
@@ -548,6 +567,8 @@ impl Core {
             .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "select a storage directory"))?
             .to_path_buf();
         let dir = storage::data_dir(&root, self.current_user(), false)?;
+        #[cfg(windows)]
+        drop(crate::files::prepare_control(&dir, FILE_NAME)?);
         crate::files::write_json(&dir, FILE_NAME, record)
     }
 
@@ -594,8 +615,17 @@ impl Core {
         if let Some(gap) = gap {
             batch.append_event(mode_event(sequence, gap)?)?;
         }
-        let mut store = self.open_hybrid()?;
-        self.commit_hybrid(&mut store, batch)?;
+        #[cfg(windows)]
+        let _replacement = {
+            let root = self
+                .selected_root()
+                .ok_or_else(|| invalid_input("select a storage directory"))?;
+            let dir = storage::data_dir(root, self.current_user(), false)?;
+            crate::files::prepare_control(&dir, FILE_NAME)?
+        };
+        self.commit_mode_batch(batch)?;
+        #[cfg(windows)]
+        drop(_replacement);
         record.marker_count = sequence;
         self.write_onboarding(&record)?;
         Ok(ModeMarker {
@@ -604,6 +634,33 @@ impl Core {
             sequence,
             release_drivers,
         })
+    }
+
+    fn commit_mode_batch(&mut self, batch: Batch) -> io::Result<()> {
+        if let Some(mut writer) = self.mode_writer.take() {
+            let (dir, config) = self.active(1)?;
+            if !writer.belongs_to(&dir)?
+                || !self.seal.as_ref().is_some_and(|seal| {
+                    seal.user() == self.user
+                        && seal.workspace() == config.workspace_id()
+                        && writer.same_seal(seal)
+                })
+            {
+                return Err(crate::vault::locked_error());
+            }
+            // commit 在写锁内复核密钥代次和日志版本，不解锁、不读取历史或延长空闲计时。
+            let result = self.commit_hybrid(&mut writer, batch);
+            if self.run == RunState::Live {
+                self.mode_writer = Some(writer);
+            }
+            return result.map(|_| ());
+        }
+        let mut store = self.open_hybrid()?;
+        self.commit_hybrid(&mut store, batch)?;
+        if self.run == RunState::Live && self.seal.is_some() {
+            self.mode_writer = Some(Box::new(store));
+        }
+        Ok(())
     }
 
     fn apply_scope_to_collectors(&mut self) -> io::Result<()> {
@@ -986,6 +1043,141 @@ mod tests {
         core.unlock("private test key").unwrap();
         core.resume_monitoring().unwrap();
         core.stop_monitoring().unwrap();
+    }
+
+    #[test]
+    fn locked_live_session_records_pause_and_stop_without_opening_history() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 0)
+            .unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        let live = core.begin_live().unwrap();
+        let mut other = core.open_hybrid().unwrap();
+        core.lock().unwrap();
+
+        // 另一位已授权写入者先推进日志。缺口必须在新版本上加密追加。
+        let series = Id::new("locked.sample").unwrap();
+        let mut batch = Batch::new();
+        batch
+            .append_metrics(
+                series.clone(),
+                vec![crate::Point {
+                    unix_ns: 1,
+                    value: 17,
+                }],
+            )
+            .unwrap();
+        core.commit_hybrid(&mut other, batch).unwrap();
+        let pause = core.pause_monitoring().unwrap();
+        assert_eq!(pause.activity, "pause");
+        assert!(!pause.release_drivers);
+        assert!(core.paused());
+        assert!(core.collectors.is_empty());
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        assert!(crate::vault::is_locked(
+            &core.resume_monitoring().unwrap_err()
+        ));
+        assert!(crate::vault::is_locked(
+            &core.switch_to_history().unwrap_err()
+        ));
+        let stop = core.stop_monitoring().unwrap();
+        assert_eq!(stop.activity, "stop");
+        assert!(stop.release_drivers);
+        assert_eq!(core.run_state(), RunState::Stopped);
+        assert!(core.protection().unwrap().locked);
+        assert!(crate::vault::is_locked(
+            &other.metrics(&series, 0, 2).unwrap_err()
+        ));
+        assert!(crate::vault::is_locked(
+            &core.note_collection_gap("lost").unwrap_err()
+        ));
+        drop(other);
+        drop(core);
+
+        let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        assert!(crate::vault::is_locked(&core.begin_live().unwrap_err()));
+        assert!(core.unlock("different password").is_err());
+        assert!(core.open_hybrid().is_err());
+        core.unlock("private test key").unwrap();
+        assert_eq!(core.markers().unwrap(), [live, pause.clone(), stop.clone()]);
+        let store = core.open_hybrid().unwrap();
+        assert_eq!(store.metrics(&series, 0, 2).unwrap()[0].value, 17);
+        for marker in [pause, stop] {
+            let event = store
+                .event(&mode_source(), marker.sequence)
+                .unwrap()
+                .unwrap();
+            assert!(matches!(
+                event.record,
+                Record::Gap {
+                    reason: GapReason::Paused,
+                    ..
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn auto_locked_live_stop_releases_the_writer_and_preserves_the_gap() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 2)
+            .unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        let live = core.begin_live().unwrap();
+        let loss = core.note_collection_gap("lost").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2_100));
+        assert!(core.protection().unwrap().locked);
+        let stop = core.stop_monitoring().unwrap();
+        assert!(core.mode_writer.is_none());
+        assert!(core.protection().unwrap().locked);
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        core.unlock("private test key").unwrap();
+        assert_eq!(core.markers().unwrap(), [live, loss, stop]);
+        core.begin_live().unwrap();
+        core.switch_to_history().unwrap();
+        assert!(core.mode_writer.is_none());
+        core.begin_live().unwrap();
+        core.stop();
+        assert!(core.mode_writer.is_none());
+    }
+
+    #[test]
+    fn retained_markers_stay_in_sequence_after_cleanup_and_encrypted_restart() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 0).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        let first = core.switch_to_history().unwrap();
+        let mut store = core.open_hybrid().unwrap();
+        let piece = store.pieces().unwrap().into_iter()
+            .find(|p| p.id == format!("mode-{}", first.sequence)).unwrap();
+        store.drop_segments(&[(piece.category, piece.segment)]).unwrap();
+        drop(store);
+        assert!(core.markers().unwrap().is_empty());
+
+        let mut expected = Vec::new();
+        expected.push(core.begin_live().unwrap());
+        for _ in 0..5 {
+            expected.push(core.pause_monitoring().unwrap());
+            expected.push(core.resume_monitoring().unwrap());
+        }
+        expected.push(core.stop_monitoring().unwrap());
+        assert_eq!(expected[0].sequence, first.sequence + 1);
+        assert_eq!(core.markers().unwrap(), expected);
+        drop(core);
+
+        let mut core = Core::open_at(&temp.0.join("locator"), None).unwrap();
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        core.unlock("private test key").unwrap();
+        assert_eq!(core.markers().unwrap(), expected);
+        core.lock().unwrap();
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
     }
 
     #[test]
