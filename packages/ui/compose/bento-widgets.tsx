@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../vendor/shadcn-admin/src/components/ui/card'
-import { formatBytes, implemented, normalizeDashboard, pluginChecked, runningPhase } from './api'
+import { formatBytes, implemented, normalizeDashboard, pluginChecked, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
 import { usePluginQuery } from './telemetry-page'
@@ -318,6 +318,46 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
     return () => window.clearInterval(id)
   }, [net.running, state.run, state.paused, state.protection?.locked, dashboardRefreshMs])
 
+  const [procSnap, setProcSnap] = useState<{
+    totalProcesses: number
+    totalThreads: number
+    totalHandles: number
+    logicalCpus: number
+    groups: { name: string; count: number; cpuPct: number | null; memoryBytes: number }[]
+  } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        const res = await postCommand({ command: 'process-query' })
+        if (active && res.ok && res.data && typeof res.data === 'object') {
+          setProcSnap(res.data as typeof procSnap)
+        }
+      } catch {
+        /* ignore transient poll failures */
+      }
+    }
+    void load()
+    const id = window.setInterval(() => {
+      if (!document.hidden) void load()
+    }, 4000)
+    return () => {
+      active = false
+      window.clearInterval(id)
+    }
+  }, [])
+
+  const topProcessSummary = useMemo(() => {
+    const groups = procSnap?.groups ?? []
+    if (groups.length === 0) return null
+    const ranked = [...groups].sort((a, b) => (b.cpuPct ?? -1) - (a.cpuPct ?? -1) || b.memoryBytes - a.memoryBytes)
+    return ranked
+      .slice(0, 2)
+      .map((g) => (g.cpuPct != null && g.cpuPct > 0 ? `${g.name} (${g.cpuPct.toFixed(1)}%)` : `${g.name} (${formatBytes(g.memoryBytes)})`))
+      .join(' · ')
+  }, [procSnap])
+
   const cpuAvgHistory = useMemo(() => (cpuHistory.length >= 2 ? movingAverage(cpuHistory, 4) : undefined), [cpuHistory])
   const netAvgHistory = useMemo(() => (netHistory.length >= 2 ? movingAverage(netHistory, 4) : undefined), [netHistory])
   const friendlyService = !state.service
@@ -410,18 +450,28 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
 
           <div className='ws-sub-pill'>
             <div className='ws-sub-pill-top'>
-              <span>{zh ? '控制面与工作区' : 'Service & Workspace'}</span>
-              <span className='ws-mono text-[10.5px]' style={{ color: '#2563eb' }}>{userShort}</span>
+              <span>{zh ? 'Top 占用进程' : 'Top Processes'}</span>
+              <Link to='/activity' className='ws-mono text-[10.5px]' style={{ color: '#2563eb' }}>
+                {procSnap ? `${procSnap.totalProcesses} ${zh ? '进程' : 'procs'} →` : `${userShort}`}
+              </Link>
             </div>
-            <span className='text-muted-foreground text-[10px] truncate'>
-              {zh ? `服务: ${friendlyService}` : `Service: ${friendlyService}`}
+            <span className='text-muted-foreground text-[10px] truncate' title={topProcessSummary ?? friendlyService}>
+              {topProcessSummary ?? (zh ? `服务: ${friendlyService}` : `Service: ${friendlyService}`)}
             </span>
           </div>
 
           <div className='ws-bento-foot'>
-            <span>{zh ? '自动适配任意核数 · 零布局偏移' : 'Auto-adapts to any core count'}</span>
-            <Link to='/telemetry' className='ws-badge-blue'>
-              {zh ? 'C1 全机型通用' : 'C1 Agnostic'}
+            <span>
+              {procSnap
+                ? zh
+                  ? `${procSnap.totalThreads.toLocaleString()} 线程 · ${procSnap.totalHandles.toLocaleString()} 句柄 · ${procSnap.logicalCpus} 核`
+                  : `${procSnap.totalThreads.toLocaleString()} threads · ${procSnap.totalHandles.toLocaleString()} handles · ${procSnap.logicalCpus}C`
+                : zh
+                  ? '自动适配任意核数 · 零布局偏移'
+                  : 'Auto-adapts to any core count'}
+            </span>
+            <Link to='/activity' className='ws-badge-blue'>
+              {zh ? '实时进程表' : 'Live Procs'}
             </Link>
           </div>
         </section>

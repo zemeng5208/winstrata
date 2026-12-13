@@ -1341,3 +1341,66 @@ fn ui_style_persists_validates_and_window_commands_respond() {
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn process_query_returns_live_groups_without_touching_workspace() {
+    let root = scratch("process-query");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator.clone(), None).unwrap();
+
+    let denied = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"process-query","extra":true}"#),
+        true,
+    );
+    assert!(denied.contains("403"), "{denied}");
+
+    let first = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"process-query"}"#),
+        true,
+    );
+    assert!(first.contains("200"), "{first}");
+    let body = json_body(&first);
+    assert_eq!(body["ok"], true, "{body}");
+    assert!(body["totalProcesses"].as_u64().unwrap_or(0) > 0, "{body}");
+    assert!(body["logicalCpus"].as_u64().unwrap_or(0) >= 1, "{body}");
+    assert!(
+        body["groups"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty()),
+        "{body}"
+    );
+    assert!(
+        body["processes"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty()),
+        "{body}"
+    );
+
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let second = json_body(&http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"process-query"}"#),
+        true,
+    ));
+    assert_eq!(second["ok"], true, "{second}");
+    assert!(second["elapsedMs"].as_u64().is_some(), "{second}");
+    assert!(
+        !locator.join("WinStrata").join("plugins").exists(),
+        "read-only process-query must not create workspace plugin directories"
+    );
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -292,7 +292,7 @@ function OfficialSidebar({
     {
       title: isZh ? '采集与观测' : 'Telemetry & Observation',
       items: [
-        { to: '/activity', label: isZh ? '系统与活动 (6合1)' : 'System & Activity', icon: Cpu },
+        { to: '/activity', label: isZh ? '实时进程与活动' : 'Processes & Activity', icon: Cpu },
         { to: '/network', label: isZh ? '网络拓扑与连接' : 'Network Topology', icon: Network },
         { to: '/disks', label: isZh ? '磁盘与文件 I/O' : 'Disks & File I/O', icon: HardDrive },
         { to: '/telemetry', label: isZh ? '遥测与健康预算' : 'Telemetry & Budget', icon: Activity },
