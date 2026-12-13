@@ -1,7 +1,7 @@
-name: U02 startup Windows measurements
+name: U03 Pulse Windows measurements
 on:
   push:
-    branches: [bench/u02-startup]
+    branches: [bench/u03-pulse]
 permissions: {}
 jobs:
   measure:
