@@ -868,7 +868,32 @@ mod tests {
         assert!(matches!(first.evidence, "procfs" | "scm"));
         if first.facts.is_empty() {
             let mut tracker = ServiceTracker::new();
-            assert!(tracker.observe(&first).unwrap().is_empty());
+            let events = tracker.observe(&first).unwrap();
+            if first.permission_denied {
+                assert_eq!(events.len(), 2);
+                assert!(matches!(
+                    events[0].record,
+                    Record::Gap {
+                        reason: GapReason::SourceFailure,
+                        ..
+                    }
+                ));
+                assert!(
+                    matches!(&events[1].record, Record::Observation { event_type, .. }
+                    if event_type.as_str() == "service.permission")
+                );
+            } else if first.source_failure.is_some() {
+                assert_eq!(events.len(), 1);
+                assert!(matches!(
+                    events[0].record,
+                    Record::Gap {
+                        reason: GapReason::SourceFailure,
+                        ..
+                    }
+                ));
+            } else {
+                assert!(events.is_empty());
+            }
         }
     }
 }

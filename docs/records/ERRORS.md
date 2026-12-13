@@ -80,6 +80,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-036 | Verified on Win11 and Server 2022 | [Core](modules/core.md#err-036) |
 | ERR-101 | Corrected and retested locally | [This file](#err-101) |
 | ERR-102 | WebView2 test locator corrected and retested | [This file](#err-102) |
+| ERR-103 | Corrected empty-source assertions and retested | [Services plugin](modules/strata-services.md#err-103)<a id="err-103"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use winstrata_protocols::Event;
 use winstrata_strata_services::{Kind, ServiceTracker, capture};
@@ -96,8 +96,14 @@ impl Drop for Session {
 
 fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
     let mut tracker = ServiceTracker::new();
+    let mut checkpoint = Checkpoint::default();
+    let mut had_error = state.join("sample-error.txt").exists();
     while !shared.stop.load(Ordering::Acquire) {
         if shared.paused.load(Ordering::Acquire) {
+            if let Err(error) = checkpoint.count(&state, shared.samples.load(Ordering::Acquire)) {
+                let _ = write_error(&state, &error);
+                return;
+            }
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
@@ -106,31 +112,65 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
             tracker.observe(&snapshot).map(|events| (events, summary))
         }) {
             Ok((events, summary)) => {
-                if let Err(error) = append_events(&state.join("events.jsonl"), &events) {
+                // 数量不变时，服务状态仍然可能变化，每个事件都必须保留。
+                if let Err(error) = append_events(&state.join("events.jsonl"), &events)
+                    .and_then(|()| checkpoint.summary(&state, summary))
+                {
                     let _ = write_error(&state, &error);
-                    break;
-                }
-                let _ = fs::remove_file(state.join("sample-error.txt"));
-                if let Err(error) = write_atomic(&state, "state.json", summary.as_bytes()) {
-                    let _ = write_error(&state, &error);
-                    break;
+                    return;
                 }
                 let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
                 shared.events.fetch_add(
                     u64::try_from(events.len()).unwrap_or(u64::MAX),
                     Ordering::Release,
                 );
-                if let Err(error) = write_atomic(&state, "samples", samples.to_string().as_bytes())
+                if checkpoint
+                    .last
+                    .is_none_or(|t| t.elapsed() >= Duration::from_secs(30))
+                    && let Err(error) = checkpoint.count(&state, samples)
                 {
                     let _ = write_error(&state, &error);
-                    break;
+                    return;
+                }
+                if had_error {
+                    had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
                 }
             }
             Err(error) => {
                 let _ = write_error(&state, &error);
+                had_error = true;
             }
         }
         interruptible_wait(&shared, SAMPLE_INTERVAL);
+    }
+    if let Err(error) = checkpoint.count(&state, shared.samples.load(Ordering::Acquire)) {
+        let _ = write_error(&state, &error);
+    }
+}
+
+#[derive(Default)]
+struct Checkpoint {
+    summary: Option<String>,
+    samples: u64,
+    last: Option<Instant>,
+}
+
+impl Checkpoint {
+    fn summary(&mut self, state: &Path, summary: String) -> io::Result<()> {
+        if self.summary.as_ref() != Some(&summary) || !state.join("state.json").try_exists()? {
+            write_atomic(state, "state.json", summary.as_bytes())?;
+            self.summary = Some(summary);
+        }
+        Ok(())
+    }
+
+    fn count(&mut self, state: &Path, samples: u64) -> io::Result<()> {
+        if samples != self.samples {
+            write_atomic(state, "samples", samples.to_string().as_bytes())?;
+            self.samples = samples;
+            self.last = Some(Instant::now());
+        }
+        Ok(())
     }
 }
 
@@ -217,7 +257,6 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
         file.flush()?;
     }
     let destination = dir.join(name);
-    let _ = fs::remove_file(&destination);
     fs::rename(&temporary, &destination)?;
     Ok(())
 }
@@ -236,4 +275,47 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
         options.mode(0o600);
     }
     options.open(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    #[test]
+    fn service_summary_skips_unchanged_writes_and_recovers_after_deletion() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let state =
+            std::env::temp_dir().join(format!("ws-services-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let path = state.join("state.json");
+        let mut checkpoint = Checkpoint::default();
+        let mut snapshot = capture().unwrap();
+        let first = summary(&snapshot);
+        checkpoint.summary(&state, first.clone()).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000))
+            .unwrap();
+        let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+        for _ in 0..300 {
+            snapshot.sampled_unix_ns += 1;
+            checkpoint.summary(&state, summary(&snapshot)).unwrap();
+        }
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), stamp);
+        snapshot.permission_denied = !snapshot.permission_denied;
+        let changed = summary(&snapshot);
+        checkpoint.summary(&state, changed.clone()).unwrap();
+        assert_ne!(changed, first);
+        assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+        fs::remove_file(&path).unwrap();
+        checkpoint.summary(&state, changed.clone()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+        fs::remove_dir_all(state).unwrap();
+    }
 }

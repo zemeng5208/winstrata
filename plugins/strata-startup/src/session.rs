@@ -288,3 +288,44 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
     }
     options.open(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    #[test]
+    fn future_inventory_survives_real_sampling_with_a_visible_gap() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let state =
+            std::env::temp_dir().join(format!("ws-inventory-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let path = state.join("inventory.json");
+        let future = br#"{"version":2,"facts":[],"unknown":true}"#;
+        fs::write(&path, future).unwrap();
+        let session = Session::start(&state).unwrap();
+        let start = Instant::now();
+        while session.shared.samples.load(Ordering::Acquire) < 2 {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            thread::sleep(Duration::from_millis(30));
+        }
+        session.release().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), future);
+        assert!(state.join("sample-error.txt").is_file());
+        assert!(
+            fs::read_to_string(state.join("events.jsonl"))
+                .unwrap()
+                .lines()
+                .any(|line| {
+                    matches!(
+                        Event::from_json(line).unwrap().record,
+                        winstrata_protocols::Record::Gap { .. }
+                    )
+                })
+        );
+        fs::remove_dir_all(state).unwrap();
+    }
+}
