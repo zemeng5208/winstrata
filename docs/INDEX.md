@@ -35,6 +35,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [StrataUpdate read-only update observer](architecture/UPDATE.md) · [Test and error record](records/modules/strata-update.md)
 - [StrataSecurity read-only security observer](architecture/SECURITY_PLUGIN.md) · [Test and error record](records/modules/strata-security.md)
 - [StrataSnapshot manual snapshots, diffs and transfer](architecture/SNAPSHOT.md) · [Test and error record](records/modules/strata-snapshot.md)
+- [StrataRules read-only rules, correlations and notifications](architecture/RULES.md) · [Test and error record](records/modules/strata-rules.md)
 - [StrataTrust verification and errors](records/modules/strata-trust.md)
 - [Extensions, MCP and rescue](architecture/EXTENSIONS.md)
 - [Native plugin contracts and lifecycle](architecture/PLUGINS.md)

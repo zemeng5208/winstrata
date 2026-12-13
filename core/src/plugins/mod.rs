@@ -23,6 +23,7 @@ mod language;
 mod net;
 mod process;
 mod registry;
+mod rules;
 mod sandbox;
 #[cfg(windows)]
 pub use sandbox::ScriptChild;
@@ -430,6 +431,8 @@ pub struct PluginHost {
     security_caller: Option<String>,
     snapshot_caller: Option<String>,
     snapshot_sequence: u64,
+    rules_caller: Option<String>,
+    rules_sequence: u64,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -505,6 +508,8 @@ impl PluginHost {
             security_caller: None,
             snapshot_caller: None,
             snapshot_sequence: 0,
+            rules_caller: None,
+            rules_sequence: 0,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -579,6 +584,12 @@ impl PluginHost {
             snapshot::PROGRAM,
             "invalid snapshot manifest",
         )?;
+        host.seed_builtin(
+            rules::PLUGIN,
+            rules::MANIFEST,
+            rules::PROGRAM,
+            "invalid rules manifest",
+        )?;
         Ok(host)
     }
 
@@ -592,6 +603,7 @@ impl PluginHost {
             self.forget_updates()?;
             self.forget_security()?;
             self.forget_snapshots()?;
+            self.forget_rules()?;
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
@@ -898,6 +910,7 @@ impl PluginHost {
         self.detach_update_caller(id);
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
+        self.detach_rules_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -978,6 +991,7 @@ impl PluginHost {
                     self.detach_update_caller(id);
                     self.detach_security_caller(id);
                     self.detach_snapshot_caller(id);
+                    self.detach_rules_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -1027,6 +1041,7 @@ impl PluginHost {
         self.detach_update_caller(id);
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
+        self.detach_rules_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1163,6 +1178,13 @@ impl PluginHost {
         {
             self.forget_snapshots()?;
         }
+        if matches!(
+            permission,
+            Permission::HistoryRead | Permission::PluginCall | Permission::StoragePrivate
+        ) && (id == rules::PLUGIN || self.owns_rules_caller(id))
+        {
+            self.forget_rules()?;
+        }
         self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
@@ -1268,6 +1290,9 @@ impl PluginHost {
         }
         if provider == snapshot::PLUGIN {
             return self.snapshot_call(id, capability, payload);
+        }
+        if provider == rules::PLUGIN {
+            return self.rules_call(id, capability, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1640,6 +1665,7 @@ impl PluginHost {
         self.detach_update_caller(id);
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
+        self.detach_rules_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1794,6 +1820,10 @@ impl PluginHost {
             } else if manifest.id.as_str() == snapshot::PLUGIN {
                 collector_beside(&self.runtime, snapshot::PROGRAM).ok_or_else(|| {
                     PluginError::new("runtime_missing", "snapshot program is absent")
+                })?
+            } else if manifest.id.as_str() == rules::PLUGIN {
+                collector_beside(&self.runtime, rules::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "rules program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
@@ -3430,6 +3460,7 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("checksum_mismatch") => "checksum_mismatch",
         Some("traversal_denied") => "traversal_denied",
         Some("authorization_required") => "authorization_required",
+        Some("read_only_violation") => "read_only_violation",
         _ => "rejected",
     }
 }
