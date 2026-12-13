@@ -59,7 +59,7 @@
 | `strata.snapshot` | [StrataSnapshot](SNAPSHOT.md) | 38 |
 | `strata.rules` | [StrataRules](RULES.md) | 39 |
 | `strata.health` | StrataHealth | 25 |
-| `strata.timeline` | StrataTimeline | 41 |
+| `strata.timeline` | [StrataTimeline](TIMELINE.md) | 41 |
 | `strata.budget` | StrataBudget | 26 |
 | `strata.mcp` | StrataMCP | 45 |
 | `strata.rescue` | StrataRescue | 47 |
@@ -105,3 +105,5 @@
 计划 038 登记默认禁用的原生 [StrataSnapshot](SNAPSHOT.md)（`winstrata-strata-snapshot`），提供授权范围内的手动全量/增量快照、分页差异比对、完整性校验的导入导出（含加密工作区明文转换显式授权）以及默认关闭且零内置预设的自动化策略。
 
 计划 039 登记默认禁用的原生 [StrataRules](RULES.md)（`winstrata-strata-rules`），以严格只读方式执行用户自定义可视化规则、多源关联窗口、数值/字符串阈值与本机通知队列，零内置预设。
+
+计划 041 登记默认禁用的原生 [StrataTimeline](TIMELINE.md)（`winstrata-strata-timeline`），提供多轨历史时间线、缩放分桶、缺口与置信度标注、来源溯源跳转、仅供分析历史回放（`system_side_effects: 0`）及授权 JSON/CSV 区间导出。

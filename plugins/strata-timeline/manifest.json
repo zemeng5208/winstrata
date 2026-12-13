@@ -1,0 +1,24 @@
+{
+  "version": { "major": 1, "minor": 0 },
+  "id": "strata.timeline",
+  "name": "StrataTimeline",
+  "plugin_version": { "major": 1, "minor": 0, "patch": 0 },
+  "kind": "builtin",
+  "runtime": "native",
+  "capabilities": [
+    "timeline.query",
+    "timeline.playback",
+    "timeline.export"
+  ],
+  "permissions": [
+    "event.publish",
+    "history.read",
+    "storage.private"
+  ],
+  "dependencies": [],
+  "events": [
+    "timeline.queried",
+    "timeline.exported"
+  ],
+  "rescue": false
+}

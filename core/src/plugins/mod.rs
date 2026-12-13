@@ -31,6 +31,7 @@ mod security;
 mod snapshot;
 mod storage;
 mod tag;
+mod timeline;
 mod trace;
 mod trust;
 pub(crate) use trust::TrustStorage;
@@ -433,6 +434,8 @@ pub struct PluginHost {
     snapshot_sequence: u64,
     rules_caller: Option<String>,
     rules_sequence: u64,
+    timeline_caller: Option<String>,
+    timeline_sequence: u64,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -510,6 +513,8 @@ impl PluginHost {
             snapshot_sequence: 0,
             rules_caller: None,
             rules_sequence: 0,
+            timeline_caller: None,
+            timeline_sequence: 0,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -590,6 +595,12 @@ impl PluginHost {
             rules::PROGRAM,
             "invalid rules manifest",
         )?;
+        host.seed_builtin(
+            timeline::PLUGIN,
+            timeline::MANIFEST,
+            timeline::PROGRAM,
+            "invalid timeline manifest",
+        )?;
         Ok(host)
     }
 
@@ -604,6 +615,7 @@ impl PluginHost {
             self.forget_security()?;
             self.forget_snapshots()?;
             self.forget_rules()?;
+            self.forget_timeline()?;
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
@@ -911,6 +923,7 @@ impl PluginHost {
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
+        self.detach_timeline_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -992,6 +1005,7 @@ impl PluginHost {
                     self.detach_security_caller(id);
                     self.detach_snapshot_caller(id);
                     self.detach_rules_caller(id);
+                    self.detach_timeline_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -1042,6 +1056,7 @@ impl PluginHost {
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
+        self.detach_timeline_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1185,6 +1200,13 @@ impl PluginHost {
         {
             self.forget_rules()?;
         }
+        if matches!(
+            permission,
+            Permission::HistoryRead | Permission::PluginCall | Permission::StoragePrivate
+        ) && (id == timeline::PLUGIN || self.owns_timeline_caller(id))
+        {
+            self.forget_timeline()?;
+        }
         self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
@@ -1293,6 +1315,9 @@ impl PluginHost {
         }
         if provider == rules::PLUGIN {
             return self.rules_call(id, capability, payload);
+        }
+        if provider == timeline::PLUGIN {
+            return self.timeline_call(id, capability, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1666,6 +1691,7 @@ impl PluginHost {
         self.detach_security_caller(id);
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
+        self.detach_timeline_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1824,6 +1850,10 @@ impl PluginHost {
             } else if manifest.id.as_str() == rules::PLUGIN {
                 collector_beside(&self.runtime, rules::PROGRAM).ok_or_else(|| {
                     PluginError::new("runtime_missing", "rules program is absent")
+                })?
+            } else if manifest.id.as_str() == timeline::PLUGIN {
+                collector_beside(&self.runtime, timeline::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "timeline program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||

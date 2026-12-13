@@ -385,6 +385,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "winstrata-strata-timeline"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "winstrata-core",
+ "winstrata-protocols",
+]
+
+[[package]]
 name = "winstrata-strata-trace"
 version = "0.1.0"
 dependencies = [
