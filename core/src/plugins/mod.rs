@@ -20,6 +20,7 @@ mod env;
 mod filter;
 mod health;
 mod language;
+mod mcp;
 mod net;
 mod process;
 mod registry;
@@ -436,6 +437,8 @@ pub struct PluginHost {
     rules_sequence: u64,
     timeline_caller: Option<String>,
     timeline_sequence: u64,
+    mcp_caller: Option<String>,
+    mcp_sequence: u64,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -515,6 +518,8 @@ impl PluginHost {
             rules_sequence: 0,
             timeline_caller: None,
             timeline_sequence: 0,
+            mcp_caller: None,
+            mcp_sequence: 0,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -601,6 +606,12 @@ impl PluginHost {
             timeline::PROGRAM,
             "invalid timeline manifest",
         )?;
+        host.seed_builtin(
+            mcp::PLUGIN,
+            mcp::MANIFEST,
+            mcp::PROGRAM,
+            "invalid mcp manifest",
+        )?;
         Ok(host)
     }
 
@@ -616,6 +627,7 @@ impl PluginHost {
             self.forget_snapshots()?;
             self.forget_rules()?;
             self.forget_timeline()?;
+            self.forget_mcp()?;
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
@@ -924,6 +936,7 @@ impl PluginHost {
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
+        self.detach_mcp_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -1006,6 +1019,7 @@ impl PluginHost {
                     self.detach_snapshot_caller(id);
                     self.detach_rules_caller(id);
                     self.detach_timeline_caller(id);
+                    self.detach_mcp_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -1057,6 +1071,7 @@ impl PluginHost {
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
+        self.detach_mcp_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1207,6 +1222,13 @@ impl PluginHost {
         {
             self.forget_timeline()?;
         }
+        if matches!(
+            permission,
+            Permission::HistoryRead | Permission::PluginCall | Permission::StoragePrivate
+        ) && (id == mcp::PLUGIN || self.owns_mcp_caller(id))
+        {
+            self.forget_mcp()?;
+        }
         self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
@@ -1318,6 +1340,9 @@ impl PluginHost {
         }
         if provider == timeline::PLUGIN {
             return self.timeline_call(id, capability, payload);
+        }
+        if provider == mcp::PLUGIN {
+            return self.mcp_call(id, capability, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1692,6 +1717,7 @@ impl PluginHost {
         self.detach_snapshot_caller(id);
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
+        self.detach_mcp_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1854,6 +1880,10 @@ impl PluginHost {
             } else if manifest.id.as_str() == timeline::PLUGIN {
                 collector_beside(&self.runtime, timeline::PROGRAM).ok_or_else(|| {
                     PluginError::new("runtime_missing", "timeline program is absent")
+                })?
+            } else if manifest.id.as_str() == mcp::PLUGIN {
+                collector_beside(&self.runtime, mcp::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "mcp program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
@@ -3491,6 +3521,7 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("traversal_denied") => "traversal_denied",
         Some("authorization_required") => "authorization_required",
         Some("read_only_violation") => "read_only_violation",
+        Some("remote_rejected") => "remote_rejected",
         _ => "rejected",
     }
 }

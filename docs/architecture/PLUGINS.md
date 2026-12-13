@@ -62,7 +62,7 @@ The native program is `winstrata-runtime`. The host starts it with absolute `--m
 | `strata.health` | StrataHealth | 25 |
 | `strata.timeline` | [StrataTimeline](TIMELINE.md) | 41 |
 | `strata.budget` | StrataBudget | 26 |
-| `strata.mcp` | StrataMCP | 45 |
+| `strata.mcp` | [StrataMCP](MCP.md) | 45 |
 | `strata.rescue` | StrataRescue | 47 |
 | `strata.filter` | StrataFilter | 28 |
 | `strata.disk` | StrataDisk | 32 |
@@ -108,3 +108,5 @@ Plan 038 adds the disabled native [StrataSnapshot](SNAPSHOT.md) program (`winstr
 Plan 039 adds the disabled native [StrataRules](RULES.md) program (`winstrata-strata-rules`), running user-defined visual rules, multi-source correlation windows, numeric/string thresholds, and local notification queues strictly read-only with zero bundled presets.
 
 Plan 041 adds the disabled native [StrataTimeline](TIMELINE.md) program (`winstrata-strata-timeline`), providing multi-track historical timelines, zoom bucketing, gap and confidence markers, source jumps, strictly analysis-only playback (`system_side_effects: 0`), and authorized JSON/CSV range exports.
+
+Plan 045 adds the disabled native [StrataMCP](MCP.md) program (`winstrata-strata-mcp`), authenticating local-only agents (`stdio`/loopback), rejecting LAN/WAN callers, dynamically managing authorized tools, enforcing per-agent budgets, and auditing local encrypted history queries.
