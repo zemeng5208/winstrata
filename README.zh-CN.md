@@ -4,7 +4,7 @@
 
 WinStrata 是面向 Windows 10 和 Windows 11 x64 的本地优先系统观测平台，可用于追踪系统变更、查看网络活动和回放监控历史。
 
-当前开发版包含 Core 和官方桌面应用。[官方目录](docs/zh-CN/architecture/PRODUCT.md)列出 25 个插件，工作区已有 16 个实现，其中 7 个可在**插件中心**实时启停。
+当前开发版包含 Core 和官方桌面应用。[官方目录](docs/zh-CN/architecture/PRODUCT.md)列出 25 个插件，工作区已有 17 个实现，其中 7 个可在**插件中心**实时启停。
 
 ## 从源码启动
 

@@ -20,17 +20,32 @@ impl Drop for Release {
     }
 }
 
-fn scratch() -> PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "winstrata-health-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos()
-    ));
-    fs::create_dir(&path).unwrap();
-    path
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        // 同一进程的并行测试可能读取相同的系统时间。只清理自己成功创建的目录。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let parent = std::env::temp_dir();
+        for _ in 0..128 {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = parent.join(format!("winstrata-health-{}-{serial}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create health test directory: {e}"),
+            }
+        }
+        panic!("health test directories are occupied");
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 fn collector() -> &'static Path {
@@ -103,10 +118,10 @@ fn wait_until(deadline: Duration, mut ready: impl FnMut() -> bool) {
 
 #[test]
 fn health_stays_absent_until_the_binary_is_beside_the_runtime() {
-    let root = scratch();
-    let locator = root.join("locator");
-    let data = root.join("data");
-    let runtime = root.join("runtime");
+    let root = Scratch::new();
+    let locator = root.0.join("locator");
+    let data = root.0.join("data");
+    let runtime = root.0.join("runtime");
     fs::create_dir(&locator).unwrap();
     fs::create_dir(&data).unwrap();
     fs::write(&runtime, b"runtime").unwrap();
@@ -121,14 +136,13 @@ fn health_stays_absent_until_the_binary_is_beside_the_runtime() {
         host.enable("strata.health").unwrap_err().code(),
         "implementation_absent"
     );
-    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
 fn live_faults_queues_latency_and_loss_match_the_runtime() {
-    let root = scratch();
-    let locator = root.join("locator");
-    let data = root.join("data");
+    let root = Scratch::new();
+    let locator = root.0.join("locator");
+    let data = root.0.join("data");
     fs::create_dir(&locator).unwrap();
     fs::create_dir(&data).unwrap();
     let mut core = Core::open_at(&locator, None).unwrap();
@@ -279,7 +293,6 @@ fn live_faults_queues_latency_and_loss_match_the_runtime() {
     }
     drop(release);
     let _ = runtime;
-    let _ = fs::remove_dir_all(&root);
 }
 
 fn assert_reading(

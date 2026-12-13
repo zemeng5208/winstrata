@@ -1,0 +1,18 @@
+[package]
+name = "winstrata-strata-dependency"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+winstrata-kernel = { path = "../../kernel" }
+winstrata-protocols = { path = "../../protocols" }
+
+[target.'cfg(windows)'.dependencies]
+winstrata-strata-services = { path = "../strata-services" }
+
+[dev-dependencies]
+winstrata-core = { path = "../../core" }

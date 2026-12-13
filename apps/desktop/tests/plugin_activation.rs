@@ -4,6 +4,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use winstrata_core::{CollectionScope, Core};
 use winstrata_desktop::{Bridge, asset_directory};
@@ -12,12 +13,14 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(
-            "winstrata-activation-{}-{stamp}",
+            "winstrata-activation-{}-{stamp}-{seq}",
             std::process::id()
         ));
         fs::create_dir(&root).unwrap();
