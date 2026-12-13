@@ -1057,6 +1057,110 @@ fn command_response(
             let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "dashboard-widgets" => {
+            let layout = guard.preferences.dashboard.clone();
+            let language = guard.preferences.language;
+            let active_plugins: Vec<String> = guard
+                .monitor
+                .as_ref()
+                .map(|m| {
+                    m.host
+                        .list()
+                        .into_iter()
+                        .filter(|r| r.phase == "running")
+                        .map(|r| r.id)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let catalog = [
+                ("cpu-overview", "strata.pulse", "core"),
+                ("memory-matrix", "strata.pulse", "core"),
+                ("gpu-thermal", "strata.pulse", "core"),
+                ("disk-volumes", "strata.disk", "storage"),
+                ("network-topology", "strata.net", "network"),
+                ("apps-lifecycle", "strata.apps", "lifecycle"),
+                ("update-posture", "strata.update", "system"),
+                ("security-posture", "strata.security", "security"),
+                ("snapshot-diffs", "strata.snapshot", "recovery"),
+                ("rules-alerts", "strata.rules", "automation"),
+                ("timeline-tracks", "strata.timeline", "analysis"),
+            ];
+            let widgets: Vec<Value> = catalog
+                .iter()
+                .map(|(wid, plugin, group)| {
+                    json!({
+                        "id": wid,
+                        "plugin": plugin,
+                        "group": group,
+                        "active": active_plugins.iter().any(|p| p == plugin),
+                        "visible": !layout.as_ref().is_some_and(|l| l.hidden.iter().any(|h| h == wid))
+                    })
+                })
+                .collect();
+            let body = json!({
+                "ok": true,
+                "language": language,
+                "layout": layout,
+                "widgets": widgets
+            });
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "export-report" => {
+            let Some(fmt_str) = command.get("format").and_then(Value::as_str) else {
+                return denied(stream);
+            };
+            let Ok(format) = winstrata_core::ExportFormat::parse(fmt_str) else {
+                return denied(stream);
+            };
+            let Some(dest_str) = command
+                .get("destPath")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty() && s.len() <= 260 && !s.chars().any(char::is_control))
+            else {
+                return denied(stream);
+            };
+            let query = command
+                .get("query")
+                .and_then(Value::as_str)
+                .filter(|s| s.len() <= 128 && !s.chars().any(char::is_control))
+                .unwrap_or("")
+                .to_owned();
+            let title = command
+                .get("title")
+                .and_then(Value::as_str)
+                .filter(|s| s.len() <= 96 && !s.chars().any(char::is_control))
+                .unwrap_or("")
+                .to_owned();
+            let confirm_plaintext = command
+                .get("confirmPlaintext")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let req = winstrata_core::ExportRequest {
+                format,
+                dest_path: PathBuf::from(dest_str),
+                query,
+                start_ns: None,
+                end_ns: None,
+                confirm_plaintext,
+                title,
+            };
+            let body = match guard.core.as_mut() {
+                Some(core) => match core.export_report(&req) {
+                    Ok(report) => json!({ "ok": true, "report": report }),
+                    Err(err) => json!({
+                        "ok": false,
+                        "code": if err.kind() == ErrorKind::PermissionDenied { "permission_denied" } else { "unavailable" },
+                        "detail": err.to_string()
+                    }),
+                },
+                None => json!({ "ok": false, "code": "unavailable", "detail": "workspace not initialized" }),
+            };
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
             if name == "pulse-query" && command.as_object().is_none_or(|args| args.len() != 1) {
                 return denied(stream);

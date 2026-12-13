@@ -1,6 +1,7 @@
 mod backup;
 mod bus;
 mod crypto;
+mod export;
 mod file_registry;
 mod files;
 mod hybrid;
@@ -31,6 +32,7 @@ use storage::{
 
 pub use backup::{BackupKind, BackupReport, RestoreReport};
 pub use crypto::sha256_reader;
+pub use export::{ExportFormat, ExportReport, ExportRequest};
 pub use migration::file_identity;
 pub use bus::{BusStats, EventBus, Filter, PublishError, PublishOutcome, Subscription};
 pub use file_registry::{
