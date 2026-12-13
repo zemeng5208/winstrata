@@ -4,6 +4,14 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-071"></a>
+
+## 2026-12-13 · 计划 071 · 服务和驱动摘要
+
+[#76](https://github.com/zemeng5208/winstrata/pull/76) 合入 `4d6f8c70f7ac9cc7c04b0501c6dfb96c5c73f698`。核对双亲、内容及引用。[主线 CI](https://github.com/zemeng5208/winstrata/actions/runs/49162429852)。主动阅读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `fdca0470462163665be30e8fc907e6cc29f185c3` 和 `d4c9b896831beebec5ee8ec3b9fd7619f6b1030e` 中的 070 更新。[U02](OPEN_ITEMS.md#pr-067)，REQ-05–07、13，E2E-02/03/14。复查跟踪器、服务与驱动事件、摘要读取、释放流程、待办及错误登记。[服务](../architecture/SERVICES.md) 先追加变更事件再判断摘要是否需要保存。实时计数沿用现有调用。无新用户操作、权限、依赖或格式。回退时一同还原会话写入逻辑及相应测试。
+
+修正 [ERR-103](modules/strata-services.md#err-103) 后，Linux 通过 13 项库测试、1 项摘要测试、1 项真实集成测试及 9 项门禁测试。300 次相同快照未更新文件，错误标志变化触发更新，文件删除后可重建。模块数据缺失时记录缺口，与成功读取空列表明确区分。未安装或变更任何服务和驱动。[Windows 同机对照](https://github.com/zemeng5208/winstrata/actions/runs/49161617692) 仅更换 3 个采集器程序并核对采样持续推进。验收性能对比前记录实测结果。客户端与长周期仍待验。
+
 <a id="pr-070"></a>
 
 ## 2026-12-13 · 计划 070 · 启动清单
