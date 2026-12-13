@@ -32,6 +32,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [StrataTrust file inspection](architecture/TRUST.md)
 - [StrataDependency graph](architecture/DEPENDENCY.md) · [Test and error record](records/modules/strata-dependency.md)
 - [StrataApps lifecycle and attribution](architecture/APPS.md) · [Test and error record](records/modules/strata-apps.md)
+- [StrataUpdate read-only update observer](architecture/UPDATE.md) · [Test and error record](records/modules/strata-update.md)
 - [StrataTrust verification and errors](records/modules/strata-trust.md)
 - [Extensions, MCP and rescue](architecture/EXTENSIONS.md)
 - [Native plugin contracts and lifecycle](architecture/PLUGINS.md)

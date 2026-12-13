@@ -69,7 +69,7 @@ The native program is `winstrata-runtime`. The host starts it with absolute `--m
 | `strata.script` | StrataScript | 27 |
 | `strata.dependency` | [StrataDependency](DEPENDENCY.md) | 34 |
 | `strata.trust` | StrataTrust | 33 |
-| `strata.update` | StrataUpdate | 36 |
+| `strata.update` | [StrataUpdate](UPDATE.md) | 36 |
 | `strata.tag` | StrataTag | 29 |
 | `strata.storage` | StrataStorage | 30 |
 
@@ -98,3 +98,5 @@ Separate processes, private directories, and a failed sibling are the isolation 
 Plan 034 adds the disabled native [StrataDependency](DEPENDENCY.md) program. Its existing host capability boundary checks the caller, provider, file, process, workspace and vault for every trace and page. The plugin owns sampling and graph interpretation.
 
 Plan 035 adds the disabled native [StrataApps](APPS.md) program (`winstrata-strata-apps`), checking caller/provider grants, unlocked vault, and authorized roots on every `apps.observe`, `apps.session`, and `apps.profile` call while projecting lifecycle events onto the shared `EventBus`.
+
+Plan 036 adds the disabled native [StrataUpdate](UPDATE.md) program (`winstrata-strata-update`), observing Windows KBs, drivers, optional features, update errors, pending restart markers, and cache/residual size strictly read-only with host scope/vault/grant checks and `EventBus` projection.

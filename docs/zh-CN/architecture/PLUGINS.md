@@ -68,7 +68,7 @@
 | `strata.script` | StrataScript | 27 |
 | `strata.dependency` | [StrataDependency](DEPENDENCY.md) | 34 |
 | `strata.trust` | StrataTrust | 33 |
-| `strata.update` | StrataUpdate | 36 |
+| `strata.update` | [StrataUpdate](UPDATE.md) | 36 |
 | `strata.tag` | StrataTag | 29 |
 | `strata.storage` | StrataStorage | 30 |
 
@@ -97,3 +97,5 @@
 计划 034 登记默认禁用的原生 [StrataDependency](DEPENDENCY.md)。沿用宿主能力调用，每次采样和翻页都检查调用方、提供方、文件、进程、工作区和密钥状态。采样与依赖判定归插件。
 
 计划 035 登记默认禁用的原生 [StrataApps](APPS.md)（`winstrata-strata-apps`），在每次 `apps.observe`、`apps.session` 与 `apps.profile` 调用前后检查调用方/提供方权限、保险库解锁状态与授权根目录，并将生命周期事件投影到共享 `EventBus`。
+
+计划 036 登记默认禁用的原生 [StrataUpdate](UPDATE.md)（`winstrata-strata-update`），以严格只读方式观测 Windows KB、驱动、可选功能、更新错误、待重启标记及更新缓存占用，并在宿主核验范围/保险库/权限与投影总线事件。
