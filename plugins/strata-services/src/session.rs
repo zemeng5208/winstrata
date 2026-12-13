@@ -276,3 +276,46 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
     }
     options.open(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    #[test]
+    fn service_summary_skips_unchanged_writes_and_recovers_after_deletion() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let state =
+            std::env::temp_dir().join(format!("ws-services-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let path = state.join("state.json");
+        let mut checkpoint = Checkpoint::default();
+        let mut snapshot = capture().unwrap();
+        let first = summary(&snapshot);
+        checkpoint.summary(&state, first.clone()).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000))
+            .unwrap();
+        let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+        for _ in 0..300 {
+            snapshot.sampled_unix_ns += 1;
+            checkpoint.summary(&state, summary(&snapshot)).unwrap();
+        }
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), stamp);
+        snapshot.permission_denied = !snapshot.permission_denied;
+        let changed = summary(&snapshot);
+        checkpoint.summary(&state, changed.clone()).unwrap();
+        assert_ne!(changed, first);
+        assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+        fs::remove_file(&path).unwrap();
+        checkpoint.summary(&state, changed.clone()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+        fs::remove_dir_all(state).unwrap();
+    }
+}
