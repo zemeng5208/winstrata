@@ -60,7 +60,7 @@ The native program is `winstrata-runtime`. The host starts it with absolute `--m
 | `strata.snapshot` | [StrataSnapshot](SNAPSHOT.md) | 38 |
 | `strata.rules` | [StrataRules](RULES.md) | 39 |
 | `strata.health` | StrataHealth | 25 |
-| `strata.timeline` | StrataTimeline | 41 |
+| `strata.timeline` | [StrataTimeline](TIMELINE.md) | 41 |
 | `strata.budget` | StrataBudget | 26 |
 | `strata.mcp` | StrataMCP | 45 |
 | `strata.rescue` | StrataRescue | 47 |
@@ -106,3 +106,5 @@ Plan 037 adds the disabled native [StrataSecurity](SECURITY_PLUGIN.md) program (
 Plan 038 adds the disabled native [StrataSnapshot](SNAPSHOT.md) program (`winstrata-strata-snapshot`), providing manual scoped full/incremental snapshots, paginated diffs, integrity-checked import/export with explicit plaintext-conversion authorization, and default-off automation with zero bundled presets.
 
 Plan 039 adds the disabled native [StrataRules](RULES.md) program (`winstrata-strata-rules`), running user-defined visual rules, multi-source correlation windows, numeric/string thresholds, and local notification queues strictly read-only with zero bundled presets.
+
+Plan 041 adds the disabled native [StrataTimeline](TIMELINE.md) program (`winstrata-strata-timeline`), providing multi-track historical timelines, zoom bucketing, gap and confidence markers, source jumps, strictly analysis-only playback (`system_side_effects: 0`), and authorized JSON/CSV range exports.

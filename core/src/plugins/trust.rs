@@ -96,6 +96,7 @@ impl PluginHost {
             self.forget_security()?;
             self.forget_snapshots()?;
             self.forget_rules()?;
+            self.forget_timeline()?;
             if self.trust_job.is_some() {
                 self.invoke_raw(PLUGIN, "trust.inspect", r#"{"op":"cancel"}"#)?;
                 self.trust_job = None;
