@@ -4,6 +4,18 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-067"></a>
+
+## 2026-12-13 · 计划 067 · 增量升级方案
+
+[PR #72](https://github.com/zemeng5208/winstrata/pull/72) 通过 [Linux 与 Windows 检查](https://github.com/zemeng5208/winstrata/actions/runs/49156239257)和所有者评论门禁后，合并为 `18bbc7acf05b2d6180fed62d6990311c2076e662`。重新拉取的 main 与已审核的 `95ae327` 文件树一致。已复核合并的两个父提交、42 处新增本地引用和计划顺序。计划 067 基于此次合并。
+
+[设计与验证方案](../roadmap/UPGRADE.md) · [待办工作](OPEN_ITEMS.md#pr-067)。[计划 067](../roadmap/PLAN.md#pr-067) 在 [066](#pr-066) 后提交。产品基线为 `b5ddbde5e37cf2fa2f312e6ddd7dc69d04251d46`。已主动阅读 [AG-65 平台规范](../standards/PLATFORM_ISOLATION.md) 修订 `05261b904f6d18eced5f25da8556c7766244fd27`。核对工作区差异、现有读写路径、未验收事项、错误及前序计划 064–066。方案执行更新后的 GUI 规范，保留已有验收状态。
+
+用 `git show` 核对测试入口，用 Python 复算含逐秒合计在内的 8,280 行既有 Windows [基线采样](../roadmap/UPGRADE.md#baseline)。空闲 60 秒总逻辑写入 90.115625 MB，Process 与 Startup 合计 87.784429 MB。未推算设备磨损。此次仅涉及双语方案、索引和追踪记录。未重跑基线性能测试，未更改产品、批准依赖或调整实施顺序。拟先在相同输入下执行 U01。
+
+文档在 Linux 工作区执行 `git diff --check` 通过。用 Python 核对新增本地链接和锚点、25 个官方插件身份以及双语章节与工作包编号。Pandoc 在两个语言版本中均解析出 10 张表格。`node --test .github/scripts/merge-policy.test.mjs` 通过 9/9。产品与 GUI 仍待实测验收。
+
 <a id="pr-066"></a>
 
 ## 066 · 官方功能交付规范

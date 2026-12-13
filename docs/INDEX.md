@@ -60,6 +60,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Platform implementation record and build isolation](standards/PLATFORM_ISOLATION.md)
 - [Agent workflow and checklist](standards/AGENT_WORKFLOW.md)
 - [PR plan and open decisions](roadmap/PLAN.md)
+- [Incremental upgrade plan and all-plugin measurements](roadmap/UPGRADE.md)
 - [Performance and end-to-end acceptance](roadmap/ACCEPTANCE.md)
 - [Requirements traceability](roadmap/REQUIREMENTS.md)
 - [Progress, decisions and handover](records/STATUS.md)
