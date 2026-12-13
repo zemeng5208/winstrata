@@ -13,6 +13,7 @@
 ## Evidence
 
 - Acceptance scenarios, actual commands, environment, and results
+- [ ] AG-64 / REQ-19.17 — For each affected feature, give the visible click path, shared UI source, layout comparison against a named existing view at relevant window sizes, and actual Windows/WebView2 results for completion, recovery and reopening. Explain any inapplicable checks.
 - Build, regression, performance, security, and privacy evidence
 - Self-review findings, corrections, and rerun results
 - Checks for reintroduced behavior and missing verification

@@ -78,6 +78,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-034 | Fixed on Win11 and the Server 2022 candidate | [Core](modules/core.md#err-034) |
 | ERR-035 | Fixed on Win11 and the Server 2022 candidate | [Core](modules/core.md#err-035) |
 | ERR-036 | Verified on Win11 and Server 2022 | [Core](modules/core.md#err-036) |
+| ERR-101 | Corrected and retested locally | [This file](#err-101) |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -227,3 +228,9 @@ ERR-005 is the Windows process-exit failure on main `a2471d5fc13f0a307ee39d2629c
 ### Candidate verification after #49
 
 On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zemeng5208/winstrata/actions/runs/48900621358/job/150390413755) ran but failed to verify the #47 test merge. The PR API still returned `d6e3486` based on `c40e1bf` after main advanced to `552b3dc`. The exact cause of GitHub’s delay is unknown. No new policy status was issued by that run. The parent check correctly rejects stale candidates. The [033 synchronization](STATUS.md#pr-033-after-060) requests a fresh merge candidate with both current parents. Retest status and candidate identity are tracked on [#47](https://github.com/zemeng5208/winstrata/pull/47). The draft block must remain in force. See the prior [OI-064](OPEN_ITEMS.md#oi-064) occurrence.
+
+<a id="err-101"></a>
+
+## ERR-101
+
+2026-12-13 19:54 UTC, Linux workspace, [plan 066](../roadmap/PLAN.md#pr-066). Running `node --test .github/scripts/merge-policy.test.mjs` after initially appending 066 passed 8/9. The roadmap had 67 entries while the test still expected 66 ending at 065. Only the uncommitted roadmap check was affected. Registered 066 and the follow-up documentation plan 067 in both roadmaps and the exact expected list, retaining all assertions and the production policy. Local retest passed 9/9 with 68 plans.

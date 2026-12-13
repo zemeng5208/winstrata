@@ -4,6 +4,12 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-066"></a>
+
+## 066 · Official feature delivery standard
+
+[Plan 066](../roadmap/PLAN.md#pr-066) extends [AG-64](../../AGENTS.md#ui-completion) on top of 065. The previous rule already required designated component reuse. The extension requires per-feature evidence from normal navigation through real results, failure recovery and layout comparison. [E2E-11](OPEN_ITEMS.md#e2e-11) still requires full runtime testing. Scope covers bilingual standards, indexes, requirements, acceptance, workflow and PR template. Linux workspace checks cover links, plan order and merge policy tests. Platform standard read at `05261b904f6d18eced5f25da8556c7766244fd27`. Product behavior, authorization and existing acceptance states stay unchanged.
+
 <a id="baseline"></a>
 
 ## Repository baseline

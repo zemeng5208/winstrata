@@ -47,6 +47,7 @@
 - [标记插件](architecture/TAG.md)
 - [存储插件](architecture/STORAGE.md)
 - [网络与数据策略](architecture/DATA.md)
+- [官方功能交付红线](AGENTS.md#ui-completion) · [逐项界面验收](roadmap/ACCEPTANCE.md#ui-completion)
 - [前端设计与主题](architecture/FRONTEND.md)
 - [开发规范](standards/DEVELOPMENT.md)
 - [架构规范](standards/ARCHITECTURE.md)

@@ -51,6 +51,14 @@ Apply all themes to the main window, dashboard, official plugin pages, settings,
 
 ## Implementation and acceptance
 
+<a id="shared-ui"></a>
+
+**One shared implementation.** Under [AG-64](../../AGENTS.md#ui-completion), compose official pages and plugin views from the existing `packages/ui` shell, slots, controls, theme tokens and localized copy. Extend the shared component once for a reusable variant. Never fork it into a plugin or use local CSS, hard-coded visual values or a second dependency to imitate it. Approved additions belong in the shared library and [source register](../records/GUI_SOURCES.md). The third-party replacement GUI contract remains unchanged.
+
+**Visual consistency.** Choose the closest existing page or dialog as a reference. Follow the shell and layout rules in `packages/ui/compose`, including the sidebar, header, content grid and responsive breakpoints. Use the dashboard’s Bento grid for dashboard widgets. Match the reference’s type hierarchy, spacing, alignment, control sizes and visual density. Group related content, emphasize the primary action and keep secondary detail out of its way. Reflow at narrow widths without shrinking text or hiding essential actions.
+
+Keep the common action visible with a working default. Put optional detail under advanced controls, guide multi-step tasks, and show progress, success, empty, unavailable and error states with recovery actions where applicable. Check the [actual user path](../roadmap/ACCEPTANCE.md#ui-completion).
+
 Reuse existing upstream primitives for buttons, forms, dialogs, navigation, transitions, and other baseline components. Combine components, bind backend state, add business adapters and necessary theme parameters, and adapt shadcn-admin spacing, density, or layout within the source design. If a required component is missing or fails functionality, security, compatibility or performance, show evidence and seek approval for an alternative. Official plugin pages inside the official GUI use its shared themes and registration. Centralize those sources and theme resources. Avoid duplicate component libraries across official plugins. A third-party GUI may replace presentation under [AG-64](../../AGENTS.md#ag-64). It is not required to reuse these four sources.
 
 UI Moments adds a source for existing interactive components and motion. Original controls and loaders still need revision, license, WebView2, performance, and dependency review. Component examples also need license and version review before use. This designation does not approve Fluent UI or Astryx as product dependencies.

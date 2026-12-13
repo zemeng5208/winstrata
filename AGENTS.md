@@ -7,6 +7,7 @@ These rules take effect when the owner approves and merges PR 000. Before work, 
 - Follow the owner-approved architecture, scope, dependencies, and merge ordering.
 - Use development branches and pull requests. Direct pushes to main, force pushes, protection bypass, and agent merges are prohibited.
 - Verify real environments and full workflows on the actual merge candidate. Fix confirmed defects and rerun checks. Record incomplete verification.
+- **[AG-64 · Feature completion](#ui-completion)**. Every official feature must be easy to find and use end to end in the built-in GUI, with a polished layout consistent with existing pages. Reuse the shared UI code. Broken workflows and layouts that depart from the official design fail acceptance.
 - Preserve least privilege and local data boundaries. Follow the [specified component sources, three themes, and layout rules](docs/architecture/FRONTEND.md) under [AG-30](docs/standards/ARCHITECTURE.md#ag-30), and the replaceable-GUI rule [AG-64](#ag-64).
 - **Mandatory active reading ([AG-65](#ag-65))**: Before starting ANY task involving (1) platform-specific features, (2) platform, public, or dependency interface changes, (3) compilation, cross-compilation, or builds, (4) packaging, release, or delivery, (5) future Linux development, or (6) platform compatibility or performance optimization, every coordinator Agent, dev Agent, and subagent MUST actively read the latest [PLATFORM_ISOLATION.md](docs/standards/PLATFORM_ISOLATION.md) without waiting for an owner reminder, MUST NOT rely on chat history or temporary memory instead, and MUST cite the document revision read in engineering records.
 - Follow the [preflight, documentation, PR, self-review, and handover checklist](docs/standards/AGENT_WORKFLOW.md#execution-checklist).
@@ -58,6 +59,16 @@ The official default GUI is built in, cannot be uninstalled, and is both the def
 The GUI is decoupled from Core, business plugins, storage, collection services, and kernel drivers. Replacing the GUI must not stop background monitoring, restart unrelated services, or lose data. A third-party GUI must not bypass permissions, security isolation, rescue authorization, or deletion confirmation. The trusted host performs those interactions. A third-party GUI must not forge authorization. Authorized business capabilities, data, and events are obtained through one frontend SDK and API.
 
 This rule does not select a technical stack. A later plan researches, verifies, and proposes the approach for owner approval before implementation. Every component and layout reused by the official GUI or an official plugin is entered in the [GUI source register](docs/records/GUI_SOURCES.md) with the upstream repository, version, source path, license, reuse method, and modifications. The register describes files present in that same commit. Schedule pressure is not a reason to drop a requirement. An empty interface, a fake plugin, a fake theme switch, or a static demonstration is not completion. New capabilities stay in the requirements matrix and in real acceptance scenarios.
+
+<a id="ui-completion"></a>
+
+### AG-64 · Complete workflows in one shared UI
+
+For every existing, new or changed official feature, including plugin and advanced operations, a first-time user must be able to start from normal navigation, follow plain-language guidance and safe defaults, perform the real operation and verify the result. No hidden URL, shell command, manual configuration edit, API call, script or external agent may be required to operate the product. Keep required permissions and confirmations. Explain unmet prerequisites and offer a way forward.
+
+Deliver the UI with the feature. Directly reuse the official shell, components, interaction patterns and theme resources from [one shared implementation](docs/architecture/FRONTEND.md#shared-ui). No per-page or per-plugin copies, lookalikes or independent styles. A missing shared component follows the approval process above.
+
+Apply the [GUI acceptance check](docs/roadmap/ACCEPTANCE.md#ui-completion) to each affected feature, including backend-only changes. Missing or broken paths block acceptance. Record unverified paths as open. Track existing gaps under AG-62 or confirmed defects under AG-63 until verified.
 
 <a id="ag-65"></a>
 
