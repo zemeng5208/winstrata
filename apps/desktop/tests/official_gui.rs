@@ -399,6 +399,8 @@ fn bridge_checks_setup_inputs_and_keeps_an_encrypted_workspace_stopped_on_restar
     let state = json_body(&http(&bridge, "GET", "/state", None, true));
     assert_eq!(state["onboarding"]["retentionDays"], 30);
     assert_eq!(state["protection"]["locked"], true);
+    let denied = http(&bridge, "POST", "/command", Some(r#"{"command":"self-usage"}"#), true);
+    assert!(denied.starts_with("HTTP/1.1 403"), "{denied}");
     assert_eq!(state["run"], "stopped");
     assert_eq!(state["markers"], json!([]));
     assert_eq!(state["startup"]["status"], "saved");
@@ -1340,6 +1342,39 @@ fn ui_style_persists_validates_and_window_commands_respond() {
 
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn self_usage_only_reads_own_tree_and_requires_comparable_samples() {
+    let root = scratch("self-usage");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(root.join("prefs"), assets, locator.clone(), None).unwrap();
+    let query = r#"{"command":"self-usage"}"#;
+    for (body, auth) in [(r#"{"command":"self-usage","pid":1}"#, true), (query, false)] {
+        let reply = http(&bridge, "POST", "/command", Some(body), auth);
+        assert!(reply.contains("403"), "{reply}");
+    }
+    let read = || json_body(&http(&bridge, "POST", "/command", Some(query), true));
+    let first = read();
+    let host = &first["rows"][0];
+    assert_eq!(host["host"], true, "{first}");
+    assert_eq!(host["pid"], std::process::id());
+    assert!(first["gaps"].is_number());
+    assert_eq!(first["shared"], serde_json::json!([]));
+    for key in ["cores", "writeBps", "plugin"] {
+        assert!(host.get(key).is_some_and(|v| v.is_null()), "{host}");
+    }
+
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    let next = read();
+    for key in ["cores", "cpuUs", "rssKiB", "readBytes", "writeBytes", "writeBps"] {
+        assert!(next["rows"][0][key].is_number(), "{key}: {next}");
+    }
+    assert!(std::fs::read_dir(&locator).unwrap().next().is_none());
+    drop(bridge);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

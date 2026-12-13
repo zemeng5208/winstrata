@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -17,10 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { formatBytes, normalizeDashboard, postCommand, runningPhase } from './api'
+import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { StructuredDataView } from './data-viz'
-import { useHost } from './shell'
+import { cardSurface, useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
 type Query = { command: string; capability?: string }
@@ -457,6 +458,197 @@ export function TelemetryPage() {
           </CardContent>
         </Card>
       </div>
+    </section>
+  )
+}
+
+type UsageRow = {
+  pid: number
+  host: boolean
+  plugin: string | null
+  cores: number | null
+  cpuUs: number | null
+  rssKiB: number | null
+  readBytes: number | null
+  writeBytes: number | null
+  writeBps: number | null
+}
+
+type UsageSnapshot = { gaps: number | null; rows: UsageRow[]; shared: string[] }
+type UsageMetric = 'cores' | 'rssKiB' | 'writeBps'
+
+// The page owns this timer. Never add a process walk to the global state poll.
+function useSelfUsage(locked: boolean, refreshMs: number, paused: boolean) {
+  const [sample, setSample] = useState<UsageSnapshot | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const refresh = useRef(() => {})
+
+  useEffect(() => {
+    setBusy(false)
+    if (locked) {
+      setSample(null)
+      setFailed(false)
+      return
+    }
+    let timer: number | undefined
+    let pending: AbortController | undefined
+    const stop = () => {
+      window.clearTimeout(timer)
+      pending?.abort()
+      pending = undefined
+    }
+    async function read() {
+      if (document.hidden || pending) return
+      window.clearTimeout(timer)
+      const controller = new AbortController()
+      pending = controller
+      setBusy(true)
+      const { ok, data } = await postCommand<UsageSnapshot>({ command: 'self-usage' }, controller.signal)
+      if (controller.signal.aborted) return
+      pending = undefined
+      const valid = ok && Array.isArray(data?.rows) && data.rows.length > 0 && Array.isArray(data.shared)
+      setSample(valid ? data : null)
+      setFailed(!valid)
+      setBusy(false)
+      if (!paused && refreshMs) timer = window.setTimeout(read, refreshMs)
+    }
+    refresh.current = read
+    const visibility = () => {
+      if (document.hidden) {
+        stop()
+        setBusy(false)
+      } else if (!paused) void read()
+    }
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      stop()
+      refresh.current = () => {}
+    }
+  }, [locked, refreshMs, paused])
+
+  return { sample, failed, busy, refresh: () => refresh.current() }
+}
+
+export function SelfUsagePage() {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
+  const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
+  const locked = !!state.protection?.locked
+  const { refreshMs } = normalizeDashboard(state.dashboard)
+  const [paused, setPaused] = useState(false)
+  const [sort, setSort] = useState<UsageMetric>('writeBps')
+  const { sample, failed, busy, refresh } = useSelfUsage(locked, refreshMs, paused)
+  const rows = [...(sample?.rows ?? [])].sort((a, b) =>
+    (b[sort] ?? -1) - (a[sort] ?? -1) || (b.writeBytes ?? -1) - (a.writeBytes ?? -1) || a.pid - b.pid)
+  const decimal = (value: number | null, scale = 1, digits = 3) =>
+    value == null ? '—' : (value * scale).toFixed(digits)
+  const total = (key: UsageMetric) =>
+    sample?.gaps === 0 && rows.every(row => row[key] != null)
+      ? rows.reduce((sum, row) => sum + row[key]!, 0)
+      : null
+  const metrics = [
+    ['cores', zh ? 'CPU 逻辑核' : 'CPU cores', decimal(total('cores'), 1, 4)],
+    ['rssKiB', zh ? '常驻内存合计' : 'Summed RSS', decimal(total('rssKiB'), 1024 / 1e6, 2) + ' MB'],
+    ['writeBps', zh ? '逻辑写入速度' : 'Logical write rate', decimal(total('writeBps'), 1e-6, 4) + ' MB/s'],
+  ] as const
+  const compression = state.compression
+
+  return (
+    <section className='flex flex-col gap-3 min-w-0'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
+        <div className='min-w-0'>
+          <h1 className='text-lg font-bold tracking-tight'>{copy.selfUsage}</h1>
+          <p className='text-xs text-muted-foreground mt-0.5'>
+            {zh ? '桌面程序及其子进程，独立服务除外。仅查看时采样。' : 'Desktop and its children, excluding separate services. Samples only while open.'}
+          </p>
+        </div>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button size='sm' variant='outline' asChild><Link to='/settings'>{copy.settings}</Link></Button>
+          {!locked && refreshMs > 0 && (
+            <Button size='sm' variant='outline' onClick={() => setPaused(!paused)}>
+              {paused ? (zh ? '恢复刷新' : 'Resume updates') : (zh ? '暂停刷新' : 'Pause updates')}
+            </Button>
+          )}
+          {!locked && <Button size='sm' onClick={refresh} disabled={busy}>{copy.refresh}</Button>}
+        </div>
+      </div>
+      {locked ? (
+        <Alert><AlertDescription><Link to='/settings' className='underline'>{copy.unlockFirst}</Link></AlertDescription></Alert>
+      ) : failed ? (
+        <Alert variant='destructive'><AlertDescription role='alert'>
+          {zh ? '暂时无法读取进程，请点“刷新”重试。' : 'Processes unavailable. Select Refresh to retry.'}
+        </AlertDescription></Alert>
+      ) : !sample ? <p role='status'>{copy.loading}</p> : (
+        <>
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-3'>
+            {metrics.map(([key, label, value]) => (
+              <Card key={key} className={card.className} data-kind={card.kind}>
+                <CardHeader className='pb-0'><CardDescription>{label}</CardDescription></CardHeader>
+                <CardContent className='ws-num text-2xl font-extrabold'>{value}</CardContent>
+              </Card>
+            ))}
+          </div>
+          {sample.gaps !== 0 && (
+            <Alert><AlertDescription>
+              {zh ? '部分进程不可读，合计暂缺。缺口数 ' : 'Incomplete process tree. Totals unavailable. Gaps '}{sample.gaps ?? '—'}
+            </AlertDescription></Alert>
+          )}
+          <Card className={card.className + ' min-w-0'} data-kind={card.kind}>
+            <CardHeader>
+              <CardTitle className='text-base'>{zh ? '按进程查看' : 'By process'} · {rows.length}</CardTitle>
+              <CardDescription>
+                {zh ? 'CPU 秒数、读写量从各进程启动时累计。— 表示数据缺失或等待下一次刷新。'
+                  : 'CPU seconds and I/O accumulate since each process started. A dash means missing data or a pending second sample.'}
+              </CardDescription>
+              <div className='flex flex-wrap items-center gap-2'>
+                <span className='text-xs text-muted-foreground'>{zh ? '从高到低' : 'Highest first'}</span>
+                {metrics.map(([key, label]) => (
+                  <Button key={key} size='sm' variant={sort === key ? 'default' : 'outline'}
+                    aria-pressed={sort === key} onClick={() => setSort(key)}>{label}</Button>
+                ))}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>{zh ? '进程' : 'Process'}</TableHead>
+                  <TableHead>PID</TableHead>
+                  <TableHead className='text-right'>{zh ? '逻辑核' : 'Cores'}</TableHead>
+                  <TableHead className='text-right'>CPU s</TableHead>
+                  <TableHead className='text-right'>RSS MB</TableHead>
+                  <TableHead className='text-right'>{zh ? '读 MB' : 'Read MB'}</TableHead>
+                  <TableHead className='text-right'>{zh ? '写 MB' : 'Write MB'}</TableHead>
+                  <TableHead className='text-right'>{zh ? '写 MB/s' : 'Write MB/s'}</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {rows.map(row => (
+                    <TableRow key={row.pid}>
+                      <TableCell>{row.host ? 'WinStrata' : row.plugin ?? (zh ? '其他子进程' : 'Other child')}</TableCell>
+                      <TableCell className='ws-num'>{row.pid}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.cores, 1, 4)}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.cpuUs, 1e-6)}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.rssKiB, 1024 / 1e6, 2)}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.readBytes, 1e-6)}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.writeBytes, 1e-6)}</TableCell>
+                      <TableCell className='ws-num text-right'>{decimal(row.writeBps, 1e-6, 4)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <div className='flex flex-col gap-1 text-xs text-muted-foreground mt-3'>
+                {sample.shared.length > 0 && <p>{zh ? '计入宿主的插件 · ' : 'Included in host · '}{sample.shared.join(' · ')}</p>}
+                <p>{zh ? '1 核表示占满一个逻辑核心。共享内存可能重复计算。逻辑写入含管道等通信，不能据此推算 SSD 磨损。'
+                  : '1 core means one fully occupied logical CPU. RSS can count shared pages twice. Logical writes include pipes and cannot measure SSD wear.'}</p>
+                {compression && <p>{zh ? '记录压缩前后' : 'Records before and after compression'} · {formatBytes(compression.raw_bytes)} → {formatBytes(compression.stored_bytes)} · {zh ? '节省' : 'Saved'} {formatBytes(compression.saved_bytes)}</p>}
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </section>
   )
 }

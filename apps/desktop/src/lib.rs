@@ -8,6 +8,7 @@ mod observe;
 mod prefs;
 mod processes;
 mod session;
+mod self_usage;
 mod startup;
 
 #[cfg(windows)]
