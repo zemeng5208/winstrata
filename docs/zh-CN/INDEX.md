@@ -60,6 +60,7 @@
 - [平台实现记录与构建隔离规范](standards/PLATFORM_ISOLATION.md)
 - [Agent 工作流与检查清单](standards/AGENT_WORKFLOW.md)
 - [PR 计划与未决事项](roadmap/PLAN.md)
+- [增量升级方案与全插件测试依据](roadmap/UPGRADE.md)
 - [性能与端到端验收](roadmap/ACCEPTANCE.md)
 - [需求追踪](roadmap/REQUIREMENTS.md)
 - [进度、决策和交接](records/STATUS.md)

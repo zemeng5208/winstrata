@@ -81,6 +81,12 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
+<a id="pr-067"></a>
+
+## U01–U11 · Incremental upgrade work
+
+Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately and remains unimplemented. The linked table supplies its requirement groups, prerequisites, acceptance criteria, rollback and E2E scenarios. The source is [plan 067](STATUS.md#pr-067). Implementation PRs remain unassigned until scheduled. The repository owner holds the handover. After scheduling, the assigned developer must record actual Windows 10/11 x64 results for each affected workflow, including failure and rollback, and compare the 25-plugin measurements where applicable. Close individually only after evidence, regression checks and owner acceptance. Existing OI and E2E records remain independent.
+
 <a id="oi-001"></a>
 
 ## OI-001

@@ -4,6 +4,18 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-067"></a>
+
+## 2026-12-13 · Plan 067 · Incremental upgrade plan
+
+[PR #72](https://github.com/zemeng5208/winstrata/pull/72) merged at `18bbc7acf05b2d6180fed62d6990311c2076e662` after the [Linux and Windows checks](https://github.com/zemeng5208/winstrata/actions/runs/49156239257) and the owner-comment gate passed. Fetched main matched the reviewed tree of `95ae327`. Both parents, all 42 added local references and the roadmap order were verified on the merge. Plan 067 uses this merge as its base.
+
+[Design and proposed checks](../roadmap/UPGRADE.md) · [Open work](OPEN_ITEMS.md#pr-067). [Plan 067](../roadmap/PLAN.md#pr-067) follows [066](#pr-066). Product baseline `b5ddbde5e37cf2fa2f312e6ddd7dc69d04251d46`. Read [AG-65 platform standard](../standards/PLATFORM_ISOLATION.md) revision `05261b904f6d18eced5f25da8556c7766244fd27`. Reviewed the working diff, current readers and writers, open items, errors and preceding plans 064–066. The plan applies the updated GUI standard without changing acceptance results.
+
+Rechecked the Windows [baseline](../roadmap/UPGRADE.md#baseline) using `git show` on the benchmark harness and Python CSV totals for 8,280 existing sample rows, including per-second totals. Idle Process and Startup accounted for 87.784429 MB of 90.115625 MB logical writes in 60 seconds. No device wear estimate. Changes are limited to the bilingual plan, indexes and tracking. The baseline was not rerun. No product changes, dependency approvals or implementation order decisions. First proposed verification is U01 on equivalent inputs.
+
+Document checks on the Linux workspace. `git diff --check` passed. Python checked added local links and anchors, the 25 official plugin IDs and the bilingual section and work package IDs. Pandoc parsed ten tables in each language. `node --test .github/scripts/merge-policy.test.mjs` passed 9/9. Product and GUI acceptance remain open.
+
 <a id="pr-066"></a>
 
 ## 066 · Official feature delivery standard
