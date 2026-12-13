@@ -643,6 +643,7 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
         object.insert("dashboard".into(), json!(guard.preferences.dashboard));
         object.insert("uiStyle".into(), json!(guard.preferences.ui_style));
         object.insert("nativeChrome".into(), json!(cfg!(windows)));
+        object.insert("compression".into(), json!(winstrata_core::compression_stats()));
     }
     drop(guard);
     let mut bytes = Vec::with_capacity(8192);

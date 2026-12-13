@@ -1396,6 +1396,24 @@ fn process_query_returns_live_groups_without_touching_workspace() {
     ));
     assert_eq!(second["ok"], true, "{second}");
     assert!(second["elapsedMs"].as_u64().is_some(), "{second}");
+    assert!(second["elevatedCount"].as_u64().is_some(), "{second}");
+    assert!(second["flaggedCount"].as_u64().is_some(), "{second}");
+    assert!(second["wow64Count"].as_u64().is_some(), "{second}");
+    assert!(second["session0Count"].as_u64().is_some(), "{second}");
+    let first_proc = &second["processes"][0];
+    assert!(first_proc["arch"].as_str().is_some(), "{first_proc}");
+    assert!(first_proc["integrity"].as_str().is_some(), "{first_proc}");
+    assert!(first_proc["pathZone"].as_str().is_some(), "{first_proc}");
+    assert!(first_proc["auditFlags"].is_array(), "{first_proc}");
+    let first_group = &second["groups"][0];
+    assert!(first_group["pathZone"].as_str().is_some(), "{first_group}");
+    assert!(first_group["archSummary"].as_str().is_some(), "{first_group}");
+    assert!(first_group["auditFlags"].is_array(), "{first_group}");
+
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["compression"]["algorithm"], "zstd-1.6+dict-v1", "{state}");
+    assert_eq!(state["compression"]["level"], 6, "{state}");
+
     assert!(
         !locator.join("WinStrata").join("plugins").exists(),
         "read-only process-query must not create workspace plugin directories"

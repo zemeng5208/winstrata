@@ -1391,6 +1391,65 @@ html[data-controls='8C'] [data-slot='button'] { border-radius: 6px; }
   cursor: grabbing;
 }
 
+.ws-badge-amber {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(245 158 11 / 0.16);
+  color: #b45309;
+  border: 1px solid rgb(245 158 11 / 0.34);
+  white-space: nowrap;
+}
+html[data-theme='black-acrylic'] .ws-badge-amber {
+  color: #fbbf24;
+  background: rgb(245 158 11 / 0.18);
+  border-color: rgb(251 191 36 / 0.36);
+}
+.ws-badge-purple {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(139 92 246 / 0.15);
+  color: #6d28d9;
+  border: 1px solid rgb(139 92 246 / 0.32);
+  white-space: nowrap;
+}
+html[data-theme='black-acrylic'] .ws-badge-purple {
+  color: #c4b5fd;
+  background: rgb(139 92 246 / 0.22);
+  border-color: rgb(196 181 253 / 0.36);
+}
+.ws-forensic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+.ws-forensic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ws-pill-border);
+  background: var(--ws-pill-bg);
+}
+.ws-forensic-card > span {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.ws-forensic-card > strong {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 /* Responsive & Narrow Window (480x700 official_gui.rs check) */
 @media (max-width: 1023px) {
   .ws-main-glass.ws-main-bento { overflow-y: auto; }

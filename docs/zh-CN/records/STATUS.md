@@ -82,8 +82,24 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 048 | 草稿（[PR #67](https://github.com/zemeng5208/winstrata/pull/67)） | [性能、I/O、存储与资源预算基准套件](#pr-048) · `core/src/bench.rs` 与 `core/tests/perf_budgets.rs`。 |
 | PR 049 | 草稿（[PR #68](https://github.com/zemeng5208/winstrata/pull/68)） | [跨模块安全、兼容性与端到端回归验证](#pr-049) · `core/tests/security_regressions.rs`。 |
 | PR 050 | 草稿（[PR #69](https://github.com/zemeng5208/winstrata/pull/69)） | [开发构建交付、OI-061 自动化平台隔离门禁与 25 插件 / 65 规则总对账](#pr-050) · `toolchains/dev/src/isolation.rs` 与 `isolation_gate.rs`（双平台 CI 全绿）。 |
-| PR 064 | 草稿（`pr/064-zstd-log-compression`） | [Zstandard 1.6.0 + 结构化日志字典自动压缩存储](#pr-064) · `core/src/hybrid/compress.rs` 与 `core/src/storage_policy.rs`。 |
+| PR 064 | 草稿（[PR #70](https://github.com/zemeng5208/winstrata/pull/70)） | [Zstandard 1.6.0 + 结构化日志字典自动压缩存储](#pr-064) · `core/src/hybrid/compress.rs` 与 `core/src/storage_policy.rs`（双平台 CI 全绿）。 |
+| PR 065 | 草稿（`pr/065-dev-sec-audit-detail-ui`） | [开发者与网络安全审计深度信息展示及 Zstd 遥测界面优化](#pr-065) · `apps/desktop/src/{processes,bridge}.rs` 与 `packages/ui/compose/`。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与全部 25 个官方内置插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+
+<a id="pr-065"></a>
+
+## 计划 065 · 开发者与网络安全审计深度信息展示及 Zstd 遥测界面优化
+
+2026-12-13。按所有者要求面向开发者与网络安全审计者深化软件/进程/网络/存储信息展示并持续优化 UI，基于 `pr/064-zstd-log-compression`（`f5c6c92`）顺次构建。开发前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `f5c6c92`（[AG-65](../AGENTS.md#ag-65)）。
+
+- **只读进程与安全审计遥测（`apps/desktop/src/processes.rs`、`apps/desktop/Cargo.toml`）**：
+  - 复用已锁定 `windows-sys = "=0.61.2"`（仅在 Windows 依赖段启用 `Win32_Security`）并同步维护 Linux `/proc` 技术储备；零新增 crate、零后台轮询线程、零提权。
+  - 逐进程采集父进程名称（`PID ← parentName(PPID)`）、会话 ID（`TokenSessionId`）、进程架构（`x64`/`wow64-x86`）、提权令牌（`TokenElevation`）、强制完整性级别（`system`/`high`/`medium`/`low`/`untrusted`/`restricted`）、启动时间与运行时长、内核/用户态 CPU 毫秒、工作集峰值、缺页中断次数、总 I/O 操作数、客观路径安全区（`system32`/`program_files`/`appdata_temp`/`user_profile`/`windows_other`/`other`）及客观非定性审计特征（`temp_or_downloads_exec`、`elevated`、`session0_non_system_path`、`wow64_32bit`、`high_handles`、`high_memory`、`restricted_handle`），并在软件组与整机快照层级完成聚合。
+- **取证与压缩遥测界面升级（`apps/desktop/src/bridge.rs`、`packages/ui/compose/`）**：
+  - 在 `GET /state` 中实时暴露 `winstrata_core::compression_stats()`，在 `/storage` 页面新增 **Zstandard（RFC 8878）自动日志压缩引擎** 实时卡片，并在 `/` 总览 Bento 驾驶舱底部增加零增高 Zstd 状态胶囊。
+  - 升级 `/activity` 页面：6 联开发者/审计者 KPI 栏、安全姿态筛选（审计关注/已提权/Temp执行/WOW64）、句柄与 IOPS 排序、可展开取证详情面板（支持一键复制路径与取证 JSON）以及 28 列取证级 CSV 导出。
+  - 升级 `/network` 页面：网络安全外联筛选（全部/公网外联/出站/监听）、搜索框、客观 `EXT`/`LAN`/`Local` 端点分类与一键复制网络取证摘要。
+  - 严格遵守 `AG-64`（仅使用四套已批准 MIT 来源、严格 `style-src 'self'` CSP、三套主题与中英双语同步、零新增前端依赖）。
 
 <a id="pr-064"></a>
 

@@ -323,6 +323,8 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
     totalThreads: number
     totalHandles: number
     logicalCpus: number
+    elevatedCount?: number
+    flaggedCount?: number
     groups: { name: string; count: number; cpuPct: number | null; memoryBytes: number }[]
   } | null>(null)
 
@@ -464,8 +466,8 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             <span>
               {procSnap
                 ? zh
-                  ? `${procSnap.totalThreads.toLocaleString()} 线程 · ${procSnap.totalHandles.toLocaleString()} 句柄 · ${procSnap.logicalCpus} 核`
-                  : `${procSnap.totalThreads.toLocaleString()} threads · ${procSnap.totalHandles.toLocaleString()} handles · ${procSnap.logicalCpus}C`
+                  ? `${procSnap.totalThreads.toLocaleString()} 线程 · ${procSnap.totalHandles.toLocaleString()} 句柄 · ${procSnap.logicalCpus} 核${procSnap.flaggedCount ? ` · ${procSnap.flaggedCount} 项审计关注` : ''}`
+                  : `${procSnap.totalThreads.toLocaleString()} threads · ${procSnap.totalHandles.toLocaleString()} handles · ${procSnap.logicalCpus}C${procSnap.flaggedCount ? ` · ${procSnap.flaggedCount} flagged` : ''}`
                 : zh
                   ? '自动适配任意核数 · 零布局偏移'
                   : 'Auto-adapts to any core count'}
@@ -747,10 +749,29 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
           </div>
 
           <div className='ws-bento-foot'>
-            <span>{zh ? '磁盘卷、SMART 健康与受信任清理' : 'Volumes, SMART & Trusted Cleanup'}</span>
-            <Link to='/disks' className='ws-badge-blue'>
-              {zh ? 'D1 脉冲吞吐' : 'D1 Pulse I/O'}
-            </Link>
+            <span>
+              {state.compression
+                ? state.compression.rawBytes > 0
+                  ? zh
+                    ? `Zstd 1.6 自动压缩 · 已省 ${state.compression.savedPercent.toFixed(1)}% (${formatBytes(state.compression.savedBytes)})`
+                    : `Zstd 1.6 Auto-Compress · Saved ${state.compression.savedPercent.toFixed(1)}%`
+                  : zh
+                    ? `Zstd 1.6 L${state.compression.level} 词典压缩就绪 · 磁盘卷与清理`
+                    : `Zstd 1.6 L${state.compression.level} Dict Ready · Volumes & Cleanup`
+                : zh
+                  ? '磁盘卷、SMART 健康与受信任清理'
+                  : 'Volumes, SMART & Trusted Cleanup'}
+            </span>
+            <div className='flex items-center gap-1.5'>
+              {state.compression ? (
+                <Link to='/storage' className='ws-badge-green'>
+                  Zstd L{state.compression.level}
+                </Link>
+              ) : null}
+              <Link to='/disks' className='ws-badge-blue'>
+                {zh ? 'D1 脉冲吞吐' : 'D1 Pulse I/O'}
+              </Link>
+            </div>
           </div>
         </section>
 
