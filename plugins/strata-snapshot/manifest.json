@@ -1,0 +1,29 @@
+{
+  "version": { "major": 1, "minor": 0 },
+  "id": "strata.snapshot",
+  "name": "StrataSnapshot",
+  "plugin_version": { "major": 1, "minor": 0, "patch": 0 },
+  "kind": "builtin",
+  "runtime": "native",
+  "capabilities": [
+    "snapshot.capture",
+    "snapshot.diff",
+    "snapshot.transfer",
+    "snapshot.policy"
+  ],
+  "permissions": [
+    "event.publish",
+    "history.read",
+    "storage.private"
+  ],
+  "dependencies": [],
+  "events": [
+    "snapshot.created",
+    "snapshot.diffed",
+    "snapshot.exported",
+    "snapshot.imported",
+    "snapshot.deleted",
+    "snapshot.policy"
+  ],
+  "rescue": false
+}
