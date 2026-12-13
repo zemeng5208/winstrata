@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Core, EventBus, Limits};
+use winstrata_core::{Core, EventBus, Limits, PluginHost};
 use winstrata_protocols::{Event, Record};
 use winstrata_strata_services::capture;
 
@@ -50,6 +50,20 @@ fn samples(state: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+fn live_samples(host: &mut PluginHost) -> u64 {
+    let status = host
+        .call("strata.services", "services.observe", "status")
+        .unwrap();
+    status
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .strip_prefix("samples=")
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
 fn event_type(event: &Event) -> Option<&str> {
     match &event.record {
         Record::Observation { event_type, .. } => Some(event_type.as_str()),
@@ -60,7 +74,10 @@ fn event_type(event: &Event) -> Option<&str> {
 fn wait_until(limit: Duration, mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
-        assert!(start.elapsed() < limit, "timed out waiting for service observation");
+        assert!(
+            start.elapsed() < limit,
+            "timed out waiting for service observation"
+        );
         thread::sleep(Duration::from_millis(50));
     }
 }
@@ -143,8 +160,8 @@ fn real_service_and_driver_observation_releases_on_disable() {
         .iter()
         .filter(|event| matches!(event_type(event), Some("service.state" | "driver.state")))
         .count();
-    let settled = samples(&state);
-    wait_until(Duration::from_secs(3), || samples(&state) > settled);
+    let settled = live_samples(&mut host);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > settled);
     let later = read_events(&state);
     let later_states = later
         .iter()
@@ -157,9 +174,10 @@ fn real_service_and_driver_observation_releases_on_disable() {
     thread::sleep(Duration::from_millis(450));
     let paused = samples(&state);
     thread::sleep(Duration::from_millis(450));
+    assert!(paused > settled);
     assert_eq!(samples(&state), paused);
     host.resume("strata.services").unwrap();
-    wait_until(Duration::from_secs(3), || samples(&state) > paused);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
     let disabled = host.disable("strata.services").unwrap();
     assert!(!disabled.enabled);
@@ -179,6 +197,7 @@ fn real_service_and_driver_observation_releases_on_disable() {
         }
     }
     let frozen = samples(&state);
+    assert!(frozen > paused);
     thread::sleep(Duration::from_millis(500));
     assert_eq!(samples(&state), frozen);
     let _ = fs::remove_dir_all(&root);
