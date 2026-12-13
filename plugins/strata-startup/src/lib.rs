@@ -112,6 +112,7 @@ pub struct StartupTracker {
     facts: BTreeMap<String, Fact>,
     opened: bool,
     history_gap: bool,
+    inventory_dirty: bool,
 }
 
 impl StartupTracker {
@@ -123,6 +124,7 @@ impl StartupTracker {
             facts: BTreeMap::new(),
             opened: false,
             history_gap: false,
+            inventory_dirty: false,
         }
     }
 
@@ -134,6 +136,7 @@ impl StartupTracker {
             .map(|fact| (fact.id.clone(), fact))
             .collect();
         self.opened = true;
+        self.inventory_dirty = false;
         self.boot = None;
         self.next = 0;
     }
@@ -152,6 +155,21 @@ impl StartupTracker {
         Some((device.clone(), facts))
     }
 
+    /// 只有成功保存后才清除变更标志。调用方也可在兼容清单缺失时要求重建。
+    pub fn save_inventory(
+        &mut self,
+        missing: bool,
+        persist: impl FnOnce(&str) -> io::Result<()>,
+    ) -> io::Result<()> {
+        if (missing || self.inventory_dirty)
+            && let Some((device, facts)) = self.export()
+        {
+            persist(&encode_inventory(&device, &facts)?)?;
+            self.inventory_dirty = false;
+        }
+        Ok(())
+    }
+
     pub fn observe(&mut self, snapshot: &StartupSnapshot) -> io::Result<Vec<Event>> {
         let identity_gap = snapshot
             .source_failure
@@ -165,6 +183,7 @@ impl StartupTracker {
             self.device = Some(snapshot.device.clone());
             self.boot = Some(snapshot.boot.clone());
             self.facts.clear();
+            self.inventory_dirty = true;
             self.opened = false;
             self.next = 0;
         } else {
@@ -214,6 +233,7 @@ impl StartupTracker {
         for fact in visible(snapshot) {
             events.push(self.event(snapshot, fact, state_type(fact.kind), None)?);
             self.facts.insert(fact.id.clone(), fact.clone());
+            self.inventory_dirty = true;
         }
         Ok(events)
     }
@@ -223,6 +243,10 @@ impl StartupTracker {
         let mut seen = BTreeSet::new();
         for fact in visible(snapshot) {
             seen.insert(fact.id.clone());
+            // Fact 的完整相等比较覆盖权限、来源等不单独产生变更事件的字段。
+            if self.facts.get(&fact.id) == Some(fact) {
+                continue;
+            }
             if let Some(previous) = self.facts.get(&fact.id).cloned() {
                 events.extend(self.changes(snapshot, &previous, fact)?);
             } else {
@@ -233,8 +257,9 @@ impl StartupTracker {
                 events.push(self.event(snapshot, fact, event_type, None)?);
             }
             self.facts.insert(fact.id.clone(), fact.clone());
+            self.inventory_dirty = true;
         }
-        if snapshot.truncated {
+        if snapshot.truncated || snapshot.source_failure.is_some() {
             return Ok(events);
         }
         let missing = self
@@ -249,6 +274,7 @@ impl StartupTracker {
             let Some(previous) = self.facts.remove(&id) else {
                 continue;
             };
+            self.inventory_dirty = true;
             let event_type = match previous.kind {
                 Kind::Startup => "startup.removed",
                 Kind::Task => "task.removed",
@@ -424,7 +450,10 @@ pub fn decode_inventory(text: &str) -> io::Result<(String, Vec<Fact>)> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?;
     if value.get("version").and_then(|item| item.as_u64()) != Some(1) {
-        return Err(invalid("startup history version is not 1"));
+        return Err(io::Error::new(
+            ErrorKind::Unsupported,
+            "startup history version is not 1",
+        ));
     }
     let device = value
         .get("device")
@@ -1182,6 +1211,79 @@ mod tests {
             Record::Observation { event_type, .. } => event_type.as_str(),
             Record::Gap { .. } => "gap",
         }
+    }
+
+    #[test]
+    fn inventory_skips_reordered_and_resumed_samples_and_retries_failed_saves() {
+        let mut tracker = StartupTracker::new();
+        let mut sample = blank_snapshot(
+            vec![
+                fact("run:probe", Kind::Startup, "cmd-a", true),
+                fact("task:probe", Kind::Task, "cmd-b", false),
+            ],
+            &[],
+            false,
+        );
+        tracker.observe(&sample).unwrap();
+        let mut original = String::new();
+        tracker
+            .save_inventory(false, |text| {
+                original = text.to_owned();
+                Ok(())
+            })
+            .unwrap();
+        let (device, facts) = decode_inventory(&original).unwrap();
+        let mut tracker = StartupTracker::new();
+        tracker.resume(&device, facts);
+        for _ in 0..300 {
+            sample.facts.reverse();
+            sample.sampled_unix_ns += 1;
+            assert!(tracker.observe(&sample).unwrap().is_empty());
+            tracker
+                .save_inventory(false, |_| panic!("stable inventory rewritten"))
+                .unwrap();
+        }
+        sample.facts[0].partial = Some("partial".into());
+        assert!(tracker.observe(&sample).unwrap().is_empty());
+        assert!(
+            tracker
+                .save_inventory(false, |_| Err(io::Error::other("full")))
+                .is_err()
+        );
+        let mut saved = String::new();
+        tracker
+            .save_inventory(false, |text| {
+                saved = text.to_owned();
+                Ok(())
+            })
+            .unwrap();
+        assert_ne!(saved, original);
+        let mut failed = sample.clone();
+        failed.source_failure = Some("source unavailable".into());
+        failed.facts.clear();
+        let events = tracker.observe(&failed).unwrap();
+        assert!(!events.iter().any(|e| event_type(e).ends_with("removed")));
+        tracker
+            .save_inventory(false, |_| panic!("lost valid baseline"))
+            .unwrap();
+        let mut restored = String::new();
+        tracker
+            .save_inventory(true, |text| {
+                restored = text.to_owned();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(restored, saved);
+
+        sample.facts.clear();
+        assert_eq!(tracker.observe(&sample).unwrap().len(), 2);
+        tracker
+            .save_inventory(false, |text| {
+                saved = text.to_owned();
+                Ok(())
+            })
+            .unwrap();
+        assert!(decode_inventory(&saved).unwrap().1.is_empty());
     }
 
     #[test]

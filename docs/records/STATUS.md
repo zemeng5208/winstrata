@@ -4,6 +4,16 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-070"></a>
+
+## 2026-12-13 · Plan 070 · Startup inventory
+
+[#75](https://github.com/zemeng5208/winstrata/pull/75) merged as `29519e301467b05e658c51d952490a9eacea3688`. Verified parent commits, candidate tree and documents. [Postmerge CI](https://github.com/zemeng5208/winstrata/actions/runs/49161947561). Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `fdca0470462163665be30e8fc907e6cc29f185c3`. [U02](OPEN_ITEMS.md#pr-067), REQ-05–07 and 13, E2E-02/03/14. Reviewed existing capture, tracker, inventory, summary, live call, errors and prior scenarios. [Startup](../architecture/STARTUP.md) keeps the same 200 ms delay and files. No new user operation. Revert the plugin writer and its tests together. Preserve valid version 1 history.
+
+Linux passed six library cases, one real-session future-version case, two integration cases and nine policy checks. A disposable autostart fixture initially hit a read-only home in the sandbox. Both integration tests passed on the cloud host, including changes made while disabled. Verified 300 reordered observations, resumed history, partial metadata changes, denied reads, replacement retry, missing inventory and actual removal. Future versions stay untouched and emit a gap.
+
+[Release probe](https://github.com/zemeng5208/winstrata/actions/runs/49161183243) used the [same harness](#pr-068) with Process and Startup at `39f851a` in `ac68183`. Each second all 25 reported running. Idle, light and heavy logical writes were 3.44, 7.89 and 4.13 MB per window. Startup wrote 6 bytes in each window. Zero inventory or summary replacements observed after warm-up. Idle mean 0.40182 cores, summed RSS 360.27 MB, VM-wide writes 43.54 MB. Startup still read 156.25 MB logically. Different VM, no GUI, shutdown or NAND coverage. U02 remains open.
+
 <a id="pr-069"></a>
 
 ## 2026-12-13 · Plan 069 · Process checkpoints

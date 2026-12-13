@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Core, EventBus, Limits};
+use winstrata_core::{Core, EventBus, Limits, PluginHost};
 #[cfg(target_os = "linux")]
 use winstrata_protocols::Attribution;
 use winstrata_protocols::{Event, Record};
@@ -50,6 +50,20 @@ fn samples(state: &Path) -> u64 {
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0)
+}
+
+fn live_samples(host: &mut PluginHost) -> u64 {
+    let status = host
+        .call("strata.startup", "startup.observe", "status")
+        .unwrap();
+    status
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .strip_prefix("samples=")
+        .unwrap()
+        .parse()
+        .unwrap()
 }
 
 fn event_type(event: &Event) -> Option<&str> {
@@ -168,8 +182,8 @@ fn real_startup_and_task_observation_releases_on_disable() {
         .iter()
         .filter(|event| matches!(event_type(event), Some("startup.state" | "task.state")))
         .count();
-    let settled = samples(&state);
-    wait_until(Duration::from_secs(3), || samples(&state) > settled);
+    let settled = live_samples(&mut host);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > settled);
     let later = read_events(&state);
     let later_states = later
         .iter()
@@ -183,9 +197,10 @@ fn real_startup_and_task_observation_releases_on_disable() {
     thread::sleep(Duration::from_millis(450));
     let paused = samples(&state);
     thread::sleep(Duration::from_millis(450));
+    assert!(paused > settled);
     assert_eq!(samples(&state), paused);
     host.resume("strata.startup").unwrap();
-    wait_until(Duration::from_secs(3), || samples(&state) > paused);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
     let disabled = host.disable("strata.startup").unwrap();
     assert!(!disabled.enabled);
@@ -205,6 +220,7 @@ fn real_startup_and_task_observation_releases_on_disable() {
         }
     }
     let frozen = samples(&state);
+    assert!(frozen > paused);
     thread::sleep(Duration::from_millis(500));
     assert_eq!(samples(&state), frozen);
     let _ = fs::remove_dir_all(&root);

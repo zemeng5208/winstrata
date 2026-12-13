@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use winstrata_protocols::Event;
-use winstrata_strata_startup::{Kind, StartupTracker, capture, decode_inventory, encode_inventory};
+use winstrata_strata_startup::{Kind, StartupTracker, capture, decode_inventory};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
@@ -94,68 +94,95 @@ impl Drop for Session {
     }
 }
 
-fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
-    let mut tracker = StartupTracker::new();
+fn restore(state: &Path, tracker: &mut StartupTracker) -> io::Result<()> {
     match fs::read_to_string(state.join("inventory.json")) {
-        Ok(text) if text.is_empty() => tracker.note_unreadable_history(),
         Ok(text) => match decode_inventory(&text) {
             Ok((device, facts)) => tracker.resume(&device, facts),
+            Err(error) if error.kind() == ErrorKind::Unsupported => return Err(error),
             Err(_) => tracker.note_unreadable_history(),
         },
         Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(_) => tracker.note_unreadable_history(),
+        Err(error) => return Err(error),
     }
+    Ok(())
+}
+
+fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
+    let mut tracker = StartupTracker::new();
+    let history_error = restore(&state, &mut tracker).err();
+    // 未来版本或无权访问的清单保持原样，实时采集继续，持久化缺口可见。
+    if let Some(error) = &history_error {
+        tracker.note_unreadable_history();
+        let _ = write_error(&state, error);
+    }
+    let mut previous = None;
+    let mut saved = 0;
+    let mut last_save = Instant::now();
+    let mut had_error = state.join("sample-error.txt").exists();
+    let mut save_count = |samples: u64| -> io::Result<()> {
+        if samples != saved {
+            write_atomic(&state, "samples", samples.to_string().as_bytes())?;
+            saved = samples;
+        }
+        Ok(())
+    };
     while !shared.stop.load(Ordering::Acquire) {
         if shared.paused.load(Ordering::Acquire) {
+            if let Err(error) = save_count(shared.samples.load(Ordering::Acquire)) {
+                let _ = write_error(&state, &error);
+                return;
+            }
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
-        match capture().and_then(|snapshot| {
+        let result = capture().and_then(|snapshot| {
             let summary = summary(&snapshot);
             tracker.observe(&snapshot).map(|events| (events, summary))
-        }) {
+        });
+        match result {
             Ok((events, summary)) => {
-                if let Err(error) = append_events(&state.join("events.jsonl"), &events) {
-                    let _ = write_error(&state, &error);
-                    break;
-                }
-                if let Some((device, facts)) = tracker.export() {
-                    match encode_inventory(&device, &facts) {
-                        Ok(encoded) => {
-                            if let Err(error) =
-                                write_atomic(&state, "inventory.json", encoded.as_bytes())
-                            {
-                                let _ = write_error(&state, &error);
-                                break;
-                            }
-                        }
-                        Err(error) => {
-                            let _ = write_error(&state, &error);
-                            break;
-                        }
+                let persist = || -> io::Result<()> {
+                    append_events(&state.join("events.jsonl"), &events)?;
+                    if history_error.is_none() {
+                        tracker.save_inventory(
+                            !state.join("inventory.json").try_exists()?,
+                            |text| write_atomic(&state, "inventory.json", text.as_bytes()),
+                        )?;
                     }
-                }
-                let _ = fs::remove_file(state.join("sample-error.txt"));
-                if let Err(error) = write_atomic(&state, "state.json", summary.as_bytes()) {
+                    if previous.as_ref() != Some(&summary)
+                        || !state.join("state.json").try_exists()?
+                    {
+                        write_atomic(&state, "state.json", summary.as_bytes())?;
+                        previous = Some(summary);
+                    }
+                    let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
+                    shared.events.fetch_add(
+                        u64::try_from(events.len()).unwrap_or(u64::MAX),
+                        Ordering::Release,
+                    );
+                    if samples == 1 || last_save.elapsed() >= Duration::from_secs(30) {
+                        save_count(samples)?;
+                        last_save = Instant::now();
+                    }
+                    Ok(())
+                };
+                if let Err(error) = persist() {
                     let _ = write_error(&state, &error);
-                    break;
+                    return;
                 }
-                let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
-                shared.events.fetch_add(
-                    u64::try_from(events.len()).unwrap_or(u64::MAX),
-                    Ordering::Release,
-                );
-                if let Err(error) = write_atomic(&state, "samples", samples.to_string().as_bytes())
-                {
-                    let _ = write_error(&state, &error);
-                    break;
+                if had_error && history_error.is_none() {
+                    had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
                 }
             }
             Err(error) => {
                 let _ = write_error(&state, &error);
+                had_error = true;
             }
         }
         interruptible_wait(&shared, SAMPLE_INTERVAL);
+    }
+    if let Err(error) = save_count(shared.samples.load(Ordering::Acquire)) {
+        let _ = write_error(&state, &error);
     }
 }
 
@@ -242,7 +269,6 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
         file.flush()?;
     }
     let destination = dir.join(name);
-    let _ = fs::remove_file(&destination);
     fs::rename(&temporary, &destination)?;
     Ok(())
 }
@@ -261,4 +287,45 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
         options.mode(0o600);
     }
     options.open(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    #[test]
+    fn future_inventory_survives_real_sampling_with_a_visible_gap() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let state =
+            std::env::temp_dir().join(format!("ws-inventory-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let path = state.join("inventory.json");
+        let future = br#"{"version":2,"facts":[],"unknown":true}"#;
+        fs::write(&path, future).unwrap();
+        let session = Session::start(&state).unwrap();
+        let start = Instant::now();
+        while session.shared.samples.load(Ordering::Acquire) < 2 {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            thread::sleep(Duration::from_millis(30));
+        }
+        session.release().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), future);
+        assert!(state.join("sample-error.txt").is_file());
+        assert!(
+            fs::read_to_string(state.join("events.jsonl"))
+                .unwrap()
+                .lines()
+                .any(|line| {
+                    matches!(
+                        Event::from_json(line).unwrap().record,
+                        winstrata_protocols::Record::Gap { .. }
+                    )
+                })
+        );
+        fs::remove_dir_all(state).unwrap();
+    }
 }
