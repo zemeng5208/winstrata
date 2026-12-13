@@ -25,6 +25,7 @@
 - [043](../records/STATUS.md#pr-043) · 实施 `core/src/market.rs`（本地优先统一市场、复合包、冲突检测、告警与显式发布同意）与桌面 `market-query` 桥接命令前主动阅读修订 `949d8cc`。纯跨平台 Rust 实现；零新增 crate、零云账号绑定、零插件目录凭据存储。
 - [044](../records/STATUS.md#pr-044) · 实施 `core/src/updates.rs`（独立组件版本化、基于 OS CNG/OpenSSL3 HMAC-SHA256 与 SHA-256 的签名更新校验、版本锁定、保留配置与历史的事务回退及驱动重启显式提示）前主动阅读修订 `4498127`。零新增 crate、零后台线程。
 - [045](../records/STATUS.md#pr-045) · 实施 `plugins/strata-mcp` 与 `core/src/plugins/mcp.rs` 前主动阅读修订 `fc755d5`。纯跨平台 Rust 实现仅本机环回/`stdio` 认证、远程拒绝（`remote_rejected`）、动态工具撤回、按代理配额及受审计的本机 `Hybrid` 历史摘要。零新增 crate、零外部模型凭据、零后台线程。
+- [046](../records/STATUS.md#pr-046) · 实施 `core/src/mcp_dev.rs`（仅本机 MCP 扩展脚手架、编辑、校验构建、`PluginHost` 安装与热更新、打包、显式发布确认及凭据/监测数据隔离）前主动阅读修订 `e9164ca`。纯跨平台 Rust 实现；零新增 crate、零外部凭据入库。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 
