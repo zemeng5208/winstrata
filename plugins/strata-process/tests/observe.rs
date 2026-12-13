@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Core, EventBus, Limits};
+use winstrata_core::{Core, EventBus, Limits, PluginHost};
 use winstrata_protocols::{Attribution, Completeness, Event, Record};
 
 struct Held(Option<Child>);
@@ -92,6 +92,20 @@ fn samples(state: &Path) -> u64 {
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0)
+}
+
+fn live_samples(host: &mut PluginHost) -> u64 {
+    let status = host
+        .call("strata.process", "process.observe", "status")
+        .unwrap();
+    status
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .strip_prefix("samples=")
+        .unwrap()
+        .parse()
+        .unwrap()
 }
 
 fn event_type(event: &Event) -> Option<&str> {
@@ -220,6 +234,17 @@ fn real_process_thread_module_tree_and_release_on_disable() {
         count_kind(&events, "process.thread.started", child_pid, start) >= 1
             && count_kind(&events, "process.module.loaded", child_pid, start) >= 1
     });
+    // 日志先追加，兼容树随后原子替换。等待本次启动对应的树。
+    wait_until(Duration::from_secs(3), || {
+        let Ok(text) = fs::read_to_string(state.join("tree.json")) else {
+            return false;
+        };
+        let snapshot: serde_json::Value = serde_json::from_str(&text).unwrap();
+        snapshot["nodes"].as_array().unwrap().iter().any(|node| {
+            node["pid"].as_u64() == Some(u64::from(child_pid))
+                && node["start_unix_ns"].as_str() == Some(start.to_string().as_str())
+        })
+    });
     let tree: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(state.join("tree.json")).unwrap()).unwrap();
     let nodes = tree["nodes"].as_array().expect("tree nodes");
@@ -243,8 +268,10 @@ fn real_process_thread_module_tree_and_release_on_disable() {
             && node["start_unix_ns"].as_str() == Some(parent_start)
     }));
 
-    let after_start = samples(&state);
-    wait_until(Duration::from_secs(3), || samples(&state) > after_start);
+    let after_start = live_samples(&mut host);
+    wait_until(Duration::from_secs(3), || {
+        live_samples(&mut host) > after_start
+    });
     assert_eq!(
         count_kind(&read_events(&state), "process.started", child_pid, start),
         1
@@ -255,8 +282,9 @@ fn real_process_thread_module_tree_and_release_on_disable() {
     let paused = settle(&state, Duration::from_millis(450));
     thread::sleep(Duration::from_millis(450));
     assert_eq!(samples(&state), paused);
+    assert!(paused > after_start);
     host.resume("strata.process").unwrap();
-    wait_until(Duration::from_secs(3), || samples(&state) > paused);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
     child.finish();
     wait_until(Duration::from_secs(8), || {
@@ -276,8 +304,8 @@ fn real_process_thread_module_tree_and_release_on_disable() {
             ..
         }
     ));
-    let sampled = samples(&state);
-    wait_until(Duration::from_secs(3), || samples(&state) > sampled);
+    let sampled = live_samples(&mut host);
+    wait_until(Duration::from_secs(3), || live_samples(&mut host) > sampled);
     assert_eq!(
         count_kind(&read_events(&state), "process.exited", child_pid, start),
         1
@@ -307,6 +335,7 @@ fn real_process_thread_module_tree_and_release_on_disable() {
         }
     }
     let frozen = samples(&state);
+    assert!(frozen > sampled);
     thread::sleep(Duration::from_millis(500));
     assert_eq!(samples(&state), frozen);
     assert_eq!(

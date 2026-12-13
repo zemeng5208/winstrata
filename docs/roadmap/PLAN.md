@@ -120,6 +120,7 @@ Verify an actual extension ecosystem, external local agents, authorization, publ
 | <a id="pr-066"></a>066 | [AG-64 official feature delivery standard](../../AGENTS.md#ui-completion) and REQ-19.17 | 065 | Check both languages, shared UI source requirements, [per-feature acceptance](ACCEPTANCE.md#ui-completion) and the PR checklist. Standards only. Each feature still needs runtime evidence. |
 | <a id="pr-067"></a>067 | Incremental upgrade plan and all-plugin benchmark evidence | 066 | Review bilingual U01–U11, coverage of 25 plugins, Windows baseline, established algorithms, verification and rollback. Planning only. Implementation and new dependencies require separate review. |
 | <a id="pr-068"></a>068 | Desktop self-monitoring · U01 live counters | 067 | Reuse the Core process tree, authenticated bridge and Settings. Check CPU, RSS and logical I/O, missing samples, lock and recovery. No persistence or new dependencies. Keep broader U01 tests open. |
+| <a id="pr-069"></a>069 | U02 · Process tree checkpoints | 068 | Keep 200 ms sampling and all events, compare the compatibility tree exactly, verify live counts, pause, PID reuse, restart and Windows writes. |
 
 Address findings from real integrated validation and approved optimizations. Resolve earlier confirmed defects before their next merge. Ask for a roadmap amendment if a planned PR has no work. Installer and portable releases are outside this phase.
 

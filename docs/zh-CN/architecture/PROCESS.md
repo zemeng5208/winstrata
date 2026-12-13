@@ -42,7 +42,9 @@ Windows 的设备标识是 `MachineGuid`，启动标识是注册表 `BootId`，�
 
 只有当该程序是宿主收到的运行时同目录下的普通文件时，`PluginHost::open` 才登记 `strata.process`。这条记录是内置插件，版本 1.0.0，默认禁用。授予的权限是 `event.publish` 和 `storage.private`。第三方 `install` 仍返回 `builtin_closed`。`uninstall` 仍返回 `builtin_retained`。`strata.registry`、`strata.env` 和 `strata.trace` 是进程内监视，不再处于缺失状态。只有 `winstrata-strata-services` 是运行时旁边的普通文件时才登记 `strata.services`。只有 `winstrata-strata-startup` 是运行时旁边的普通文件时才登记 `strata.startup`。其余官方身份在各自的计划之前仍是 `implementation_absent`。
 
-启用后启动采集进程。进程大约每 200 毫秒通过 `capture` 和 `ProcessTracker` 采样一次。成功的采样把跟踪器的协议事件追加到私有状态目录的 `events.jsonl`，并替换 `tree.json`。树里包含父子链接、映像、服务名、线程和模块。启动时间和模块基址写成十进制字符串，因为它们不能精确放进 JSON 数字。日志达到 16 MiB 时，下一次追加前改名为 `events.prev.jsonl`，只保留上一份。跟踪状态留在进程内，因此轮转不会再次发出启动。
+启用后启动采集进程。进程大约每 200 毫秒通过 `capture` 和 `ProcessTracker` 采样一次。成功的采样把跟踪器的协议事件追加到私有状态目录的 `events.jsonl`，并更新内存中的进程树。树里包含父子链接、映像、服务名、线程和模块。启动时间和模块基址写成十进制字符串，因为它们不能精确放进 JSON 数字。日志达到 16 MiB 时，下一次追加前改名为 `events.prev.jsonl`，只保留上一份。跟踪状态留在进程内，因此轮转不会再次发出启动。
+
+[069](../records/STATUS.md#pr-069) 通过 `process.observe` 提供实时计数，`tree.json` 和 `samples` 作为兼容快照。首次采样成功、进程启动与退出、满 30 秒后的首个成功样本、暂停和正常结束时，有新样本才保存。按 8 KiB 分块精确比较排序后的 JSON，仅在内容有变化或文件缺失时替换进程树。重命名前保留旧文件，写入失败留错误标记。两次保存之间计数在内存递增，线程、模块和服务事件仍即时追加。异常退出可能留下较早的树与计数，下次成功采样时更新。桌面“实时进程与活动”继续独立查询最新数据，不依赖这两个文件。
 
 `process.started`、线程事件和模块事件保持已观察归因。证据是 `procfs` 或 `toolhelp`。`process.service` 保持推断归因。来源提供者仍是 `winstrata.process`。这些观察不通过 `emit` 发布。帧里的文本字段最多 1,024 字节，而 `emit` 记录的是采集进程，不是被采样的进程。对 `process.observe` 的 `invoke` 返回采样次数和事件条数。
 
