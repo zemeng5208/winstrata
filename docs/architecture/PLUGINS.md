@@ -57,7 +57,7 @@ The native program is `winstrata-runtime`. The host starts it with absolute `--m
 | `strata.services` | StrataServices | 22 |
 | `strata.startup` | StrataStartup | 23 |
 | `strata.security` | [StrataSecurity](SECURITY_PLUGIN.md) | 37 |
-| `strata.snapshot` | StrataSnapshot | 38 |
+| `strata.snapshot` | [StrataSnapshot](SNAPSHOT.md) | 38 |
 | `strata.rules` | StrataRules | 39 |
 | `strata.health` | StrataHealth | 25 |
 | `strata.timeline` | StrataTimeline | 41 |
@@ -102,3 +102,5 @@ Plan 035 adds the disabled native [StrataApps](APPS.md) program (`winstrata-stra
 Plan 036 adds the disabled native [StrataUpdate](UPDATE.md) program (`winstrata-strata-update`), observing Windows KBs, drivers, optional features, update errors, pending restart markers, and cache/residual size strictly read-only with host scope/vault/grant checks and `EventBus` projection.
 
 Plan 037 adds the disabled native [StrataSecurity](SECURITY_PLUGIN.md) program (`winstrata-strata-security`), observing Windows security posture, certificates, authorized ACL attributes, and non-system loaded modules strictly read-only with host boundary checks and `EventBus` projection.
+
+Plan 038 adds the disabled native [StrataSnapshot](SNAPSHOT.md) program (`winstrata-strata-snapshot`), providing manual scoped full/incremental snapshots, paginated diffs, integrity-checked import/export with explicit plaintext-conversion authorization, and default-off automation with zero bundled presets.
