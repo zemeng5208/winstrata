@@ -4,6 +4,18 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-068"></a>
+
+## 2026-12-13 · Plan 068 · Live desktop self-monitoring
+
+[067](#pr-067) merged as [#73](https://github.com/zemeng5208/winstrata/pull/73) at `1c80a733d92ba6ae2aa70cd6ed79be503c725509`. The merge tree matched the approved candidate. Rechecked main and the existing registers. Read [AG-65](../standards/PLATFORM_ISOLATION.md) revision `05261b904f6d18eced5f25da8556c7766244fd27`. Owner authorized continued implementation and delegated PR review and merge under AG-24. No permanent authority change or protection bypass.
+
+[U01](OPEN_ITEMS.md#pr-067) · REQ-08, 13, 19.17, 27 · E2E-08, 15. [Settings → Self-monitoring](../architecture/FRONTEND.md) uses the existing bridge and process tree with one previous sample per PID and start time, bounded by the existing 512-process limit. No extra log, background worker or arbitrary PID argument. Revert the route, bridge reader and visitor together. No data migration.
+
+[Windows Server 2022 Release baseline](https://github.com/zemeng5208/winstrata/actions/runs/49158843235) on `0670930`, product at 067. All 25 enabled and reporting running every second, 22 plugin processes, 3 in Core, no GUI. Three 60 s windows with 5 s warm-up. Mean cores / summed RSS MB / process logical write MB for idle, 2 and 100 writes of 4096 bytes per second respectively were 0.39453 / 362.49 / 62.97, 0.42604 / 369.73 / 74.27 and 0.45260 / 371.93 / 62.81. VM-wide write MB were 48.25, 42.62 and 65.80. Polling metadata every 50 ms observed 102 idle tree replacements totalling 44.57 MB and 280 startup inventory replacements totalling 15.86 MB. Observed file lengths can miss changes. These are neither SSD media counters nor proof of every on-demand operation.
+
+Linux development host passed desktop tests, six UI tests, nine policy tests and the GUI and workspace builds. Local `cargo dev verify` stopped at the runtime language isolation test because this kernel lacks Landlock, including on retry outside the sandbox. Keep the Linux CI gate. In Chromium on the real desktop bridge both languages and all three themes passed at widths 640, 780, 920, 1024 and 1340. Checked Settings and telemetry layout reuse, pause, forced read error, retry, sorting, resume, unmount and reopen. [WebView2 on Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49159989730) ran the same product code at 1044 × 788, read two samples, paused, refreshed, resumed, sorted and reopened after [ERR-102](ERRORS.md#err-102). Windows 10/11, independent services and long periods remain open under U01.
+
 <a id="pr-067"></a>
 
 ## 2026-12-13 · Plan 067 · Incremental upgrade plan

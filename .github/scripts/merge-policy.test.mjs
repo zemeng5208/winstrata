@@ -38,7 +38,7 @@ const input = {
 
 test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
   assert.deepEqual(repoPlan.slice(0, 4), ['000', '001', '002', '003']);
-  assert.equal(repoPlan.length, 68);
+  assert.equal(repoPlan.length, 69);
   const at = (id) => repoPlan.indexOf(id);
   assert.deepEqual(repoPlan.slice(at('013'), at('013') + 4), ['013', '052', '051', '014']);
   const from014 = repoPlan.slice(at('014'));
@@ -64,6 +64,7 @@ test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
     '065',
     '066',
     '067',
+    '068',
   ]);
   assert.throws(() => roadmapOrder('| <a id="pr-002"></a>002 |\n| <a id="pr-002"></a>002 |'));
 });

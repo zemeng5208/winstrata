@@ -41,6 +41,7 @@ struct Shared {
     drivers: String,
     startup: Startup,
     processes: ProcessSampler,
+    usage: crate::self_usage::Sampler,
 }
 
 impl Shared {
@@ -400,6 +401,7 @@ impl Bridge {
             drivers: drivers.to_owned(),
             startup,
             processes: ProcessSampler::new(),
+            usage: crate::self_usage::Sampler::default(),
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let action = Arc::new(AtomicU8::new(0));
@@ -875,6 +877,7 @@ fn command_response(
         }
         "vault-lock" => {
             guard.monitor = None;
+            guard.usage = Default::default();
             let locator = guard.locator.clone();
             let core = match session::ensure(&mut guard.core, &locator) {
                 Ok(core) => core,
@@ -978,6 +981,23 @@ fn command_response(
             };
             let bytes = serde_json::to_vec(&body)
                 .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "self-usage" => {
+            if command.as_object().is_none_or(|args| args.len() != 1) {
+                return denied(stream);
+            }
+            if let Some(core) = guard.core.as_mut()
+                && matches!(core.storage_state(), StorageState::Ready)
+                && !core.protection().is_ok_and(|state| !state.locked)
+            {
+                guard.usage = Default::default();
+                return denied(stream);
+            }
+            let Shared { usage, monitor, .. } = &mut *guard;
+            let snapshot = usage.read(monitor.as_ref().map(|m| m.host.as_ref()));
+            drop(guard);
+            let bytes = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
         "process-query" => {

@@ -79,6 +79,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-035 | 已在 Win11 和 Server 2022 合并候选验证修复 | [Core](modules/core.md#err-035) |
 | ERR-036 | 已在 Win11 和 Server 2022 验证 | [Core](modules/core.md#err-036) |
 | ERR-101 | 本地已修正并复测 | [本文件](#err-101) |
+| ERR-102 | WebView2 测试定位已修正并复测 | [本文件](#err-102) |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
@@ -234,3 +235,9 @@ ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进�
 ## ERR-101
 
 2026-12-13 19:54 UTC，Linux 工作区准备[计划 066](../roadmap/PLAN.md#pr-066) 时，初稿追加 066 后运行 `node --test .github/scripts/merge-policy.test.mjs`，8/9 通过。真实路线图已有 67 行，测试仍固定为 66 行且以 065 结尾。此差异仅影响本地未提交的路线图检查。将 066 和后续文档计划 067 同步加入双语路线图和完整预期顺序，保留原有全部断言与实际策略。复测 9/9 通过，最终共 68 个计划。
+
+<a id="err-102"></a>
+
+## ERR-102
+
+2026-12-13 20:29 UTC，[068](STATUS.md#pr-068)，Windows Server 2022、WebView2。[首轮检查](https://github.com/zemeng5208/winstrata/actions/runs/49159817381)打开设置 → 自身监控后误认为宿主一定是排序首行，导致误报。独立测试分支改为按名称定位宿主。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49159989730)在 7 行中的第 6 行找到宿主，重新进入等操作均通过。产品与合并门禁未调整。

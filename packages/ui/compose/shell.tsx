@@ -198,7 +198,7 @@ function glassSurface(theme: ThemeName | null, uiStyle?: UiStyle) {
   }
 }
 
-function cardSurface(theme: ThemeName | null, uiStyle?: UiStyle) {
+export function cardSurface(theme: ThemeName | null, uiStyle?: UiStyle) {
   return {
     className: 'glass ws-card-glass',
     kind: isDarkAppearance(theme, uiStyle) ? 'dark' : 'light',
@@ -399,6 +399,7 @@ function CommandDialog({
       { to: '/storage', label: copy.storageNav },
       { to: '/service', label: copy.service },
       { to: '/settings', label: copy.settings },
+      { to: '/self-usage', label: copy.selfUsage },
     ],
     [copy],
   )
@@ -669,6 +670,8 @@ export function Shell() {
         return copy.storageNav
       case '/service':
         return copy.service
+      case '/self-usage':
+        return copy.selfUsage
       case '/settings':
         return copy.settings
       default:
@@ -2436,6 +2439,9 @@ export function SettingsPage() {
             {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
           </p>
         </div>
+        <Button size='sm' variant='outline' asChild>
+          <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
+        </Button>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>

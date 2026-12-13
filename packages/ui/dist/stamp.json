@@ -14,7 +14,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "fa1ff3aff8a16060329f8f5cdac5a8e226b62d2949cbd569e293e43903520a58"
+      "sha256": "7b32ab5b710ae679fa70a59ef5bab7be8a57e16214d16d0a58a773736b340dc8"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -26,7 +26,7 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "9309d829c2bd99c99108f4aa0bf27c1f29f292d5191b82885e8aad38ea50156a"
+      "sha256": "e6e804da913febf47bcc5b6a6a28a9c4ebb2799feb5c87ca7d76f3c7c8d98f5c"
     },
     {
       "path": "compose/filter-page.tsx",
@@ -54,7 +54,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "2d6e33456f331bbf6923d16c4be7b367f0ee942a7192c8b0fd555b49c1281eb8"
+      "sha256": "248475998d6f83bf4a36c1bea2e0a89abe9bdd33fe1d1c16ca09e6dcf4a6b06b"
     },
     {
       "path": "compose/slots.tsx",
@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "60ac60521f5cc39d31fcd8ef6d3c3a516d745e9e0d9c474e8a452e455a3b2ff2"
+      "sha256": "c7ac66b9ce598434005a1d5732c537b1d3dca203c82369f9ec5d08b45737e8fc"
     },
     {
       "path": "compose/types.ts",

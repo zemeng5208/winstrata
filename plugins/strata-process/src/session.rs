@@ -6,18 +6,19 @@
 //! 不读取命令行，不打开 ETW，也不加载驱动。
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use winstrata_core::ProcessTracker;
+use winstrata_core::{PROCESS_EXITED, PROCESS_STARTED, ProcessTracker};
 use winstrata_kernel::capture;
-use winstrata_protocols::Event;
+use winstrata_protocols::{Event, Record};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
+const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
@@ -98,35 +99,104 @@ impl Drop for Session {
 
 fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
     let mut tracker = ProcessTracker::new();
+    let mut checkpoint = Checkpoint::default();
+    let mut had_error = state.join("sample-error.txt").exists();
     while !shared.stop.load(Ordering::Acquire) {
         if shared.paused.load(Ordering::Acquire) {
+            if let Err(error) = checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire)) {
+                let _ = write_error(&state, &error);
+                return;
+            }
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
         match capture().and_then(|snapshot| tracker.observe(&snapshot)) {
             Ok(events) => {
-                if let Err(error) = write_sample(&state, &tracker, &events) {
+                // 每次采样立即追加事件。完整树只是兼容旧读取方的检查点。
+                if let Err(error) = append_events(&state.join("events.jsonl"), &events) {
                     let _ = write_error(&state, &error);
-                    break;
+                    return;
                 }
-                let _ = fs::remove_file(state.join("sample-error.txt"));
                 let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
                 shared.events.fetch_add(
                     u64::try_from(events.len()).unwrap_or(u64::MAX),
                     Ordering::Release,
                 );
-                if let Err(error) = write_atomic(&state, "samples", samples.to_string().as_bytes())
+                if checkpoint.due(Instant::now(), &events)
+                    && let Err(error) = checkpoint.save(&state, &tracker, samples)
                 {
                     let _ = write_error(&state, &error);
-                    break;
+                    return;
+                }
+                if had_error {
+                    had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
                 }
             }
             Err(error) => {
                 let _ = write_error(&state, &error);
+                had_error = true;
             }
         }
         interruptible_wait(&shared, SAMPLE_INTERVAL);
     }
+    if let Err(error) = checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire)) {
+        let _ = write_error(&state, &error);
+    }
+}
+
+#[derive(Default)]
+struct Checkpoint {
+    last: Option<Instant>,
+    samples: u64,
+}
+
+impl Checkpoint {
+    fn due(&self, now: Instant, events: &[Event]) -> bool {
+        self.last.is_none_or(|last| now.duration_since(last) >= CHECKPOINT_INTERVAL)
+            || events.iter().any(|event| matches!(
+                &event.record,
+                Record::Observation { event_type, .. }
+                    if matches!(event_type.as_str(), PROCESS_STARTED | PROCESS_EXITED)
+            ))
+    }
+
+    fn save(&mut self, state: &Path, tracker: &ProcessTracker, samples: u64) -> io::Result<()> {
+        if samples == self.samples {
+            return Ok(());
+        }
+        let tree = tree_json(tracker)?;
+        if !same_tree(&state.join("tree.json"), tree.as_bytes())? {
+            write_atomic(state, "tree.json", tree.as_bytes())?;
+        }
+        write_atomic(state, "samples", samples.to_string().as_bytes())?;
+        self.samples = samples;
+        self.last = Some(Instant::now());
+        Ok(())
+    }
+}
+
+// 树已按实例排序。分块精确比较，不保留第二份树，也不依赖散列碰撞概率。
+fn same_tree(path: &Path, bytes: &[u8]) -> io::Result<bool> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if !meta.is_file() {
+        return Err(io::Error::new(ErrorKind::InvalidData, "invalid process tree file"));
+    }
+    if meta.len() != bytes.len() as u64 {
+        return Ok(false);
+    }
+    let mut existing = fs::File::open(path)?;
+    let mut buffer = [0; 8192];
+    for chunk in bytes.chunks(buffer.len()) {
+        existing.read_exact(&mut buffer[..chunk.len()])?;
+        if &buffer[..chunk.len()] != chunk {
+            return Ok(false);
+        }
+    }
+    Ok(existing.read(&mut buffer[..1])? == 0)
 }
 
 fn interruptible_wait(shared: &Shared, duration: Duration) {
@@ -137,12 +207,6 @@ fn interruptible_wait(shared: &Shared, duration: Duration) {
         }
         thread::sleep(Duration::from_millis(20));
     }
-}
-
-fn write_sample(state: &Path, tracker: &ProcessTracker, events: &[Event]) -> io::Result<()> {
-    append_events(&state.join("events.jsonl"), events)?;
-    write_atomic(state, "tree.json", &tree_json(tracker)?.into_bytes())?;
-    Ok(())
 }
 
 fn append_events(path: &Path, events: &[Event]) -> io::Result<()> {
@@ -224,7 +288,6 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
         file.flush()?;
     }
     let destination = dir.join(name);
-    let _ = fs::remove_file(&destination);
     fs::rename(&temporary, &destination)?;
     Ok(())
 }
