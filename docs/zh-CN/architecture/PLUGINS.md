@@ -61,7 +61,7 @@
 | `strata.health` | StrataHealth | 25 |
 | `strata.timeline` | [StrataTimeline](TIMELINE.md) | 41 |
 | `strata.budget` | StrataBudget | 26 |
-| `strata.mcp` | StrataMCP | 45 |
+| `strata.mcp` | [StrataMCP](MCP.md) | 45 |
 | `strata.rescue` | StrataRescue | 47 |
 | `strata.filter` | StrataFilter | 28 |
 | `strata.disk` | StrataDisk | 32 |
@@ -107,3 +107,5 @@
 计划 039 登记默认禁用的原生 [StrataRules](RULES.md)（`winstrata-strata-rules`），以严格只读方式执行用户自定义可视化规则、多源关联窗口、数值/字符串阈值与本机通知队列，零内置预设。
 
 计划 041 登记默认禁用的原生 [StrataTimeline](TIMELINE.md)（`winstrata-strata-timeline`），提供多轨历史时间线、缩放分桶、缺口与置信度标注、来源溯源跳转、仅供分析历史回放（`system_side_effects: 0`）及授权 JSON/CSV 区间导出。
+
+计划 045 登记默认禁用的原生 [StrataMCP](MCP.md)（`winstrata-strata-mcp`），仅限本机认证代理（`stdio`/环回）、拒绝远程调用、动态管理工具注册与撤销、按代理执行调用预算并全量审计本机加密历史查询。

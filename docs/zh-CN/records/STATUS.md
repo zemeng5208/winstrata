@@ -75,9 +75,19 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 041 | 草稿（[PR #60](https://github.com/zemeng5208/winstrata/pull/60)） | [StrataTimeline](#pr-041) · `plugins/strata-timeline` 与 `core/src/plugins/timeline.rs`（`host.rs` + `6/6` 生命周期测试通过）。 |
 | PR 042 | 草稿（[PR #61](https://github.com/zemeng5208/winstrata/pull/61)） | [动态仪表盘组件与真实 JSON/CSV/HTML 导出](#pr-042) · `core/src/export.rs` 与 `apps/desktop/src/bridge.rs`。 |
 | PR 043 | 草稿（[PR #62](https://github.com/zemeng5208/winstrata/pull/62)） | [本地优先统一扩展市场与复合包](#pr-043) · `core/src/market.rs` 与 `apps/desktop/src/bridge.rs`。 |
-| PR 044 | 草稿（`pr/044-updates-rollback`） | [独立版本化、签名更新、锁定与事务回退](#pr-044) · `core/src/updates.rs`。 |
-| PR 045–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
-| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 23 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+| PR 044 | 草稿（[PR #63](https://github.com/zemeng5208/winstrata/pull/63)） | [独立版本化、签名更新、锁定与事务回退](#pr-044) · `core/src/updates.rs`。 |
+| PR 045 | 草稿（`pr/045-strata-mcp`） | [StrataMCP](#pr-045) · `plugins/strata-mcp` 与 `core/src/plugins/mcp.rs`（`host.rs` + `6/6` 生命周期测试通过）。 |
+| PR 046–050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
+| Core 与 PL-01 至 PL-25 | 工作区已有 Core 与 24 个插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+
+<a id="pr-045"></a>
+
+## 计划 045 · StrataMCP 仅本机连接、动态工具与受审计历史查询
+
+2026-12-13。基于 `pr/044-updates-rollback`（`19669e9`）顺次构建。开发前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `fc755d5`（[AG-65](../AGENTS.md#ag-65)）。
+
+- **原生插件与 Core 宿主边界（`plugins/strata-mcp`、`core/src/plugins/mcp.rs`）**：新增默认禁用的 `strata.mcp`（`winstrata-strata-mcp`），提供 `mcp.auth`、`mcp.tools` 与 `mcp.call` 能力，强制仅本机 `stdio`/环回认证与远程拒绝（`remote_rejected`）、禁用通用管理/Shell 工具（`policy_rejected`）、动态工具注册与撤回、按代理调用预算（`budget_exceeded`）、全量审计日志、加密 `Hybrid` 本机历史摘要注入、保险库门禁与 `EventBus` 事件投影。
+- **验证证据**：`cargo test --locked -p winstrata-strata-mcp --test host` 与 `cargo test --locked -p winstrata-runtime --test lifecycle`（`6/6`）全部通过（零警告）。[MCP.md](../architecture/MCP.md) · [模块错误登记](modules/strata-mcp.md)。
 
 <a id="pr-044"></a>
 

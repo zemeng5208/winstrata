@@ -37,6 +37,7 @@
 - [StrataSnapshot 手动快照、差异与导入导出](architecture/SNAPSHOT.md) · [测试与错误记录](records/modules/strata-snapshot.md)
 - [StrataRules 只读规则、关联与通知](architecture/RULES.md) · [测试与错误记录](records/modules/strata-rules.md)
 - [StrataTimeline 多轨时间线、回放与导出](architecture/TIMELINE.md) · [测试与错误记录](records/modules/strata-timeline.md)
+- [StrataMCP 本机 MCP 接入与受审计查询](architecture/MCP.md) · [测试与错误记录](records/modules/strata-mcp.md)
 - [StrataTrust 验证与错误](records/modules/strata-trust.md)
 - [扩展、MCP 与救援](architecture/EXTENSIONS.md)
 - [原生插件契约与生命周期](architecture/PLUGINS.md)

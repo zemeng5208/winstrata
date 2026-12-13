@@ -137,7 +137,7 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     let native = [
         "process", "services", "script", "startup", "pulse", "health", "budget", "filter",
         "tag", "storage", "net", "disk", "trust", "dependency", "apps", "update", "security",
-        "snapshot", "rules", "timeline",
+        "snapshot", "rules", "timeline", "mcp",
     ];
     let resident = ["registry", "env", "trace"];
     for name in native.iter().chain(&resident) {

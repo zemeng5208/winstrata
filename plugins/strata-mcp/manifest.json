@@ -1,0 +1,27 @@
+{
+  "version": { "major": 1, "minor": 0 },
+  "id": "strata.mcp",
+  "name": "StrataMCP",
+  "plugin_version": { "major": 1, "minor": 0, "patch": 0 },
+  "kind": "builtin",
+  "runtime": "native",
+  "capabilities": [
+    "mcp.auth",
+    "mcp.tools",
+    "mcp.call"
+  ],
+  "permissions": [
+    "event.publish",
+    "history.read",
+    "storage.private"
+  ],
+  "dependencies": [],
+  "events": [
+    "mcp.connected",
+    "mcp.revoked",
+    "mcp.called",
+    "mcp.denied",
+    "mcp.tools-updated"
+  ],
+  "rescue": false
+}

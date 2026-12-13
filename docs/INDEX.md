@@ -37,6 +37,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [StrataSnapshot manual snapshots, diffs and transfer](architecture/SNAPSHOT.md) · [Test and error record](records/modules/strata-snapshot.md)
 - [StrataRules read-only rules, correlations and notifications](architecture/RULES.md) · [Test and error record](records/modules/strata-rules.md)
 - [StrataTimeline multi-track timeline, playback and export](architecture/TIMELINE.md) · [Test and error record](records/modules/strata-timeline.md)
+- [StrataMCP local-only MCP bridge and audited queries](architecture/MCP.md) · [Test and error record](records/modules/strata-mcp.md)
 - [StrataTrust verification and errors](records/modules/strata-trust.md)
 - [Extensions, MCP and rescue](architecture/EXTENSIONS.md)
 - [Native plugin contracts and lifecycle](architecture/PLUGINS.md)
