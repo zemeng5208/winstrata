@@ -301,6 +301,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "winstrata-strata-rules"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "winstrata-core",
+ "winstrata-protocols",
+]
+
+[[package]]
 name = "winstrata-strata-script"
 version = "0.1.0"
 dependencies = [
