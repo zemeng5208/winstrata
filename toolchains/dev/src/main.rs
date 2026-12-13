@@ -6,7 +6,9 @@ use std::process::{Command, ExitCode};
 
 mod cross_probe;
 
-const USAGE: &str = "Usage: cargo dev <doctor|init|build|verify|cross-probe>";
+use winstrata_dev::isolation;
+
+const USAGE: &str = "Usage: cargo dev <doctor|init|build|verify|cross-probe|check-isolation>";
 
 #[derive(Clone, Copy)]
 enum Task {
@@ -15,6 +17,7 @@ enum Task {
     Build,
     Verify,
     CrossProbe,
+    CheckIsolation,
 }
 
 fn main() -> ExitCode {
@@ -29,6 +32,7 @@ fn main() -> ExitCode {
         [value] if value == "build" => Task::Build,
         [value] if value == "verify" => Task::Verify,
         [value] if value == "cross-probe" => Task::CrossProbe,
+        [value] if value == "check-isolation" => Task::CheckIsolation,
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -70,6 +74,7 @@ fn execute(root: &Path, task: Task) -> Result<(), String> {
         }
         Task::Build => run(root, "cargo", &["build", "--workspace", "--locked"]),
         Task::Verify => {
+            isolation::run_isolation_gate(root)?;
             run(root, "cargo", &["test", "--workspace", "--locked"])?;
             run(
                 root,
@@ -78,6 +83,7 @@ fn execute(root: &Path, task: Task) -> Result<(), String> {
             )
         }
         Task::CrossProbe => cross_probe::run_probe(root),
+        Task::CheckIsolation => isolation::run_isolation_gate(root),
     }
 }
 

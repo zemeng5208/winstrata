@@ -72,7 +72,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-058](#oi-058) | Closed for head `2b4a202` job 140822369803 | 030 |
 | [OI-059](#oi-059) | Windows 11 accelerated cleanup exercised | 030 |
 | [OI-060](#oi-060) | Unimplemented | 045 |
-| [OI-061](#oi-061) | Unimplemented | 050 |
+| [OI-061](#oi-061) | Implemented in Plan 050 draft (pending owner merge to `main`) | 050 |
 | [OI-062](#oi-062) | Win11 ordinary and restricted desktop tests pass. Dedicated service-session coverage remains open. | 058, 049 |
 | [OI-063](#oi-063) | Volume list exercised, SMART matrix open | 042, 048, 049 |
 | [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
@@ -1213,7 +1213,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 - Related requirement: [REQ-02.02](../roadmap/REQUIREMENTS.md), [REQ-02.03](../roadmap/REQUIREMENTS.md), and [AG-65](../../AGENTS.md#ag-65)
 - Source PR: plan 055, [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md#section-2)
-- Current state: unimplemented
+- Current state: implemented in Plan 050 draft (`toolchains/dev/src/isolation.rs`, `toolchains/dev/tests/isolation_gate.rs`, `cargo dev check-isolation` & `cargo dev verify`); closes upon owner review & merge to `main`
 - Reason it is incomplete: plan 055 establishes the standard, implementation record, and mandatory active reading mechanism without editing build/packaging scripts. Automated `cargo tree` target-dependency assertions, deliverable file allowlist scans, PE/ELF foreign-binary/import checks, and non-runtime `docs/` exclusion checks are not yet implemented in `toolchains/dev` or CI packaging pipelines.
 - Responsible PR: 050
 - Handoff owner: repository owner zemeng5208
