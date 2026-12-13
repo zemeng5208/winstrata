@@ -93,6 +93,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [070](STATUS.md#pr-070) covers Startup. Keep incomplete sources, restart and client evidence in the U02 matrix.
 
+[071](STATUS.md#pr-071) covers Services. Keep the Windows 10/11 matrix, abnormal termination and long observation open.
+
 <a id="oi-001"></a>
 
 ## OI-001

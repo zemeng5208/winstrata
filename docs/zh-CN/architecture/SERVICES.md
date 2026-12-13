@@ -16,6 +16,8 @@
 
 事件写入私有的 `events.jsonl`。它们不通过 `emit` 发布。对 `services.observe` 的 `invoke` 返回采样次数和事件条数。暂停停止采样。禁用和停止会等待采样线程结束，把字节 `joined` 写入 `released`，然后以 0 退出。
 
+[071](../records/STATUS.md#pr-071) 每个会话首次写入 `state.json`，摘要变化或文件缺失时更新。数量相同也保留服务及驱动事件。实时计数沿用原有调用。兼容文件在首个样本、满 30 秒后的成功采样、暂停和正常退出时保存，异常退出可留下较早的计数。读取失败、权限不足和成功读到空列表仍分别处理。
+
 ## 来源
 
 Windows 上的提供者是 `windows.scm`，Linux 上的提供者是 `procfs`。设备是 `strata.services`。省略 `precision_ns`、用户和进程。pid 留在证据里，不是 `ProcessRef`。

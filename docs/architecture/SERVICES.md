@@ -16,6 +16,8 @@ The official shell already lists the plugin. This plan adds no page, theme, or v
 
 Events go to the private `events.jsonl`. They are not published with `emit`. `invoke` of `services.observe` returns the sample count and the event count. Pause stops samples. Disable and stop join the thread, write the bytes `joined` to `released`, and exit 0.
 
+[071](../records/STATUS.md#pr-071) writes `state.json` once per session and on summary changes or deletion. Identical counts never suppress service or driver events. Read live counts with the existing call. The compatibility count is saved on the first sample, every 30 seconds on successful samples, on pause and on normal exit. A crash can leave an older count. Failed reads and denied permissions remain distinct from a successful empty list.
+
 ## Sources
 
 The provider is `windows.scm` on Windows and `procfs` on Linux. The device is `strata.services`. `precision_ns`, user, and process are omitted. A pid stays inside evidence, not a `ProcessRef`.
