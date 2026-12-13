@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::PluginVersion;
@@ -240,13 +239,9 @@ pub fn validate_market_package(pkg: &MarketPackage, state: &MarketState) -> Vali
 }
 
 impl Core {
-    fn market_path(&mut self) -> io::Result<PathBuf> {
-        let (dir, _) = self.active(1)?;
-        Ok(dir.io_path().join(MARKET_FILE))
-    }
-
     fn load_market(&mut self) -> io::Result<MarketState> {
-        let path = self.market_path()?;
+        let (dir, _) = self.active(1)?;
+        let path = dir.io_path().join(MARKET_FILE);
         let mut state: MarketState = match fs::read(&path) {
             Ok(raw) => serde_json::from_slice(&raw)
                 .map_err(|e| io::Error::new(ErrorKind::InvalidData, e.to_string()))?,
@@ -267,8 +262,9 @@ impl Core {
     }
 
     fn save_market(&mut self, state: &MarketState) -> io::Result<()> {
-        let path = self.market_path()?;
-        let tmp = path.with_extension("json.tmp");
+        let (dir, _) = self.active(1)?;
+        let path = dir.io_path().join(MARKET_FILE);
+        let tmp = dir.io_path().join("market.json.tmp");
         let bytes = serde_json::to_vec_pretty(state)
             .map_err(|e| io::Error::other(e.to_string()))?;
         fs::write(&tmp, &bytes)?;
