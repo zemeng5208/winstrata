@@ -19,6 +19,7 @@ mod schedule;
 mod scope;
 mod storage;
 mod storage_policy;
+mod updates;
 mod vault;
 
 use platform::Anchor;
@@ -78,6 +79,10 @@ pub use runtime::{
 pub use schedule::{Cancel, Scheduler, SchedulerHandle, SchedulerStats, Task, TaskId};
 pub use scope::CollectionScope;
 pub use storage::Settings;
+pub use updates::{
+    ComponentKind, ComponentRecord, SignedUpdateEnvelope, UpdateAudit, UpdateOutcome,
+    UpdateRegistry, sign_update_envelope, verify_update_envelope,
+};
 pub use vault::Protection;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
