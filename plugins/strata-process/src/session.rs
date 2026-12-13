@@ -103,7 +103,9 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
     let mut had_error = state.join("sample-error.txt").exists();
     while !shared.stop.load(Ordering::Acquire) {
         if shared.paused.load(Ordering::Acquire) {
-            if let Err(error) = checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire)) {
+            if let Err(error) =
+                checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire))
+            {
                 let _ = write_error(&state, &error);
                 return;
             }
@@ -152,12 +154,15 @@ struct Checkpoint {
 
 impl Checkpoint {
     fn due(&self, now: Instant, events: &[Event]) -> bool {
-        self.last.is_none_or(|last| now.duration_since(last) >= CHECKPOINT_INTERVAL)
-            || events.iter().any(|event| matches!(
-                &event.record,
-                Record::Observation { event_type, .. }
-                    if matches!(event_type.as_str(), PROCESS_STARTED | PROCESS_EXITED)
-            ))
+        self.last
+            .is_none_or(|last| now.duration_since(last) >= CHECKPOINT_INTERVAL)
+            || events.iter().any(|event| {
+                matches!(
+                    &event.record,
+                    Record::Observation { event_type, .. }
+                        if matches!(event_type.as_str(), PROCESS_STARTED | PROCESS_EXITED)
+                )
+            })
     }
 
     fn save(&mut self, state: &Path, tracker: &ProcessTracker, samples: u64) -> io::Result<()> {
@@ -183,7 +188,10 @@ fn same_tree(path: &Path, bytes: &[u8]) -> io::Result<bool> {
         Err(error) => return Err(error),
     };
     if !meta.is_file() {
-        return Err(io::Error::new(ErrorKind::InvalidData, "invalid process tree file"));
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            "invalid process tree file",
+        ));
     }
     if meta.len() != bytes.len() as u64 {
         return Ok(false);
@@ -306,4 +314,109 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
         options.mode(0o600);
     }
     options.open(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+    use winstrata_kernel::{ProcessRow, SystemSnapshot};
+
+    #[test]
+    fn unchanged_tree_survives_ticks_and_reopen_but_real_changes_are_checkpointed() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let state =
+            std::env::temp_dir().join(format!("ws-checkpoint-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let path = state.join("tree.json");
+        let mut snapshot = SystemSnapshot {
+            device: "device".into(),
+            boot: "boot".into(),
+            sampled_unix_ns: 50,
+            precision_ns: None,
+            processes: vec![ProcessRow {
+                pid: 17,
+                parent_pid: 0,
+                start_unix_ns: Some(10),
+                name: "demo".into(),
+                image: None,
+                threads: vec![1],
+                modules: Vec::new(),
+                modules_truncated: false,
+                threads_truncated: false,
+                limited: false,
+            }],
+            services: Vec::new(),
+            processes_truncated: false,
+            services_truncated: false,
+            services_unavailable: false,
+            evidence: "toolhelp",
+        };
+        let mut tracker = ProcessTracker::new();
+        let mut checkpoint = Checkpoint::default();
+        let first = tracker.observe(&snapshot).unwrap();
+        assert!(checkpoint.due(Instant::now(), &first));
+        checkpoint.save(&state, &tracker, 1).unwrap();
+        let then = checkpoint.last.unwrap();
+        let original = fs::read(&path).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000))
+            .unwrap();
+        let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+        for _ in 0..150 {
+            snapshot.sampled_unix_ns += 1;
+            assert!(tracker.observe(&snapshot).unwrap().is_empty());
+        }
+        assert!(!checkpoint.due(then + Duration::from_secs(29), &[]));
+        assert!(checkpoint.due(then + CHECKPOINT_INTERVAL, &[]));
+        checkpoint.save(&state, &tracker, 151).unwrap();
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "151");
+
+        // 新会话不依赖上次的内存缓存，也不能重写字节相同的树。
+        let mut tracker = ProcessTracker::new();
+        let mut checkpoint = Checkpoint::default();
+        tracker.observe(&snapshot).unwrap();
+        checkpoint.save(&state, &tracker, 1).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), stamp);
+        snapshot.processes[0].threads.push(2);
+        let threads = tracker.observe(&snapshot).unwrap();
+        assert!(!threads.is_empty());
+        assert!(!checkpoint.due(Instant::now(), &threads));
+        append_events(&state.join("events.jsonl"), &threads).unwrap();
+        assert!(!fs::read(state.join("events.jsonl")).unwrap().is_empty());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        checkpoint.save(&state, &tracker, 2).unwrap();
+        assert_ne!(fs::read(&path).unwrap(), original);
+
+        snapshot.processes[0].start_unix_ns = Some(20);
+        let recycled = tracker.observe(&snapshot).unwrap();
+        assert!(checkpoint.due(Instant::now(), &recycled));
+        checkpoint.save(&state, &tracker, 3).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["nodes"][0]["start_unix_ns"], "20");
+        fs::remove_file(&path).unwrap();
+        checkpoint.save(&state, &tracker, 4).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            tree_json(&tracker).unwrap()
+        );
+        // 比较时遇到不可读的旧文件或跨块差异，不能误报相同。
+        let mut bytes = vec![7; 16_385];
+        fs::write(&path, &bytes).unwrap();
+        assert!(same_tree(&path, &bytes).unwrap());
+        bytes[8192] += 1;
+        assert!(!same_tree(&path, &bytes).unwrap());
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(checkpoint.save(&state, &tracker, 5).is_err());
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "4");
+        assert!(path.is_dir());
+        fs::remove_dir_all(state).unwrap();
+    }
 }
