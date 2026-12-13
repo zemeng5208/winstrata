@@ -137,7 +137,7 @@ fn official_plugins_stay_absent_until_their_own_plans() {
     let native = [
         "process", "services", "script", "startup", "pulse", "health", "budget", "filter",
         "tag", "storage", "net", "disk", "trust", "dependency", "apps", "update", "security",
-        "snapshot", "rules", "timeline", "mcp",
+        "snapshot", "rules", "timeline", "mcp", "rescue",
     ];
     let resident = ["registry", "env", "trace"];
     for name in native.iter().chain(&resident) {
@@ -508,10 +508,15 @@ fn load_disable_update_isolate_and_recover_real_plugins() {
             .unwrap()
             .contains(&"fixture.base".to_owned())
     );
-    assert_eq!(
-        host.report("strata.rescue").unwrap().phase,
+    let rescue_report = host.report("strata.rescue").unwrap();
+    assert!(!rescue_report.enabled);
+    assert!(!rescue_report.batch);
+    let expected_rescue_phase = if collector_present("winstrata-strata-rescue") {
+        "disabled"
+    } else {
         "implementation_absent"
-    );
+    };
+    assert_eq!(rescue_report.phase, expected_rescue_phase);
     drop(host);
 
     let mut reopened = core.open_plugins(runtime()).unwrap();
