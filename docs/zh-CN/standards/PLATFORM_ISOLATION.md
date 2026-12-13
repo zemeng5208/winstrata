@@ -22,6 +22,7 @@
 - [040](../records/STATUS.md#pr-040) · 实施 Core 共享索引（`core/src/index.rs`、`core/src/hybrid/mod.rs` 只读接口）与桌面桥接（`apps/desktop/src/bridge.rs` `index-search`/`object-profile`）前主动阅读修订 `1c4ca44`。纯跨平台 Rust 实现，复用 Core 既有 `Hybrid` 保险库/CRC 门禁与 `CollectionScope` 范围过滤；零新增 crate、零平台依赖增量、零后台线程。
 - [041](../records/STATUS.md#pr-041) · 实施 `plugins/strata-timeline` 与 `core/src/plugins/timeline.rs` 前主动阅读修订 `5d78301`。插件基于跨平台 Rust 标准库与 Core `Hybrid::all_events_in_time` 窗口装配，并复用 Core 既有 Windows 重解析点导出边界；零新增 crate、零平台专属依赖增量、严格仅供分析回放（`system_side_effects: 0`）、零后台线程。
 - [042](../records/STATUS.md#pr-042) · 实施 `core/src/export.rs`（带明文确认与范围/重解析点校验的 JSON/CSV/HTML 导出）与桌面桥接（`apps/desktop/src/bridge.rs` `dashboard-widgets`/`export-report`）前主动阅读修订 `a3755ae`。复用 Core 既有 `sha256_reader`（Windows CNG / Linux OpenSSL 3）与 `windows-sys` 重解析点检查；零新增 Rust 或前端依赖。
+- [043](../records/STATUS.md#pr-043) · 实施 `core/src/market.rs`（本地优先统一市场、复合包、冲突检测、告警与显式发布同意）与桌面 `market-query` 桥接命令前主动阅读修订 `949d8cc`。纯跨平台 Rust 实现；零新增 crate、零云账号绑定、零插件目录凭据存储。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

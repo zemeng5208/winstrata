@@ -1161,6 +1161,18 @@ fn command_response(
             let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "market-query" => {
+            let body = match guard.core.as_mut() {
+                Some(core) => match core.market_view() {
+                    Ok(view) => json!({ "ok": true, "market": view }),
+                    Err(err) => json!({ "ok": false, "code": "unavailable", "detail": err.to_string() }),
+                },
+                None => json!({ "ok": false, "code": "unavailable", "detail": "workspace not initialized" }),
+            };
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
             if name == "pulse-query" && command.as_object().is_none_or(|args| args.len() != 1) {
                 return denied(stream);
