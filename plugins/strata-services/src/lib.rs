@@ -190,7 +190,8 @@ impl ServiceTracker {
             .facts
             .keys()
             .filter(|(kind, name)| {
-                kind_visible(snapshot, *kind) && !seen.iter().any(|key| key.0 == *kind && key.1 == *name)
+                kind_visible(snapshot, *kind)
+                    && !seen.iter().any(|key| key.0 == *kind && key.1 == *name)
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -223,20 +224,40 @@ impl ServiceTracker {
         let mut events = Vec::new();
         match (snapshot.coverage, previous.kind, previous.state) {
             (Coverage::ActiveOnly, Kind::Service, _) => {
-                events.push(self.event(snapshot, previous, "service.stopped", &stopped(previous))?);
+                events.push(self.event(
+                    snapshot,
+                    previous,
+                    "service.stopped",
+                    &stopped(previous),
+                )?);
             }
             (Coverage::Complete, Kind::Service, RunState::Stopped) => {
                 events.push(self.event(snapshot, previous, "service.deleted", previous)?);
             }
             (Coverage::Complete, Kind::Service, _) => {
-                events.push(self.event(snapshot, previous, "service.stopped", &stopped(previous))?);
+                events.push(self.event(
+                    snapshot,
+                    previous,
+                    "service.stopped",
+                    &stopped(previous),
+                )?);
                 events.push(self.event(snapshot, previous, "service.deleted", previous)?);
             }
             (Coverage::ActiveOnly, Kind::Driver, _) => {
-                events.push(self.event(snapshot, previous, "driver.unloaded", &stopped(previous))?);
+                events.push(self.event(
+                    snapshot,
+                    previous,
+                    "driver.unloaded",
+                    &stopped(previous),
+                )?);
             }
             (Coverage::Complete, Kind::Driver, RunState::Running) => {
-                events.push(self.event(snapshot, previous, "driver.unloaded", &stopped(previous))?);
+                events.push(self.event(
+                    snapshot,
+                    previous,
+                    "driver.unloaded",
+                    &stopped(previous),
+                )?);
                 events.push(self.event(snapshot, previous, "driver.removed", previous)?);
             }
             (Coverage::Complete, Kind::Driver, _) => {
@@ -330,9 +351,7 @@ impl ServiceTracker {
         let sequence = self.bump()?;
         let evidence = Id::new(evidence).map_err(|error| invalid(error.to_string()))?;
         let partial = match partial {
-            Some(reason) => {
-                Some(Id::new(reason).map_err(|error| invalid(error.to_string()))?)
-            }
+            Some(reason) => Some(Id::new(reason).map_err(|error| invalid(error.to_string()))?),
             None => None,
         };
         let subject = match subject {
@@ -366,7 +385,10 @@ impl ServiceTracker {
 
     fn bump(&mut self) -> io::Result<u64> {
         self.next = self.next.checked_add(1).ok_or_else(|| {
-            io::Error::new(ErrorKind::InvalidData, "service sequence space is exhausted")
+            io::Error::new(
+                ErrorKind::InvalidData,
+                "service sequence space is exhausted",
+            )
         })?;
         Ok(self.next)
     }
@@ -390,7 +412,10 @@ fn source(snapshot: &ServiceSnapshot) -> io::Result<Source> {
 }
 
 fn visible(snapshot: &ServiceSnapshot) -> impl Iterator<Item = &Fact> {
-    snapshot.facts.iter().filter(|fact| kind_visible(snapshot, fact.kind))
+    snapshot
+        .facts
+        .iter()
+        .filter(|fact| kind_visible(snapshot, fact.kind))
 }
 
 fn kind_visible(snapshot: &ServiceSnapshot, kind: Kind) -> bool {
@@ -442,10 +467,7 @@ fn evidence_text(fact: &Fact) -> (String, Option<&'static str>) {
     let mut partial = fact.config_error.map(|_| "config-unavailable");
     if let Some(path) = &fact.binary {
         let candidate = format!("{text};path={path}");
-        if path.contains(';')
-            || path.chars().any(char::is_control)
-            || candidate.len() > 256
-        {
+        if path.contains(';') || path.chars().any(char::is_control) || candidate.len() > 256 {
             partial = partial.or(Some("config-exceeds-identifier"));
         } else {
             text = candidate;
@@ -508,7 +530,8 @@ pub(crate) fn unix_now() -> io::Result<i64> {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| invalid("system clock is before the Unix epoch"))?;
-    i64::try_from(elapsed.as_nanos()).map_err(|_| invalid("system clock does not fit in signed nanoseconds"))
+    i64::try_from(elapsed.as_nanos())
+        .map_err(|_| invalid("system clock does not fit in signed nanoseconds"))
 }
 
 fn invalid(detail: impl Into<String>) -> io::Error {
@@ -595,7 +618,11 @@ mod tests {
         assert!(first[0].time.precision_ns.is_none());
         assert!(matches!(
             first[0].record,
-            Record::Observation { process: None, user: None, .. }
+            Record::Observation {
+                process: None,
+                user: None,
+                ..
+            }
         ));
         let second = tracker
             .observe(&snapshot(vec![running], Coverage::Complete))
@@ -813,7 +840,11 @@ mod tests {
             .observe(&snapshot(vec![running], Coverage::ActiveOnly))
             .unwrap();
         assert_eq!(
-            types(&active.observe(&snapshot(Vec::new(), Coverage::ActiveOnly)).unwrap()),
+            types(
+                &active
+                    .observe(&snapshot(Vec::new(), Coverage::ActiveOnly))
+                    .unwrap()
+            ),
             vec!["driver.unloaded"]
         );
     }
@@ -868,7 +899,32 @@ mod tests {
         assert!(matches!(first.evidence, "procfs" | "scm"));
         if first.facts.is_empty() {
             let mut tracker = ServiceTracker::new();
-            assert!(tracker.observe(&first).unwrap().is_empty());
+            let events = tracker.observe(&first).unwrap();
+            if first.permission_denied {
+                assert_eq!(events.len(), 2);
+                assert!(matches!(
+                    events[0].record,
+                    Record::Gap {
+                        reason: GapReason::SourceFailure,
+                        ..
+                    }
+                ));
+                assert!(
+                    matches!(&events[1].record, Record::Observation { event_type, .. }
+                    if event_type.as_str() == "service.permission")
+                );
+            } else if first.source_failure.is_some() {
+                assert_eq!(events.len(), 1);
+                assert!(matches!(
+                    events[0].record,
+                    Record::Gap {
+                        reason: GapReason::SourceFailure,
+                        ..
+                    }
+                ));
+            } else {
+                assert!(events.is_empty());
+            }
         }
     }
 }
