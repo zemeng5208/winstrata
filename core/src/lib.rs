@@ -1,4 +1,5 @@
 mod backup;
+mod bench;
 mod bus;
 mod crypto;
 mod export;
@@ -34,6 +35,7 @@ use storage::{
 };
 
 pub use backup::{BackupKind, BackupReport, RestoreReport};
+pub use bench::{PerfBudget, PerfReport, run_core_perf_suite};
 pub use crypto::sha256_reader;
 pub use export::{ExportFormat, ExportReport, ExportRequest};
 pub use migration::file_identity;
