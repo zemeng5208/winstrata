@@ -94,7 +94,10 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
   - 校验目标三元组 `cargo tree --locked --workspace --target <triple> -e normal` 隔离：Windows（`x86_64-pc-windows-msvc`）零 `libc`/`openssl` 依赖；Linux（`x86_64-unknown-linux-gnu`）零 `windows-sys`/`windows-targets`/`windows-link` 依赖。
   - 审计暂存运行时交付目录：阻断非运行工程文档（`docs/`、`AGENTS.md`、`PLATFORM_ISOLATION.md`）、按魔数与扩展名阻断异构二进制（Windows 产物中含 ELF/`.so`/`libwinstrata_shim`；Linux 产物中含 MZ/`.exe`/`.dll`/`.sys`/`.inf`/`.cat`）、阻断符号链接及超 `250 MiB` 产物（`ACCEPTANCE.md §10`）。
   - 自动对账工作区全部 **25/25 个官方内置插件**与中英文 `AGENTS.md` 全部 **65/65 条治理规范**（`AG-01`..`AG-65`）。
-- **验证证据**：`cargo test --locked -p winstrata-dev --test isolation_gate`（`3/3` 通过，`0.46s`，零警告）。
+- **验证证据**：
+  - `cargo test --locked -p winstrata-dev --test isolation_gate`（`3/3` 通过，`0.46s`，零警告）。
+  - Windows 11 x64 真实 `--release` 构建与交付目录审计（`winstrata-dev check-isolation` + `winstrata-dev audit-deliverable windows`）：`windows_crates=46`（零 `libc`/`openssl`）、`linux_crates=45`（零 `windows-sys`）、`builtin_plugins=25/25`、`governance_rules=65/65`；暂存交付目录共 `33` 个文件（25 个发布 `.exe` 覆盖全部 25 个内置插件 + 桌面 + 运行时 + 服务，以及 8 个 `packages/ui/dist` 资源），**总计 `21,562,359 B`（`20.56 MiB` ≤ `250.00 MiB`）**，零异构二进制、零 `docs/`。
+  - Windows 11 x64 真实 `--release` `perf_budgets` 基准：明文提交 `62 ms` / 查询 P95 `27 ms` / 峰值 RSS `9,976 KiB`（`9.74 MiB`）；AES-256-GCM 加密提交 `65 ms` / 查询 P95 `53 ms` / 峰值 RSS `10,384 KiB`（`10.14 MiB`），未标记落盘 `0 B`、禁用插件活跃数 `0`、刷新写盘增量 `0 B`。
 - **诚实保留待所有者实机与最终合并的未结项**：Windows 10 x64 实机（`OI-001`）、ReFS（`OI-002`）、签名内核驱动与 Secure Boot/HVCI（`OI-007`）、Windows 系统服务安装（`OI-014`）、3×10 分钟参考硬件稳态压测，以及所有者按序审阅并合并草稿 PR 035–050（`#54–#69`）。
 
 <a id="pr-049"></a>

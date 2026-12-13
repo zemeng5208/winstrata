@@ -94,7 +94,10 @@ The owner saved [Protect main](https://github.com/zemeng5208/winstrata/rules/282
   - Verifies target-triple `cargo tree --locked --workspace --target <triple> -e normal` isolation: Windows (`x86_64-pc-windows-msvc`) contains zero `libc`/`openssl` crates; Linux (`x86_64-unknown-linux-gnu`) contains zero `windows-sys`/`windows-targets`/`windows-link` crates.
   - Audits staged runtime deliverables: blocks non-runtime engineering docs (`docs/`, `AGENTS.md`, `PLATFORM_ISOLATION.md`), foreign-platform binaries by magic bytes & extension (ELF/`.so`/`libwinstrata_shim` on Windows; MZ/`.exe`/`.dll`/`.sys`/`.inf`/`.cat` on Linux), symlinks, and packages exceeding `250 MiB` (`ACCEPTANCE.md §10`).
   - Reconciles all **25/25 built-in plugins** in workspace `Cargo.toml` and all **65/65 bilingual governance rules** (`AG-01`..`AG-65`) in `AGENTS.md` and `docs/zh-CN/AGENTS.md`.
-- **Verification**: `cargo test --locked -p winstrata-dev --test isolation_gate` (`3/3` passed, `0.46s`, 0 warnings).
+- **Verification**:
+  - `cargo test --locked -p winstrata-dev --test isolation_gate` (`3/3` passed, `0.46s`, 0 warnings).
+  - Real Windows 11 x64 `--release` build & staged deliverable audit (`winstrata-dev check-isolation` + `winstrata-dev audit-deliverable windows`): `windows_crates=46` (zero `libc`/`openssl`), `linux_crates=45` (zero `windows-sys`), `builtin_plugins=25/25`, `governance_rules=65/65`, staged deliverable `files=33` (25 release `.exe` binaries covering all 25 built-ins + desktop + runtime + service + 8 `packages/ui/dist` assets), **`total_bytes=21,562,359` (`20.56 MiB` ≤ `250.00 MiB`)**, zero foreign binaries, zero `docs/`.
+  - Real Windows 11 x64 `--release` `perf_budgets` benchmark: plaintext commit `62 ms` / search P95 `27 ms` / peak RSS `9,976 KiB` (`9.74 MiB`); AES-256-GCM encrypted commit `65 ms` / search P95 `53 ms` / peak RSS `10,384 KiB` (`10.14 MiB`), `untagged_disk_bytes=0`, `disabled_live_plugins=0`, `refresh_write_delta_bytes=0`.
 - **Honest remaining open items for owner hardware & release acceptance**: Windows 10 x64 client host (`OI-001`), ReFS (`OI-002`), signed kernel drivers & Secure Boot/HVCI (`OI-007`), Windows service registration (`OI-014`), 3×10-minute reference-hardware GUI/background stability runs, and sequential owner review & merge of Draft PRs 035–050 (`#54–#69`).
 
 <a id="pr-049"></a>
