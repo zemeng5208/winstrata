@@ -7,6 +7,7 @@ mod files;
 mod hybrid;
 mod index;
 mod market;
+mod mcp_dev;
 mod migration;
 mod network;
 mod onboarding;
@@ -54,6 +55,7 @@ pub use market::{
     MarketView, PackageDependency, PackageTier, ScriptComponent, ValidationReport,
     validate_market_package,
 };
+pub use mcp_dev::DevBuildReport;
 pub use network::{
     DiskPolicy, FlowFact, InterfaceFact, PacketClass, PacketLedger, PersistFailure, RiskTag,
     flow_event, interface_event,
