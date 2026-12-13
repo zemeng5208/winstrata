@@ -988,6 +988,75 @@ fn command_response(
             let bytes = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "index-search" => {
+            let query_text = command
+                .get("query")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if query_text.len() > 128 || query_text.chars().any(char::is_control) {
+                return denied(stream);
+            }
+            let kind = command
+                .get("kind")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty() && s.len() <= 48 && !s.chars().any(char::is_control))
+                .map(str::to_owned);
+            let limit = command
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(24)
+                .clamp(1, 50) as usize;
+            let body = match guard.core.as_mut() {
+                Some(core) => {
+                    let req = winstrata_core::SearchQuery {
+                        text: query_text.to_owned(),
+                        kinds: kind.into_iter().collect(),
+                        limit,
+                        ..Default::default()
+                    };
+                    match core.search_index(&req) {
+                        Ok(res) => json!({ "ok": true, "result": res }),
+                        Err(err) => json!({
+                            "ok": false,
+                            "code": if err.kind() == ErrorKind::PermissionDenied { "locked" } else { "unavailable" },
+                            "detail": err.to_string()
+                        }),
+                    }
+                }
+                None => json!({ "ok": false, "code": "unavailable", "detail": "workspace not initialized" }),
+            };
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "object-profile" => {
+            let Some(id) = command
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control))
+            else {
+                return denied(stream);
+            };
+            let id = id.to_owned();
+            let body = match guard.core.as_mut() {
+                Some(core) => match core.object_profile(&id) {
+                    Ok(Some(profile)) => {
+                        let graph = core.relation_graph(&id, 2).ok();
+                        json!({ "ok": true, "profile": profile, "graph": graph })
+                    }
+                    Ok(None) => json!({ "ok": false, "code": "missing", "detail": "object not found" }),
+                    Err(err) => json!({
+                        "ok": false,
+                        "code": if err.kind() == ErrorKind::PermissionDenied { "permission_denied" } else { "unavailable" },
+                        "detail": err.to_string()
+                    }),
+                },
+                None => json!({ "ok": false, "code": "unavailable", "detail": "workspace not initialized" }),
+            };
+            drop(guard);
+            let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
             if name == "pulse-query" && command.as_object().is_none_or(|args| args.len() != 1) {
                 return denied(stream);
