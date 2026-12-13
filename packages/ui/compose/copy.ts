@@ -14,6 +14,7 @@ export type Copy = {
   overview: string
   plugins: string
   activityNav: string
+  selfUsage: string
   telemetryNav: string
   networkNav: string
   disksNav: string
@@ -376,6 +377,7 @@ const en: Copy = {
   overview: 'Dashboard',
   plugins: 'Plugins',
   activityNav: 'System & Activity',
+  selfUsage: 'Self-monitoring',
   telemetryNav: 'Pulse, Health & Budget',
   networkNav: 'Network',
   disksNav: 'Disks & SMART',
@@ -738,6 +740,7 @@ const zh: Copy = {
   overview: '仪表盘概览',
   plugins: '插件中心',
   activityNav: '系统与活动',
+  selfUsage: '自身监控',
   telemetryNav: '性能、自检与预算',
   networkNav: '网络监测',
   disksNav: '磁盘与健康 (SMART)',

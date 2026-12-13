@@ -26,6 +26,20 @@ type Children = BTreeMap<u32, Vec<u32>>;
 
 impl StartupFootprint {
     pub fn measure(host: ProcessResources, server: Option<u32>) -> Self {
+        Self::collect(host, server, |_, _, _| {})
+    }
+
+    /// 只读枚举当前宿主及其后代，避免为独立页面另做一次进程枚举。
+    /// 回调中的创建时间只用于区分同一系统上的进程实例。
+    pub fn sample_tree(visit: impl FnMut(u32, u64, ProcessResources)) -> Option<u32> {
+        Self::collect(ProcessResources::current(), None, visit).tree_gaps
+    }
+
+    fn collect(
+        host: ProcessResources,
+        server: Option<u32>,
+        mut visit: impl FnMut(u32, u64, ProcessResources),
+    ) -> Self {
         let root = std::process::id();
         let mut result = Self::default();
         if let Some((_, service)) = server.filter(|p| *p != root).and_then(native::read) {
@@ -35,6 +49,7 @@ impl StartupFootprint {
         let Some((birth, mut children)) = native::children(root) else {
             return result;
         };
+        visit(root, birth, host);
         // 未启动子进程时只需宿主计数，避免构造遍历队列和去重集合。
         let mut seen = BTreeSet::new();
         let mut pending = Vec::new();
@@ -55,6 +70,7 @@ impl StartupFootprint {
                     gaps += 1;
                     continue;
                 };
+                visit(pid, born, usage);
                 measured += 1;
                 pending.push((pid, born));
                 let add = |a: Option<u64>, b: Option<u64>| a?.checked_add(b?);

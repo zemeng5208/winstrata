@@ -15,7 +15,7 @@ import { ScriptPage } from './script-page'
 import { OverviewPage, PluginsPage, ServicePage, SettingsPage, Shell } from './shell'
 import { StoragePage } from './storage-page'
 import { TagPage } from './tag-page'
-import { TelemetryPage } from './telemetry-page'
+import { SelfUsagePage, TelemetryPage } from './telemetry-page'
 
 const rootRoute = createRootRoute({ component: Shell })
 const overviewRoute = createRoute({
@@ -58,6 +58,11 @@ const serviceRoute = createRoute({
   path: '/service',
   component: ServicePage,
 })
+const selfUsageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/self-usage',
+  component: SelfUsagePage,
+})
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
@@ -93,6 +98,7 @@ const routeTree = rootRoute.addChildren([
   disksRoute,
   serviceRoute,
   settingsRoute,
+  selfUsageRoute,
   scriptsRoute,
   filtersRoute,
   tagsRoute,
