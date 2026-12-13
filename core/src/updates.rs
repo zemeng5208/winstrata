@@ -3,7 +3,6 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::{PluginVersion, Version};
@@ -209,13 +208,9 @@ fn default_components() -> Vec<ComponentRecord> {
 }
 
 impl Core {
-    fn updates_path(&mut self) -> io::Result<PathBuf> {
-        let (dir, _) = self.active(1)?;
-        Ok(dir.io_path().join(UPDATES_FILE))
-    }
-
     fn load_updates(&mut self) -> io::Result<UpdateRegistry> {
-        let path = self.updates_path()?;
+        let (dir, _) = self.active(1)?;
+        let path = dir.io_path().join(UPDATES_FILE);
         let mut reg: UpdateRegistry = match fs::read(&path) {
             Ok(raw) => serde_json::from_slice(&raw)
                 .map_err(|e| io::Error::new(ErrorKind::InvalidData, e.to_string()))?,
@@ -229,8 +224,9 @@ impl Core {
     }
 
     fn save_updates(&mut self, reg: &UpdateRegistry) -> io::Result<()> {
-        let path = self.updates_path()?;
-        let tmp = path.with_extension("json.tmp");
+        let (dir, _) = self.active(1)?;
+        let path = dir.io_path().join(UPDATES_FILE);
+        let tmp = dir.io_path().join("updates.json.tmp");
         let bytes = serde_json::to_vec_pretty(reg)
             .map_err(|e| io::Error::other(e.to_string()))?;
         fs::write(&tmp, &bytes)?;
