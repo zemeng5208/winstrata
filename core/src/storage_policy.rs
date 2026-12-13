@@ -262,6 +262,71 @@ pub(crate) fn append_log(user: &Anchor, name: &str, bytes: &[u8]) -> io::Result<
     directory_bytes(&logs)
 }
 
+pub(crate) fn append_compressed_log(user: &Anchor, name: &str, bytes: &[u8]) -> io::Result<u64> {
+    if !name.ends_with(".log.zst") || !log_name(name) || bytes.is_empty() || bytes.len() > 4 * 1024 * 1024 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "compressed saved log name must end with .log.zst and be bounded",
+        ));
+    }
+    let frame = zstd::bulk::compress(bytes, 6)
+        .map_err(|e| io::Error::other(format!("zstd log frame compress: {e}")))?;
+    let logs = user.child(std::ffi::OsStr::new("logs"), true, true)?;
+    let path = logs.io_path().join(name);
+    if let Ok(metadata) = fs::symlink_metadata(&path) {
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "saved log is not a regular file",
+            ));
+        }
+        let mut file = open_existing(&path, true)?;
+        file.seek(SeekFrom::End(0))?;
+        file.write_all(&frame)?;
+        file.sync_all()?;
+    } else {
+        let mut file = create_private(&path)?;
+        file.write_all(&frame)?;
+        file.sync_all()?;
+    }
+    directory_bytes(&logs)
+}
+
+pub(crate) fn read_log(user: &Anchor, name: &str) -> io::Result<Vec<u8>> {
+    if !log_name(name) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "saved log name is not valid",
+        ));
+    }
+    let logs = user.child(std::ffi::OsStr::new("logs"), false, true)?;
+    let path = logs.io_path().join(name);
+    let metadata = fs::symlink_metadata(&path)?;
+    if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "saved log is not a regular file",
+        ));
+    }
+    let raw = fs::read(&path)?;
+    if raw.len() >= 4 && raw[..4] == [0x28, 0xB5, 0x2F, 0xFD] {
+        // 标准 RFC 8878 Zstd 魔数（支持多帧连续拼接流），严格限制最大解压体积以防压缩炸弹。
+        let mut decoder = zstd::stream::read::Decoder::new(raw.as_slice())?;
+        let mut out = Vec::new();
+        let mut limited = io::Read::take(&mut decoder, (32 * 1024 * 1024) + 1);
+        io::Read::read_to_end(&mut limited, &mut out)?;
+        if out.len() > 32 * 1024 * 1024 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "decompressed log exceeds 32 MiB safety limit",
+            ));
+        }
+        Ok(out)
+    } else {
+        Ok(raw)
+    }
+}
+
 pub(crate) fn propose(user: &Anchor, store: &Hybrid, request: &str) -> io::Result<String> {
     if request.len() > 4096 || request.chars().any(char::is_control) {
         return Err(io::Error::new(
@@ -489,7 +554,7 @@ pub(crate) fn log_records(user: &Anchor) -> io::Result<Vec<(String, u64, i64)>> 
 fn log_name(name: &str) -> bool {
     let bytes = name.as_bytes();
     (5..=48).contains(&bytes.len())
-        && name.ends_with(".log")
+        && (name.ends_with(".log") || name.ends_with(".log.zst"))
         && !name.contains("..")
         && bytes[0].is_ascii_lowercase()
         && bytes.iter().all(|byte| {
@@ -592,7 +657,7 @@ fn resolve(pieces: &[Piece], logs: &[(String, u64, i64)], request: &Value) -> io
     let mut excluded = Vec::new();
     if matches!(op, "selection" | "script") {
         for id in &ids {
-            if !id.ends_with(".log") {
+            if !id.ends_with(".log") && !id.ends_with(".log.zst") {
                 continue;
             }
             if !log_name(id) {

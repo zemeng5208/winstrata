@@ -44,9 +44,9 @@ pub use file_registry::{
     Channel, ChannelView, CollectError, FILE_PROVIDER, FileRegistry, REGISTRY_PROVIDER,
 };
 pub use hybrid::{
-    Batch, CapacityReport, CaptureWrite, Confidence, DataClass, Hybrid, ObjectRecord, Point,
-    RecordRef, Recovery, Relation, RiskTag as HybridRiskTag, Snapshot, SnapshotEntry,
-    StoredCapture,
+    Batch, CapacityReport, CaptureWrite, CompressionStats, Confidence, DataClass, Hybrid,
+    ObjectRecord, Point, RecordRef, Recovery, Relation, RiskTag as HybridRiskTag, Snapshot,
+    SnapshotEntry, StoredCapture, compress_batch_block, compression_stats, decompress_batch_block,
 };
 pub use index::{
     GraphNode, ObjectProfile, ProfileEvent, Provenance, RelationEdge, RelationGraph, SearchHit,
@@ -512,6 +512,30 @@ impl Core {
         }
         let (dir, _) = self.active(0)?;
         storage_policy::append_log(&dir, name, bytes)
+    }
+
+    /// 以 RFC 8878 Zstd 帧自动压缩追加日志文件（`.log.zst`），支持多帧无缝流式追加与解压读取。
+    pub fn append_compressed_log(&mut self, name: &str, bytes: &[u8]) -> io::Result<u64> {
+        if matches!(self.state, StorageState::NeedsDirectory { .. }) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "select a storage directory",
+            ));
+        }
+        let (dir, _) = self.active(0)?;
+        storage_policy::append_compressed_log(&dir, name, bytes)
+    }
+
+    /// 透明读取已保存的日志文件（自动识别并解压 RFC 8878 `.log.zst` 多帧流，同时兼容明文 `.log`）。
+    pub fn read_saved_log(&mut self, name: &str) -> io::Result<Vec<u8>> {
+        if matches!(self.state, StorageState::NeedsDirectory { .. }) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "select a storage directory",
+            ));
+        }
+        let (dir, _) = self.active(0)?;
+        storage_policy::read_log(&dir, name)
     }
 
     pub fn propose_storage(&mut self, request: &str) -> io::Result<String> {

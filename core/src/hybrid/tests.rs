@@ -650,6 +650,41 @@ fn unwritable_journal_suspends_live_mode_and_keeps_the_prior_commit() {
 }
 
 fn token_hits(bytes: &[u8], token: &str) -> usize {
+    if bytes.starts_with(super::format::SEGMENT_MAGIC) && bytes.len() >= super::format::HEADER_LEN {
+        let mut cursor = super::format::HEADER_LEN;
+        let mut hits = 0usize;
+        while cursor + super::format::HEADER_LEN <= bytes.len() {
+            if &bytes[cursor..cursor + 4] != super::format::FRAME_MAGIC {
+                break;
+            }
+            let len = u32::from_le_bytes(
+                bytes[cursor + 4..cursor + 8].try_into().expect("4 bytes"),
+            ) as usize;
+            let payload_start = cursor + super::format::HEADER_LEN;
+            let Some(payload_end) = payload_start.checked_add(len) else {
+                break;
+            };
+            if payload_end > bytes.len() {
+                break;
+            }
+            let raw = &bytes[payload_start..payload_end];
+            if let Ok(decoded) =
+                super::compress::decompress_record(raw.to_vec(), super::format::MAX_RECORD)
+            {
+                hits += decoded
+                    .windows(token.len())
+                    .filter(|window| *window == token.as_bytes())
+                    .count();
+            } else {
+                hits += raw
+                    .windows(token.len())
+                    .filter(|window| *window == token.as_bytes())
+                    .count();
+            }
+            cursor = payload_end;
+        }
+        return hits;
+    }
     bytes
         .windows(token.len())
         .filter(|window| *window == token.as_bytes())
@@ -673,7 +708,14 @@ fn directory_contains(dir: &std::path::Path, token: &str) -> bool {
 fn confirmed_segment_drop_updates_the_index_after_reopen() {
     let temp = Temp::new();
     let mut store = Hybrid::create(&temp.user(), 256).unwrap();
-    let token = "k".repeat(180);
+    let mut state: u64 = 0x517C_C1B7_2722_0A95;
+    let mut token = String::with_capacity(320);
+    for _ in 0..20 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        token.push_str(&format!("{state:016x}"));
+    }
     let mut batch = Batch::new();
     batch.put_object(object("kept-app", &token)).unwrap();
     batch
