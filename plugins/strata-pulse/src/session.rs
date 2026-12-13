@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use winstrata_core::{Batch, Core, Point};
 use winstrata_protocols::Id;
@@ -21,6 +21,9 @@ use crate::platform::Sampler;
 use crate::sample::{Sample, Status, sample_document, update_peaks};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
+// 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
+const BATCH_SAMPLES: usize = 8;
+const MAX_WAIT: Duration = Duration::from_secs(2);
 const MAX_HISTORY_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
@@ -139,14 +142,28 @@ impl Drop for Session {
 fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
     let mut sampler = Sampler::new();
     let mut peaks = load_peaks(&state);
-    while !shared.stop.load(Ordering::Acquire) {
-        if shared.paused.load(Ordering::Acquire) {
+    let mut pending = Pending::default();
+    let mut had_error = state.join("sample-error.txt").exists();
+    loop {
+        let stop = shared.stop.load(Ordering::Acquire);
+        let paused = shared.paused.load(Ordering::Acquire);
+        if (stop || paused || pending.due(Instant::now()))
+            && let Err(error) = pending.flush(&state, &mut peaks)
+        {
+            let _ = write_error(&state, &error);
+            return;
+        }
+        if stop {
+            return;
+        }
+        if paused {
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
         let sample = sampler.sample();
         if sample.unix_ns < 0 {
             let _ = write_error(&state, &io::Error::other("clock is not available"));
+            had_error = true;
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
@@ -160,19 +177,20 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
             .iter()
             .filter(|reading| reading.status == Status::Unsupported)
             .count();
-        update_peaks(&mut peaks, &sample.readings);
-        let store = store_metrics(&state, &sample);
-        let ordinal = shared.samples.load(Ordering::Acquire) + 1;
-        let document = sample_document(&sample, &peaks, store, ordinal);
-        if let Err(error) = write_sample(&state, &document, &peaks, ordinal) {
-            let _ = write_error(&state, &error);
-            break;
-        }
         if let Ok(mut readings) = shared.readings.lock() {
-            *readings = sample.readings;
+            readings.clone_from(&sample.readings);
         }
-        let _ = fs::remove_file(state.join("sample-error.txt"));
-        shared.samples.fetch_add(1, Ordering::Release);
+        let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
+        pending.push(ordinal, sample);
+        if pending.due(Instant::now())
+            && let Err(error) = pending.flush(&state, &mut peaks)
+        {
+            let _ = write_error(&state, &error);
+            return;
+        }
+        if had_error {
+            had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
+        }
         shared.measured.store(
             u64::try_from(measured).unwrap_or(u64::MAX),
             Ordering::Release,
@@ -195,30 +213,90 @@ fn interruptible_wait(shared: &Shared, duration: Duration) {
     }
 }
 
-fn store_metrics(state: &Path, sample: &Sample) -> &'static str {
-    let mut batch = Batch::new();
-    let mut any = false;
-    for reading in &sample.readings {
-        if reading.status != Status::Measured {
-            continue;
-        }
-        let Some(value) = reading.value else {
-            continue;
-        };
-        let Ok(series) = Id::new(format!("pulse.{}", reading.id)) else {
-            return "failed";
-        };
-        let point = Point {
-            unix_ns: sample.unix_ns,
-            value,
-        };
-        if batch.append_metrics(series, vec![point]).is_err() {
-            return "failed";
-        }
-        any = true;
+#[derive(Default)]
+struct Pending {
+    first: Option<Instant>,
+    samples: Vec<(u64, Sample)>,
+}
+
+impl Pending {
+    fn push(&mut self, ordinal: u64, sample: Sample) {
+        self.first.get_or_insert_with(Instant::now);
+        self.samples.push((ordinal, sample));
     }
-    if !any {
+
+    fn due(&self, now: Instant) -> bool {
+        self.samples.len() >= BATCH_SAMPLES
+            || self
+                .first
+                .is_some_and(|t| now.duration_since(t) >= MAX_WAIT)
+    }
+
+    fn flush(&mut self, state: &Path, peaks: &mut BTreeMap<String, i64>) -> io::Result<()> {
+        let Some((ordinal, _)) = self.samples.last() else {
+            return Ok(());
+        };
+        let store = store_metrics(state, &self.samples);
+        let mut history = String::new();
+        let mut latest = 0;
+        for (index, sample) in &self.samples {
+            // 逐帧更新峰值，早期历史不能带有后续帧的峰值。
+            update_peaks(peaks, &sample.readings);
+            let status = if sample
+                .readings
+                .iter()
+                .any(|r| r.status == Status::Measured && r.value.is_some())
+            {
+                store
+            } else {
+                "private_only"
+            };
+            latest = history.len();
+            history.push_str(&sample_document(sample, peaks, status, *index));
+            history.push('\n');
+        }
+        append_history(&state.join("history.jsonl"), history.as_bytes())?;
+        write_atomic(
+            state,
+            "latest.json",
+            &history.as_bytes()[latest..history.len() - 1],
+        )?;
+        let peaks_text = serde_json::to_vec(peaks)
+            .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
+        write_atomic(state, "peaks.json", &peaks_text)?;
+        write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
+        self.samples.clear();
+        self.first = None;
+        Ok(())
+    }
+}
+
+fn store_metrics(state: &Path, samples: &[(u64, Sample)]) -> &'static str {
+    let mut series = BTreeMap::<&str, Vec<Point>>::new();
+    for (_, sample) in samples {
+        for reading in &sample.readings {
+            if reading.status == Status::Measured
+                && let Some(value) = reading.value
+            {
+                series.entry(reading.id).or_default().push(Point {
+                    unix_ns: sample.unix_ns,
+                    value,
+                });
+            }
+        }
+    }
+    if series.is_empty() {
         return "private_only";
+    }
+    let mut batch = Batch::new();
+    for (name, mut points) in series {
+        let Ok(id) = Id::new(format!("pulse.{name}")) else {
+            return "failed";
+        };
+        points.sort_by_key(|point| point.unix_ns);
+        if batch.append_metrics(id, points).is_err() {
+            return "failed";
+        }
     }
     match Core::commit_plugin_metrics(state, batch) {
         Ok(_) => "committed",
@@ -232,21 +310,6 @@ fn store_metrics(state: &Path, sample: &Sample) -> &'static str {
     }
 }
 
-fn write_sample(
-    state: &Path,
-    document: &str,
-    peaks: &BTreeMap<String, i64>,
-    ordinal: u64,
-) -> io::Result<()> {
-    append_line(&state.join("history.jsonl"), document)?;
-    write_atomic(state, "latest.json", document.as_bytes())?;
-    let peaks_text = serde_json::to_string(peaks)
-        .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
-    write_atomic(state, "peaks.json", peaks_text.as_bytes())?;
-    write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
-    Ok(())
-}
-
 fn load_peaks(state: &Path) -> BTreeMap<String, i64> {
     let Ok(text) = fs::read_to_string(state.join("peaks.json")) else {
         return BTreeMap::new();
@@ -254,11 +317,10 @@ fn load_peaks(state: &Path) -> BTreeMap<String, i64> {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
-fn append_line(path: &Path, line: &str) -> io::Result<()> {
+fn append_history(path: &Path, bytes: &[u8]) -> io::Result<()> {
     rotate_if_full(path)?;
     let mut file = open_private(path, true)?;
-    file.write_all(line.as_bytes())?;
-    file.write_all(b"\n")?;
+    file.write_all(bytes)?;
     file.flush()?;
     Ok(())
 }
@@ -300,7 +362,6 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
         file.flush()?;
     }
     let destination = dir.join(name);
-    let _ = fs::remove_file(&destination);
     fs::rename(&temporary, &destination)?;
     Ok(())
 }
@@ -324,6 +385,82 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
+        use crate::sample::{Processes, Reading};
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("ws-pulse-batch-{}-{nonce}", std::process::id()));
+        let locator = root.join("locator");
+        let data = root.join("data");
+        fs::create_dir_all(&locator).unwrap();
+        fs::create_dir(&data).unwrap();
+        let mut core = Core::open_at(&locator, None).unwrap();
+        core.select_directory(&data).unwrap();
+        let state = data
+            .join(core.current_user())
+            .join("plugins/state/strata.pulse");
+        fs::create_dir_all(&state).unwrap();
+        let original = core.open_hybrid().unwrap().commits();
+        let mut pending = Pending::default();
+        let mut peaks = BTreeMap::new();
+        let mut first = None;
+        for (index, (time, value)) in [(100, 2), (90, 3), (100, 1)].into_iter().enumerate() {
+            pending.push(
+                index as u64 + 1,
+                Sample {
+                    unix_ns: time,
+                    readings: vec![
+                        Reading::measured("x", value, "units", "test"),
+                        Reading::baseline("missing", "units", "test"),
+                    ],
+                    processes: Processes::failed(),
+                },
+            );
+            first.get_or_insert(pending.first.unwrap());
+            assert_eq!(pending.first, first);
+        }
+        assert!(!pending.due(first.unwrap() + MAX_WAIT - Duration::from_millis(1)));
+        assert!(pending.due(first.unwrap() + MAX_WAIT));
+        pending.flush(&state, &mut peaks).unwrap();
+        pending.flush(&state, &mut peaks).unwrap();
+        assert!(pending.first.is_none());
+        let store = core.open_hybrid().unwrap();
+        assert_eq!(store.commits(), original + 1);
+        let points = store
+            .metrics(&Id::new("pulse.x").unwrap(), 0, i64::MAX)
+            .unwrap();
+        assert_eq!(
+            points
+                .iter()
+                .map(|p| (p.unix_ns, p.value))
+                .collect::<Vec<_>>(),
+            [(90, 3), (100, 1), (100, 2)]
+        );
+        assert!(
+            store
+                .metrics(&Id::new("pulse.missing").unwrap(), 0, i64::MAX)
+                .unwrap()
+                .is_empty()
+        );
+        let rows = fs::read_to_string(state.join("history.jsonl")).unwrap();
+        let values: Vec<_> = rows
+            .lines()
+            .map(|s| {
+                serde_json::from_str::<serde_json::Value>(s).unwrap()["peaks"]["pulse.x"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(values, [2, 3, 3]);
+        drop(store);
+        drop(core);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn metrics_commit_rejects_a_directory_outside_plugin_state() {
