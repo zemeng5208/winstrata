@@ -85,7 +85,9 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 
 ## U01–U11 · Incremental upgrade work
 
-Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately and remains unimplemented. The linked table supplies its requirement groups, prerequisites, acceptance criteria, rollback and E2E scenarios. The source is [plan 067](STATUS.md#pr-067). Implementation PRs remain unassigned until scheduled. The repository owner holds the handover. After scheduling, the assigned developer must record actual Windows 10/11 x64 results for each affected workflow, including failure and rollback, and compare the 25-plugin measurements where applicable. Close individually only after evidence, regression checks and owner acceptance. Existing OI and E2E records remain independent.
+Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 has partial coverage. U02–U11 remain open. The linked table supplies its requirement groups, prerequisites, acceptance criteria, rollback and E2E scenarios. The source is [plan 067](STATUS.md#pr-067). Implementation PRs remain unassigned until scheduled. The repository owner holds the handover. After scheduling, the assigned developer must record actual Windows 10/11 x64 results for each affected workflow, including failure and rollback, and compare the 25-plugin measurements where applicable. Close individually only after evidence, regression checks and owner acceptance. Existing OI and E2E records remain independent.
+
+**U01 · [068](STATUS.md#pr-068) onward.** The desktop tree and three 60-second all-running Windows Server workloads cover an initial slice. The developer of the next U01 increment must verify Windows 10/11 WebView2, exercise every applicable workload, include separate services and controls, and measure file attribution, daily and monthly coverage, errors and exit costs before closing U01. See [test matrix](../roadmap/UPGRADE.md#delivery).
 
 <a id="oi-001"></a>
 

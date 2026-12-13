@@ -79,6 +79,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-035 | Fixed on Win11 and the Server 2022 candidate | [Core](modules/core.md#err-035) |
 | ERR-036 | Verified on Win11 and Server 2022 | [Core](modules/core.md#err-036) |
 | ERR-101 | Corrected and retested locally | [This file](#err-101) |
+| ERR-102 | WebView2 test locator corrected and retested | [This file](#err-102) |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -234,3 +235,9 @@ On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zeme
 ## ERR-101
 
 2026-12-13 19:54 UTC, Linux workspace, [plan 066](../roadmap/PLAN.md#pr-066). Running `node --test .github/scripts/merge-policy.test.mjs` after initially appending 066 passed 8/9. The roadmap had 67 entries while the test still expected 66 ending at 065. Only the uncommitted roadmap check was affected. Registered 066 and the follow-up documentation plan 067 in both roadmaps and the exact expected list, retaining all assertions and the production policy. Local retest passed 9/9 with 68 plans.
+
+<a id="err-102"></a>
+
+## ERR-102
+
+2026-12-13 20:29 UTC, [068](STATUS.md#pr-068), Windows Server 2022, WebView2. The [first UI check](https://github.com/zemeng5208/winstrata/actions/runs/49159817381) assumed the desktop would be first in a ranked table. This produced a false failure after opening Settings → Self-monitoring. The isolated test branch now selects the host by name. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/49159989730) found it in row 6 of 7 and passed including reopen. No product code or gate change.
