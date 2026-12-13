@@ -311,6 +311,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "winstrata-strata-rescue"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "windows-sys",
+ "winstrata-core",
+ "winstrata-protocols",
+]
+
+[[package]]
 name = "winstrata-strata-rules"
 version = "0.1.0"
 dependencies = [

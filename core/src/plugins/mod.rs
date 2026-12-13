@@ -21,6 +21,7 @@ mod filter;
 mod health;
 mod language;
 mod mcp;
+mod rescue;
 mod net;
 mod process;
 mod registry;
@@ -439,6 +440,8 @@ pub struct PluginHost {
     timeline_sequence: u64,
     mcp_caller: Option<String>,
     mcp_sequence: u64,
+    rescue_caller: Option<String>,
+    rescue_sequence: u64,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -520,6 +523,8 @@ impl PluginHost {
             timeline_sequence: 0,
             mcp_caller: None,
             mcp_sequence: 0,
+            rescue_caller: None,
+            rescue_sequence: 0,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -612,6 +617,12 @@ impl PluginHost {
             mcp::PROGRAM,
             "invalid mcp manifest",
         )?;
+        host.seed_builtin(
+            rescue::PLUGIN,
+            rescue::MANIFEST,
+            rescue::PROGRAM,
+            "invalid rescue manifest",
+        )?;
         Ok(host)
     }
 
@@ -628,6 +639,7 @@ impl PluginHost {
             self.forget_rules()?;
             self.forget_timeline()?;
             self.forget_mcp()?;
+            self.forget_rescue()?;
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
@@ -937,6 +949,7 @@ impl PluginHost {
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
         self.detach_mcp_caller(id);
+        self.detach_rescue_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -1020,6 +1033,7 @@ impl PluginHost {
                     self.detach_rules_caller(id);
                     self.detach_timeline_caller(id);
                     self.detach_mcp_caller(id);
+                    self.detach_rescue_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -1072,6 +1086,7 @@ impl PluginHost {
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
         self.detach_mcp_caller(id);
+        self.detach_rescue_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1229,6 +1244,13 @@ impl PluginHost {
         {
             self.forget_mcp()?;
         }
+        if matches!(
+            permission,
+            Permission::HistoryRead | Permission::PluginCall | Permission::StoragePrivate
+        ) && (id == rescue::PLUGIN || self.owns_rescue_caller(id))
+        {
+            self.forget_rescue()?;
+        }
         self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
@@ -1343,6 +1365,9 @@ impl PluginHost {
         }
         if provider == mcp::PLUGIN {
             return self.mcp_call(id, capability, payload);
+        }
+        if provider == rescue::PLUGIN {
+            return self.rescue_call(id, capability, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1718,6 +1743,7 @@ impl PluginHost {
         self.detach_rules_caller(id);
         self.detach_timeline_caller(id);
         self.detach_mcp_caller(id);
+        self.detach_rescue_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1884,6 +1910,10 @@ impl PluginHost {
             } else if manifest.id.as_str() == mcp::PLUGIN {
                 collector_beside(&self.runtime, mcp::PROGRAM).ok_or_else(|| {
                     PluginError::new("runtime_missing", "mcp program is absent")
+                })?
+            } else if manifest.id.as_str() == rescue::PLUGIN {
+                collector_beside(&self.runtime, rescue::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "rescue program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
@@ -3522,6 +3552,9 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("authorization_required") => "authorization_required",
         Some("read_only_violation") => "read_only_violation",
         Some("remote_rejected") => "remote_rejected",
+        Some("action_denied") => "action_denied",
+        Some("session_inactive") => "session_inactive",
+        Some("protected_target") => "protected_target",
         _ => "rejected",
     }
 }
