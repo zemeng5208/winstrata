@@ -58,6 +58,8 @@ Proceed within approvals. Reproduce assumptions and interfaces. Maintain issue, 
 
 ### Before requesting review
 
+For each affected feature, check [AG-64](../../AGENTS.md#ui-completion) and provide [navigation, shared source and runtime evidence](../roadmap/ACCEPTANCE.md#ui-completion).
+
 Check approved scope and completeness, real build and Windows/GUI where applicable, integrated regression, performance and security. Record unrun checks in the open-item register with the [AG-62](../../AGENTS.md#ag-62) fields. Put confirmed defects in the error register. Do not record a defect as a limitation. When official GUI or official plugin presentation changes, update the [GUI source register](../records/GUI_SOURCES.md) under [AG-64](../../AGENTS.md#ag-64) for files in that change. When platform code, `cfg` gates, target dependencies, or build/packaging isolation change, update [PLATFORM_ISOLATION.md](PLATFORM_ISOLATION.md) under [AG-65](../../AGENTS.md#ag-65) and verify no non-runtime docs or foreign-platform artifacts enter runtime packages. Inspect architecture, dependencies, reuse, settings, docs and tree, and remove obsolete temporary artifacts. Verify actual latest-base merge, semantic conflicts, avoidance of reintroduced behaviors, and corrected defects. Update tracking, evidence and linked documents. Request order and let the owner merge.
 
 ### After merge or session close

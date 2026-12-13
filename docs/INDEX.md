@@ -47,6 +47,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Tag plugin](architecture/TAG.md)
 - [Storage plugin](architecture/STORAGE.md)
 - [Network and data](architecture/DATA.md)
+- [Official feature completion](../AGENTS.md#ui-completion) · [Per-feature GUI checks](roadmap/ACCEPTANCE.md#ui-completion)
 - [Frontend and themes](architecture/FRONTEND.md)
 - [Development](standards/DEVELOPMENT.md)
 - [Architecture](standards/ARCHITECTURE.md)

@@ -44,6 +44,15 @@ Unmeasured engineering estimates are 80–160 MB and 0.3–1.5% CPU for backgrou
 
 Use real Windows, software and scoped data. Prioritize integrated user flows, cross-plugin behavior, longevity and performance. Use targeted unit and contract tests for critical algorithms and faults. Consolidate test assets. Mark missing verification accurately. Avoid publishing sensitive inputs, large captures or raw personal logs. High-risk actions use an authorized isolated Windows environment.
 
+<a id="ui-completion"></a>
+
+**[AG-64](../../AGENTS.md#ui-completion) applies across scenarios.** For each feature, record its requirement ID, build, Windows/WebView2 environment, visible entry path, shared component source and observed result. Verify from a normal launch with a fresh profile and after reopening an existing one.
+
+1. Navigate through the shipped controls. Exercise the task with real scoped data, verify the effect independently of the success message, then leave and reopen it. Check saved settings where applicable.
+2. Exercise a relevant unavailable or failure condition, follow the displayed recovery instructions and retry. Confirm the path remains usable in both languages, all three themes and at supported window sizes.
+3. Compare the affected view with the named reference screen at the same scale and theme. Record a visual check at default size, on both sides of relevant breakpoints and with the sidebar expanded and collapsed where supported. Use long labels and populated data. Reject misaligned controls, overcrowding, obscured text or actions, and unintended page-wide horizontal scrolling.
+4. Fail missing or dead entries, blank pages, placeholders, controls without an effect and style forks. A successful build, API test, direct route or screenshot alone cannot establish completion.
+
 | ID | Action and expected evidence |
 |---|---|
 | <a id="e2e-01"></a>E2E-01 | Start with approved dependencies. Select language, D or a manual location, plugins, scope, encryption and boot behavior. Confirm no automatic C drive fallback, and build the chosen baseline. |
