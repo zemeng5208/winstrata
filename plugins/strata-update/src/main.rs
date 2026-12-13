@@ -1,0 +1,229 @@
+//! `strata.update`（计划 036）原生只读系统更新观测插件入口。
+
+mod engine;
+mod model;
+mod platform;
+
+use std::fs;
+use std::io::{self, BufReader, Write};
+use std::path::PathBuf;
+
+use engine::UpdateEngine;
+use serde::Deserialize;
+use winstrata_protocols::{Manifest, PluginFrame, Startup, read_plugin_frame, write_plugin_frame};
+
+const MANIFEST: &str = include_str!("../manifest.json");
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum ObserveReq {
+    Scan {
+        caller: String,
+        #[serde(default = "default_true")]
+        include_os: bool,
+        #[serde(default)]
+        cache_dirs: Vec<PathBuf>,
+    },
+    Forget,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum ItemsReq {
+    List {
+        caller: String,
+        sample: String,
+        #[serde(default)]
+        kind: String,
+        #[serde(default)]
+        offset: usize,
+    },
+    Changes {
+        caller: String,
+        sample: String,
+        #[serde(default)]
+        offset: usize,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum CacheReq {
+    Summary,
+}
+
+struct Runtime {
+    paused: bool,
+    engine: UpdateEngine,
+    state_dir: PathBuf,
+}
+
+impl Runtime {
+    fn new(state_dir: PathBuf) -> Self {
+        Self {
+            paused: false,
+            engine: UpdateEngine::open(state_dir.clone()),
+            state_dir,
+        }
+    }
+
+    fn dispatch(&mut self, cap: &str, payload: &str) -> Result<String, &'static str> {
+        if cap == "update.observe" {
+            let req: ObserveReq = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
+            if matches!(req, ObserveReq::Forget) {
+                self.engine.forget_cache();
+                return Ok("cleared".to_owned());
+            }
+            if self.paused {
+                return Err("paused");
+            }
+            return match req {
+                ObserveReq::Scan {
+                    caller,
+                    include_os,
+                    cache_dirs,
+                } => self.engine.scan(&caller, include_os, &cache_dirs),
+                ObserveReq::Forget => Ok("cleared".to_owned()),
+            };
+        }
+        if self.paused {
+            return Err("paused");
+        }
+        match cap {
+            "update.items" => {
+                let req: ItemsReq = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
+                match req {
+                    ItemsReq::List {
+                        caller,
+                        sample,
+                        kind,
+                        offset,
+                    } => self.engine.list_items(&caller, &sample, &kind, offset),
+                    ItemsReq::Changes {
+                        caller,
+                        sample,
+                        offset,
+                    } => self.engine.list_changes(&caller, &sample, offset),
+                }
+            }
+            "update.cache" => {
+                let req: CacheReq = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
+                match req {
+                    CacheReq::Summary => self.engine.cache_summary(),
+                }
+            }
+            _ => Err("rejected"),
+        }
+    }
+
+    fn read_state(&self, name: &str) -> Result<String, &'static str> {
+        if name.is_empty()
+            || name.len() > 48
+            || name.contains("..")
+            || name.contains('/')
+            || name.contains('\\')
+        {
+            return Err("invalid_input");
+        }
+        let target = self.state_dir.join(name);
+        let meta = fs::symlink_metadata(&target).map_err(|_| "missing")?;
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            return Err("permission_denied");
+        }
+        let raw = fs::read_to_string(&target).map_err(|_| "unavailable")?;
+        Ok(model::sanitize(&raw, raw.len().min(1024)))
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let mut manifest_path = None;
+    let mut state = None;
+    while let Some(arg) = args.next() {
+        let value = args
+            .next()
+            .map(PathBuf::from)
+            .ok_or_else(|| io::Error::other("missing argument"))?;
+        if arg == "--manifest" {
+            manifest_path = Some(value);
+        } else if arg == "--state" {
+            state = Some(value);
+        } else {
+            return Err(io::Error::other("unknown argument"));
+        }
+    }
+    let path = manifest_path
+        .filter(|p| p.is_absolute() && p.file_name().is_some_and(|n| n == "manifest.json"))
+        .ok_or_else(|| io::Error::other("invalid manifest path"))?;
+    let state_dir = state
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .ok_or_else(|| io::Error::other("invalid state directory"))?;
+    if fs::read_to_string(&path)? != MANIFEST {
+        return Err(io::Error::other("invalid plugin package"));
+    }
+    match fs::read_to_string(path.with_file_name("startup.json")) {
+        Ok(text) if !Startup::from_json(&text).is_ok_and(|s| s.ready) => {
+            return Err(io::Error::other("startup declined"));
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let manifest = Manifest::from_json(MANIFEST).map_err(io::Error::other)?;
+    let mut input = BufReader::new(io::stdin().lock());
+    let mut output = io::stdout().lock();
+    let mut rt = Runtime::new(state_dir);
+
+    loop {
+        let request =
+            PluginFrame::from_json(&read_plugin_frame(&mut input)?).map_err(io::Error::other)?;
+        let mut exit = None;
+        let result = match request.op.as_str() {
+            "ping" => Ok(if rt.paused { "paused" } else { "running" }.to_owned()),
+            "pause" => {
+                rt.paused = true;
+                rt.engine.forget_cache();
+                Ok("paused".into())
+            }
+            "resume" => {
+                rt.paused = false;
+                Ok("running".into())
+            }
+            "stop" | "disable" | "fault" => {
+                exit = Some(if request.op == "fault" { 7 } else { 0 });
+                Ok("stopped".into())
+            }
+            "read_state" => rt.read_state(request.name.as_deref().unwrap_or("")),
+            "invoke" => {
+                let cap = request.capability.as_deref().unwrap_or("");
+                let payload = request.payload.as_deref().unwrap_or("");
+                rt.dispatch(cap, payload)
+            }
+            _ => Err("rejected"),
+        };
+
+        let mut reply = PluginFrame::request("result");
+        reply.pid = Some(std::process::id());
+        reply.plugin_version = Some(manifest.plugin_version);
+        reply.phase = Some(if rt.paused { "paused" } else { "running" }.into());
+        reply.ok = Some(result.is_ok());
+        let (code, detail) = match result {
+            Ok(text) => ("ok", text),
+            Err(code) => (code, code.to_owned()),
+        };
+        reply.code = Some(code.into());
+        reply.detail = Some(detail);
+        write_plugin_frame(&mut output, &reply.to_json().map_err(io::Error::other)?)?;
+        output.flush()?;
+
+        if let Some(code) = exit {
+            if code != 0 {
+                std::process::exit(code);
+            }
+            return Ok(());
+        }
+    }
+}

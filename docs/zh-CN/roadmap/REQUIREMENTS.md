@@ -60,7 +60,7 @@
 | REQ-16.01 | 统一 Python、TS、JS 脚本工作台、调试、触发和历史 | [EXTENSIONS](../architecture/EXTENSIONS.md#section-5) | [027](PLAN.md#pr-027), [061](PLAN.md#pr-061) | [07](ACCEPTANCE.md#e2e-07), [12](ACCEPTANCE.md#e2e-12) | 061 正式[工作台](../architecture/SCRIPT.md) 实测三语言版本编辑、执行、断点、单步和手动触发。实时宿主释放后旧会话 ID 失效。历史与 E2E-07 联动仍待验。见 [OI-044](../records/OPEN_ITEMS.md#oi-044)。 |
 | REQ-16.02 | 只读运行可视化规则、阈值与通知 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [039](PLAN.md#pr-039) | [07](ACCEPTANCE.md#e2e-07) | 规划中 |
 | REQ-16.03 | 执行脚本权限及依赖检查且不内置预设 | [EXTENSIONS](../architecture/EXTENSIONS.md#section-5) | [015](PLAN.md#pr-015), [027](PLAN.md#pr-027), [061](PLAN.md#pr-061) | [07](ACCEPTANCE.md#e2e-07), [12](ACCEPTANCE.md#e2e-12) | 语言包声明权限和项目模块。SDK 目录没有用户脚本预设。计划 027 在 Linux 上运行编辑器、三种语言、调试、触发器、日志、禁用、权限和空预设检查。E2E-07 和 E2E-12 未完成。手动快照仍属于计划 038。计划 028 在 Linux 上运行批量脚本过滤和回退。E2E-07 未完成。Windows 脚本页是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。这些子进程的 Windows AppContainer 是 [OI-045](../records/OPEN_ITEMS.md#oi-045)。 [061 验证](../records/STATUS.md#pr-061) Windows 11 工作台验证越界读取拒绝、私有写权限撤回和空预设。见 [ERR-095](../records/ERRORS.md#err-095)。 |
-| REQ-17.01 | 只读展示系统更新、KB、驱动、功能、重启及错误 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [036](PLAN.md#pr-036) | [14](ACCEPTANCE.md#e2e-14) | 规划中 |
+| REQ-17.01 | 只读展示系统更新、KB、驱动、功能、重启及错误 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [036](PLAN.md#pr-036) | [14](ACCEPTANCE.md#e2e-14) | [StrataUpdate](../architecture/UPDATE.md) 已实现只读 CBS 补丁、可选功能、设备类驱动、Windows Update 错误、待重启标记及更新缓存占用观测与事件投影（Windows 11 宿主测试 `3/3` 通过）。Windows 10 与完整 E2E-14 仍开放。 |
 | REQ-17.02 | 只读展示可观测安全与证书状态 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [037](PLAN.md#pr-037) | [14](ACCEPTANCE.md#e2e-14) | 规划中 |
 | REQ-18.01 | 检索和关联授权来源，并追溯对象证据 | [FRONTEND](../architecture/FRONTEND.md#section-9) | [040](PLAN.md#pr-040) | [09](ACCEPTANCE.md#e2e-09) | 规划中 |
 | REQ-18.02 | 多轨时间线、仅供分析的回放及区间导出 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [041](PLAN.md#pr-041) | [09](ACCEPTANCE.md#e2e-09) | 规划中 |
@@ -140,7 +140,7 @@
 | PL-20 | StrataScript | [027](PLAN.md#pr-027) | [07](ACCEPTANCE.md#e2e-07), [12](ACCEPTANCE.md#e2e-12) · [OI-044](../records/OPEN_ITEMS.md#oi-044) · [OI-045](../records/OPEN_ITEMS.md#oi-045) |
 | PL-21 | StrataDependency | [034](PLAN.md#pr-034) | [03](ACCEPTANCE.md#e2e-03), [09](ACCEPTANCE.md#e2e-09) · [034](../architecture/DEPENDENCY.md) 追踪运行时与服务使用证据、共享路径、疑似冲突和上次同目录文件；#51 [OI-066](../records/OPEN_ITEMS.md#oi-066) 核验两个普通工具与只读 SCM，归属和移除仍待验。 |
 | PL-22 | StrataTrust | [033](PLAN.md#pr-033) | [03](ACCEPTANCE.md#e2e-03), [09](ACCEPTANCE.md#e2e-09) |
-| PL-23 | StrataUpdate | [036](PLAN.md#pr-036) | [14](ACCEPTANCE.md#e2e-14) |
+| PL-23 | StrataUpdate | [036](PLAN.md#pr-036) | [14](ACCEPTANCE.md#e2e-14) · [StrataUpdate](../architecture/UPDATE.md) 已实现只读 KB、驱动、可选功能、错误、待重启与更新缓存观测（Windows 11 宿主测试 `3/3` 通过）；E2E-14 仍开放。 |
 | PL-24 | StrataTag | [029](PLAN.md#pr-029) | [04](ACCEPTANCE.md#e2e-04), [05](ACCEPTANCE.md#e2e-05) |
 | PL-25 | StrataStorage | [030](PLAN.md#pr-030) | [05](ACCEPTANCE.md#e2e-05)。进程外程序属于计划 030，说明见[存储插件](../architecture/STORAGE.md)。[E2E-05](ACCEPTANCE.md#e2e-05) 未完成。[OI-024](../records/OPEN_ITEMS.md#oi-024) 未关闭。Windows 11 界面证据见 [OI-059](../records/OPEN_ITEMS.md#oi-059)。 |
 

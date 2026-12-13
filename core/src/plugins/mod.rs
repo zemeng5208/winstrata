@@ -31,6 +31,7 @@ mod tag;
 mod trace;
 mod trust;
 pub(crate) use trust::TrustStorage;
+mod update;
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -423,6 +424,7 @@ pub struct PluginHost {
     trust_job: Option<trust::Active>,
     dependency_sample: Option<Box<dependency::Active>>,
     apps_caller: Option<String>,
+    update_caller: Option<String>,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
     bus: Option<EventBus>,
@@ -494,6 +496,7 @@ impl PluginHost {
             trust_job: None,
             dependency_sample: None,
             apps_caller: None,
+            update_caller: None,
             entries: Vec::new(),
             live: HashMap::new(),
             bus: None,
@@ -550,6 +553,12 @@ impl PluginHost {
             apps::PROGRAM,
             "invalid apps manifest",
         )?;
+        host.seed_builtin(
+            update::PLUGIN,
+            update::MANIFEST,
+            update::PROGRAM,
+            "invalid update manifest",
+        )?;
         Ok(host)
     }
 
@@ -560,6 +569,7 @@ impl PluginHost {
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
             self.forget_dependencies()?;
             self.forget_apps()?;
+            self.forget_updates()?;
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
@@ -863,6 +873,7 @@ impl PluginHost {
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
+        self.detach_update_caller(id);
         self.drop_subscriptions(id);
         if let Some(live) = self.live.get_mut(id) {
             live.paused = true;
@@ -940,6 +951,7 @@ impl PluginHost {
                 Ok(candidate) => {
                     self.detach_dependency_caller(id);
                     self.detach_apps_caller(id);
+                    self.detach_update_caller(id);
                     let old = self.live.remove(id).expect("running plugin");
                     let code = Self::stop_live(old, "stop");
                     if code != 0 {
@@ -986,6 +998,7 @@ impl PluginHost {
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
+        self.detach_update_caller(id);
         self.entry_mut(id)?.availability = "faulted".to_owned();
         self.save()?;
         self.audit(id, "fault", "ok", &format!("exit={code}"))?;
@@ -1101,6 +1114,13 @@ impl PluginHost {
         {
             self.forget_apps()?;
         }
+        if matches!(
+            permission,
+            Permission::HistoryRead | Permission::PluginCall | Permission::StoragePrivate
+        ) && (id == update::PLUGIN || self.owns_update_caller(id))
+        {
+            self.forget_updates()?;
+        }
         self.audit(id, "revoke", "ok", permission.as_str())?;
         Ok(())
     }
@@ -1197,6 +1217,9 @@ impl PluginHost {
         }
         if provider == apps::PLUGIN {
             return self.apps_call(id, capability, payload);
+        }
+        if provider == update::PLUGIN {
+            return self.update_call(id, capability, payload);
         }
         if provider == trust::PLUGIN {
             return self.trust_call(id, payload);
@@ -1566,6 +1589,7 @@ impl PluginHost {
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
+        self.detach_update_caller(id);
         let Some(live) = self.live.remove(id) else {
             return Ok(());
         };
@@ -1708,6 +1732,10 @@ impl PluginHost {
             } else if manifest.id.as_str() == apps::PLUGIN {
                 collector_beside(&self.runtime, apps::PROGRAM).ok_or_else(|| {
                     PluginError::new("runtime_missing", "apps program is absent")
+                })?
+            } else if manifest.id.as_str() == update::PLUGIN {
+                collector_beside(&self.runtime, update::PROGRAM).ok_or_else(|| {
+                    PluginError::new("runtime_missing", "update program is absent")
                 })?
             } else if manifest.id.as_str() == trust::PLUGIN {
                 collector_beside(&self.runtime, trust::PROGRAM).ok_or_else(||
