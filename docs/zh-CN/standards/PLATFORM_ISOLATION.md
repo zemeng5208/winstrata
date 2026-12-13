@@ -28,6 +28,7 @@
 - [046](../records/STATUS.md#pr-046) · 实施 `core/src/mcp_dev.rs`（仅本机 MCP 扩展脚手架、编辑、校验构建、`PluginHost` 安装与热更新、打包、显式发布确认及凭据/监测数据隔离）前主动阅读修订 `e9164ca`。纯跨平台 Rust 实现；零新增 crate、零外部凭据入库。
 - [047](../records/STATUS.md#pr-047) · 实施 `plugins/strata-rescue` 与 `core/src/plugins/rescue.rs`（第 25/25 个官方内置插件）前主动阅读修订 `412aa12`。Windows 复用已锁定 `windows-sys = "=0.61.2"`（`Win32_Foundation`、`Win32_System_Threading`）终止经核验的无害非系统进程；Linux 保留 `libc = "=0.2.191"` `SIGTERM` 储备（`src/platform.rs`）。零新增第三方 crate、零预设规则/恶意软件库/自动修复、`batch: false`、严格仅本机授权与审计。
 - [048](../records/STATUS.md#pr-048) · 新增可重复的 Core 性能、I/O、存储、背压与资源预算基准套件（`core/src/bench.rs`、`core/tests/perf_budgets.rs`）前主动阅读修订 `166d1a9`。复用既有 `ProcessResources::current()`（Windows `GetProcessTimes`/`GetProcessMemoryInfo`/`GetProcessIoCounters`；Linux `CLOCK_PROCESS_CPUTIME_ID`/`/proc/self/{status,io}`）；零新增 crate、零后台线程。
+- [049](../records/STATUS.md#pr-049) · 新增跨模块安全、兼容性与端到端回归测试矩阵（`core/tests/security_regressions.rs`）前主动阅读修订 `50ef7e4`。纯跨平台测试覆盖 Core CNG/OpenSSL3 保险库锁定、导出转义/防穿越/明文确认门禁、签名更新防篡改与事务回退、仅本机 MCP 凭据隔离、`strata.rescue` 越权隔离及 `PacketLedger` 仅内存边界；零新增 crate 或运行时依赖。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 
