@@ -4,7 +4,7 @@
 
 WinStrata is a local-first system observability platform for Windows 10 and Windows 11 x64. It helps you trace system changes, inspect network activity and review monitoring history.
 
-This development build includes Core, the official desktop app, and 17 official plugin implementations. The [official catalog](docs/architecture/PRODUCT.md) lists 25 plugins, seven of which you can switch on and off in **Plugins** during live monitoring. The [engineering record](docs/records/STATUS.md#phase-2-review) tracks Phase 2 acceptance and remaining Windows validation. The development release follows the [acceptance plan](docs/roadmap/ACCEPTANCE.md).
+This development build includes Core and the official desktop app. The [official catalog](docs/architecture/PRODUCT.md) lists 25 plugins. The workspace has 17 implementations, seven of which you can switch on and off in **Plugins** during live monitoring.
 
 ## Run from source
 
