@@ -1846,7 +1846,10 @@ fn collect_live_processes() -> Vec<(u32, String)> {
         .into_iter()
         .filter_map(|p| {
             let img = p.image?;
-            Some((p.pid, normalize_cmp(&img)))
+            let resolved = fs::canonicalize(&img)
+                .map(|c| c.to_string_lossy().into_owned())
+                .unwrap_or(img);
+            Some((p.pid, normalize_cmp(&resolved)))
         })
         .collect()
 }
