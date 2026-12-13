@@ -25,7 +25,19 @@ fn all_live() {
     }
     pids.sort(); pids.dedup();
     assert_eq!(pids.len(),22);
-    for phase in ["idle","light","heavy"] {
+    let status = |host: &mut winstrata_core::PluginHost| {
+        ["process","startup","services"].map(|name| {
+            let text = host.call(&format!("strata.{name}"), &format!("{name}.observe"), "status").unwrap();
+            text.split_whitespace().next().unwrap().strip_prefix("samples=").unwrap().parse::<u64>().unwrap()
+        })
+    };
+    let phases: &[&str] = if std::env::var("ROUND").unwrap().ends_with('1') {
+        &["idle", "light", "heavy"]
+    } else {
+        &["idle"]
+    };
+    for phase in phases {
+        let initial=status(&mut host);
         let mut child=Command::new("python").arg(std::env::var_os("PERF_SCRIPT").unwrap())
             .arg(phase).arg(&scope).args(&pids).spawn().unwrap();
         loop {
@@ -36,6 +48,10 @@ fn all_live() {
             if let Some(status)=child.try_wait().unwrap(){assert!(status.success());break;}
             std::thread::sleep(Duration::from_secs(1));
         }
+        let final_count=status(&mut host);
+        let counts: Vec<_> = final_count.iter().zip(initial).map(|(end,start)|end-start).collect();
+        assert!(counts.iter().all(|count|*count>0));
+        println!("U02_COUNTERS {phase} {counts:?}");
     }
     for item in OFFICIAL.iter().rev(){host.disable(item.id).unwrap();}
     drop(host); drop(core);

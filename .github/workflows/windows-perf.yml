@@ -1,7 +1,7 @@
-name: U02 startup Windows measurements
+name: U02 paired collector comparison
 on:
   push:
-    branches: [bench/u02-startup]
+    branches: [bench/u02-paired]
 permissions: {}
 jobs:
   measure:
@@ -24,9 +24,30 @@ jobs:
           cargo build --locked --workspace --release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:PERF_SCRIPT = "$PWD/.github/scripts/sample.py"
-          $env:PERF_OUT = "$PWD/results"
-          New-Item -ItemType Directory results
           $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
-          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          $ref = '06709306c488fd92fe4c118224a1f8ed6932ed4a'
+          git fetch --depth=1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" $ref
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-Content results/*.csv | ForEach-Object { "SAMPLE $_" }
+          git worktree add --detach "$env:RUNNER_TEMP/before" $ref
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --manifest-path "$env:RUNNER_TEMP/before/Cargo.toml" --target-dir "$env:RUNNER_TEMP/before/target" --release --locked -p winstrata-strata-process -p winstrata-strata-startup -p winstrata-strata-services
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bins = @('process','startup','services') | ForEach-Object { "winstrata-strata-$_.exe" }
+          New-Item -ItemType Directory -Path after | Out-Null
+          foreach ($bin in $bins) { Copy-Item "target/release/$bin" "after/$bin" }
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
+          foreach ($round in @('old1','new1','new2','old2')) {
+            $src = if ($round.StartsWith('old')) { "$env:RUNNER_TEMP/before/target/release" } else { "after" }
+            foreach ($bin in $bins) {
+              Copy-Item "$src/$bin" "target/release/$bin" -Force
+              if ((Get-FileHash "$src/$bin").Hash -ne (Get-FileHash "target/release/$bin").Hash) { throw "mismatched build" }
+            }
+            $env:PERF_OUT = "$PWD/$round"
+            $env:ROUND = $round
+            New-Item -ItemType Directory $round | Out-Null
+            "ROUND_BEGIN $round"
+            cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Get-Content "$round/*.csv" | ForEach-Object { "SAMPLE $_" }
+            "ROUND_END $round"
+          }
