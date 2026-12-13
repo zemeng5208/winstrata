@@ -6,15 +6,18 @@ use std::process::{Command, ExitCode};
 
 mod cross_probe;
 
-const USAGE: &str = "Usage: cargo dev <doctor|init|build|verify|cross-probe>";
+use winstrata_dev::isolation;
 
-#[derive(Clone, Copy)]
+const USAGE: &str = "Usage: cargo dev <doctor|init|build|verify|cross-probe|check-isolation|audit-deliverable <windows|linux> <dir>>";
+
 enum Task {
     Doctor,
     Init,
     Build,
     Verify,
     CrossProbe,
+    CheckIsolation,
+    AuditDeliverable(isolation::TargetPlatform, PathBuf),
 }
 
 fn main() -> ExitCode {
@@ -29,6 +32,18 @@ fn main() -> ExitCode {
         [value] if value == "build" => Task::Build,
         [value] if value == "verify" => Task::Verify,
         [value] if value == "cross-probe" => Task::CrossProbe,
+        [value] if value == "check-isolation" => Task::CheckIsolation,
+        [cmd, platform, dir] if cmd == "audit-deliverable" => {
+            let target = match platform.to_str() {
+                Some("windows") => isolation::TargetPlatform::WindowsX64,
+                Some("linux") => isolation::TargetPlatform::LinuxX64,
+                _ => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            };
+            Task::AuditDeliverable(target, PathBuf::from(dir))
+        }
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -59,6 +74,27 @@ fn workspace_root() -> Result<PathBuf, String> {
 }
 
 fn execute(root: &Path, task: Task) -> Result<(), String> {
+    match task {
+        Task::CheckIsolation => return isolation::run_isolation_gate(root),
+        Task::AuditDeliverable(target, dir) => {
+            let audit = isolation::audit_deliverable(
+                &dir,
+                target,
+                isolation::MAX_RUNTIME_ARTIFACT_BYTES,
+            )?;
+            let mib = audit.total_bytes as f64 / (1024.0 * 1024.0);
+            println!(
+                "Deliverable audit passed ({}): files={}, total_bytes={} ({:.2} MiB <= 250.00 MiB)",
+                target.triple(),
+                audit.file_count,
+                audit.total_bytes,
+                mib
+            );
+            return Ok(());
+        }
+        _ => {}
+    }
+
     let pnpm = pnpm_program();
     doctor(root, &pnpm)?;
 
@@ -70,6 +106,7 @@ fn execute(root: &Path, task: Task) -> Result<(), String> {
         }
         Task::Build => run(root, "cargo", &["build", "--workspace", "--locked"]),
         Task::Verify => {
+            isolation::run_isolation_gate(root)?;
             run(root, "cargo", &["test", "--workspace", "--locked"])?;
             run(
                 root,
@@ -78,6 +115,7 @@ fn execute(root: &Path, task: Task) -> Result<(), String> {
             )
         }
         Task::CrossProbe => cross_probe::run_probe(root),
+        Task::CheckIsolation | Task::AuditDeliverable(..) => unreachable!(),
     }
 }
 

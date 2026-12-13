@@ -72,7 +72,7 @@
 | [OI-058](#oi-058) | 头 `2b4a202` 的作业 140822369803 已关闭 | 030 |
 | [OI-059](#oi-059) | Windows 11 已测加速阈值下的清理 | 030 |
 | [OI-060](#oi-060) | 未实现 | 045 |
-| [OI-061](#oi-061) | 未实现 | 050 |
+| [OI-061](#oi-061) | 已在计划 050 草稿实现（待所有者合入 `main` 关闭） | 050 |
 | [OI-062](#oi-062) | Windows 11 普通与受限桌面测试通过，独立服务会话验证仍开放。 | 058, 049 |
 | [OI-063](#oi-063) | 已测卷列表，SMART 矩阵待验 | 042、048、049 |
 | [OI-064](#oi-064) | 已在合并后的 main 通过 PR #47 验证并关闭 | 058 合并后、033 合并前 |
@@ -1213,7 +1213,7 @@
 
 - 关联需求: [REQ-02.02](../roadmap/REQUIREMENTS.md)、[REQ-02.03](../roadmap/REQUIREMENTS.md) 与 [AG-65](../AGENTS.md#ag-65)
 - 来源 PR: 计划 055，[平台实现记录与构建隔离规范](../standards/PLATFORM_ISOLATION.md#section-2)
-- 当前状态: 未实现
+- 当前状态: 已在计划 050 草稿实现（`toolchains/dev/src/isolation.rs`、`isolation_gate.rs`、`cargo dev check-isolation` 及 `cargo dev verify`），待所有者审核并合入 `main` 后正式关闭
 - 未完成原因: 计划 055 仅建立标准、台账与强制阅读机制，不修改构建与打包脚本。`toolchains/dev` 与 CI 打包管线中针对目标三元组依赖树（`cargo tree`）、产物文件白名单、PE/ELF 异构二进制与导入扫描以及非运行工程文档排除的自动化校验尚未落实。
 - 负责 PR: 050
 - 交接负责人: 仓库所有者 zemeng5208

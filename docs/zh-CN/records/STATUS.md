@@ -80,9 +80,25 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 046 | 草稿（[PR #65](https://github.com/zemeng5208/winstrata/pull/65)） | [MCP 插件与脚本开发、热重载与发布工作流](#pr-046) · `core/src/mcp_dev.rs`（双平台 CI 全绿）。 |
 | PR 047 | 草稿（[PR #66](https://github.com/zemeng5208/winstrata/pull/66)） | [StrataRescue](#pr-047) · `plugins/strata-rescue` 与 `core/src/plugins/rescue.rs`（全部 25/25 官方内置插件完成；`host.rs` + `6/6` 生命周期测试通过）。 |
 | PR 048 | 草稿（[PR #67](https://github.com/zemeng5208/winstrata/pull/67)） | [性能、I/O、存储与资源预算基准套件](#pr-048) · `core/src/bench.rs` 与 `core/tests/perf_budgets.rs`。 |
-| PR 049 | 草稿（`pr/049-security-regressions`） | [跨模块安全、兼容性与端到端回归验证](#pr-049) · `core/tests/security_regressions.rs`。 |
-| PR 050 | 规划中 | 见[路线图](../roadmap/PLAN.md)。 |
+| PR 049 | 草稿（[PR #68](https://github.com/zemeng5208/winstrata/pull/68)） | [跨模块安全、兼容性与端到端回归验证](#pr-049) · `core/tests/security_regressions.rs`。 |
+| PR 050 | 草稿（`pr/050-delivery-isolation`） | [开发构建交付、OI-061 自动化平台隔离门禁与 25 插件 / 65 规则总对账](#pr-050) · `toolchains/dev/src/isolation.rs` 与 `isolation_gate.rs`。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与全部 25 个官方内置插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+
+<a id="pr-050"></a>
+
+## 计划 050 · 开发构建交付、平台构建/打包隔离自动门禁（OI-061）与总对账
+
+2026-12-13。基于 `pr/049-security-regressions`（`4980556`）顺次构建。开发前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `4980556`（[AG-65](../AGENTS.md#ag-65)）。
+
+- **机器可验证平台隔离与治理自动门禁（`toolchains/dev/src/isolation.rs`、`toolchains/dev/tests/isolation_gate.rs`、`cargo dev check-isolation` 并接入 `cargo dev verify`）**：
+  - 校验目标三元组 `cargo tree --locked --workspace --target <triple> -e normal` 隔离：Windows（`x86_64-pc-windows-msvc`）零 `libc`/`openssl` 依赖；Linux（`x86_64-unknown-linux-gnu`）零 `windows-sys`/`windows-targets`/`windows-link` 依赖。
+  - 审计暂存运行时交付目录：阻断非运行工程文档（`docs/`、`AGENTS.md`、`PLATFORM_ISOLATION.md`）、按魔数与扩展名阻断异构二进制（Windows 产物中含 ELF/`.so`/`libwinstrata_shim`；Linux 产物中含 MZ/`.exe`/`.dll`/`.sys`/`.inf`/`.cat`）、阻断符号链接及超 `250 MiB` 产物（`ACCEPTANCE.md §10`）。
+  - 自动对账工作区全部 **25/25 个官方内置插件**与中英文 `AGENTS.md` 全部 **65/65 条治理规范**（`AG-01`..`AG-65`）。
+- **验证证据**：
+  - `cargo test --locked -p winstrata-dev --test isolation_gate`（`3/3` 通过，`0.46s`，零警告）。
+  - Windows 11 x64 真实 `--release` 构建与交付目录审计（`winstrata-dev check-isolation` + `winstrata-dev audit-deliverable windows`）：`windows_crates=46`（零 `libc`/`openssl`）、`linux_crates=45`（零 `windows-sys`）、`builtin_plugins=25/25`、`governance_rules=65/65`；暂存交付目录共 `33` 个文件（25 个发布 `.exe` 覆盖全部 25 个内置插件 + 桌面 + 运行时 + 服务，以及 8 个 `packages/ui/dist` 资源），**总计 `21,562,359 B`（`20.56 MiB` ≤ `250.00 MiB`）**，零异构二进制、零 `docs/`。
+  - Windows 11 x64 真实 `--release` `perf_budgets` 基准：明文提交 `62 ms` / 查询 P95 `27 ms` / 峰值 RSS `9,976 KiB`（`9.74 MiB`）；AES-256-GCM 加密提交 `65 ms` / 查询 P95 `53 ms` / 峰值 RSS `10,384 KiB`（`10.14 MiB`），未标记落盘 `0 B`、禁用插件活跃数 `0`、刷新写盘增量 `0 B`。
+- **诚实保留待所有者实机与最终合并的未结项**：Windows 10 x64 实机（`OI-001`）、ReFS（`OI-002`）、签名内核驱动与 Secure Boot/HVCI（`OI-007`）、Windows 系统服务安装（`OI-014`）、3×10 分钟参考硬件稳态压测，以及所有者按序审阅并合并草稿 PR 035–050（`#54–#69`）。
 
 <a id="pr-049"></a>
 
