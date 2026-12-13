@@ -1,0 +1,278 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use winstrata_core::{CollectionScope, Core, EventBus, Filter, Limits, PluginError, PluginHost};
+use winstrata_protocols::Record;
+
+const PLUGIN: &str = "strata.security";
+
+struct TestDir(PathBuf);
+
+impl TestDir {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("ws-sec-{}-{serial}", process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create test workspace: {e}"),
+            }
+        };
+        for dir in ["locator", "workspace", "chosen", "outside"] {
+            fs::create_dir(path.join(dir)).unwrap();
+        }
+        Self(path)
+    }
+
+    fn chosen(&self) -> PathBuf {
+        self.0.join("chosen")
+    }
+
+    fn outside(&self) -> PathBuf {
+        self.0.join("outside")
+    }
+
+    fn host(&self, with_vault: bool) -> (Core, PluginHost, EventBus) {
+        let mut core = Core::open_at(&self.0.join("locator"), None).unwrap();
+        core.choose_location(&self.0.join("workspace"), None, true)
+            .unwrap();
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(CollectionScope {
+            roots: vec![self.chosen()],
+            watch_processes: true,
+            ..Default::default()
+        })
+        .unwrap();
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        assert!(core.onboarding().unwrap().complete);
+        if with_vault {
+            core.enable_encryption("security-test-passphrase-037", 0)
+                .unwrap();
+        }
+        let mut host = core.open_plugins(&runtime()).unwrap();
+        let report = host.report(PLUGIN).unwrap();
+        assert!(!report.enabled);
+        assert_eq!(report.availability, "ready");
+        let bus = EventBus::new(Limits::standard()).unwrap();
+        host.attach_bus(bus.clone());
+        assert_eq!(host.enable(PLUGIN).unwrap().phase, "running");
+        (core, host, bus)
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn runtime() -> PathBuf {
+    let plugin = Path::new(env!("CARGO_BIN_EXE_winstrata-strata-security"));
+    let host = plugin.with_file_name(format!("winstrata-runtime{}", std::env::consts::EXE_SUFFIX));
+    if host.is_file() {
+        host
+    } else {
+        plugin.to_owned()
+    }
+}
+
+fn call(host: &mut PluginHost, cap: &str, body: Value) -> Result<Value, PluginError> {
+    let raw = host.call(PLUGIN, cap, &body.to_string())?;
+    assert!(raw.len() <= 1024, "reply exceeded 1024 bytes: {}", raw.len());
+    Ok(serde_json::from_str(&raw).unwrap())
+}
+
+fn read_all_pages(host: &mut PluginHost, cap: &str, mut req: Value) -> Vec<Value> {
+    let mut rows = Vec::new();
+    loop {
+        let page = call(host, cap, req.clone()).unwrap();
+        if let Some(arr) = page["rows"].as_array() {
+            rows.extend(arr.iter().cloned());
+        }
+        match page["next"].as_u64() {
+            Some(next) => req["offset"] = json!(next),
+            None => break,
+        }
+    }
+    rows
+}
+
+#[test]
+fn observe_real_os_security_posture_certs_and_acl_changes_read_only() {
+    let dir = TestDir::new();
+    let target_file = dir.chosen().join("policy.cfg");
+    fs::write(&target_file, "read-only-test").unwrap();
+
+    // 基线安全项清单
+    fs::write(
+        dir.chosen().join("security.json"),
+        json!({
+            "items": [
+                {"kind":"cert","id":"custom-root-1","title":"Test Root CA","state":"present","detail":"thumb=AAAA"},
+                {"kind":"policy","id":"audit-policy","title":"Audit Policy","state":"enabled","detail":"v1"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let (_core, mut host, bus) = dir.host(false);
+    let sub = bus.subscribe(1, Filter::default()).unwrap();
+
+    let first = call(
+        &mut host,
+        "security.observe",
+        json!({
+            "op": "scan",
+            "include_os": true,
+            "include_modules": true,
+            "audit_paths": [dir.chosen(), target_file]
+        }),
+    )
+    .unwrap();
+    assert!(first["posture"].as_u64().unwrap() >= 5);
+    assert!(first["certs"].as_u64().unwrap() >= 1);
+    assert!(first["acls"].as_u64().unwrap() >= 2);
+
+    // 真实修改文件只读权限 + 证书/策略状态变化
+    let mut perms = fs::metadata(&target_file).unwrap().permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&target_file, perms).unwrap();
+
+    fs::write(
+        dir.chosen().join("security.json"),
+        json!({
+            "items": [
+                {"kind":"cert","id":"custom-root-1","title":"Test Root CA","state":"present","detail":"thumb=BBBB"},
+                {"kind":"policy","id":"audit-policy","title":"Audit Policy","state":"disabled","detail":"v2"}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let second = call(
+        &mut host,
+        "security.observe",
+        json!({
+            "op": "scan",
+            "include_os": true,
+            "include_modules": false,
+            "audit_paths": [dir.chosen(), target_file]
+        }),
+    )
+    .unwrap();
+    assert!(second["acl_changes"].as_u64().unwrap() >= 1);
+    assert!(second["cert_changes"].as_u64().unwrap() >= 1);
+    assert!(second["policy_changes"].as_u64().unwrap() >= 1);
+
+    let sample = second["sample"].as_str().unwrap().to_owned();
+    let changes = read_all_pages(
+        &mut host,
+        "security.items",
+        json!({"op":"changes","sample":sample,"offset":0}),
+    );
+    assert!(changes.len() >= 3);
+
+    let summary = call(&mut host, "security.audit", json!({"op":"summary"})).unwrap();
+    assert!(summary["total"].as_u64().unwrap() >= 5);
+
+    let mut bus_types = Vec::new();
+    for ev in sub.recv_batch(64, Duration::from_millis(50)).unwrap() {
+        if let Record::Observation { event_type, .. } = &ev.record {
+            bus_types.push(event_type.as_str().to_owned());
+        }
+    }
+    assert!(bus_types.iter().any(|t| t == "security.acl.changed"));
+    assert!(bus_types.iter().any(|t| t == "security.cert.changed"));
+    assert!(bus_types.iter().any(|t| t == "security.policy.changed"));
+
+    // 恢复可写权限确保临时目录顺利清理
+    let mut perms = fs::metadata(&target_file).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    fs::set_permissions(&target_file, perms).unwrap();
+}
+
+#[test]
+fn host_security_boundaries_scope_vault_pause_and_revocation() {
+    let dir = TestDir::new();
+    let (mut core, mut host, _bus) = dir.host(true);
+
+    assert_eq!(
+        host.uninstall(PLUGIN).unwrap_err().code(),
+        "builtin_retained"
+    );
+
+    let outside_file = dir.outside().join("secret.txt");
+    fs::write(&outside_file, "outside").unwrap();
+    assert_eq!(
+        call(
+            &mut host,
+            "security.observe",
+            json!({"op":"scan","include_os":false,"audit_paths":[outside_file]})
+        )
+        .unwrap_err()
+        .code(),
+        "permission_denied"
+    );
+
+    host.pause(PLUGIN).unwrap();
+    assert_eq!(
+        call(
+            &mut host,
+            "security.observe",
+            json!({"op":"scan","include_os":false})
+        )
+        .unwrap_err()
+        .code(),
+        "paused"
+    );
+    host.resume(PLUGIN).unwrap();
+
+    core.lock().unwrap();
+    assert_eq!(
+        call(
+            &mut host,
+            "security.observe",
+            json!({"op":"scan","include_os":false})
+        )
+        .unwrap_err()
+        .code(),
+        "locked"
+    );
+    core.unlock("security-test-passphrase-037").unwrap();
+
+    host.revoke(PLUGIN, "history.read").unwrap();
+    assert_eq!(
+        call(
+            &mut host,
+            "security.observe",
+            json!({"op":"scan","include_os":false})
+        )
+        .unwrap_err()
+        .code(),
+        "permission_denied"
+    );
+    host.grant(PLUGIN, "history.read").unwrap();
+    assert!(
+        call(
+            &mut host,
+            "security.observe",
+            json!({"op":"scan","include_os":false})
+        )
+        .is_ok()
+    );
+
+    let disabled = host.disable(PLUGIN).unwrap();
+    assert!(!disabled.enabled);
+    assert_eq!(disabled.phase, "disabled");
+}
