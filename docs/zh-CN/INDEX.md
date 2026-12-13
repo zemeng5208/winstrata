@@ -33,6 +33,7 @@
 - [StrataDependency 依赖图](architecture/DEPENDENCY.md) · [测试与错误记录](records/modules/strata-dependency.md)
 - [StrataApps 软件生命周期与归因](architecture/APPS.md) · [测试与错误记录](records/modules/strata-apps.md)
 - [StrataUpdate 只读更新观测](architecture/UPDATE.md) · [测试与错误记录](records/modules/strata-update.md)
+- [StrataSecurity 只读安全观测](architecture/SECURITY_PLUGIN.md) · [测试与错误记录](records/modules/strata-security.md)
 - [StrataTrust 验证与错误](records/modules/strata-trust.md)
 - [扩展、MCP 与救援](architecture/EXTENSIONS.md)
 - [原生插件契约与生命周期](architecture/PLUGINS.md)

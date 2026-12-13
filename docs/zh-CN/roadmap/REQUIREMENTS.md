@@ -61,7 +61,7 @@
 | REQ-16.02 | 只读运行可视化规则、阈值与通知 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [039](PLAN.md#pr-039) | [07](ACCEPTANCE.md#e2e-07) | 规划中 |
 | REQ-16.03 | 执行脚本权限及依赖检查且不内置预设 | [EXTENSIONS](../architecture/EXTENSIONS.md#section-5) | [015](PLAN.md#pr-015), [027](PLAN.md#pr-027), [061](PLAN.md#pr-061) | [07](ACCEPTANCE.md#e2e-07), [12](ACCEPTANCE.md#e2e-12) | 语言包声明权限和项目模块。SDK 目录没有用户脚本预设。计划 027 在 Linux 上运行编辑器、三种语言、调试、触发器、日志、禁用、权限和空预设检查。E2E-07 和 E2E-12 未完成。手动快照仍属于计划 038。计划 028 在 Linux 上运行批量脚本过滤和回退。E2E-07 未完成。Windows 脚本页是 [OI-044](../records/OPEN_ITEMS.md#oi-044)。这些子进程的 Windows AppContainer 是 [OI-045](../records/OPEN_ITEMS.md#oi-045)。 [061 验证](../records/STATUS.md#pr-061) Windows 11 工作台验证越界读取拒绝、私有写权限撤回和空预设。见 [ERR-095](../records/ERRORS.md#err-095)。 |
 | REQ-17.01 | 只读展示系统更新、KB、驱动、功能、重启及错误 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [036](PLAN.md#pr-036) | [14](ACCEPTANCE.md#e2e-14) | [StrataUpdate](../architecture/UPDATE.md) 已实现只读 CBS 补丁、可选功能、设备类驱动、Windows Update 错误、待重启标记及更新缓存占用观测与事件投影（Windows 11 宿主测试 `3/3` 通过）。Windows 10 与完整 E2E-14 仍开放。 |
-| REQ-17.02 | 只读展示可观测安全与证书状态 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [037](PLAN.md#pr-037) | [14](ACCEPTANCE.md#e2e-14) | 规划中 |
+| REQ-17.02 | 只读展示可观测安全与证书状态 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [037](PLAN.md#pr-037) | [14](ACCEPTANCE.md#e2e-14) | [StrataSecurity](../architecture/SECURITY_PLUGIN.md) 已实现只读 Defender、防火墙、UAC、提权、LSA、Secure Boot、TPM、BitLocker、证书库、已授权权限属性与非系统模块观测及事件投影（Windows 11 宿主测试 `2/2` 通过）。Windows 10 与完整 E2E-14 仍开放。 |
 | REQ-18.01 | 检索和关联授权来源，并追溯对象证据 | [FRONTEND](../architecture/FRONTEND.md#section-9) | [040](PLAN.md#pr-040) | [09](ACCEPTANCE.md#e2e-09) | 规划中 |
 | REQ-18.02 | 多轨时间线、仅供分析的回放及区间导出 | [PRODUCT](../architecture/PRODUCT.md#section-4) | [041](PLAN.md#pr-041) | [09](ACCEPTANCE.md#e2e-09) | 规划中 |
 | REQ-19.01 | 验证指定 UI 来源，按许可小幅适配 shadcn-admin | [FRONTEND](../architecture/FRONTEND.md#section-9) | [004](PLAN.md#pr-004), [016](PLAN.md#pr-016) | [11](ACCEPTANCE.md#e2e-11) | 计划 016 按已记录修订入库 shadcn-admin 布局、Glasswork 的 `lens.js` 和 `glass.css`、Amicro 的 `fade-in.tsx`，以及 UI Moments 的原创 Ink Switch 和 Signal Return。计划 054 已在 Edge WebView2 `158.0.4370.45` 离线实测 UI Moments（[OI-009](../records/OPEN_ITEMS.md#oi-009)）；许可/版本核对与完整 E2E-11 未完成。见[来源登记](../records/GUI_SOURCES.md)。 |
@@ -127,7 +127,7 @@
 | PL-07 | StrataProcess | [018](PLAN.md#pr-018) | [02](ACCEPTANCE.md#e2e-02), [03](ACCEPTANCE.md#e2e-03) |
 | PL-08 | StrataServices | [022](PLAN.md#pr-022) | [03](ACCEPTANCE.md#e2e-03), [14](ACCEPTANCE.md#e2e-14) |
 | PL-09 | StrataStartup | [023](PLAN.md#pr-023) | [14](ACCEPTANCE.md#e2e-14)。进程外 `strata.startup` 见[启动插件](../architecture/STARTUP.md)。E2E-14 未完成。Windows 启动来源仍属于 [OI-049](../records/OPEN_ITEMS.md#oi-049)。 |
-| PL-10 | StrataSecurity | [037](PLAN.md#pr-037) | [14](ACCEPTANCE.md#e2e-14) |
+| PL-10 | StrataSecurity | [037](PLAN.md#pr-037) | [14](ACCEPTANCE.md#e2e-14) · [StrataSecurity](../architecture/SECURITY_PLUGIN.md) 已实现客观只读安全姿态、证书、权限与模块观测（Windows 11 宿主测试 `2/2` 通过）；E2E-14 仍开放。 |
 | PL-11 | StrataSnapshot | [038](PLAN.md#pr-038) | [07](ACCEPTANCE.md#e2e-07), [09](ACCEPTANCE.md#e2e-09) |
 | PL-12 | StrataRules | [039](PLAN.md#pr-039) | [07](ACCEPTANCE.md#e2e-07) |
 | PL-13 | StrataHealth | [025](PLAN.md#pr-025) | [08](ACCEPTANCE.md#e2e-08), [15](ACCEPTANCE.md#e2e-15) · [OI-047](../records/OPEN_ITEMS.md#oi-047) |

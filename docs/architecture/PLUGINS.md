@@ -56,7 +56,7 @@ The native program is `winstrata-runtime`. The host starts it with absolute `--m
 | `strata.process` | StrataProcess | 18 |
 | `strata.services` | StrataServices | 22 |
 | `strata.startup` | StrataStartup | 23 |
-| `strata.security` | StrataSecurity | 37 |
+| `strata.security` | [StrataSecurity](SECURITY_PLUGIN.md) | 37 |
 | `strata.snapshot` | StrataSnapshot | 38 |
 | `strata.rules` | StrataRules | 39 |
 | `strata.health` | StrataHealth | 25 |
@@ -100,3 +100,5 @@ Plan 034 adds the disabled native [StrataDependency](DEPENDENCY.md) program. Its
 Plan 035 adds the disabled native [StrataApps](APPS.md) program (`winstrata-strata-apps`), checking caller/provider grants, unlocked vault, and authorized roots on every `apps.observe`, `apps.session`, and `apps.profile` call while projecting lifecycle events onto the shared `EventBus`.
 
 Plan 036 adds the disabled native [StrataUpdate](UPDATE.md) program (`winstrata-strata-update`), observing Windows KBs, drivers, optional features, update errors, pending restart markers, and cache/residual size strictly read-only with host scope/vault/grant checks and `EventBus` projection.
+
+Plan 037 adds the disabled native [StrataSecurity](SECURITY_PLUGIN.md) program (`winstrata-strata-security`), observing Windows security posture, certificates, authorized ACL attributes, and non-system loaded modules strictly read-only with host boundary checks and `EventBus` projection.

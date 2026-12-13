@@ -55,7 +55,7 @@
 | `strata.process` | StrataProcess | 18 |
 | `strata.services` | StrataServices | 22 |
 | `strata.startup` | StrataStartup | 23 |
-| `strata.security` | StrataSecurity | 37 |
+| `strata.security` | [StrataSecurity](SECURITY_PLUGIN.md) | 37 |
 | `strata.snapshot` | StrataSnapshot | 38 |
 | `strata.rules` | StrataRules | 39 |
 | `strata.health` | StrataHealth | 25 |
@@ -99,3 +99,5 @@
 计划 035 登记默认禁用的原生 [StrataApps](APPS.md)（`winstrata-strata-apps`），在每次 `apps.observe`、`apps.session` 与 `apps.profile` 调用前后检查调用方/提供方权限、保险库解锁状态与授权根目录，并将生命周期事件投影到共享 `EventBus`。
 
 计划 036 登记默认禁用的原生 [StrataUpdate](UPDATE.md)（`winstrata-strata-update`），以严格只读方式观测 Windows KB、驱动、可选功能、更新错误、待重启标记及更新缓存占用，并在宿主核验范围/保险库/权限与投影总线事件。
+
+计划 037 登记默认禁用的原生 [StrataSecurity](SECURITY_PLUGIN.md)（`winstrata-strata-security`），以严格只读方式客观观测安全配置、证书库、已授权权限属性与非系统加载模块，并在宿主强制范围/保险库/权限核验与事件投影。
