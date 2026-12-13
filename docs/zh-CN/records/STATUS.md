@@ -81,8 +81,25 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 | PR 047 | 草稿（[PR #66](https://github.com/zemeng5208/winstrata/pull/66)） | [StrataRescue](#pr-047) · `plugins/strata-rescue` 与 `core/src/plugins/rescue.rs`（全部 25/25 官方内置插件完成；`host.rs` + `6/6` 生命周期测试通过）。 |
 | PR 048 | 草稿（[PR #67](https://github.com/zemeng5208/winstrata/pull/67)） | [性能、I/O、存储与资源预算基准套件](#pr-048) · `core/src/bench.rs` 与 `core/tests/perf_budgets.rs`。 |
 | PR 049 | 草稿（[PR #68](https://github.com/zemeng5208/winstrata/pull/68)） | [跨模块安全、兼容性与端到端回归验证](#pr-049) · `core/tests/security_regressions.rs`。 |
-| PR 050 | 草稿（`pr/050-delivery-isolation`） | [开发构建交付、OI-061 自动化平台隔离门禁与 25 插件 / 65 规则总对账](#pr-050) · `toolchains/dev/src/isolation.rs` 与 `isolation_gate.rs`。 |
+| PR 050 | 草稿（[PR #69](https://github.com/zemeng5208/winstrata/pull/69)） | [开发构建交付、OI-061 自动化平台隔离门禁与 25 插件 / 65 规则总对账](#pr-050) · `toolchains/dev/src/isolation.rs` 与 `isolation_gate.rs`（双平台 CI 全绿）。 |
+| PR 064 | 草稿（`pr/064-zstd-log-compression`） | [Zstandard 1.6.0 + 结构化日志字典自动压缩存储](#pr-064) · `core/src/hybrid/compress.rs` 与 `core/src/storage_policy.rs`。 |
 | Core 与 PL-01 至 PL-25 | 工作区已有 Core 与全部 25 个官方内置插件实现 | 计划 007 已在 Linux 验证进程内调度和事件总线。计划 008 增加不含采集的服务控制面。计划 009 增加用户态文件和注册表监视。计划 010 采样进程、线程和模块，不加载驱动。计划 011 增加用户态网络观测和选择性报文留存。计划 012 已在 Linux 验证混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 已在 Linux 验证口令、锁定、加密、备份、恢复和跨位置迁移。计划 052 等待完整采样，并且仍然要求那次退出。计划 014 保留 25 个官方身份，并以独立进程运行原生第三方包。计划 017 记录启用选择，不启动采集器。计划 018 运行进程采集，并在启用前保持禁用。计划 019 在进程内运行 `strata.registry`。计划 020 在进程内运行 `strata.env`。计划 021 在进程内运行 `strata.trace`。计划 022 在 `winstrata-strata-services` 位于运行时旁边时运行 `strata.services`，并且在启用前保持禁用。计划 023 在 `winstrata-strata-startup` 位于运行时旁边时运行 `strata.startup`，并且在启用前保持禁用。计划 024 在 `winstrata-strata-pulse` 位于运行时旁边时运行 `strata.pulse`，并且在启用前保持禁用。计划 025 读取已附着运行时的故障、队列、延迟和丢失，并在启用前保持禁用。计划 026 在 `winstrata-strata-budget` 位于运行时旁边时运行 `strata.budget`，并且在启用前保持禁用。计划 027 只有在 `winstrata-strata-script` 位于运行时旁边时才登记 `strata.script`，并在启用前保持禁用。计划 028 只有在 `winstrata-strata-filter` 位于运行时旁边时才登记 `strata.filter`，并在启用前保持禁用。计划 029 只有在 `winstrata-strata-tag` 位于运行时旁边时才登记 `strata.tag`，并在启用前保持禁用。计划 030 只有在 `winstrata-strata-storage` 位于运行时旁边时才登记 `strata.storage`，并在启用前保持禁用。计划 031 只有在 `winstrata-strata-net` 位于运行时旁边时才登记 `strata.net`，并在启用前保持禁用。计划 032 只有在 `winstrata-strata-disk` 位于运行时旁边时才登记 `strata.disk`，并在启用前保持禁用。计划 033 登记 StrataTrust，[PR 034](#pr-034) 登记 StrataDependency，[PR 035](#pr-035) 登记 StrataApps，其余采集实现属于计划 036–047。 |
+
+<a id="pr-064"></a>
+
+## 计划 064 · Zstandard（RFC 8878）+ 结构化日志字典自动压缩存储
+
+2026-12-13。依据所有者批准的方案 A+（[AG-08](../standards/DEPENDENCIES.md#ag-08) / [AG-39](../standards/DEPENDENCIES.md#ag-39)），基于 `pr/050-delivery-isolation`（`2a9890c`）顺次构建。开发前主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) 修订 `2a9890c`（[AG-65](../AGENTS.md#ag-65)）。
+
+- **已批准依赖**：锁定 `zstd = "=0.14.5"`（`zstd-safe 8.4.0` / `zstd-sys 2.2.0+zstd.1.6.0`，BSD-3-Clause 静态链接；经 `isolation_gate.rs` 验证 Windows 零 `libc`/`openssl`、Linux 零 `windows-sys`、零外部动态库）。
+- **`Hybrid` 自动透明压缩（`core/src/hybrid/compress.rs`、`core/src/hybrid/mod.rs`）**：
+  - `<= 8 KiB` 结构化记录自动使用内置 `LOG_DICT_V1` 日志字典帧（`WSD1`），更大载荷/快照/批次块使用标准 Zstd 帧（`WSZ1`，level 6）；
+  - 始终在 `WSE1` AES-256-GCM 加密**之前**压缩，确保加密存储同样大幅减容且完全兼容密钥轮换（`change_password`）、历史未压缩数据与明文 Wireshark `.pcapng` 抓包段；
+  - 严守绝不反向膨胀（压缩后不小于原文自动存原文）及解压前上限拦截防压缩炸弹（AG-23）。
+- **RFC 8878 多帧 `.log.zst` 日志文件（`core/src/storage_policy.rs`、`core/src/lib.rs`）**：新增 `Core::append_compressed_log` 与透明 `Core::read_saved_log`（兼容既有 `.log` 明文）。
+- **实测证据**：
+  - `core/tests/zstd_compression.rs`（`2/2` 通过）：单条结构化 `Hybrid` 记录综合省空间 **67.66%**（`62,582 B -> 20,242 B`，120 条 JSON 事件明文 `45,612 B -> 13,648 B`、AES-256-GCM 加密含随机数与认证标签 `17,488 B`）；多帧 `.log.zst` 省空间 **97.47%**（`30,930 B -> 783 B`，**39.5×** 压缩比）；密钥轮换、不可压缩零膨胀与压缩炸弹拦截全部通过。
+  - `hybrid::tests`（`10/10`）、`dashboard_export`、`perf_budgets`、`security_regressions`、`updates_rollback`、`isolation_gate`（`3/3`）及 `merge-policy.test.mjs`（`9/9`）全部通过。
 
 <a id="pr-050"></a>
 

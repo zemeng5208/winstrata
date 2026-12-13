@@ -4,6 +4,7 @@
 //! 位置和 CRC。打开时按最后一个完整且校验通过的提交重建索引；不完整或损坏
 //! 的提交会截断回退，查询不会返回未通过校验的字节。
 
+mod compress;
 mod format;
 mod pcap;
 mod rekey;
@@ -36,6 +37,7 @@ use format::{
     read_frames, segment_header,
 };
 
+pub use compress::{CompressionStats, compress_batch_block, decompress_batch_block, stats as compression_stats};
 pub(crate) use format::MAX_RECORD as RECORD_LIMIT;
 
 const STRUCTURED: u8 = 0;
@@ -1395,14 +1397,15 @@ impl Hybrid {
         stored: Vec<u8>,
     ) -> io::Result<Vec<u8>> {
         // 维护写入可以在锁定期间解密，用来判断对象是否已经存在。
-        vault::decode_record(
+        let plain = vault::decode_record(
             self.seal.as_ref(),
             category,
             segment,
             offset,
             stored,
             !self.maintaining,
-        )
+        )?;
+        compress::decompress_record(plain, MAX_RECORD)
     }
 
     fn capture_link(&self, segment: u32) -> io::Result<u16> {
@@ -1694,6 +1697,7 @@ fn replay_prefix(
                         matches!(access, Replay::Open),
                     )
                     .map_err(|e| io::Error::new(ErrorKind::PermissionDenied, e))?;
+                    let plain = compress::decompress_record(plain, MAX_RECORD)?;
                     updated.apply(ref_, &plain)?;
                 }
                 Err(e) if dropped && e.kind() == ErrorKind::NotFound => {}
@@ -2053,10 +2057,16 @@ fn stage(
     seal: Option<&Seal>,
 ) -> io::Result<(u64, Vec<u8>)> {
     let category = item.category as usize;
-    let stored_len = if seal.is_some() {
-        item.payload.len().saturating_add(vault::SEAL_OVERHEAD)
+    let prepared = if item.capture_link.is_some() && seal.is_none() {
+        // 明文抓包保持原始 PCAPNG 块不压缩，确保 Wireshark/tshark 直接解析。
+        item.payload.clone()
     } else {
-        item.payload.len()
+        compress::compress_record(&item.payload)?
+    };
+    let stored_len = if seal.is_some() {
+        prepared.len().saturating_add(vault::SEAL_OVERHEAD)
+    } else {
+        prepared.len()
     };
     if stored_len > MAX_RECORD {
         return Err(input("sealed record exceeds the 1 MiB storage limit"));
@@ -2123,9 +2133,9 @@ fn stage(
         tails[category].len + HEADER_LEN as u64
     };
     let stored = if let Some(seal) = seal {
-        seal.pack(item.category, segment, offset, &item.payload, false)?
+        seal.pack(item.category, segment, offset, &prepared, false)?
     } else {
-        item.payload.clone()
+        prepared
     };
     if stored.len() != stored_len {
         return Err(invalid("sealed record length changed"));
