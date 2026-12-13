@@ -12,6 +12,7 @@
 - [061](../records/STATUS.md#pr-061) · 开发前主动阅读修订 `7ffd7d9370da83e6773dfa56b54712047d3cf564`。Windows 使用 `services/src/scm.rs` 的 SCM 回调、Toolhelp 进程快照、命名管道服务端身份及 `apps/desktop/src/host.rs` 的 WebView2 回调引用管理。Linux 使用带锁的 Unix 套接字、对端凭据及 procfs。共用有上限的模块列表、可中断收发和密文分阶段轮换。未注册服务，未引入新运行库、签名驱动或跨平台产物。
 - 061 补充工作复读 `849c46e03bb117de743b47016f517701a3fff86d`。Windows 桌面复用 windows-sys 0.61.2 文件系统绑定、Core 文件身份与独立的 BCrypt 随机值，为每个窗口单独创建 WebView2 临时目录。原生测试覆盖目录替换、真实页面认证启动与退出清理。无新增运行时依赖。见 [ERR-085](../records/modules/desktop.md#err-085)。
 - [033 同步 060](../records/STATUS.md#pr-033-after-060) 后，Windows 专用 `Zone.Identifier` 路径核验完整的 UTF-16LE 代码单元。原生数据流测试仅在 Windows 运行。Linux 仍报告来源区域不受支持。依赖不变。
+- [062](../records/STATUS.md#pr-062) · 实施官方新前端前主动阅读修订 `5914428fec9d75fcb06fff69bd6d509efd24c44a`（及 `4e901ea`）。`apps/desktop/src/host.rs` 将 Windows 11 无边框窗口默认初始尺寸调整为 `1320 × 840` 以适配一屏零滚动 Bento 玻璃驾驶舱，`apps/desktop/src/prefs.rs` 将 `UiStyle.loader` 默认值更新为 `level-bars`。`packages/ui/compose/` 仅基于四套已批准 MIT 开源组件并在严格 `style-src 'self'` 下构建，未新增任何平台依赖、系统服务、驱动或跨平台运行时资源。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

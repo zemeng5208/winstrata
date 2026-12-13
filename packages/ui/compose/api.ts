@@ -14,7 +14,7 @@ export const DEFAULT_UI_STYLE: UiStyle = {
   hover: 'card-hover',
   switchStyle: 'ink-switch',
   confirmStyle: 'dialog',
-  loader: 'signal-return',
+  loader: 'level-bars',
   radiusPx: 14,
   blurPx: 18,
   opacityPct: 68,

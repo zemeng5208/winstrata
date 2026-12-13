@@ -17,6 +17,8 @@ import {
   Minus,
   Network,
   Palette,
+  PanelLeft,
+  PieChart,
   RefreshCw,
   RotateCcw,
   Search,
@@ -117,6 +119,7 @@ import {
   runningPhase,
   wholeNumber,
 } from './api'
+import { OverviewBentoCockpit } from './bento-widgets'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
 import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
@@ -232,84 +235,134 @@ function pluginRoute(id: string): string | null {
   }
 }
 
+function friendlyUserName(raw: string, zh: boolean): string {
+  if (!raw) return zh ? '本机用户' : 'Local User'
+  if (/^S-1-5-/.test(raw)) return zh ? '本机用户' : 'Local User'
+  return raw
+}
+
 function OfficialSidebar({
   copy,
+  activeLang,
   user,
   theme,
   uiStyle,
+  runState,
+  paused,
+  vaultLabel,
+  pathname,
 }: {
   copy: Copy
+  activeLang: Language
   user: string
   theme: ThemeName | null
   uiStyle: UiStyle
+  runState: string
+  paused: boolean
+  vaultLabel: string
+  pathname: string
 }) {
-  const { collapsible } = useLayout()
-  const variant = uiStyle.sidebar === '2B' ? 'sidebar' : 'inset'
   const glass = glassSurface(theme, uiStyle)
-  const initials = (user || 'WS').slice(0, 2).toUpperCase()
+  const dark = isDarkAppearance(theme, uiStyle)
+  const isZh = activeLang === 'zh-CN'
+  const displayName = friendlyUserName(user, isZh)
+  const initials = displayName.slice(0, 1).toUpperCase() || 'W'
+  const liveChipText =
+    runState === 'live'
+      ? paused
+        ? copy.paused
+        : isZh
+          ? '实时采集 · 0 丢包'
+          : 'Live collecting'
+      : runState === 'history'
+        ? copy.history
+        : isZh
+          ? '待机中 · 点击启停'
+          : 'Standby · Service'
+
+  const groups = [
+    {
+      title: isZh ? '核心视图' : 'Core Views',
+      items: [
+        { to: '/', label: isZh ? '总览仪表盘' : 'Overview', icon: LayoutDashboard },
+        { to: '/analytics', label: isZh ? '统计分析仪表盘' : 'Analytics', icon: PieChart },
+        { to: '/plugins', label: isZh ? '插件市场 (方块视图)' : 'Plugins Market', icon: Blocks },
+      ],
+    },
+    {
+      title: isZh ? '采集与观测' : 'Telemetry & Observation',
+      items: [
+        { to: '/activity', label: isZh ? '系统与活动 (6合1)' : 'System & Activity', icon: Cpu },
+        { to: '/network', label: isZh ? '网络拓扑与连接' : 'Network Topology', icon: Network },
+        { to: '/disks', label: isZh ? '磁盘与文件 I/O' : 'Disks & File I/O', icon: HardDrive },
+        { to: '/telemetry', label: isZh ? '遥测与健康预算' : 'Telemetry & Budget', icon: Activity },
+      ],
+    },
+    {
+      title: isZh ? '治理与安全' : 'Governance & Tools',
+      items: [
+        { to: '/filters', label: isZh ? '过滤规则 (白/黑栏)' : 'Filter Rules', icon: Filter },
+        { to: '/tags', label: isZh ? '对象标签系统' : 'Object Tags', icon: Tags },
+        { to: '/scripts', label: isZh ? '脚本中心 (VSCode)' : 'Script Workbench', icon: SquareTerminal },
+        { to: '/storage', label: isZh ? '存储与长按删除' : 'Storage & Cleanup', icon: SlidersHorizontal },
+      ],
+    },
+    {
+      title: isZh ? '系统与状态' : 'System & Settings',
+      items: [
+        { to: '/service', label: isZh ? '服务模式与驱动' : 'Service & Modes', icon: Server },
+        { to: '/settings', label: isZh ? '设置与保险库' : 'Settings & Vault', icon: Settings },
+      ],
+    },
+  ]
+
   return (
-    <Sidebar
-      collapsible={collapsible}
-      variant={variant}
-      className={glass.className}
-      data-kind={glass.kind}
-    >
-      <SidebarHeader>
-        <AppTitle title={copy.product} subtitle={copy.subtitle} />
-      </SidebarHeader>
-      <SidebarContent>
-        <NavGroup
-          title={copy.groupWorkspace}
-          items={[
-            { title: copy.overview, url: '/', icon: LayoutDashboard },
-            { title: copy.plugins, url: '/plugins', icon: Blocks },
-          ]}
-        />
-        <NavGroup
-          title={copy.groupMonitoring}
-          items={[
-            { title: copy.activityNav, url: '/activity', icon: Cpu },
-            { title: copy.telemetryNav, url: '/telemetry', icon: Activity },
-            { title: copy.networkNav, url: '/network', icon: Network },
-            { title: copy.disksNav, url: '/disks', icon: HardDrive },
-          ]}
-        />
-        <NavGroup
-          title={copy.groupWorkbench}
-          items={[
-            { title: copy.filters, url: '/filters', icon: Filter },
-            { title: copy.tags, url: '/tags', icon: Tags },
-            { title: copy.scripts, url: '/scripts', icon: SquareTerminal },
-            { title: copy.storageNav, url: '/storage', icon: SlidersHorizontal },
-          ]}
-        />
-        <NavGroup
-          title={copy.groupSystem}
-          items={[
-            { title: copy.service, url: '/service', icon: Server },
-            { title: copy.settings, url: '/settings', icon: Settings },
-          ]}
-        />
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size='lg' asChild>
-              <Link to='/settings'>
-                <Avatar className='size-8 rounded-lg shrink-0'>
-                  <AvatarFallback className='rounded-lg text-xs font-semibold'>{initials}</AvatarFallback>
-                </Avatar>
-                <div className='grid flex-1 text-start text-sm leading-tight' data-ws-sb-text=''>
-                  <span className='truncate font-semibold'>{user || copy.user}</span>
-                  <span className='truncate text-xs text-muted-foreground'>{copy.officialGui}</span>
-                </div>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+    <aside className={`ws-sidebar ${glass.className}`} data-kind={glass.kind} aria-label={copy.product}>
+      <div className='ws-sb-brand'>
+        <div className='ws-brand-badge' aria-hidden='true'>WS</div>
+        <div className='ws-sb-text min-w-0'>
+          <div className='ws-brand-name truncate'>{copy.product}</div>
+          <div className='ws-brand-sub truncate'>{isZh ? '官方控制台 · Win11 x64' : 'Official Host · Win11 x64'}</div>
+        </div>
+      </div>
+
+      <nav className='ws-sb-nav'>
+        {groups.map((group) => (
+          <div key={group.title} className='flex flex-col gap-0.5'>
+            <div className='ws-sb-gtitle'>{group.title}</div>
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const isActive = item.to === '/' ? pathname === '/' : pathname.startsWith(item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`ws-nav-btn${isActive ? ' active' : ''}`}
+                  title={item.label}
+                >
+                  <Icon className='ws-nav-icon' />
+                  <span className='ws-sb-text truncate'>{item.label}</span>
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+
+      <div className='ws-sb-footer'>
+        <Link to='/service' className='ws-loader-chip' title={liveChipText}>
+          <SmartLoader loaderKey={uiStyle.loader} dark={dark} size={18} label={liveChipText} />
+          <span className='ws-sb-text truncate'>{liveChipText}</span>
+        </Link>
+        <Link to='/settings' className='ws-user-row' title={user || displayName}>
+          <div className='ws-user-avatar'>{initials}</div>
+          <div className='ws-sb-text min-w-0'>
+            <div className='ws-user-name truncate'>{displayName}</div>
+            <div className='ws-user-sub truncate'>{vaultLabel}</div>
+          </div>
+        </Link>
+      </div>
+    </aside>
   )
 }
 
@@ -331,9 +384,10 @@ function CommandDialog({
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
 
-  const routes = useMemo(
+    const routes = useMemo(
     () => [
       { to: '/', label: copy.overview },
+      { to: '/analytics', label: activeLang === 'zh-CN' ? '统计分析仪表盘' : 'Analytics Dashboard' },
       { to: '/plugins', label: copy.plugins },
       { to: '/activity', label: copy.activityNav },
       { to: '/telemetry', label: copy.telemetryNav },
@@ -446,6 +500,7 @@ function CommandDialog({
 export function Shell() {
   const [state, setState] = useState<HostState>(emptyState)
   const [commandOpen, setCommandOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
@@ -511,13 +566,39 @@ export function Shell() {
     root.style.setProperty('--ws-blur-px', String(uiStyle.blurPx))
     root.style.setProperty('--ws-opacity', String(uiStyle.opacityPct / 100))
     root.lang = activeLang
-    const lenses = Array.from(document.querySelectorAll<HTMLElement>('[data-lens]'))
-    const mounted =
-      activeTheme === 'liquid-glass' || uiStyle.controls === '8B'
-        ? lenses.map((node) => liquidGlass(node))
-        : []
+    let mounted: { destroy: () => void }[] = []
+    const raf = window.requestAnimationFrame(() => {
+      if (activeTheme !== 'liquid-glass' && uiStyle.controls !== '8B') return
+      const selector =
+        activeTheme === 'liquid-glass'
+          ? '[data-lens], .ws-sidebar, .ws-header-chrome, .ws-bento-card, .ws-card-glass'
+          : '[data-lens]'
+      const targets = Array.from(new Set(document.querySelectorAll<HTMLElement>(selector)))
+      mounted = targets.flatMap((node) => {
+        try {
+          const isPill = node.classList.contains('ws-header-chrome')
+          return [
+            liquidGlass(node, {
+              rim: isPill ? 24 : 30,
+              edge: 1.15,
+              power: 2.4,
+              dispersion: 0.18,
+            }),
+          ]
+        } catch {
+          return []
+        }
+      })
+    })
     return () => {
-      for (const item of mounted) item.destroy()
+      window.cancelAnimationFrame(raf)
+      for (const item of mounted) {
+        try {
+          item.destroy()
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }, [activeTheme, activeLang, dark, pathname, state.nativeChrome, uiStyle])
 
@@ -548,10 +629,26 @@ export function Shell() {
     [refresh],
   )
 
+  const toggleBackdrop = useCallback(async () => {
+    const nextBackdrop = uiStyle.backdrop === 'desktop' ? 'aurora' : 'desktop'
+    await postCommand({ command: 'set-ui-style', style: { ...uiStyle, backdrop: nextBackdrop } })
+    await refresh()
+  }, [refresh, uiStyle])
+
+  const vaultSidebarLabel = !state.protection
+    ? copy.officialGui
+    : state.protection.encrypted
+      ? state.protection.locked
+        ? copy.vaultLocked
+        : copy.vaultUnlocked
+      : copy.vaultUnencrypted
+
   const pageLabel = useMemo(() => {
     switch (pathname) {
       case '/':
         return copy.overview
+      case '/analytics':
+        return activeLang === 'zh-CN' ? '统计分析仪表盘' : 'Analytics'
       case '/plugins':
         return copy.plugins
       case '/activity':
@@ -599,30 +696,26 @@ export function Shell() {
   )
 
   const windowControls = state.nativeChrome ? (
-    <div className='ws-no-drag ws-window-controls ms-1 inline-flex items-center gap-0.5'>
-      <Button
+    <div className='ws-no-drag ws-window-controls'>
+      <button
         type='button'
-        size='icon-sm'
-        variant='ghost'
+        className='ws-win-btn'
         aria-label={copy.winMinimize}
         onClick={() => void postCommand({ command: 'window-minimize' })}
       >
         <Minus className='size-3.5' />
-      </Button>
-      <Button
+      </button>
+      <button
         type='button'
-        size='icon-sm'
-        variant='ghost'
+        className='ws-win-btn'
         aria-label={copy.winMaximize}
         onClick={() => void postCommand({ command: 'window-toggle-maximize' })}
       >
         <Square className='size-3' />
-      </Button>
-      <Button
+      </button>
+      <button
         type='button'
-        size='icon-sm'
-        variant='ghost'
-        className='hover:bg-destructive hover:text-destructive-foreground'
+        className='ws-win-btn close'
         aria-label={copy.winClose}
         onClick={async () => {
           await postCommand({ command: 'window-close-click' })
@@ -630,117 +723,155 @@ export function Shell() {
         }}
       >
         <X className='size-3.5' />
-      </Button>
+      </button>
     </div>
   ) : null
+
+  const isBentoHome = pathname === '/' && state.onboarding.complete
 
   return (
     <HostContext.Provider value={{ state, refresh }}>
       <div aria-hidden='true' className='ws-backdrop' />
-      <AuthenticatedLayout
-        skipLabel={copy.skip}
-        sidebar={<OfficialSidebar copy={copy} user={state.user} theme={state.theme} uiStyle={uiStyle} />}
-      >
-        {uiStyle.titlebar === '1B' && state.nativeChrome ? (
-          <div
-            className='ws-caption-strip ws-drag-region'
-            onMouseDown={onDragMouseDown}
-            onDoubleClick={() => void postCommand({ command: 'window-toggle-maximize' })}
-          >
-            <span className='font-medium text-muted-foreground'>{copy.product} · {copy.subtitle}</span>
-            {windowControls}
-          </div>
-        ) : null}
-        <Header
-          fixed
-          className={`${glass.className} ws-header-chrome border-b border-border/50`}
-          data-kind={glass.kind}
-          onMouseDown={onDragMouseDown}
-          onDoubleClick={(event) => {
-            if (!state.nativeChrome) return
-            const target = event.target as HTMLElement | null
-            if (target?.closest('button, a, input, [role="button"]')) return
-            void postCommand({ command: 'window-toggle-maximize' })
-          }}
-        >
-          <div className='flex min-w-0 items-center gap-2'>
-            <span className='truncate text-sm font-semibold'>{pageLabel}</span>
-            <Badge variant={state.run === 'live' && !state.paused ? 'default' : 'secondary'}>
-              {runBadge}
-            </Badge>
-          </div>
-          <div className='ws-no-drag ws-header-actions ms-auto flex shrink-0 items-center gap-1.5'>
-            <Button
-              type='button'
-              size='sm'
-              variant='outline'
-              className='hidden sm:inline-flex gap-1.5'
-              onClick={() => setCommandOpen(true)}
+      <div className={`ws-app${sidebarCollapsed ? ' collapsed' : ''}`}>
+        <OfficialSidebar
+          copy={copy}
+          activeLang={activeLang}
+          user={state.user}
+          theme={state.theme}
+          uiStyle={uiStyle}
+          runState={state.run}
+          paused={state.paused}
+          vaultLabel={vaultSidebarLabel}
+          pathname={pathname}
+        />
+
+        <div className='ws-main-col'>
+          {uiStyle.titlebar === '1B' && state.nativeChrome ? (
+            <div
+              className='ws-caption-strip ws-drag-region'
+              onMouseDown={onDragMouseDown}
+              onDoubleClick={() => void postCommand({ command: 'window-toggle-maximize' })}
             >
-              <Search className='size-3.5' />
-              <span>{copy.commandSearch}</span>
-            </Button>
-            <div className='ws-header-language inline-flex items-center rounded-md border border-input bg-background/50 p-0.5'>
-              <Button
-                type='button'
-                size='sm'
-                variant={activeLang === 'zh-CN' ? 'default' : 'ghost'}
-                className='h-7 px-2 text-xs'
-                onClick={() => void switchLanguage('zh-CN')}
-                aria-label='切换到简体中文'
-              >
-                中文
-              </Button>
-              <Button
-                type='button'
-                size='sm'
-                variant={activeLang === 'en' ? 'default' : 'ghost'}
-                className='h-7 px-2 text-xs'
-                onClick={() => void switchLanguage('en')}
-                aria-label='Switch to English'
-              >
-                EN
-              </Button>
+              <span className='font-medium text-muted-foreground'>{copy.product} · {copy.subtitle}</span>
+              {windowControls}
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='outline'
-                  className={activeTheme === 'liquid-glass' ? 'glass' : undefined}
-                  data-kind={glass.kind}
-                  data-lens={activeTheme === 'liquid-glass' ? '' : undefined}
-                >
-                  <Palette className='size-3.5' />
-                  <span className='hidden md:inline'>
-                    {activeTheme === 'white-acrylic'
-                      ? copy.whiteAcrylic
-                      : activeTheme === 'black-acrylic'
-                        ? copy.blackAcrylic
-                        : copy.liquidGlass}
+          ) : null}
+
+          <header
+            className={`${glass.className} ws-header-chrome`}
+            data-kind={glass.kind}
+            onMouseDown={onDragMouseDown}
+            onDoubleClick={(event) => {
+              if (!state.nativeChrome) return
+              const target = event.target as HTMLElement | null
+              if (target?.closest('button, a, input, [role="button"]')) return
+              void postCommand({ command: 'window-toggle-maximize' })
+            }}
+          >
+            <div className='ws-h-left ws-no-drag'>
+              <button
+                type='button'
+                className='ws-icon-btn'
+                aria-label={activeLang === 'zh-CN' ? '折叠侧边栏' : 'Toggle sidebar'}
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+              >
+                <PanelLeft className='size-4' />
+              </button>
+              <span className='ws-route-title'>{pageLabel}</span>
+              <Link to='/service' className={`ws-status-pill${state.run === 'live' && !state.paused ? ' live' : ''}`}>
+                <span
+                  className='ws-dot'
+                  style={{
+                    width: 6,
+                    height: 6,
+                    background: state.run === 'live' && !state.paused ? '#10b981' : '#94a3b8',
+                  }}
+                />
+                <span>{runBadge}</span>
+              </Link>
+            </div>
+
+            <div className='ws-h-center ws-no-drag'>
+              <button
+                type='button'
+                className='ws-cmd-trigger'
+                onClick={() => setCommandOpen(true)}
+              >
+                <span className='ws-cmd-trigger-text'>
+                  <Search className='size-3.5 shrink-0' />
+                  <span>
+                    {activeLang === 'zh-CN'
+                      ? '全局搜索进程 / 路径 / 注册表 / IP / 页面...'
+                      : 'Search pages, processes, paths, settings...'}
                   </span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end'>
-                <DropdownMenuItem onClick={() => void switchTheme('white-acrylic')}>
-                  {copy.whiteAcrylic}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void switchTheme('black-acrylic')}>
-                  {copy.blackAcrylic}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void switchTheme('liquid-glass')}>
-                  {copy.liquidGlass}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {uiStyle.titlebar !== '1B' ? windowControls : null}
-          </div>
-        </Header>
-        <Main fixed id='content' className='ws-main-glass overflow-y-auto'>
-          <FadeIn>
+                </span>
+                <kbd>Ctrl K</kbd>
+              </button>
+            </div>
+
+            <div className='ws-no-drag ws-header-actions'>
+              <div className='ws-header-language ws-seg' role='group' aria-label={copy.language}>
+                <button
+                  type='button'
+                  className={`ws-seg-btn${activeLang === 'zh-CN' ? ' active' : ''}`}
+                  onClick={() => void switchLanguage('zh-CN')}
+                  aria-label='切换到简体中文'
+                >
+                  中文
+                </button>
+                <button
+                  type='button'
+                  className={`ws-seg-btn${activeLang === 'en' ? ' active' : ''}`}
+                  onClick={() => void switchLanguage('en')}
+                  aria-label='Switch to English'
+                >
+                  EN
+                </button>
+              </div>
+
+              <div className='ws-header-theme-seg ws-seg' role='group' aria-label={copy.theme}>
+                {(['white-acrylic', 'black-acrylic', 'liquid-glass'] as const).map((themeId) => (
+                  <button
+                    key={themeId}
+                    type='button'
+                    className={`ws-seg-btn${activeTheme === themeId ? ' active' : ''}`}
+                    onClick={() => void switchTheme(themeId)}
+                  >
+                    {themeId === 'white-acrylic'
+                      ? activeLang === 'zh-CN'
+                        ? '白磨砂'
+                        : 'White'
+                      : themeId === 'black-acrylic'
+                        ? activeLang === 'zh-CN'
+                          ? '黑磨砂'
+                          : 'Black'
+                        : activeLang === 'zh-CN'
+                          ? '液态玻璃'
+                          : 'Glass'}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type='button'
+                className='ws-header-backdrop ws-pill-btn hidden xl:inline-flex'
+                onClick={() => void toggleBackdrop()}
+              >
+                {uiStyle.backdrop === 'desktop'
+                  ? activeLang === 'zh-CN'
+                    ? '背景: 桌面透底'
+                    : 'Backdrop: Desktop'
+                  : activeLang === 'zh-CN'
+                    ? '背景: 极光壁纸'
+                    : 'Backdrop: Aurora'}
+              </button>
+
+              {uiStyle.titlebar !== '1B' ? windowControls : null}
+            </div>
+          </header>
+          <main id='content' className={`ws-main-glass${isBentoHome ? ' ws-main-bento' : ''}`}>
             {state.closePending ? (
-              <Alert className='mb-4'>
+              <Alert className='mb-3 shrink-0'>
                 <ShieldAlert className='size-4' />
                 <AlertTitle>{copy.closeDialogTitle}</AlertTitle>
                 <AlertDescription className='flex flex-col gap-2'>
@@ -771,19 +902,24 @@ export function Shell() {
                 </AlertDescription>
               </Alert>
             ) : null}
-          </FadeIn>
-          <MotionEntrance key={pathname} entrance={uiStyle.entrance}>
+
             {unavailable ? (
-              <Alert variant='destructive'>
+              <Alert variant='destructive' className='shrink-0'>
                 <AlertDescription>
                   {state.storage === 'unavailable: session_busy' ? copy.sessionBusy : copy.stateFailed}
                   <Button variant='outline' size='sm' onClick={() => void refresh()}>{copy.refresh}</Button>
                 </AlertDescription>
               </Alert>
-            ) : <Outlet />}
-          </MotionEntrance>
-        </Main>
-      </AuthenticatedLayout>
+            ) : isBentoHome ? (
+              <Outlet />
+            ) : (
+              <MotionEntrance key={pathname} entrance={uiStyle.entrance}>
+                <Outlet />
+              </MotionEntrance>
+            )}
+          </main>
+        </div>
+      </div>
       <CommandDialog
         open={commandOpen}
         onOpenChange={setCommandOpen}
@@ -1393,8 +1529,12 @@ export function OverviewPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const card = cardSurface(state.theme)
   const [editing, setEditing] = useState(false)
+  const [viewMode, setViewMode] = useState<'bento' | 'classic'>('bento')
   const [dragId, setDragId] = useState<string | null>(null)
   const layout = normalizeDashboard(state.dashboard)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const dark = isDarkAppearance(state.theme, uiStyle)
 
   const saveLayout = async (next: DashboardLayout) => {
     await postCommand({ command: 'set-dashboard', layout: next })
@@ -1475,42 +1615,16 @@ export function OverviewPage() {
     ? layout.widgets
     : layout.widgets.filter((id) => !layout.hidden.includes(id))
 
+  if (state.onboarding.complete) {
+    return <OverviewBentoCockpit dark={dark} />
+  }
+
   return (
     <section className='flex flex-col gap-4'>
       <div className='flex flex-wrap items-start justify-between gap-3'>
         <div>
           <h1 className='text-2xl font-semibold tracking-tight'>{copy.dashboardTitle}</h1>
           <p className='text-sm text-muted-foreground'>{copy.dashboardSubtitle}</p>
-        </div>
-        <div className='flex flex-wrap items-center gap-2'>
-          <Button type='button' size='sm' variant='outline' onClick={() => void refresh()}>
-            <RefreshCw className='size-3.5' />
-            {copy.refresh}
-          </Button>
-          <Button
-            type='button'
-            size='sm'
-            variant='outline'
-            onClick={() =>
-              downloadExport(
-                'winstrata-state.json',
-                JSON.stringify(state, null, 2),
-                'application/json',
-              )
-            }
-          >
-            <Download className='size-3.5' />
-            {copy.dashboardExportJson}
-          </Button>
-          <Button
-            type='button'
-            size='sm'
-            variant={editing ? 'default' : 'outline'}
-            onClick={() => setEditing((prev) => !prev)}
-          >
-            <SlidersHorizontal className='size-3.5' />
-            {editing ? copy.dashboardDone : copy.dashboardCustomize}
-          </Button>
         </div>
       </div>
 
@@ -1784,11 +1898,13 @@ export function OverviewPage() {
 export function PluginsPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const { notice, run, busy } = useCommandRunner()
-  const card = cardSurface(state.theme)
-  const dark = effectiveTheme(state.theme) === 'black-acrylic'
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const card = cardSurface(state.theme, uiStyle)
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState('all')
+  const [selectedId, setSelectedId] = useState<string>('')
 
   const batch = useMemo(
     () => state.plugins.filter((plugin) => plugin.id !== 'strata.rescue'),
@@ -1813,6 +1929,24 @@ export function PluginsPage() {
       return true
     })
   }, [batch, search, tab, state])
+
+  const selectedPlugin = filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? batch[0] ?? null
+  const iconForPlugin = (id: string) => {
+    if (id.includes('net')) return '⇄'
+    if (id.includes('disk')) return '⛁'
+    if (id.includes('pulse')) return '∿'
+    if (id.includes('health')) return '♥'
+    if (id.includes('budget')) return '⚖'
+    if (id.includes('script')) return '⌘'
+    if (id.includes('filter')) return '⧩'
+    if (id.includes('tag')) return '🏷'
+    if (id.includes('storage')) return '◰'
+    if (id.includes('trust')) return '🛡'
+    if (id.includes('dependency')) return '⛓'
+    if (id.includes('process')) return '⚙'
+    if (id.includes('service')) return '⚡'
+    return '◫'
+  }
 
   return (
     <section className='flex flex-col gap-4'>
@@ -1845,97 +1979,151 @@ export function PluginsPage() {
           {state.plugins.length === 0 ? (
             <p className='text-sm text-muted-foreground'>{copy.pluginsEmpty}</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{copy.pluginsColOptIn}</TableHead>
-                  <TableHead>{copy.pluginsColName}</TableHead>
-                  <TableHead>{copy.pluginsColId}</TableHead>
-                  <TableHead>{copy.pluginsColPlan}</TableHead>
-                  <TableHead>{copy.pluginsColState}</TableHead>
-                  <TableHead>{copy.pluginsColPhase}</TableHead>
-                  <TableHead>{copy.pluginsColGrants}</TableHead>
-                  <TableHead>{copy.pluginsColPage}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <div className='ws-plugins-grid-layout'>
+              {/* Square Tile Grid (Click any tile to inspect built-in info) */}
+              <div className='ws-plugin-tile-grid'>
                 {filtered.map((plugin) => {
                   const optedIn = pluginChecked(state, plugin)
-                  const route = pluginRoute(plugin.id)
-                  const action = pluginToggle(state, plugin)
+                  const isRunning = runningPhase(plugin) === 'running'
+                  const isPaused = runningPhase(plugin) === 'paused'
+                  const active = selectedPlugin?.id === plugin.id
                   return (
-                    <TableRow key={plugin.id}>
-                      <TableCell>
-                        <Checkbox
-                          aria-label={plugin.name}
-                          disabled={busy || !state.onboarding.complete || !state.protection || state.protection.locked ||
-                            (action !== 'enable' && action !== 'disable')}
-                          checked={optedIn}
-                          onCheckedChange={(checked) => {
-                            const ids = checked === true
-                              ? [
-                                  ...state.onboarding.optedIn.filter(
-                                    (id) => id !== 'strata.rescue' && id !== plugin.id,
-                                  ),
-                                  plugin.id,
-                                ]
-                              : state.onboarding.optedIn.filter(
-                                  (id) => id !== plugin.id && id !== 'strata.rescue',
-                                )
-                            void run({ command: 'opt-in', ids, changed: plugin.id })
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell className='font-medium'>
-                        <div className='flex flex-col items-start gap-1'>
-                          <span>{plugin.name}</span>
-                          {action === 'scope' ? (
-                            <Link className='text-xs underline' to='/settings'>{copy.pluginsScope}</Link>
-                          ) : action === 'pending' || action === 'unavailable' ? (
-                            <span className='text-xs text-muted-foreground'>
-                              {action === 'pending' ? `${copy.pluginNeeded} · ${plugin.pending.join(', ')}`
-                                : plugin.availability === 'implementation_absent' ? copy.setupLater : copy.pluginUnavailable}
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className='ws-mono text-xs'>{plugin.id}</TableCell>
-                      <TableCell className='ws-mono text-xs'>{plugin.plan || '-'}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            plugin.availability === 'implementation_absent'
-                              ? 'outline'
-                              : plugin.availability === 'ready'
-                                ? 'default'
-                                : 'secondary'
-                          }
-                        >
-                          {plugin.availability}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className='ws-mono text-xs'>
-                        {state.supportedMonitors.includes(plugin.id) ? <span className='block'>{plugin.enabled ? copy.pluginsActive : copy.pluginsOff}</span> : null}
-                        {plugin.phase}
-                        {plugin.pid ? ` (${plugin.pid})` : ''}
-                      </TableCell>
-                      <TableCell className='ws-mono text-xs'>
-                        {plugin.grants.length}/{plugin.grants.length + plugin.pending.length}
-                      </TableCell>
-                      <TableCell>
-                        {route ? (
-                          <Button type='button' size='sm' variant='outline' asChild>
-                            <Link to={route}>{copy.pluginsOpenPage}</Link>
-                          </Button>
-                        ) : (
-                          <span className='text-xs text-muted-foreground'>-</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                    <button
+                      key={plugin.id}
+                      type='button'
+                      className={`ws-plugin-tile${active ? ' active' : ''}`}
+                      onClick={() => setSelectedId(plugin.id)}
+                    >
+                      <span
+                        className={`ws-tile-dot ${isRunning ? 'run' : isPaused ? 'pause' : 'off'}`}
+                        title={plugin.phase}
+                      />
+                      <span className='text-xl leading-none'>{iconForPlugin(plugin.id)}</span>
+                      <span className='text-xs font-semibold leading-tight line-clamp-2'>{plugin.name}</span>
+                      <span className='ws-mono text-[10px] text-muted-foreground'>
+                        {plugin.plan ? `PR ${plugin.plan}` : plugin.id}
+                      </span>
+                      {optedIn ? (
+                        <Badge className='text-[9px] px-1.5 py-0'>{zh ? '已选' : 'On'}</Badge>
+                      ) : null}
+                    </button>
                   )
                 })}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Right Built-In Info & Real Opt-In Control Drawer */}
+              {selectedPlugin ? (() => {
+                const optedIn = pluginChecked(state, selectedPlugin)
+                const route = pluginRoute(selectedPlugin.id)
+                const action = pluginToggle(state, selectedPlugin)
+                const canToggle =
+                  !busy &&
+                  state.onboarding.complete &&
+                  !!state.protection &&
+                  !state.protection.locked &&
+                  (action === 'enable' || action === 'disable')
+                return (
+                  <div className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'>
+                    <div className='flex items-start justify-between gap-2'>
+                      <div>
+                        <div className='text-base font-semibold'>{selectedPlugin.name}</div>
+                        <div className='ws-mono text-xs text-muted-foreground'>{selectedPlugin.id}</div>
+                      </div>
+                      <Badge
+                        variant={
+                          selectedPlugin.availability === 'implementation_absent'
+                            ? 'outline'
+                            : selectedPlugin.availability === 'ready'
+                              ? 'default'
+                              : 'secondary'
+                        }
+                      >
+                        {selectedPlugin.availability}
+                      </Badge>
+                    </div>
+
+                    <div className='grid grid-cols-2 gap-2 text-xs'>
+                      <div className='rounded-lg border border-border/50 p-2'>
+                        <div className='text-muted-foreground'>{copy.pluginsColPlan}</div>
+                        <div className='ws-mono font-semibold mt-0.5'>{selectedPlugin.plan || '-'}</div>
+                      </div>
+                      <div className='rounded-lg border border-border/50 p-2'>
+                        <div className='text-muted-foreground'>{copy.pluginsColPhase}</div>
+                        <div className='ws-mono font-semibold mt-0.5'>
+                          {selectedPlugin.phase}
+                          {selectedPlugin.pid ? ` (${selectedPlugin.pid})` : ''}
+                        </div>
+                      </div>
+                      <div className='rounded-lg border border-border/50 p-2'>
+                        <div className='text-muted-foreground'>{copy.pluginsColGrants}</div>
+                        <div className='ws-mono font-semibold mt-0.5'>
+                          {selectedPlugin.grants.length}/{selectedPlugin.grants.length + selectedPlugin.pending.length}
+                        </div>
+                      </div>
+                      <div className='rounded-lg border border-border/50 p-2'>
+                        <div className='text-muted-foreground'>{zh ? '插件类型' : 'Kind'}</div>
+                        <div className='ws-mono font-semibold mt-0.5'>{selectedPlugin.kind || 'builtin'}</div>
+                      </div>
+                    </div>
+
+                    {selectedPlugin.grants.length > 0 ? (
+                      <div className='flex flex-col gap-1'>
+                        <span className='text-xs text-muted-foreground'>{copy.pluginsColGrants}</span>
+                        <div className='flex flex-wrap gap-1'>
+                          {selectedPlugin.grants.map((g) => (
+                            <Badge key={g} variant='outline' className='ws-mono text-[10px]'>{g}</Badge>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {action === 'scope' ? (
+                      <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
+                    ) : action === 'pending' || action === 'unavailable' ? (
+                      <p className='text-xs text-muted-foreground'>
+                        {action === 'pending'
+                          ? `${copy.pluginNeeded} · ${selectedPlugin.pending.join(', ')}`
+                          : selectedPlugin.availability === 'implementation_absent'
+                            ? copy.setupLater
+                            : copy.pluginUnavailable}
+                      </p>
+                    ) : null}
+
+                    <Separator />
+
+                    <div className='flex items-center justify-between gap-2'>
+                      <label className='flex items-center gap-2 text-sm font-medium'>
+                        <Checkbox
+                          aria-label={selectedPlugin.name}
+                          disabled={!canToggle}
+                          checked={optedIn}
+                          onCheckedChange={(checked) => {
+                            const ids =
+                              checked === true
+                                ? [
+                                    ...state.onboarding.optedIn.filter(
+                                      (id) => id !== 'strata.rescue' && id !== selectedPlugin.id,
+                                    ),
+                                    selectedPlugin.id,
+                                  ]
+                                : state.onboarding.optedIn.filter(
+                                    (id) => id !== selectedPlugin.id && id !== 'strata.rescue',
+                                  )
+                            void run({ command: 'opt-in', ids, changed: selectedPlugin.id })
+                          }}
+                        />
+                        <span>{optedIn ? copy.pluginsActive : copy.pluginsOff}</span>
+                      </label>
+                      {route ? (
+                        <Button type='button' size='sm' variant='outline' asChild>
+                          <Link to={route}>{copy.pluginsOpenPage}</Link>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })() : null}
+            </div>
           )}
         </CardContent>
       </Card>
@@ -1964,21 +2152,36 @@ export function PluginsPage() {
 export function ServicePage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const dark = isDarkAppearance(state.theme, uiStyle)
   const connected = state.service.startsWith('connected')
+  const runningPlugins = state.plugins.filter((p) => p.phase === 'running' || p.pid != null)
+  const serviceSummary = connected
+    ? state.service
+    : zh
+      ? '用户态本地控制面运行中（未安装独立 Windows 系统服务，零内核驱动）'
+      : 'User-mode local control plane active (standalone Windows service not installed; zero kernel drivers)'
 
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.service}</h1>
-        <p className='text-sm text-muted-foreground'>{copy.honestStateNote}</p>
+    <section className='flex flex-col gap-3'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
+        <div className='min-w-0'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-lg font-bold tracking-tight'>{copy.service}</h1>
+            <Badge variant={connected ? 'default' : 'secondary'}>{connected ? (zh ? '系统服务已连接' : 'Service Connected') : (zh ? '用户态独立运行' : 'User-Mode Local')}</Badge>
+            <Badge variant='outline'>{state.run}</Badge>
+          </div>
+          <p className='text-xs text-muted-foreground mt-0.5'>{copy.honestStateNote}</p>
+        </div>
       </div>
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+
+      <div className='ws-grid-2col'>
         <Card className={card.className} data-kind={card.kind}>
-          <CardHeader>
-            <CardTitle>{copy.widgetService}</CardTitle>
+          <CardHeader className='pb-2'>
+            <CardTitle className='text-base'>{copy.widgetService}</CardTitle>
+            <CardDescription className='text-xs'>{serviceSummary}</CardDescription>
           </CardHeader>
           <CardContent className='flex flex-col gap-3'>
             <div className='flex items-center gap-3'>
@@ -1986,29 +2189,99 @@ export function ServicePage() {
                 <SmartLoader
                   loaderKey={uiStyle.loader}
                   dark={dark}
-                  size={72}
+                  size={56}
                   label={copy.service}
                 />
               )}
-              <div className='min-w-0'>
-                <div className='font-medium'>{state.service || copy.serviceDown}</div>
-                <div className='ws-mono text-xs text-muted-foreground'>
+              <div className='min-w-0 flex-1'>
+                <div className='text-xs font-medium break-all'>{state.service || copy.serviceDown}</div>
+                <div className='ws-mono text-[11px] text-muted-foreground mt-0.5'>
                   {copy.privilegeLabel}: {state.privilege || copy.none}
                 </div>
+              </div>
+            </div>
+            <div className='grid grid-cols-2 gap-2'>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '工作区位置' : 'Workspace Root'}</span>
+                <strong className='ws-mono text-xs truncate' title={state.selectedRoot ?? ''}>{state.selectedRoot ?? copy.none}</strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '加密保险库' : 'Encrypted Vault'}</span>
+                <strong className='text-xs'>
+                  {!state.protection
+                    ? copy.none
+                    : state.protection.encrypted
+                      ? state.protection.locked
+                        ? copy.vaultLocked
+                        : copy.vaultUnlocked
+                      : copy.vaultUnencrypted}
+                </strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '监控根目录 / 网卡' : 'Roots / NICs'}</span>
+                <strong className='ws-num text-xs'>
+                  {state.onboarding.scope.roots.length} {zh ? '目录' : 'roots'} · {state.onboarding.scope.interfaces.length} {zh ? '网卡' : 'NICs'}
+                </strong>
+              </div>
+              <div className='ws-sub-pill p-2.5'>
+                <span className='text-[10.5px] text-muted-foreground'>{zh ? '本地 MCP / 缺口数' : 'Local MCP / Gaps'}</span>
+                <strong className='ws-num text-xs'>
+                  {state.onboarding.localMcp ? (zh ? '已开启' : 'On') : (zh ? '关闭' : 'Off')} · {state.markers.length} {zh ? '条标记' : 'markers'}
+                </strong>
               </div>
             </div>
           </CardContent>
         </Card>
 
         <Card className={card.className} data-kind={card.kind}>
-          <CardHeader>
-            <CardTitle>{copy.modeTitle}</CardTitle>
+          <CardHeader className='pb-2'>
+            <CardTitle className='text-base'>{copy.modeTitle}</CardTitle>
+            <CardDescription className='text-xs'>
+              {zh ? '控制实时采集、暂停、历史回放与完全停止；所有状态变更自动写入诚实缺口时间线' : 'Switch live, pause, history, or stop; all transitions emit honest gap markers'}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <ModeControlPanel state={state} />
           </CardContent>
         </Card>
       </div>
+
+      {/* Active Monitor Processes & Runtime Detail */}
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader className='pb-2'>
+          <div className='flex items-center justify-between gap-2'>
+            <CardTitle className='text-base'>{zh ? '运行中采集器与宿主进程状态' : 'Active Collectors & Host Processes'}</CardTitle>
+            <span className='ws-badge-blue'>{runningPlugins.length} / {state.plugins.length} {zh ? '运行中' : 'running'}</span>
+          </div>
+          <CardDescription className='text-xs'>
+            {zh ? '实时展示已启动的原生采集插件 PID、权限授权与可用状态；关闭或停止监控时按序释放句柄' : 'Live native collector PIDs, granted permissions, and availability status'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {runningPlugins.length === 0 ? (
+            <div className='ws-sub-pill p-3 text-xs text-muted-foreground'>
+              {zh ? '当前无运行中的采集插件，可在上方点击“启动实时监控”或在插件市场启用采集器。' : 'No active collector plugins. Click Start Live above or enable monitors in Plugins.'}
+            </div>
+          ) : (
+            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'>
+              {runningPlugins.map((p) => (
+                <div key={p.id} className='ws-sub-pill p-2.5 gap-1'>
+                  <div className='flex items-center justify-between gap-2'>
+                    <strong className='text-xs truncate'>{p.name}</strong>
+                    <span className='ws-badge-green'>{p.phase}</span>
+                  </div>
+                  <div className='ws-mono text-[10.5px] text-muted-foreground'>
+                    {p.id} · PID {p.pid ?? '—'}
+                  </div>
+                  <div className='text-[10.5px] text-muted-foreground'>
+                    {zh ? '已授权' : 'Grants'}: {p.grants.length} · {p.availability}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   )
 }
@@ -2021,13 +2294,48 @@ export function SettingsPage() {
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const dark = isDarkAppearance(state.theme, uiStyle)
-  const { notice, run } = useCommandRunner()
+  const { notice, setNotice, busy, run } = useCommandRunner()
   const vault = useCommandRunner()
   const [vaultPassword, setVaultPassword] = useState('')
+  const [newVaultPassword, setNewVaultPassword] = useState('')
+  const [autoLockInput, setAutoLockInput] = useState('0')
+  const [retentionInput, setRetentionInput] = useState(
+    state.onboarding.retentionDays === null ? '' : String(state.onboarding.retentionDays),
+  )
+  const [rootInput, setRootInput] = useState(state.selectedRoot ?? '')
+  const layout = normalizeDashboard(state.dashboard)
   const isZh = activeLang === 'zh-CN'
+
+  useEffect(() => {
+    setRootInput(state.selectedRoot ?? '')
+  }, [state.selectedRoot])
+
+  useEffect(() => {
+    setRetentionInput(state.onboarding.retentionDays === null ? '' : String(state.onboarding.retentionDays))
+  }, [state.onboarding.retentionDays])
 
   const updateStyle = (patch: Partial<UiStyle>) => {
     void run({ command: 'set-ui-style', style: { ...uiStyle, ...patch } })
+  }
+
+  const saveRetention = () => {
+    const value = retentionDays(retentionInput)
+    if (value === undefined) {
+      setNotice(copy.invalidDays)
+      return
+    }
+    void run({ command: 'confirm-retention', days: value })
+  }
+
+  const enableVaultEncryption = () => {
+    const seconds = wholeNumber(autoLockInput, 0, 604800)
+    if (seconds === undefined) {
+      setNotice(copy.invalidLock)
+      return
+    }
+    void vault.run({ command: 'enable-encryption', password: newVaultPassword, autoLockSeconds: seconds }).then((res) => {
+      if (res.ok) setNewVaultPassword('')
+    })
   }
 
   const slotGroups: {
@@ -2121,17 +2429,18 @@ export function SettingsPage() {
 
   return (
     <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.settings}</h1>
-        <p className='text-sm text-muted-foreground'>
-          {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
-        </p>
+      <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
+        <div className='min-w-0'>
+          <h1 className='text-lg font-bold tracking-tight'>{copy.settings}</h1>
+          <p className='text-xs text-muted-foreground mt-0.5'>
+            {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
+          </p>
+        </div>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
-        <CardHeader>
-          <CardTitle>{copy.theme}</CardTitle>
-          <CardDescription>{copy.themeDefaultNotice}</CardDescription>
+        <CardHeader className='pb-2'>
+          <CardTitle className='text-base'>{copy.theme}</CardTitle>
         </CardHeader>
         <CardContent className='grid grid-cols-1 gap-3 md:grid-cols-3'>
           {themes.map((item) => {
@@ -2147,7 +2456,7 @@ export function SettingsPage() {
                 <div className='flex flex-col gap-1'>
                   <div className='flex items-center justify-between gap-2'>
                     <span className='font-semibold text-sm'>{item.label}</span>
-                    {selected ? <Badge>{copy.yes}</Badge> : null}
+                    {selected ? <Badge>{isZh ? '当前生效' : 'Active'}</Badge> : null}
                   </div>
                   <p className='text-xs text-muted-foreground'>{item.desc}</p>
                 </div>
@@ -2168,7 +2477,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+      <div className='ws-grid-2col items-start'>
         <Card className={card.className} data-kind={card.kind}>
           <CardHeader>
             <CardTitle>{copy.language}</CardTitle>
@@ -2245,49 +2554,244 @@ export function SettingsPage() {
         </Card>
       </div>
 
-      {state.protection?.encrypted ? (
+      {/* Necessary System Behavior, Startup, Refresh, Retention & MCP Settings */}
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         <Card className={card.className} data-kind={card.kind}>
           <CardHeader>
-            <CardTitle>{copy.vaultLabel}</CardTitle>
-            <CardAction>
-              <Badge variant={state.protection.locked ? 'destructive' : 'default'}>
-                {state.protection.locked ? copy.vaultLocked : copy.vaultUnlocked}
-              </Badge>
-            </CardAction>
+            <CardTitle>{isZh ? '启动、本机 MCP 与界面刷新' : 'Startup, Local MCP & Refresh'}</CardTitle>
+            <CardDescription>
+              {isZh
+                ? '开机自启、本机 MCP 授权开关、仪表盘自动刷新频率与排版密度。'
+                : 'Boot behavior, local MCP authorization, dashboard refresh rate, and density.'}
+            </CardDescription>
           </CardHeader>
-          <CardContent className='flex flex-wrap items-end gap-3'>
-            {state.protection.locked ? (
-              <>
-                <label className='flex flex-col gap-1 text-sm'>
-                  <Label>{copy.vaultPasswordPrompt}</Label>
-                  <Input
-                    type='password'
-                    value={vaultPassword}
-                    onChange={(event) => setVaultPassword(event.target.value)}
-                  />
-                </label>
-                <Button
-                  type='button'
-                  disabled={vault.busy || !vaultPassword}
-                  onClick={async () => {
-                    const res = await vault.run({ command: 'vault-unlock', password: vaultPassword })
-                    if (res.ok) setVaultPassword('')
-                  }}
+          <CardContent className='flex flex-col gap-4'>
+            <div className='flex items-center justify-between gap-3'>
+              <div className='text-sm'>
+                <div className='font-medium'>{copy.bootLabel}</div>
+                <div className='text-xs text-muted-foreground'>
+                  {isZh ? '默认关闭，按需开启随系统启动' : 'Off by default; opt in to start at login'}
+                </div>
+              </div>
+              <SmartSwitch
+                switchStyle={uiStyle.switchStyle}
+                checked={state.settings.startAtLogin}
+                dark={dark}
+                label={copy.bootLabel}
+                onChange={(enabled) => void run({ command: 'set-boot', startAtLogin: enabled })}
+              />
+            </div>
+            <Separator />
+            <div className='flex items-center justify-between gap-3'>
+              <div className='text-sm'>
+                <div className='font-medium'>{copy.mcpLabel}</div>
+                <div className='text-xs text-muted-foreground'>
+                  {isZh ? '仅本机认证连接，拒绝远程调用' : 'Local authenticated access only; remote calls denied'}
+                </div>
+              </div>
+              <SmartSwitch
+                switchStyle={uiStyle.switchStyle}
+                checked={state.onboarding.mcp}
+                dark={dark}
+                label={copy.mcpLabel}
+                onChange={(enabled) => void run({ command: 'set-mcp', enabled })}
+              />
+            </div>
+            <Separator />
+            <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+              <div className='flex flex-col gap-1.5 text-sm'>
+                <span className='font-medium'>{copy.dashboardRefresh}</span>
+                <Select
+                  value={String(layout.refreshMs)}
+                  onValueChange={(value) =>
+                    void run({
+                      command: 'set-dashboard',
+                      layout: { ...layout, refreshMs: Number(value) as DashboardLayout['refreshMs'] },
+                    })
+                  }
                 >
-                  <Unlock className='size-4' />
-                  {copy.vaultUnlockAction}
-                </Button>
-              </>
-            ) : (
-              <Button type='button' variant='outline' disabled={vault.busy} onClick={() => void vault.run({ command: 'vault-lock' })}>
-                <Lock className='size-4' />
-                {copy.vaultLockAction}
-              </Button>
-            )}
-            {vault.notice ? <p role='alert' className='text-sm text-destructive'>{vault.notice}</p> : null}
+                  <SelectTrigger size='sm'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='1000'>1s</SelectItem>
+                    <SelectItem value='2000'>2s</SelectItem>
+                    <SelectItem value='5000'>5s</SelectItem>
+                    <SelectItem value='10000'>10s</SelectItem>
+                    <SelectItem value='0'>{copy.dashboardManual}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className='flex flex-col gap-1.5 text-sm'>
+                <span className='font-medium'>{copy.dashboardDensity}</span>
+                <Select
+                  value={layout.density}
+                  onValueChange={(value) =>
+                    void run({
+                      command: 'set-dashboard',
+                      layout: { ...layout, density: value === 'compact' ? 'compact' : 'comfortable' },
+                    })
+                  }
+                >
+                  <SelectTrigger size='sm'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='comfortable'>{copy.dashboardComfortable}</SelectItem>
+                    <SelectItem value='compact'>{copy.dashboardCompact}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </CardContent>
         </Card>
-      ) : null}
+
+        <Card className={card.className} data-kind={card.kind}>
+          <CardHeader>
+            <CardTitle>{isZh ? '工作区位置与数据留存策略' : 'Workspace Location & Retention'}</CardTitle>
+            <CardDescription>
+              {isZh
+                ? '管理本机数据存储根目录（默认留存永久，绝不自动静默删除）。'
+                : 'Configure local storage root and optional retention policy (indefinite by default).'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className='flex flex-col gap-4'>
+            <div className='flex flex-col gap-2'>
+              <label className='flex flex-col gap-1 text-sm'>
+                <span className='font-medium'>{copy.locationLabel}</span>
+                <Input
+                  className='ws-mono text-xs'
+                  value={rootInput}
+                  onChange={(e) => setRootInput(e.target.value)}
+                  placeholder='D:\WinStrataData'
+                />
+              </label>
+              <div className='flex flex-wrap gap-2'>
+                <Button
+                  type='button'
+                  size='sm'
+                  disabled={busy || !rootInput.trim()}
+                  onClick={() => void run({ command: 'choose-location', root: rootInput.trim(), language: activeLang })}
+                >
+                  {copy.useLocation}
+                </Button>
+                <FolderButton onSelect={setRootInput} />
+              </div>
+            </div>
+            <Separator />
+            <div className='flex flex-col gap-2'>
+              <label className='flex flex-col gap-1 text-sm'>
+                <span className='font-medium'>{copy.retentionLabel}</span>
+                <Input
+                  inputMode='numeric'
+                  value={retentionInput}
+                  onChange={(e) => setRetentionInput(e.target.value)}
+                  placeholder={isZh ? '留空表示永久留存' : 'Blank = indefinite'}
+                />
+              </label>
+              <div className='flex items-center gap-2'>
+                <Button type='button' size='sm' variant='outline' disabled={busy} onClick={saveRetention}>
+                  {isZh ? '保存留存策略' : 'Save Retention'}
+                </Button>
+                <span className='text-xs text-muted-foreground'>
+                  {state.onboarding.retentionDays === null
+                    ? isZh ? '当前：永久留存' : 'Current: Indefinite'
+                    : isZh ? `当前：${state.onboarding.retentionDays} 天` : `Current: ${state.onboarding.retentionDays} days`}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Encrypted Vault & Privacy Boundary */}
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader>
+          <CardTitle>{copy.vaultLabel}</CardTitle>
+          <CardDescription>
+            {isZh
+              ? '所有采集数据、日志与密钥严格保留在本机；锁定时拒绝界面读取但实时提交不受中断。'
+              : 'All telemetry, logs, and keys stay strictly local; locking blocks reads while live commits continue.'}
+          </CardDescription>
+          <CardAction>
+            <Badge variant={state.protection?.locked ? 'destructive' : state.protection?.encrypted ? 'default' : 'secondary'}>
+              {!state.protection
+                ? copy.unobserved
+                : state.protection.encrypted
+                  ? state.protection.locked
+                    ? copy.vaultLocked
+                    : copy.vaultUnlocked
+                  : copy.vaultUnencrypted}
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardContent className='flex flex-col gap-3'>
+          {state.protection?.encrypted ? (
+            <div className='flex flex-wrap items-end gap-3'>
+              {state.protection.locked ? (
+                <>
+                  <label className='flex flex-col gap-1 text-sm'>
+                    <Label>{copy.vaultPasswordPrompt}</Label>
+                    <Input
+                      type='password'
+                      value={vaultPassword}
+                      onChange={(event) => setVaultPassword(event.target.value)}
+                    />
+                  </label>
+                  <Button
+                    type='button'
+                    disabled={vault.busy || !vaultPassword}
+                    onClick={async () => {
+                      const res = await vault.run({ command: 'vault-unlock', password: vaultPassword })
+                      if (res.ok) setVaultPassword('')
+                    }}
+                  >
+                    <Unlock className='size-4' />
+                    {copy.vaultUnlockAction}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type='button'
+                  variant='outline'
+                  disabled={vault.busy}
+                  onClick={() => void vault.run({ command: 'vault-lock' })}
+                >
+                  <Lock className='size-4' />
+                  {copy.vaultLockAction}
+                </Button>
+              )}
+            </div>
+          ) : state.selectedRoot ? (
+            <div className='flex flex-wrap items-end gap-3'>
+              <label className='flex flex-col gap-1 text-sm'>
+                <span className='font-medium'>{copy.encryptionPassword}</span>
+                <Input
+                  type='password'
+                  value={newVaultPassword}
+                  onChange={(e) => setNewVaultPassword(e.target.value)}
+                  placeholder='8-1024 chars'
+                />
+              </label>
+              <label className='flex flex-col gap-1 text-sm w-40'>
+                <span className='font-medium'>{copy.autoLock}</span>
+                <Input
+                  inputMode='numeric'
+                  value={autoLockInput}
+                  onChange={(e) => setAutoLockInput(e.target.value)}
+                />
+              </label>
+              <Button type='button' disabled={vault.busy || newVaultPassword.length < 8} onClick={enableVaultEncryption}>
+                <Lock className='size-4' />
+                {copy.encryptionLabel}
+              </Button>
+            </div>
+          ) : (
+            <p className='text-xs text-muted-foreground'>{copy.storageIdle}</p>
+          )}
+          {vault.notice ? <p role='alert' className='text-sm text-destructive'>{vault.notice}</p> : null}
+        </CardContent>
+      </Card>
 
       {state.selectedRoot && (state.onboarding.complete || ['retention', 'boot', 'encryption', 'mcp', 'baseline'].includes(state.onboarding.step)) ? (
         <Card className={card.className} data-kind={card.kind}>
@@ -2495,16 +2999,72 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <div className='flex flex-wrap gap-2'>
-        <Button
-          type='button'
-          variant='outline'
-          onClick={() => void run({ command: 'reset-dashboard' })}
-        >
-          <RotateCcw className='size-3.5' />
-          {copy.dashboardReset}
-        </Button>
-      </div>
+      {/* Diagnostics & Data Export */}
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader>
+          <CardTitle>{isZh ? '诊断信息与状态导出' : 'Diagnostics & State Export'}</CardTitle>
+          <CardDescription>
+            {isZh
+              ? '当前账户、权限级别、服务连接、启动性能实测及完整运行状态导出。'
+              : 'Current user, privilege level, service status, startup measurements, and JSON export.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className='flex flex-col gap-3'>
+          <div className='grid grid-cols-2 gap-3 text-xs sm:grid-cols-4'>
+            <div className='rounded-lg border border-border/60 p-2.5'>
+              <div className='text-muted-foreground'>{copy.user}</div>
+              <div className='font-semibold mt-0.5'>{state.user || copy.none}</div>
+            </div>
+            <div className='rounded-lg border border-border/60 p-2.5'>
+              <div className='text-muted-foreground'>{copy.privilegeLabel}</div>
+              <div className='ws-mono font-semibold mt-0.5'>{state.privilege || copy.none}</div>
+            </div>
+            <div className='rounded-lg border border-border/60 p-2.5'>
+              <div className='text-muted-foreground'>{copy.startupLatency}</div>
+              <div className='ws-num font-semibold mt-0.5'>
+                {state.startup?.elapsedUs != null ? `${(state.startup.elapsedUs / 1000).toFixed(1)} ms` : '—'}
+              </div>
+            </div>
+            <div className='rounded-lg border border-border/60 p-2.5'>
+              <div className='text-muted-foreground'>{copy.startupRss}</div>
+              <div className='ws-num font-semibold mt-0.5'>
+                {state.startup?.rssKiB != null ? formatBytes(state.startup.rssKiB * 1024) : '—'}
+              </div>
+            </div>
+          </div>
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() =>
+                downloadExport('winstrata-state.json', JSON.stringify(state, null, 2), 'application/json')
+              }
+            >
+              <Download className='size-3.5' />
+              {copy.dashboardExportJson}
+            </Button>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() => void run({ command: 'reset-dashboard' })}
+            >
+              <RotateCcw className='size-3.5' />
+              {copy.dashboardReset}
+            </Button>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() => void run({ command: 'reset-ui-style' })}
+            >
+              <RotateCcw className='size-3.5' />
+              {copy.styleResetDefaults}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
       {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
     </section>
   )

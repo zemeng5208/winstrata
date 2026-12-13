@@ -11,7 +11,8 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { runningPhase } from './api'
-import { copyFor } from './copy'
+import { copyFor, resolveLanguage } from './copy'
+import { StructuredDataView } from './data-viz'
 import { useHost } from './shell'
 import type { FilterResult } from './types'
 
@@ -29,6 +30,7 @@ async function applyFilter(payload: string): Promise<FilterResult> {
 export function FilterPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
   const plugin = state.plugins.find((item) => item.id === 'strata.filter')
   const [field, setField] = useState<(typeof fields)[number]>('path')
@@ -46,10 +48,19 @@ export function FilterPage() {
 
   const running = runningPhase(plugin)
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <h1 className='text-2xl font-semibold'>{copy.filtersTitle}</h1>
-        <p className='text-sm text-muted-foreground'>{running ? copy.filtersBody + ' ' + copy.pluginSession : copy.pluginInstructions}</p>
+    <section className='flex flex-col gap-3'>
+      <div className='ws-page-head glass ws-card-glass' data-kind={cardKind}>
+        <div className='min-w-0'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-lg font-bold tracking-tight'>{copy.filtersTitle}</h1>
+            <Badge variant={running ? 'default' : 'secondary'}>{running ?? copy.filtersIdle}</Badge>
+          </div>
+          <p className='text-xs text-muted-foreground mt-0.5'>{running ? copy.filtersBody + ' ' + copy.pluginSession : copy.pluginInstructions}</p>
+        </div>
+        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+          <Button type='button' size='sm' disabled={!running || !value.trim()} onClick={() => void save()}>{copy.filtersSave}</Button>
+          <Button type='button' size='sm' variant='outline' onClick={() => void show()}>{copy.filtersShow}</Button>
+        </div>
       </div>
 
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-4'>
@@ -111,37 +122,60 @@ export function FilterPage() {
             </div>
           </div>
 
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              type='button'
-              size='sm'
-              variant={mode === 'include' ? 'default' : 'outline'}
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-2'>
+            <div
+              className={`rounded-xl border p-3 flex flex-col gap-2 cursor-pointer transition ${
+                mode === 'include' ? 'border-emerald-500 bg-emerald-500/10' : 'border-border/60'
+              }`}
               onClick={() => setMode('include')}
             >
-              {copy.filtersInclude}
-            </Button>
-            <Button
-              type='button'
-              size='sm'
-              variant={mode === 'exclude' ? 'default' : 'outline'}
+              <div className='flex items-center justify-between'>
+                <span className='text-sm font-semibold'>{copy.filtersInclude}</span>
+                <Badge variant={mode === 'include' ? 'default' : 'outline'}>Whitelist</Badge>
+              </div>
+              <Button
+                type='button'
+                size='sm'
+                variant={mode === 'include' ? 'default' : 'outline'}
+                onClick={() => setMode('include')}
+              >
+                {copy.filtersInclude}
+              </Button>
+            </div>
+            <div
+              className={`rounded-xl border p-3 flex flex-col gap-2 cursor-pointer transition ${
+                mode === 'exclude' ? 'border-rose-500 bg-rose-500/10' : 'border-border/60'
+              }`}
               onClick={() => setMode('exclude')}
             >
-              {copy.filtersExclude}
-            </Button>
+              <div className='flex items-center justify-between'>
+                <span className='text-sm font-semibold'>{copy.filtersExclude}</span>
+                <Badge variant={mode === 'exclude' ? 'destructive' : 'outline'}>Blacklist</Badge>
+              </div>
+              <Button
+                type='button'
+                size='sm'
+                variant={mode === 'exclude' ? 'default' : 'outline'}
+                onClick={() => setMode('exclude')}
+              >
+                {copy.filtersExclude}
+              </Button>
+            </div>
           </div>
 
-          <label className='flex flex-col gap-1.5 text-sm max-w-lg'>
-            <span className='font-medium'>
-              {copy.filtersField}: <span className='ws-mono'>{field}</span> — {copy.filtersValue}
-            </span>
-            <Input value={value} onChange={(event) => setValue(event.target.value)} />
-          </label>
-
-          <div className='flex flex-wrap gap-2'>
-            <Button type='button' disabled={!running || !value.trim()} onClick={() => void save()}>{copy.filtersSave}</Button>
-            <Button type='button' variant='outline' onClick={() => void show()}>{copy.filtersShow}</Button>
+          <div className='grid grid-cols-1 gap-3 md:grid-cols-2 items-end'>
+            <label className='flex flex-col gap-1.5 text-sm'>
+              <span className='font-medium'>
+                {copy.filtersField}: <span className='ws-mono'>{field}</span> — {copy.filtersValue}
+              </span>
+              <Input value={value} onChange={(event) => setValue(event.target.value)} />
+            </label>
+            <div className='ws-sub-pill p-2.5 text-xs text-muted-foreground'>
+              <div><strong className='text-foreground'>{zh ? '当前生效监控目录' : 'Scoped Roots'}:</strong> <span className='ws-mono'>{state.onboarding.scope.roots.join(', ') || '—'}</span></div>
+              <div><strong className='text-foreground'>{zh ? '监控接口' : 'Scoped NICs'}:</strong> <span className='ws-mono'>{state.onboarding.scope.interfaces.join(', ') || '—'}</span></div>
+            </div>
           </div>
-          {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
+          {result ? <StructuredDataView data={result} zh={zh} /> : null}
         </CardContent>
       </Card>
     </section>

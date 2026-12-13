@@ -7,6 +7,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { ActivityPage } from './activity-page'
+import { AnalyticsPage } from './bento-widgets'
 import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
 import { NetworkPage } from './network-page'
@@ -21,6 +22,11 @@ const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: OverviewPage,
+})
+const analyticsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analytics',
+  component: AnalyticsPage,
 })
 const pluginsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -79,6 +85,7 @@ const storageRoute = createRoute({
 })
 const routeTree = rootRoute.addChildren([
   overviewRoute,
+  analyticsRoute,
   pluginsRoute,
   activityRoute,
   telemetryRoute,

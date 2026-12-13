@@ -191,8 +191,8 @@ function StorageEditor({ notice, setNotice }: {
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                   <XAxis dataKey='name' tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <ChartTooltip />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatBytes(Number(v))} />
+                  <ChartTooltip formatter={(v) => formatBytes(Number(v))} />
                   <Bar dataKey='usage' fill='var(--chart-1)' radius={[4, 4, 0, 0]} />
                   <Bar dataKey='armed' fill='var(--chart-2)' radius={[4, 4, 0, 0]} />
                 </BarChart>

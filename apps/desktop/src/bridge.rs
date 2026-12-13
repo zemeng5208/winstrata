@@ -1317,7 +1317,185 @@ fn plugin_json_query(
         object.entry("enabled").or_insert(Value::Bool(true));
         object.entry("ok").or_insert(Value::Bool(true));
     }
+    if plugin_id == "strata.net"
+        && matches!(capability, "net.observe" | "net.topology")
+        && body.get("ok").and_then(Value::as_bool) == Some(true)
+    {
+        enrich_net_snapshot(host, &mut body);
+    }
     Ok(body)
+}
+
+fn enrich_net_snapshot(host: &mut PluginHost, body: &mut Value) {
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct AppAgg {
+        pids: Vec<u64>,
+        flows: u64,
+        outbound: u64,
+        inbound: u64,
+        listening: u64,
+        transports: Vec<String>,
+        ifaces: Vec<String>,
+        remotes: Vec<String>,
+    }
+
+    let mut apps: BTreeMap<String, AppAgg> = BTreeMap::new();
+    let mut flow_samples: Vec<Value> = Vec::new();
+    let mut offset: usize = 0;
+
+    for _ in 0..16 {
+        let req = json!({"mode": "flows", "offset": offset, "limit": 4}).to_string();
+        let Ok(raw) = host.call("strata.net", "net.observe", &req) else {
+            break;
+        };
+        let Ok(page) = serde_json::from_str::<Value>(&raw) else {
+            break;
+        };
+        let Some(items) = page.get("items").and_then(Value::as_array) else {
+            break;
+        };
+        if items.is_empty() {
+            break;
+        }
+        for item in items {
+            let pid = item.get("p").and_then(Value::as_u64);
+            let raw_name = item
+                .get("pn")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            let app_name = if !raw_name.is_empty() {
+                raw_name.to_owned()
+            } else if let Some(p) = pid {
+                if p == 0 {
+                    "System Idle / Kernel".to_owned()
+                } else if p == 4 {
+                    "System (Kernel)".to_owned()
+                } else {
+                    format!("PID {p}")
+                }
+            } else {
+                "System / Unattributed".to_owned()
+            };
+            let transport = item.get("t").and_then(Value::as_str).unwrap_or("tcp");
+            let direction = item.get("d").and_then(Value::as_str).unwrap_or("outbound");
+            let local = item.get("l").and_then(Value::as_str).unwrap_or("");
+            let remote = item.get("r").and_then(Value::as_str).unwrap_or("");
+            let iface = item.get("i").and_then(Value::as_str).unwrap_or("");
+
+            let entry = apps.entry(app_name.clone()).or_default();
+            entry.flows = entry.flows.saturating_add(1);
+            match direction {
+                "inbound" => entry.inbound = entry.inbound.saturating_add(1),
+                "listening" => entry.listening = entry.listening.saturating_add(1),
+                _ => entry.outbound = entry.outbound.saturating_add(1),
+            }
+            if let Some(p) = pid
+                && !entry.pids.contains(&p)
+                && entry.pids.len() < 4
+            {
+                entry.pids.push(p);
+            }
+            if !transport.is_empty()
+                && !entry.transports.iter().any(|t| t == transport)
+                && entry.transports.len() < 3
+            {
+                entry.transports.push(transport.to_owned());
+            }
+            if !iface.is_empty()
+                && !entry.ifaces.iter().any(|x| x == iface)
+                && entry.ifaces.len() < 3
+            {
+                entry.ifaces.push(iface.to_owned());
+            }
+            if !remote.is_empty()
+                && remote != "0.0.0.0:0"
+                && remote != "[::]:0"
+                && !entry.remotes.iter().any(|x| x == remote)
+                && entry.remotes.len() < 5
+            {
+                entry.remotes.push(remote.to_owned());
+            }
+            if flow_samples.len() < 24 {
+                flow_samples.push(json!({
+                    "app": app_name,
+                    "pid": pid,
+                    "transport": transport,
+                    "direction": direction,
+                    "local": local,
+                    "remote": remote,
+                    "iface": iface,
+                }));
+            }
+        }
+        offset = offset.saturating_add(items.len());
+        let total = page.get("total").and_then(Value::as_u64).unwrap_or(0) as usize;
+        if offset >= total || offset >= 64 {
+            break;
+        }
+    }
+
+    let mut ranked_apps: Vec<(String, AppAgg)> = apps.into_iter().collect();
+    ranked_apps.sort_by(|a, b| b.1.flows.cmp(&a.1.flows).then_with(|| a.0.cmp(&b.0)));
+    let app_rows: Vec<Value> = ranked_apps
+        .into_iter()
+        .take(12)
+        .map(|(name, agg)| {
+            json!({
+                "name": name,
+                "pids": agg.pids,
+                "flows": agg.flows,
+                "outbound": agg.outbound,
+                "inbound": agg.inbound,
+                "listening": agg.listening,
+                "transports": agg.transports,
+                "ifaces": agg.ifaces,
+                "remotes": agg.remotes,
+            })
+        })
+        .collect();
+
+    let mut iface_details: Vec<Value> = Vec::new();
+    let mut if_offset: usize = 0;
+    for _ in 0..2 {
+        let req = json!({"mode": "interfaces", "offset": if_offset, "limit": 4}).to_string();
+        let Ok(raw) = host.call("strata.net", "net.observe", &req) else {
+            break;
+        };
+        let Ok(page) = serde_json::from_str::<Value>(&raw) else {
+            break;
+        };
+        let Some(items) = page.get("items").and_then(Value::as_array) else {
+            break;
+        };
+        if items.is_empty() {
+            break;
+        }
+        for item in items {
+            iface_details.push(json!({
+                "name": item.get("n").and_then(Value::as_str).unwrap_or(""),
+                "kind": item.get("k").and_then(Value::as_str).unwrap_or("other"),
+                "up": item.get("up").and_then(Value::as_bool).unwrap_or(false),
+                "ips": item.get("ips").cloned().unwrap_or_else(|| json!([])),
+                "gateways": item.get("gws").cloned().unwrap_or_else(|| json!([])),
+            }));
+        }
+        if_offset = if_offset.saturating_add(items.len());
+        let total = page.get("total").and_then(Value::as_u64).unwrap_or(0) as usize;
+        if if_offset >= total || iface_details.len() >= 8 {
+            break;
+        }
+    }
+
+    if let Some(object) = body.as_object_mut() {
+        object.insert("apps".to_owned(), Value::Array(app_rows));
+        object.insert("flow_samples".to_owned(), Value::Array(flow_samples));
+        if !iface_details.is_empty() {
+            object.insert("iface_details".to_owned(), Value::Array(iface_details));
+        }
+    }
 }
 
 // 查询卷列表时分页参数只由宿主根据上一帧实际行数生成，限制最多 26 个 Windows 盘符。
