@@ -13,6 +13,7 @@ use winstrata_core::{Core, DiskPolicy, PluginHost, RunState, StorageState};
 use winstrata_service::Endpoint;
 
 use crate::observe;
+use crate::processes::ProcessSampler;
 use crate::startup::Startup;
 use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, system_locale};
 use crate::session::{self, FollowUp};
@@ -39,6 +40,7 @@ struct Shared {
     monitor: Option<Monitor>,
     drivers: String,
     startup: Startup,
+    processes: ProcessSampler,
 }
 
 impl Shared {
@@ -397,6 +399,7 @@ impl Bridge {
             monitor: None,
             drivers: drivers.to_owned(),
             startup,
+            processes: ProcessSampler::new(),
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let action = Arc::new(AtomicU8::new(0));
@@ -974,6 +977,15 @@ fn command_response(
             };
             let bytes = serde_json::to_vec(&body)
                 .map_err(|error| io::Error::other(error.to_string()))?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
+        "process-query" => {
+            if command.as_object().is_none_or(|args| args.len() != 1) {
+                return denied(stream);
+            }
+            let snapshot = guard.processes.sample();
+            drop(guard);
+            let bytes = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
         "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
