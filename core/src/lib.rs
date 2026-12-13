@@ -6,6 +6,7 @@ mod file_registry;
 mod files;
 mod hybrid;
 mod index;
+mod market;
 mod migration;
 mod network;
 mod onboarding;
@@ -46,6 +47,11 @@ pub use hybrid::{
 pub use index::{
     GraphNode, ObjectProfile, ProfileEvent, Provenance, RelationEdge, RelationGraph, SearchHit,
     SearchQuery, SearchResult,
+};
+pub use market::{
+    CompositeComponents, InstalledMarketPackage, MarketPackage, MarketSource, MarketState,
+    MarketView, PackageDependency, PackageTier, ScriptComponent, ValidationReport,
+    validate_market_package,
 };
 pub use network::{
     DiskPolicy, FlowFact, InterfaceFact, PacketClass, PacketLedger, PersistFailure, RiskTag,
