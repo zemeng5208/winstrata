@@ -1,7 +1,7 @@
-name: U01 Windows plugin measurements
+name: U02 process Windows measurements
 on:
   push:
-    branches: [bench/u01-windows-1c80a73]
+    branches: [bench/u02-process]
 permissions: {}
 jobs:
   measure:
