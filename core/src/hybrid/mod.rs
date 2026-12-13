@@ -860,6 +860,17 @@ impl Hybrid {
         decode_object(&payload).map(Some)
     }
 
+    pub fn list_objects(&self, limit: usize) -> io::Result<Vec<ObjectRecord>> {
+        self.user_gate()?;
+        let cap = limit.min(4096);
+        let mut out = Vec::new();
+        for (_, loc) in self.index.objects.values().take(cap) {
+            let payload = self.read_framed(STRUCTURED, *loc)?;
+            out.push(decode_object(&payload)?);
+        }
+        Ok(out)
+    }
+
     pub fn relations_from(&self, id: &Id) -> io::Result<Vec<Relation>> {
         self.user_gate()?;
         let mut found = Vec::new();
@@ -877,6 +888,55 @@ impl Hybrid {
             }
         }
         Ok(found)
+    }
+
+    pub fn relations_involving(&self, id: &Id) -> io::Result<Vec<Relation>> {
+        self.user_gate()?;
+        let mut found = Vec::new();
+        for ((from, kind, to), loc) in &self.index.relations {
+            if from == id.as_str() || to == id.as_str() {
+                let payload = self.read_framed(STRUCTURED, *loc)?;
+                let relation = decode_relation(&payload)?;
+                if relation.from.as_str() != from
+                    || relation.kind.as_str() != kind
+                    || relation.to.as_str() != to
+                {
+                    return Err(invalid("relation record does not match the index"));
+                }
+                found.push(relation);
+            }
+        }
+        Ok(found)
+    }
+
+    pub fn all_events_in_time(
+        &self,
+        start_ns: i64,
+        end_ns: i64,
+        limit: usize,
+    ) -> io::Result<Vec<Event>> {
+        self.user_gate()?;
+        if start_ns > end_ns {
+            return Err(input("event time range is reversed"));
+        }
+        let cap = limit.min(4096);
+        let mut matched = Vec::new();
+        for map in self.index.events.values() {
+            for (&seq, loc) in map {
+                if (start_ns..=end_ns).contains(&loc.time) {
+                    matched.push((loc.time, seq, loc.loc));
+                }
+            }
+        }
+        matched.sort_by_key(|(t, seq, _)| (*t, *seq));
+        let mut out = Vec::with_capacity(matched.len().min(cap));
+        for (_, _, loc) in matched.into_iter().take(cap) {
+            let payload = self.read_framed(EVENTS, loc)?;
+            let text = std::str::from_utf8(&payload).map_err(|_| invalid("event is not UTF-8"))?;
+            let ev = Event::from_json(text).map_err(|_| invalid("stored event is invalid"))?;
+            out.push(ev);
+        }
+        Ok(out)
     }
 
     pub fn event(&self, source: &Source, sequence: u64) -> io::Result<Option<Event>> {

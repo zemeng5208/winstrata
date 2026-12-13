@@ -4,6 +4,7 @@ mod crypto;
 mod file_registry;
 mod files;
 mod hybrid;
+mod index;
 mod migration;
 mod network;
 mod onboarding;
@@ -39,6 +40,10 @@ pub use hybrid::{
     Batch, CapacityReport, CaptureWrite, Confidence, DataClass, Hybrid, ObjectRecord, Point,
     RecordRef, Recovery, Relation, RiskTag as HybridRiskTag, Snapshot, SnapshotEntry,
     StoredCapture,
+};
+pub use index::{
+    GraphNode, ObjectProfile, ProfileEvent, Provenance, RelationEdge, RelationGraph, SearchHit,
+    SearchQuery, SearchResult,
 };
 pub use network::{
     DiskPolicy, FlowFact, InterfaceFact, PacketClass, PacketLedger, PersistFailure, RiskTag,

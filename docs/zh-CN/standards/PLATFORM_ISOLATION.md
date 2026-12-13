@@ -19,6 +19,7 @@
 - [037](../records/STATUS.md#pr-037) · 实施 `plugins/strata-security` 与 `core/src/plugins/security.rs` 前主动阅读修订 `f27a79c`。Windows 复用已锁定 `windows-sys = "=0.61.2"`（`Win32_Foundation`、`Win32_Security`、`Win32_Storage_FileSystem`、`Win32_System_Registry`、`Win32_System_Threading`）只读读取 Defender、防火墙、UAC、`TokenElevation`、Secure Boot、TPM、BitLocker、LSA、系统/用户证书库与已授权文件属性；Linux 保留零新增依赖储备（`src/linux.rs`，诚实标注 Windows 专用安全项 `unsupported`）。零新增 crate、零后台线程、零系统写操作。
 - [038](../records/STATUS.md#pr-038) · 实施 `plugins/strata-snapshot` 与 `core/src/plugins/snapshot.rs` 前主动阅读修订 `e2dd774`。插件仅使用跨平台 Rust 标准库与内置零依赖 FIPS 180-4 SHA-256；Core 宿主边界在 Windows 复用既有 `windows-sys = "=0.61.2"` `FILE_ATTRIBUTE_REPARSE_POINT` 核验。零新增 crate、零平台专属依赖增量、零后台轮询线程、零内置预设。
 - [039](../records/STATUS.md#pr-039) · 实施 `plugins/strata-rules` 与 `core/src/plugins/rules.rs` 前主动阅读修订 `a4d02be`。插件仅使用跨平台 Rust 标准库与 Core 既有 Windows 重解析点导入导出边界；零新增 crate、零平台专属依赖增量、严格只读（`system_writes: 0`）、零后台线程、零内置预设。
+- [040](../records/STATUS.md#pr-040) · 实施 Core 共享索引（`core/src/index.rs`、`core/src/hybrid/mod.rs` 只读接口）与桌面桥接（`apps/desktop/src/bridge.rs` `index-search`/`object-profile`）前主动阅读修订 `1c4ca44`。纯跨平台 Rust 实现，复用 Core 既有 `Hybrid` 保险库/CRC 门禁与 `CollectionScope` 范围过滤；零新增 crate、零平台依赖增量、零后台线程。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 
