@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Copy, Check } from 'lucide-react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
@@ -9,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../vendor/shadcn-admin/src/components/ui/card'
+import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { copyFor, resolveLanguage } from './copy'
 import { ProfessionalNetworkTopology, StructuredDataView, type TopoNodeInfo } from './data-viz'
 import { useHost } from './shell'
@@ -26,6 +28,25 @@ type ObservedApp = {
   remotes?: string[]
 }
 
+function classifyEndpoint(remote: string): 'loopback' | 'lan' | 'public' {
+  const host = remote.replace(/^\[/, '').split(']')[0].split(':')[0].trim().toLowerCase()
+  if (host === '127.0.0.1' || host === '::1' || host === 'localhost' || host === '0.0.0.0' || host === '::') {
+    return 'loopback'
+  }
+  if (
+    host.startsWith('10.') ||
+    host.startsWith('192.168.') ||
+    host.startsWith('169.254.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc') ||
+    host.startsWith('fd')
+  ) {
+    return 'lan'
+  }
+  return 'public'
+}
+
 const observe = { command: 'net-query', capability: 'net.observe' }
 
 export function NetworkPage() {
@@ -37,6 +58,9 @@ export function NetworkPage() {
   const [activeCap, setActiveCap] = useState<'net.observe' | 'net.topology' | 'net.policy' | 'net.discover'>('net.observe')
   const [selectedNode, setSelectedNode] = useState<TopoNodeInfo | null>(null)
   const [cachedObserve, setCachedObserve] = useState<Record<string, unknown> | undefined>(undefined)
+  const [netFilter, setNetFilter] = useState<'all' | 'public' | 'outbound' | 'listening'>('all')
+  const [netQuery, setNetQuery] = useState('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (result && (Array.isArray(result.apps) || typeof result.flows === 'number')) {
@@ -54,7 +78,37 @@ export function NetworkPage() {
         : typeof topoResult?.capture_state === 'string'
           ? topoResult.capture_state
           : null
-  const observedApps = Array.isArray(topoResult?.apps) ? (topoResult.apps as ObservedApp[]) : []
+  const observedApps = useMemo(
+    () => (Array.isArray(topoResult?.apps) ? (topoResult.apps as ObservedApp[]) : []),
+    [topoResult],
+  )
+
+  const filteredNetApps = useMemo(() => {
+    const q = netQuery.trim().toLowerCase()
+    return observedApps.filter((app) => {
+      const remotes = app.remotes ?? []
+      const hasPublic = remotes.some((r) => classifyEndpoint(r) === 'public')
+      if (netFilter === 'public' && !hasPublic) return false
+      if (netFilter === 'outbound' && (app.outbound ?? 0) === 0) return false
+      if (netFilter === 'listening' && (app.listening ?? 0) === 0) return false
+      if (q) {
+        const hay = `${app.name ?? ''} ${(app.pids ?? []).join(' ')} ${remotes.join(' ')} ${(app.transports ?? []).join(' ')}`.toLowerCase()
+        return hay.includes(q)
+      }
+      return true
+    })
+  }, [observedApps, netFilter, netQuery])
+
+  const publicAppCount = useMemo(
+    () => observedApps.filter((a) => (a.remotes ?? []).some((r) => classifyEndpoint(r) === 'public')).length,
+    [observedApps],
+  )
+
+  const copyTuple = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text)
+    setCopiedId(id)
+    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500)
+  }
 
   const runCap = (cap: 'net.observe' | 'net.topology' | 'net.policy' | 'net.discover') => {
     setActiveCap(cap)
@@ -185,29 +239,68 @@ export function NetworkPage() {
         </Card>
       </div>
 
-      {/* Per-Application Breakdown Grid (Click to inspect any real computer app) */}
+      {/* Per-Application Breakdown Grid (Cybersecurity Auditor Filters + Endpoint Scope Classification) */}
       {observedApps.length > 0 ? (
         <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
           <CardHeader className='pb-0'>
-            <div className='flex items-center justify-between gap-2'>
-              <CardTitle className='text-base'>{zh ? '按电脑应用程序分类的活跃网络连接' : 'Active Network Connections by Application'}</CardTitle>
-              <span className='ws-badge-blue'>{observedApps.length} {zh ? '个应用' : 'apps'}</span>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <div>
+                <CardTitle className='text-base'>{zh ? '按电脑应用程序分类的活跃网络连接与外联审计' : 'Active Network Connections & Egress Audit by Application'}</CardTitle>
+                <CardDescription className='text-xs'>
+                  {zh ? '自动区分公网外联、局域网 LAN 与本机回环；支持按安全审计关注点筛选并一键复制取证五元组' : 'Classifies public egress, LAN & loopback endpoints with auditor filters and one-click forensic copy'}
+                </CardDescription>
+              </div>
+              <div className='flex flex-wrap items-center gap-1.5'>
+                <span className='ws-badge-blue'>{filteredNetApps.length} / {observedApps.length} {zh ? '个应用' : 'apps'}</span>
+                {publicAppCount > 0 ? (
+                  <span className='ws-badge-red'>{publicAppCount} {zh ? '个公网外联' : 'public egress'}</span>
+                ) : null}
+              </div>
             </div>
-            <CardDescription className='text-xs'>
-              {zh ? '由 StrataNet 实时采集并按进程名聚合，包含各应用的出站/入站/监听连接与远端端点' : 'Aggregated read-only by process name with outbound, inbound, listening counts and remote endpoints'}
-            </CardDescription>
+            <div className='flex flex-wrap items-center gap-2 pt-2'>
+              <Input
+                className='max-w-xs h-8 text-xs'
+                value={netQuery}
+                onChange={(e) => setNetQuery(e.target.value)}
+                placeholder={zh ? '搜索应用 / PID / 远端 IP:端口 / 协议...' : 'Search app / PID / remote IP:port / proto...'}
+              />
+              <div className='ws-seg'>
+                {(
+                  [
+                    ['all', zh ? '全部' : 'All'],
+                    ['public', zh ? '公网外联' : 'Public Egress'],
+                    ['outbound', zh ? '出站' : 'Outbound'],
+                    ['listening', zh ? '监听端口' : 'Listening'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type='button'
+                    className={`ws-seg-btn${netFilter === key ? ' active' : ''}`}
+                    onClick={() => setNetFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </CardHeader>
           <CardContent className='grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4'>
-            {observedApps.map((app, idx) => {
+            {filteredNetApps.map((app, idx) => {
               const name = app.name ?? `App #${idx + 1}`
               const appId = `pc-app-${idx}-${name.replace(/[^a-zA-Z0-9_-]/g, '_')}`
               const totalFlows = app.flows ?? 0
+              const remotes = app.remotes ?? []
+              const publicRemotes = remotes.filter((r) => classifyEndpoint(r) === 'public')
+              const lanRemotes = remotes.filter((r) => classifyEndpoint(r) === 'lan')
               const pct = flows && flows > 0 ? Math.max(4, Math.min(100, Math.round((totalFlows / flows) * 100))) : 25
+              const forensicLine = `${name} | PIDs:${(app.pids ?? []).join(',')} | Out:${app.outbound ?? 0} In:${app.inbound ?? 0} Lst:${app.listening ?? 0} | Proto:${(app.transports ?? []).join('/')} | Remotes:${remotes.join(', ')}`
               return (
-                <button
+                <div
                   key={appId}
-                  type='button'
-                  className='ws-sub-pill p-3 gap-1.5 text-left hover:border-primary/60 transition-colors'
+                  role='button'
+                  tabIndex={0}
+                  className='ws-sub-pill p-3 gap-1.5 text-left hover:border-primary/60 transition-colors cursor-pointer'
                   onClick={() =>
                     setSelectedNode({
                       id: appId,
@@ -215,39 +308,68 @@ export function NetworkPage() {
                       title: name,
                       sub: `${totalFlows} ${zh ? '条流' : 'flows'}`,
                       role: zh ? '本机联网应用进程' : 'Observed Local Application',
-                      color: '#2563eb',
-                      status: `${totalFlows} ${zh ? '条流' : 'flows'}`,
+                      color: publicRemotes.length > 0 ? '#ef4444' : '#2563eb',
+                      status: publicRemotes.length > 0 ? (zh ? '含公网外联' : 'Public Egress') : `${totalFlows} ${zh ? '条流' : 'flows'}`,
                       metrics: [
                         [zh ? '本机应用程序' : 'Application', name],
                         [zh ? '关联 PID' : 'PIDs', (app.pids ?? []).join(', ') || '—'],
                         [zh ? '连接方向' : 'Direction', `${zh ? '出站' : 'Out'} ${app.outbound ?? 0} · ${zh ? '入站' : 'In'} ${app.inbound ?? 0} · ${zh ? '监听' : 'Listen'} ${app.listening ?? 0}`],
                         [zh ? '协议' : 'Protocols', (app.transports ?? []).join(' / ').toUpperCase() || '—'],
-                        [zh ? '远端目标' : 'Remotes', (app.remotes ?? []).join(' · ') || '—'],
+                        [zh ? '远端分级' : 'Endpoint Scope', `${zh ? '公网' : 'Public'} ${publicRemotes.length} · LAN ${lanRemotes.length} · ${zh ? '回环' : 'Local'} ${Math.max(0, remotes.length - publicRemotes.length - lanRemotes.length)}`],
+                        [zh ? '远端目标' : 'Remotes', remotes.join(' · ') || '—'],
                       ],
                       detail: zh
-                        ? `本机真实应用程序 ${name} 当前观测到 ${totalFlows} 条活跃流，所有归因只读完成。`
-                        : `Local application ${name} with ${totalFlows} observed active flow(s).`,
+                        ? `本机真实应用程序 ${name} 当前观测到 ${totalFlows} 条活跃流（公网外联 ${publicRemotes.length} 条），所有归因只读完成。`
+                        : `Local application ${name} with ${totalFlows} observed active flow(s) (${publicRemotes.length} public egress).`,
                     })
                   }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') e.currentTarget.click()
+                  }}
                 >
-                  <div className='flex items-center justify-between gap-2 w-full'>
+                  <div className='flex items-center justify-between gap-1.5 w-full'>
                     <strong className='ws-mono text-xs truncate' title={name}>{name}</strong>
-                    <span className='ws-badge-green shrink-0'>{totalFlows} {zh ? '流' : 'fl'}</span>
+                    <div className='flex items-center gap-1 shrink-0'>
+                      {publicRemotes.length > 0 ? (
+                        <span className='ws-badge-red text-[10px]'>{zh ? '公网' : 'EXT'}</span>
+                      ) : lanRemotes.length > 0 ? (
+                        <span className='ws-badge-blue text-[10px]'>LAN</span>
+                      ) : null}
+                      <span className='ws-badge-green'>{totalFlows} {zh ? '流' : 'fl'}</span>
+                    </div>
                   </div>
-                  <div className='flex flex-wrap gap-1.5 text-[10.5px] text-muted-foreground'>
-                    <span>{zh ? '出' : 'Out'} {app.outbound ?? 0}</span>
-                    <span>·</span>
-                    <span>{zh ? '入' : 'In'} {app.inbound ?? 0}</span>
-                    <span>·</span>
-                    <span>{zh ? '听' : 'Lst'} {app.listening ?? 0}</span>
+                  <div className='flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-muted-foreground w-full'>
+                    <span>
+                      {zh ? '出' : 'Out'} {app.outbound ?? 0} · {zh ? '入' : 'In'} {app.inbound ?? 0} · {zh ? '听' : 'Lst'} {app.listening ?? 0}
+                    </span>
+                    <button
+                      type='button'
+                      className='inline-flex items-center gap-0.5 text-[10px] hover:text-foreground'
+                      title={zh ? '复制网络取证摘要' : 'Copy forensic summary'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        copyTuple(appId, forensicLine)
+                      }}
+                    >
+                      {copiedId === appId ? <Check className='size-3 text-emerald-500' /> : <Copy className='size-3' />}
+                    </button>
                   </div>
                   <div className='ws-anim-bar' style={{ height: 5 }}>
-                    <div className='ws-anim-bar-fill' style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#2563eb,#10b981)' }} />
+                    <div
+                      className='ws-anim-bar-fill'
+                      style={{
+                        width: `${pct}%`,
+                        background:
+                          publicRemotes.length > 0
+                            ? 'linear-gradient(90deg,#f59e0b,#ef4444)'
+                            : 'linear-gradient(90deg,#2563eb,#10b981)',
+                      }}
+                    />
                   </div>
                   <div className='ws-mono text-[10px] text-muted-foreground truncate w-full'>
-                    {app.remotes && app.remotes.length > 0 ? app.remotes[0] : (app.ifaces?.[0] ?? 'Local')}
+                    {remotes.length > 0 ? remotes[0] : (app.ifaces?.[0] ?? 'Local')}
                   </div>
-                </button>
+                </div>
               )
             })}
           </CardContent>

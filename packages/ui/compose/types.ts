@@ -126,9 +126,21 @@ export type StartupSample = {
   status: 'pending' | 'saved' | 'failed'
 }
 
+export type CompressionStats = {
+  algorithm: string
+  level: number
+  raw_bytes: number
+  stored_bytes: number
+  saved_bytes: number
+  compressed_records: number
+  raw_records: number
+  saved_percent: number
+}
+
 export type HostState = {
   supportedMonitors: string[]
   startup: StartupSample | null
+  compression?: CompressionStats | null
   theme: ThemeName | null
   language: Language | null
   systemLocale: string | null

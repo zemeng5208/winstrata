@@ -19,7 +19,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/dialog'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { formatBytes, normalizeUiStyle, postCommand, runningPhase, wholeNumber } from './api'
-import { copyFor } from './copy'
+import { copyFor, resolveLanguage } from './copy'
 import { HoldConfirmButton } from './moments'
 import { useHost, useRefreshState } from './shell'
 
@@ -46,6 +46,8 @@ function StorageEditor({ notice, setNotice }: {
   const state = useHost()
   const refreshState = useRefreshState()
   const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
+  const comp = state.compression ?? null
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const cardKind =
     state.theme === 'black-acrylic' || (state.theme === 'liquid-glass' && uiStyle.glassPreset === '5B')
@@ -152,6 +154,66 @@ function StorageEditor({ notice, setNotice }: {
           <AlertDescription>{notice ?? copy.unlockFirst}</AlertDescription>
         </Alert>
       ) : null}
+
+      {/* Zstandard 1.6.0 + Structured Log Dictionary Live Compression Telemetry (Plan 064/065) */}
+      <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
+        <CardHeader className='pb-0'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div>
+              <CardTitle className='text-base'>
+                {zh ? 'Zstandard (RFC 8878) 自动日志压缩存储引擎' : 'Zstandard (RFC 8878) Automatic Log Compression Engine'}
+              </CardTitle>
+              <p className='text-xs text-muted-foreground mt-0.5'>
+                {zh
+                  ? '全量结构化日志在 AES-256-GCM 加密前自动经内置字典帧 (WSD1) 与标准帧 (WSZ1) 无损压缩，零膨胀、防压缩炸弹'
+                  : 'All structured logs compress losslessly via built-in dictionary (WSD1) & standard (WSZ1) frames prior to AES-256-GCM sealing'}
+              </p>
+            </div>
+            <div className='flex flex-wrap items-center gap-1.5'>
+              <span className='ws-badge-green ws-mono'>{comp?.algorithm ?? 'zstd-1.6+dict-v1'}</span>
+              <span className='ws-badge-blue ws-mono'>L{comp?.level ?? 6}</span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className='flex flex-col gap-3'>
+          <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-4'>
+            <div className='ws-sub-pill p-2.5'>
+              <span className='text-[10.5px] text-muted-foreground'>{zh ? '原始日志载荷' : 'Raw Log Input'}</span>
+              <strong className='ws-mono text-sm'>{formatBytes(comp?.raw_bytes ?? 0)}</strong>
+            </div>
+            <div className='ws-sub-pill p-2.5'>
+              <span className='text-[10.5px] text-muted-foreground'>{zh ? '压缩后落盘体积' : 'Compressed Stored'}</span>
+              <strong className='ws-mono text-sm' style={{ color: '#2563eb' }}>{formatBytes(comp?.stored_bytes ?? 0)}</strong>
+            </div>
+            <div className='ws-sub-pill p-2.5'>
+              <span className='text-[10.5px] text-muted-foreground'>{zh ? '累计节省空间' : 'Space Saved'}</span>
+              <strong className='ws-mono text-sm' style={{ color: '#10b981' }}>
+                {formatBytes(comp?.saved_bytes ?? 0)} ({(comp?.saved_percent ?? 0).toFixed(1)}%)
+              </strong>
+            </div>
+            <div className='ws-sub-pill p-2.5'>
+              <span className='text-[10.5px] text-muted-foreground'>{zh ? '压缩记录 / 原样跳过' : 'Compressed / Raw'}</span>
+              <strong className='ws-mono text-sm'>
+                {(comp?.compressed_records ?? 0).toLocaleString()} / {(comp?.raw_records ?? 0).toLocaleString()}
+              </strong>
+            </div>
+          </div>
+          <div className='flex items-center gap-3'>
+            <div className='ws-anim-bar flex-1' style={{ height: 7 }}>
+              <div
+                className='ws-anim-bar-fill'
+                style={{
+                  width: `${Math.max(4, Math.min(100, Math.round(comp?.saved_percent ?? 0)))}%`,
+                  background: 'linear-gradient(90deg,#10b981,#0ea5e9,#2563eb)',
+                }}
+              />
+            </div>
+            <span className='ws-mono text-xs text-muted-foreground shrink-0'>
+              {zh ? `压缩节省 ${(comp?.saved_percent ?? 0).toFixed(1)}%` : `${(comp?.saved_percent ?? 0).toFixed(1)}% saved`}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         <Card className='glass ws-card-glass' data-kind={cardKind}>

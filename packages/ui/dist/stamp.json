@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "d57317378e2ffb4583739153be6abe01e9df0aae6679dc4c662ffa0a1c0f0af1"
+      "sha256": "12fe8bc91ec0a5e721f17bcef088e778f1de05b188234d239d71547cfc1cf865"
     },
     {
       "path": "compose/api.ts",
@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "60cd4b3914aa2504dea262d5df67d19a83e56c228f58d11b0340b6a4d3b9659f"
+      "sha256": "4fa33ce2204a74480c6ba6345947a66ff52e9c714079b27efc670458d69495a2"
     },
     {
       "path": "compose/copy.ts",
@@ -42,7 +42,7 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "0b21151997cb08361a7736577d59f2db9bc31ad95fc34bf8d6884374fe870b3c"
+      "sha256": "96c24fdbcf2b0be8569a932c161fca8e98ee205b0a905e380945ccbbb59d2d91"
     },
     {
       "path": "compose/script-page.tsx",
@@ -50,7 +50,7 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "b54a94cf0cda8213bf5b6ad6a6080f753f3448bfbf98ff18697060628fe7fb83"
+      "sha256": "4a1c5519f3d81231abac9505b2a5d9b2257a0e60a657179a3c525c8d5ead273a"
     },
     {
       "path": "compose/shell.tsx",
@@ -62,7 +62,7 @@
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "a5a86efae222724f5ac77d268a3a8ac952bf6215884a66e86befc75b144da712"
+      "sha256": "0601c4804cea768f5d2a694bd0a2893addf91ad9937109f5e61df64289ae163d"
     },
     {
       "path": "compose/tag-page.tsx",
@@ -74,7 +74,7 @@
     },
     {
       "path": "compose/types.ts",
-      "sha256": "a74ff5c5db141a17216dd1626c617ce0f0d66af732c38f396dc4c615c3d70ae8"
+      "sha256": "b94a29d60d9be3e51d4a9bfcb90014899f786b6cf21c67b91f8d513c91efcc8a"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",

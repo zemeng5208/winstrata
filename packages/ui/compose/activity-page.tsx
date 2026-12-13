@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, Pause, Play, RefreshCw } from 'lucide-react'
+import { Check, Copy, Download, Pause, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
 import {
@@ -32,24 +32,39 @@ const systemPluginIds = [
 ] as const
 
 type SortKey = 'plan' | 'name' | 'phase'
-type ProcSortKey = 'cpu' | 'memory' | 'disk' | 'threads' | 'name'
+type ProcSortKey = 'cpu' | 'memory' | 'disk' | 'handles' | 'ioOps' | 'threads' | 'name'
 type CategoryFilter = 'all' | 'app' | 'browser' | 'dev' | 'system' | 'winstrata'
+type AuditFilter = 'all' | 'flagged' | 'elevated' | 'wow64' | 'temp_exec'
 
 export type ProcessEntry = {
   pid: number
   parentPid: number
+  parentName?: string | null
   name: string
   category: string
   cpuPct: number | null
+  kernelCpuMs?: number | null
+  userCpuMs?: number | null
   memoryBytes: number | null
   privateBytes: number | null
+  peakMemoryBytes?: number | null
+  pageFaults?: number | null
   threads: number
   handles: number | null
   readBytes: number | null
   writeBytes: number | null
   readBps: number | null
   writeBps: number | null
+  ioOps?: number | null
+  sessionId?: number | null
+  arch?: string
+  elevated?: boolean | null
+  integrity?: string
+  startedUnixSec?: number | null
+  uptimeSec?: number | null
   path: string | null
+  pathZone?: string
+  auditFlags?: string[]
   access: string
 }
 
@@ -59,14 +74,24 @@ export type SoftwareGroup = {
   category: string
   count: number
   cpuPct: number | null
+  kernelCpuMs?: number
+  userCpuMs?: number
   memoryBytes: number
   privateBytes: number
+  peakMemoryBytes?: number
   threads: number
   handles: number
   readBps: number
   writeBps: number
   readBytes: number
   writeBytes: number
+  totalIoOps?: number
+  elevatedCount?: number
+  flaggedCount?: number
+  pathZone?: string
+  archSummary?: string
+  auditFlags?: string[]
+  oldestUptimeSec?: number | null
   samplePath: string | null
   pids: number[]
 }
@@ -82,6 +107,10 @@ export type ProcessSnapshot = {
   totalMemoryBytes: number
   sampledCpuPct: number | null
   restrictedCount: number
+  elevatedCount?: number
+  flaggedCount?: number
+  wow64Count?: number
+  session0Count?: number
   groups: SoftwareGroup[]
   processes: ProcessEntry[]
 }
@@ -90,6 +119,85 @@ function formatRate(bps: number | null | undefined): string {
   if (bps == null || !Number.isFinite(bps)) return '—'
   if (bps === 0) return '0 B/s'
   return `${formatBytes(bps)}/s`
+}
+
+function formatUptime(sec: number | null | undefined, zh: boolean): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '—'
+  if (sec < 60) return `${Math.round(sec)}s`
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (h < 48) return `${h}h ${m}m`
+  const d = Math.floor(h / 24)
+  return zh ? `${d}天 ${h % 24}h` : `${d}d ${h % 24}h`
+}
+
+function formatCpuMs(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms)) return '—'
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  const s = ms / 1000
+  if (s < 60) return `${s.toFixed(1)}s`
+  const m = Math.floor(s / 60)
+  return `${m}m ${(s % 60).toFixed(0)}s`
+}
+
+function integrityMeta(integrity: string | undefined, elevated: boolean | null | undefined, zh: boolean): { label: string; cls: string } {
+  switch (integrity) {
+    case 'system':
+      return { label: zh ? 'SYSTEM 核级' : 'SYSTEM', cls: 'ws-badge-purple' }
+    case 'high':
+      return { label: elevated ? (zh ? '高完整性 · 提权' : 'High · Elev') : (zh ? '高完整性' : 'High'), cls: 'ws-badge-red' }
+    case 'medium':
+      return { label: elevated ? (zh ? '中完整性 · 提权' : 'Med · Elev') : (zh ? '中完整性' : 'Medium'), cls: 'ws-badge-blue' }
+    case 'low':
+    case 'untrusted':
+      return { label: zh ? '低完整性沙箱' : 'Low / Sandbox', cls: 'ws-badge-green' }
+    case 'restricted':
+      return { label: zh ? '受系统保护' : 'Protected', cls: 'ws-badge-amber' }
+    default:
+      if (elevated) return { label: zh ? '已提权' : 'Elevated', cls: 'ws-badge-red' }
+      return { label: zh ? '标准' : 'Standard', cls: 'ws-badge-blue' }
+  }
+}
+
+function pathZoneMeta(zone: string | undefined, zh: boolean): { label: string; cls: string } {
+  switch (zone) {
+    case 'system32':
+      return { label: 'System32', cls: 'ws-badge-blue' }
+    case 'program_files':
+      return { label: 'ProgramFiles', cls: 'ws-badge-green' }
+    case 'appdata_temp':
+      return { label: zh ? 'Temp/下载目录' : 'Temp / Downloads', cls: 'ws-badge-red' }
+    case 'user_profile':
+      return { label: zh ? '用户目录' : 'User Profile', cls: 'ws-badge-amber' }
+    case 'windows_other':
+      return { label: 'Windows', cls: 'ws-badge-blue' }
+    case 'other':
+      return { label: zh ? '非系统卷' : 'Custom Path', cls: 'ws-badge-purple' }
+    default:
+      return { label: zh ? '路径受限' : 'Path Restricted', cls: 'ws-badge-amber' }
+  }
+}
+
+function auditFlagLabel(flag: string, zh: boolean): { label: string; cls: string } {
+  switch (flag) {
+    case 'temp_or_downloads_exec':
+      return { label: zh ? '临时/下载目录执行' : 'Temp/Downloads Exec', cls: 'ws-badge-red' }
+    case 'elevated':
+      return { label: zh ? '管理员提权令牌' : 'Elevated Token', cls: 'ws-badge-red' }
+    case 'session0_non_system_path':
+      return { label: zh ? 'Session 0 非系统路径' : 'Session 0 Non-Sys Path', cls: 'ws-badge-amber' }
+    case 'wow64_32bit':
+      return { label: 'WOW64 32-bit', cls: 'ws-badge-purple' }
+    case 'high_handles':
+      return { label: zh ? '高句柄占用 (≥5K)' : 'High Handles (≥5K)', cls: 'ws-badge-amber' }
+    case 'high_memory':
+      return { label: zh ? '大内存工作集 (≥2G)' : 'High RAM (≥2G)', cls: 'ws-badge-amber' }
+    case 'restricted_handle':
+      return { label: zh ? '句柄访问受限' : 'Restricted Handle', cls: 'ws-badge-blue' }
+    default:
+      return { label: flag, cls: 'ws-badge-blue' }
+  }
 }
 
 function categoryMeta(cat: string, zh: boolean): { label: string; color: string; bg: string } {
@@ -120,12 +228,21 @@ export function ActivityPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [viewMode, setViewMode] = useState<'groups' | 'flat'>('groups')
   const [catFilter, setCatFilter] = useState<CategoryFilter>('all')
+  const [auditFilter, setAuditFilter] = useState<AuditFilter>('all')
   const [procQuery, setProcQuery] = useState('')
   const [procRegex, setProcRegex] = useState(false)
   const [procSort, setProcSort] = useState<ProcSortKey>('memory')
   const [procAsc, setProcAsc] = useState(false)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [expandedPid, setExpandedPid] = useState<number | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const copyText = useCallback((id: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(id)
+      window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1600)
+    })
+  }, [])
 
   const fetchProcesses = useCallback(async () => {
     setProcBusy(true)
@@ -169,8 +286,13 @@ export function ActivityPage() {
     const q = procQuery.trim().toLowerCase()
     const list = raw.filter((g) => {
       if (catFilter !== 'all' && g.category !== catFilter) return false
+      const flags = g.auditFlags ?? []
+      if (auditFilter === 'flagged' && (g.flaggedCount ?? 0) === 0 && flags.length === 0) return false
+      if (auditFilter === 'elevated' && (g.elevatedCount ?? 0) === 0 && !flags.includes('elevated')) return false
+      if (auditFilter === 'wow64' && g.archSummary !== 'wow64-x86' && g.archSummary !== 'mixed' && !flags.includes('wow64_32bit')) return false
+      if (auditFilter === 'temp_exec' && g.pathZone !== 'appdata_temp' && !flags.includes('temp_or_downloads_exec')) return false
       if (q) {
-        const hay = `${g.name} ${g.samplePath ?? ''} ${g.pids.join(' ')}`
+        const hay = `${g.name} ${g.samplePath ?? ''} ${g.pathZone ?? ''} ${g.archSummary ?? ''} ${flags.join(' ')} ${g.pids.join(' ')}`
         if (regex) return regex.test(hay)
         return hay.toLowerCase().includes(q)
       }
@@ -181,12 +303,14 @@ export function ActivityPage() {
       if (procSort === 'cpu') cmp = (a.cpuPct ?? -1) - (b.cpuPct ?? -1)
       else if (procSort === 'memory') cmp = a.memoryBytes - b.memoryBytes
       else if (procSort === 'disk') cmp = (a.readBps + a.writeBps) - (b.readBps + b.writeBps)
+      else if (procSort === 'handles') cmp = a.handles - b.handles
+      else if (procSort === 'ioOps') cmp = (a.totalIoOps ?? 0) - (b.totalIoOps ?? 0)
       else if (procSort === 'threads') cmp = a.threads - b.threads
       else cmp = a.name.localeCompare(b.name)
       return procAsc ? cmp : -cmp
     })
     return list
-  }, [snap, catFilter, procQuery, procRegex, procSort, procAsc])
+  }, [snap, catFilter, auditFilter, procQuery, procRegex, procSort, procAsc])
 
   const filteredProcesses = useMemo(() => {
     const raw = snap?.processes ?? []
@@ -201,8 +325,13 @@ export function ActivityPage() {
     const q = procQuery.trim().toLowerCase()
     const list = raw.filter((p) => {
       if (catFilter !== 'all' && p.category !== catFilter) return false
+      const flags = p.auditFlags ?? []
+      if (auditFilter === 'flagged' && flags.length === 0) return false
+      if (auditFilter === 'elevated' && !p.elevated && p.integrity !== 'high' && p.integrity !== 'system') return false
+      if (auditFilter === 'wow64' && p.arch !== 'wow64-x86') return false
+      if (auditFilter === 'temp_exec' && p.pathZone !== 'appdata_temp' && !flags.includes('temp_or_downloads_exec')) return false
       if (q) {
-        const hay = `${p.name} ${p.pid} ${p.path ?? ''}`
+        const hay = `${p.name} ${p.pid} ${p.parentPid} ${p.parentName ?? ''} ${p.path ?? ''} ${p.integrity ?? ''} ${p.pathZone ?? ''} ${p.arch ?? ''} ${flags.join(' ')}`
         if (regex) return regex.test(hay)
         return hay.toLowerCase().includes(q)
       }
@@ -213,12 +342,14 @@ export function ActivityPage() {
       if (procSort === 'cpu') cmp = (a.cpuPct ?? -1) - (b.cpuPct ?? -1)
       else if (procSort === 'memory') cmp = (a.memoryBytes ?? 0) - (b.memoryBytes ?? 0)
       else if (procSort === 'disk') cmp = ((a.readBps ?? 0) + (a.writeBps ?? 0)) - ((b.readBps ?? 0) + (b.writeBps ?? 0))
+      else if (procSort === 'handles') cmp = (a.handles ?? 0) - (b.handles ?? 0)
+      else if (procSort === 'ioOps') cmp = (a.ioOps ?? 0) - (b.ioOps ?? 0)
       else if (procSort === 'threads') cmp = a.threads - b.threads
       else cmp = a.name.localeCompare(b.name)
       return procAsc ? cmp : -cmp
     })
     return list
-  }, [snap, catFilter, procQuery, procRegex, procSort, procAsc])
+  }, [snap, catFilter, auditFilter, procQuery, procRegex, procSort, procAsc])
 
   const processesByGroup = useMemo(() => {
     const map = new Map<string, ProcessEntry[]>()
@@ -363,55 +494,131 @@ export function ActivityPage() {
             onClick={() => {
               if (!snap) return
               const csv = toCsv(
-                ['pid', 'parentPid', 'name', 'category', 'cpuPct', 'memoryBytes', 'privateBytes', 'threads', 'handles', 'readBps', 'writeBps', 'access', 'path'],
-                snap.processes.map((p) => [p.pid, p.parentPid, p.name, p.category, p.cpuPct ?? '', p.memoryBytes ?? '', p.privateBytes ?? '', p.threads, p.handles ?? '', p.readBps ?? '', p.writeBps ?? '', p.access, p.path ?? '']),
+                [
+                  'pid',
+                  'parentPid',
+                  'parentName',
+                  'name',
+                  'category',
+                  'arch',
+                  'sessionId',
+                  'integrity',
+                  'elevated',
+                  'pathZone',
+                  'auditFlags',
+                  'cpuPct',
+                  'kernelCpuMs',
+                  'userCpuMs',
+                  'memoryBytes',
+                  'privateBytes',
+                  'peakMemoryBytes',
+                  'pageFaults',
+                  'threads',
+                  'handles',
+                  'readBps',
+                  'writeBps',
+                  'readBytes',
+                  'writeBytes',
+                  'ioOps',
+                  'uptimeSec',
+                  'access',
+                  'path',
+                ],
+                snap.processes.map((p) => [
+                  p.pid,
+                  p.parentPid,
+                  p.parentName ?? '',
+                  p.name,
+                  p.category,
+                  p.arch ?? '',
+                  p.sessionId ?? '',
+                  p.integrity ?? '',
+                  p.elevated ?? '',
+                  p.pathZone ?? '',
+                  (p.auditFlags ?? []).join('|'),
+                  p.cpuPct ?? '',
+                  p.kernelCpuMs ?? '',
+                  p.userCpuMs ?? '',
+                  p.memoryBytes ?? '',
+                  p.privateBytes ?? '',
+                  p.peakMemoryBytes ?? '',
+                  p.pageFaults ?? '',
+                  p.threads,
+                  p.handles ?? '',
+                  p.readBps ?? '',
+                  p.writeBps ?? '',
+                  p.readBytes ?? '',
+                  p.writeBytes ?? '',
+                  p.ioOps ?? '',
+                  p.uptimeSec ?? '',
+                  p.access,
+                  p.path ?? '',
+                ]),
               )
-              downloadExport('winstrata-live-processes.csv', csv, 'text/csv;charset=utf-8')
+              downloadExport('winstrata-forensic-processes.csv', csv, 'text/csv;charset=utf-8')
             }}
           >
             <Download className='size-3.5' />
-            {zh ? '导出进程 CSV' : 'Export CSV'}
+            {zh ? '导出取证 CSV' : 'Export Forensic CSV'}
           </Button>
         </div>
       </div>
 
-      {/* Live Process KPI Summary Strip */}
+      {/* Live Process KPI Summary Strip (Developer & Security Auditor Telemetry) */}
       <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6'>
         <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
-          <span className='text-[10.5px] text-muted-foreground'>{zh ? '总进程 / 逻辑核' : 'Processes / CPUs'}</span>
+          <span className='text-[10.5px] text-muted-foreground'>{zh ? '总进程 / 软件组' : 'Processes / Apps'}</span>
           <strong className='text-base ws-num' style={{ color: '#2563eb' }}>
-            {snap ? `${snap.totalProcesses} · ${snap.logicalCpus}C` : '—'}
+            {snap ? `${snap.totalProcesses} · ${snap.groups.length}` : '—'}
           </strong>
-        </div>
-        <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
-          <span className='text-[10.5px] text-muted-foreground'>{zh ? '活跃软件组' : 'Software Groups'}</span>
-          <strong className='text-base ws-num' style={{ color: '#0ea5e9' }}>
-            {snap ? snap.groups.length : '—'}
-          </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {snap ? `${snap.logicalCpus}C · S0 ${snap.session0Count ?? 0}` : '—'}
+          </span>
         </div>
         <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
           <span className='text-[10.5px] text-muted-foreground'>{zh ? '可观测 CPU 合计' : 'Observed CPU'}</span>
           <strong className='text-base ws-num' style={{ color: '#10b981' }}>
             {snap?.sampledCpuPct != null ? `${snap.sampledCpuPct.toFixed(1)}%` : (zh ? '采样中…' : 'Sampling…')}
           </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {snap?.elapsedMs != null ? `${zh ? '采样间隔' : 'Interval'} ${snap.elapsedMs} ms` : (zh ? '建立基线' : 'Baseline')}
+          </span>
         </div>
         <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
           <span className='text-[10.5px] text-muted-foreground'>{zh ? '进程工作集总计' : 'Working Set Sum'}</span>
           <strong className='text-base ws-num' style={{ color: '#7c3aed' }}>
             {snap ? formatBytes(snap.totalMemoryBytes) : '—'}
           </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {snap ? `WOW64 32-bit: ${snap.wow64Count ?? 0}` : '—'}
+          </span>
         </div>
         <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
           <span className='text-[10.5px] text-muted-foreground'>{zh ? '总线程 / 句柄' : 'Threads / Handles'}</span>
           <strong className='text-sm ws-num'>
             {snap ? `${snap.totalThreads.toLocaleString()} / ${snap.totalHandles.toLocaleString()}` : '—'}
           </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {zh ? '句柄泄漏快速排查' : 'Handle leak telemetry'}
+          </span>
         </div>
         <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
-          <span className='text-[10.5px] text-muted-foreground'>{zh ? '受系统保护进程' : 'Protected Procs'}</span>
+          <span className='text-[10.5px] text-muted-foreground'>{zh ? '提权 / 受保护进程' : 'Elevated / Protected'}</span>
           <strong className='text-base ws-num' style={{ color: '#f59e0b' }}>
-            {snap ? snap.restrictedCount : '—'}
+            {snap ? `${snap.elevatedCount ?? 0} / ${snap.restrictedCount}` : '—'}
           </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {zh ? '完整性与令牌审计' : 'Token & integrity audit'}
+          </span>
+        </div>
+        <div className='ws-sub-pill p-3 glass ws-card-glass' data-kind={cardKind}>
+          <span className='text-[10.5px] text-muted-foreground'>{zh ? '客观审计关注项' : 'Audit Flags'}</span>
+          <strong className='text-base ws-num' style={{ color: (snap?.flaggedCount ?? 0) > 0 ? '#ef4444' : '#10b981' }}>
+            {snap ? (snap.flaggedCount ?? 0) : '—'}
+          </strong>
+          <span className='text-[10px] text-muted-foreground'>
+            {zh ? 'Temp执行/高句柄/提权' : 'Temp exec / Handles / Elev'}
+          </span>
         </div>
       </div>
 
@@ -492,6 +699,27 @@ export function ActivityPage() {
               ))}
             </div>
 
+            <div className='ws-seg'>
+              {(
+                [
+                  ['all', zh ? '全部姿态' : 'All Posture'],
+                  ['flagged', zh ? `审计关注 (${snap?.flaggedCount ?? 0})` : `Flagged (${snap?.flaggedCount ?? 0})`],
+                  ['elevated', zh ? `已提权 (${snap?.elevatedCount ?? 0})` : `Elevated (${snap?.elevatedCount ?? 0})`],
+                  ['temp_exec', zh ? 'Temp/下载目录' : 'Temp Exec'],
+                  ['wow64', zh ? `32位 WOW64 (${snap?.wow64Count ?? 0})` : `WOW64 (${snap?.wow64Count ?? 0})`],
+                ] as const
+              ).map(([af, label]) => (
+                <button
+                  key={af}
+                  type='button'
+                  className={`ws-seg-btn${auditFilter === af ? ' active' : ''}`}
+                  onClick={() => setAuditFilter(af)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className='ms-auto flex flex-wrap items-center gap-1'>
               <span className='text-xs text-muted-foreground'>{zh ? '排序:' : 'Sort:'}</span>
               {(
@@ -499,6 +727,8 @@ export function ActivityPage() {
                   ['cpu', 'CPU'],
                   ['memory', zh ? '内存' : 'RAM'],
                   ['disk', zh ? '磁盘' : 'Disk'],
+                  ['handles', zh ? '句柄' : 'Handles'],
+                  ['ioOps', 'IOPS'],
                   ['threads', zh ? '线程' : 'Threads'],
                   ['name', zh ? '名称' : 'Name'],
                 ] as const
@@ -524,17 +754,19 @@ export function ActivityPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{zh ? '软件 / 进程组' : 'Software / Group'}</TableHead>
-                    <TableHead>{zh ? '分类' : 'Category'}</TableHead>
+                    <TableHead>{zh ? '分类与安全姿态' : 'Category & Security'}</TableHead>
                     <TableHead>{zh ? 'CPU 占用' : 'CPU'}</TableHead>
-                    <TableHead>{zh ? '内存占用 (工作集)' : 'Memory (Working Set)'}</TableHead>
+                    <TableHead>{zh ? '内存占用 (工作集 / 峰值)' : 'Memory (WS / Peak)'}</TableHead>
                     <TableHead>{zh ? '实时磁盘 读 / 写' : 'Live Disk R / W'}</TableHead>
-                    <TableHead>{zh ? '线程 / 句柄' : 'Threads / Handles'}</TableHead>
+                    <TableHead>{zh ? '线程 / 句柄 / 运行时长' : 'T / H / Uptime'}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredGroups.slice(0, 60).map((g) => {
                     const isOpen = expandedKey === g.key
                     const meta = categoryMeta(g.category, zh)
+                    const zone = pathZoneMeta(g.pathZone, zh)
+                    const flags = g.auditFlags ?? []
                     const memShare = Math.max(2, Math.min(100, Math.round((g.memoryBytes / maxGroupMem) * 100)))
                     const cpuVal = g.cpuPct
                     const cpuHigh = cpuVal != null && cpuVal >= 15
@@ -552,22 +784,39 @@ export function ActivityPage() {
                               <Badge variant='secondary' className='text-[10px] px-1.5 py-0'>
                                 {g.count}
                               </Badge>
+                              {g.archSummary === 'wow64-x86' ? (
+                                <span className='ws-badge-purple text-[9.5px] py-0 px-1.5'>32-bit</span>
+                              ) : null}
                             </div>
                           </TableCell>
                           <TableCell>
-                            <span
-                              className='inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold'
-                              style={{ color: meta.color, background: meta.bg }}
-                            >
-                              {meta.label}
-                            </span>
+                            <div className='flex flex-wrap items-center gap-1'>
+                              <span
+                                className='inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold'
+                                style={{ color: meta.color, background: meta.bg }}
+                              >
+                                {meta.label}
+                              </span>
+                              <span className={`${zone.cls} text-[9.5px] py-0 px-1.5`}>{zone.label}</span>
+                              {(g.elevatedCount ?? 0) > 0 ? (
+                                <span className='ws-badge-red text-[9.5px] py-0 px-1.5'>
+                                  {zh ? `提权×${g.elevatedCount}` : `Elev×${g.elevatedCount}`}
+                                </span>
+                              ) : null}
+                              {(g.flaggedCount ?? 0) > 0 ? (
+                                <span className='ws-badge-amber text-[9.5px] py-0 px-1.5'>
+                                  <ShieldAlert className='size-2.5' />
+                                  {g.flaggedCount}
+                                </span>
+                              ) : null}
+                            </div>
                           </TableCell>
                           <TableCell className='ws-num text-xs'>
                             <span className={cpuHigh ? 'ws-badge-red' : cpuVal != null && cpuVal >= 3 ? 'ws-badge-blue' : 'text-muted-foreground'}>
                               {cpuVal != null ? `${cpuVal.toFixed(1)}%` : '—'}
                             </span>
                           </TableCell>
-                          <TableCell className='w-52'>
+                          <TableCell className='w-56'>
                             <div className='flex items-center gap-2'>
                               <span className='ws-mono text-xs w-20 shrink-0'>{formatBytes(g.memoryBytes)}</span>
                               <div className='ws-anim-bar flex-1' style={{ height: 6 }}>
@@ -590,36 +839,114 @@ export function ActivityPage() {
                               : '0 B/s'}
                           </TableCell>
                           <TableCell className='ws-mono text-xs text-muted-foreground'>
-                            {g.threads} / {g.handles}
+                            {g.threads} / {g.handles} · {formatUptime(g.oldestUptimeSec, zh)}
                           </TableCell>
                         </TableRow>
                         {isOpen ? (
                           <TableRow>
                             <TableCell colSpan={6} className='pt-0 pb-3'>
-                              <div className='ws-inline-detail-box flex flex-col gap-2 text-xs'>
+                              <div className='ws-inline-detail-box flex flex-col gap-2.5 text-xs'>
                                 <div className='flex flex-wrap items-center justify-between gap-2'>
-                                  <span className='text-muted-foreground'>
-                                    {zh ? '可执行路径' : 'Image Path'}:{' '}
+                                  <span className='text-muted-foreground min-w-0'>
+                                    {zh ? '可执行映像路径' : 'Image Path'}:{' '}
                                     <strong className='ws-mono text-foreground break-all'>
                                       {g.samplePath ?? (zh ? '系统受限进程（普通权限不可读路径）' : 'Restricted under ordinary privileges')}
                                     </strong>
                                   </span>
-                                  <span className='ws-mono text-[11px] text-muted-foreground'>
-                                    {zh ? '专用内存' : 'Private'}: {formatBytes(g.privateBytes)} · {zh ? '累计读/写' : 'Total R/W'}: {formatBytes(g.readBytes)} / {formatBytes(g.writeBytes)}
-                                  </span>
+                                  <div className='flex items-center gap-1.5 shrink-0'>
+                                    {g.samplePath ? (
+                                      <Button
+                                        type='button'
+                                        size='sm'
+                                        variant='outline'
+                                        className='h-7 text-[11px]'
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          copyText(`gpath-${g.key}`, g.samplePath ?? '')
+                                        }}
+                                      >
+                                        {copiedId === `gpath-${g.key}` ? <Check className='size-3' /> : <Copy className='size-3' />}
+                                        {copiedId === `gpath-${g.key}` ? (zh ? '已复制路径' : 'Copied') : (zh ? '复制路径' : 'Copy Path')}
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      type='button'
+                                      size='sm'
+                                      variant='outline'
+                                      className='h-7 text-[11px]'
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        copyText(`gjson-${g.key}`, JSON.stringify({ group: g, processes: children }, null, 2))
+                                      }}
+                                    >
+                                      {copiedId === `gjson-${g.key}` ? <Check className='size-3' /> : <Copy className='size-3' />}
+                                      {copiedId === `gjson-${g.key}` ? (zh ? '已复制 JSON' : 'Copied JSON') : (zh ? '复制取证 JSON' : 'Copy Forensic JSON')}
+                                    </Button>
+                                  </div>
                                 </div>
+
+                                <div className='ws-forensic-grid'>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '内存明细 (工作集 / 专用 / 峰值)' : 'Memory (WS / Private / Peak)'}</span>
+                                    <strong className='ws-mono'>
+                                      {formatBytes(g.memoryBytes)} / {formatBytes(g.privateBytes)} / {formatBytes(g.peakMemoryBytes)}
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '累计 CPU 时间 (内核态 / 用户态)' : 'CPU Time (Kernel / User)'}</span>
+                                    <strong className='ws-mono'>
+                                      K {formatCpuMs(g.kernelCpuMs)} · U {formatCpuMs(g.userCpuMs)}
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '累计磁盘 I/O (读 / 写 / 操作数)' : 'Cumulative I/O (R / W / Ops)'}</span>
+                                    <strong className='ws-mono'>
+                                      {formatBytes(g.readBytes)} / {formatBytes(g.writeBytes)} · {(g.totalIoOps ?? 0).toLocaleString()} ops
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '架构 / 路径区 / 最长运行' : 'Arch / Path Zone / Oldest Uptime'}</span>
+                                    <strong className='ws-mono'>
+                                      {g.archSummary ?? 'unknown'} · {zone.label} · {formatUptime(g.oldestUptimeSec, zh)}
+                                    </strong>
+                                  </div>
+                                </div>
+
+                                {flags.length > 0 ? (
+                                  <div className='flex flex-wrap items-center gap-1.5'>
+                                    <span className='text-[11px] text-muted-foreground'>{zh ? '客观审计特征:' : 'Objective Audit Flags:'}</span>
+                                    {flags.map((flag) => {
+                                      const fm = auditFlagLabel(flag, zh)
+                                      return (
+                                        <span key={flag} className={fm.cls}>
+                                          {fm.label}
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                ) : null}
+
                                 {children.length > 0 ? (
                                   <div className='grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3'>
-                                    {children.slice(0, 18).map((c) => (
-                                      <div key={c.pid} className='ws-mem-pill'>
-                                        <span>
-                                          PID {c.pid} (PPID {c.parentPid}) · {c.threads}T
-                                        </span>
-                                        <strong>
-                                          CPU {c.cpuPct != null ? `${c.cpuPct.toFixed(1)}%` : '—'} · {formatBytes(c.memoryBytes)}
-                                        </strong>
-                                      </div>
-                                    ))}
+                                    {children.slice(0, 18).map((c) => {
+                                      const im = integrityMeta(c.integrity, c.elevated, zh)
+                                      return (
+                                        <div key={c.pid} className='ws-forensic-card'>
+                                          <div className='flex items-center justify-between gap-1'>
+                                            <span className='ws-mono font-semibold text-foreground'>
+                                              PID {c.pid} ← {c.parentName ? `${c.parentName}(${c.parentPid})` : `PPID ${c.parentPid}`}
+                                            </span>
+                                            <span className={`${im.cls} text-[9px] py-0 px-1.5`}>{im.label}</span>
+                                          </div>
+                                          <strong className='ws-mono text-[11px]'>
+                                            CPU {c.cpuPct != null ? `${c.cpuPct.toFixed(1)}%` : '—'} · WS {formatBytes(c.memoryBytes)} · {c.threads}T/{c.handles ?? '—'}H
+                                          </strong>
+                                          <span className='ws-mono text-[10px]'>
+                                            S{c.sessionId ?? '?'} · {c.arch ?? '?'} · K {formatCpuMs(c.kernelCpuMs)} / U {formatCpuMs(c.userCpuMs)} · {formatUptime(c.uptimeSec, zh)}
+                                          </span>
+                                        </div>
+                                      )
+                                    })}
                                   </div>
                                 ) : null}
                               </div>
@@ -638,63 +965,154 @@ export function ActivityPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>PID</TableHead>
-                    <TableHead>{zh ? '进程名' : 'Process'}</TableHead>
-                    <TableHead>{zh ? '分类' : 'Type'}</TableHead>
+                    <TableHead>PID / Arch</TableHead>
+                    <TableHead>{zh ? '进程 ← 父进程 (PPID)' : 'Process ← Parent'}</TableHead>
+                    <TableHead>{zh ? '完整性 / 路径区 / 审计' : 'Integrity / Zone / Flags'}</TableHead>
                     <TableHead>CPU</TableHead>
-                    <TableHead>{zh ? '工作集内存' : 'Memory'}</TableHead>
+                    <TableHead>{zh ? '工作集 / 峰值' : 'WS / Peak'}</TableHead>
                     <TableHead>{zh ? '实时读 / 写' : 'Disk R/W'}</TableHead>
-                    <TableHead>{zh ? '线程 / 句柄' : 'T / H'}</TableHead>
+                    <TableHead>{zh ? '线程 / 句柄 / 会话' : 'T / H / Sess'}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredProcesses.slice(0, 100).map((p) => {
                     const isOpen = expandedPid === p.pid
-                    const meta = categoryMeta(p.category, zh)
+                    const im = integrityMeta(p.integrity, p.elevated, zh)
+                    const zm = pathZoneMeta(p.pathZone, zh)
+                    const flags = p.auditFlags ?? []
                     return (
                       <Fragment key={p.pid}>
                         <TableRow
                           className='cursor-pointer'
                           onClick={() => setExpandedPid((prev) => (prev === p.pid ? null : p.pid))}
                         >
-                          <TableCell className='ws-mono text-xs text-muted-foreground'>{p.pid}</TableCell>
-                          <TableCell className='ws-mono text-xs font-semibold'>
-                            {isOpen ? '▾ ' : '▸ '}
-                            {p.name}
+                          <TableCell className='ws-mono text-xs text-muted-foreground whitespace-nowrap'>
+                            {p.pid}
+                            {p.arch && p.arch !== 'unknown' ? (
+                              <span className='ms-1 text-[10px] opacity-75'>({p.arch === 'wow64-x86' ? 'x86' : p.arch})</span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className='ws-mono text-xs'>
+                            <div className='font-semibold'>
+                              {isOpen ? '▾ ' : '▸ '}
+                              {p.name}
+                            </div>
+                            <div className='text-[10px] text-muted-foreground'>
+                              ← {p.parentName ?? 'pid'} ({p.parentPid})
+                            </div>
                           </TableCell>
                           <TableCell>
-                            <span
-                              className='inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold'
-                              style={{ color: meta.color, background: meta.bg }}
-                            >
-                              {meta.label}
-                            </span>
+                            <div className='flex flex-wrap items-center gap-1'>
+                              <span className={`${im.cls} text-[9.5px] py-0 px-1.5`}>{im.label}</span>
+                              <span className={`${zm.cls} text-[9.5px] py-0 px-1.5`}>{zm.label}</span>
+                              {flags.length > 0 ? (
+                                <span className='ws-badge-amber text-[9.5px] py-0 px-1.5'>
+                                  <ShieldAlert className='size-2.5' />
+                                  {flags.length}
+                                </span>
+                              ) : null}
+                            </div>
                           </TableCell>
                           <TableCell className='ws-num text-xs'>
                             {p.cpuPct != null ? `${p.cpuPct.toFixed(1)}%` : '—'}
                           </TableCell>
                           <TableCell className='ws-mono text-xs'>
-                            {p.memoryBytes != null ? formatBytes(p.memoryBytes) : (zh ? '受限' : 'Restricted')}
+                            <div>{p.memoryBytes != null ? formatBytes(p.memoryBytes) : (zh ? '受限' : 'Restricted')}</div>
+                            {p.peakMemoryBytes != null ? (
+                              <div className='text-[10px] text-muted-foreground'>
+                                {zh ? '峰' : 'Pk'} {formatBytes(p.peakMemoryBytes)}
+                              </div>
+                            ) : null}
                           </TableCell>
                           <TableCell className='ws-mono text-[11px] text-muted-foreground'>
                             {p.readBps != null || p.writeBps != null
                               ? `${formatRate(p.readBps)} · ${formatRate(p.writeBps)}`
                               : '—'}
                           </TableCell>
-                          <TableCell className='ws-mono text-xs text-muted-foreground'>
-                            {p.threads} / {p.handles ?? '—'}
+                          <TableCell className='ws-mono text-xs text-muted-foreground whitespace-nowrap'>
+                            {p.threads} / {p.handles ?? '—'} · S{p.sessionId ?? '?'}
                           </TableCell>
                         </TableRow>
                         {isOpen ? (
                           <TableRow>
                             <TableCell colSpan={7} className='pt-0 pb-3'>
-                              <div className='ws-inline-detail-box flex flex-wrap items-center justify-between gap-3 text-xs'>
-                                <span className='ws-mono break-all'>
-                                  {p.path ?? (zh ? '系统受限进程（普通权限无法打开句柄）' : 'Protected process (restricted under ordinary privileges)')}
-                                </span>
-                                <span className='ws-mono text-[11px] text-muted-foreground'>
-                                  PPID {p.parentPid} · {zh ? '专用' : 'Private'}: {formatBytes(p.privateBytes)} · {zh ? '累计读/写' : 'Total R/W'}: {formatBytes(p.readBytes)} / {formatBytes(p.writeBytes)} · {p.access}
-                                </span>
+                              <div className='ws-inline-detail-box flex flex-col gap-2 text-xs'>
+                                <div className='flex flex-wrap items-center justify-between gap-2'>
+                                  <span className='ws-mono break-all'>
+                                    {p.path ?? (zh ? '系统受限进程（普通权限无法打开句柄）' : 'Protected process (restricted under ordinary privileges)')}
+                                  </span>
+                                  <div className='flex items-center gap-1.5 shrink-0'>
+                                    {p.path ? (
+                                      <Button
+                                        type='button'
+                                        size='sm'
+                                        variant='outline'
+                                        className='h-7 text-[11px]'
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          copyText(`ppath-${p.pid}`, p.path ?? '')
+                                        }}
+                                      >
+                                        {copiedId === `ppath-${p.pid}` ? <Check className='size-3' /> : <Copy className='size-3' />}
+                                        {copiedId === `ppath-${p.pid}` ? (zh ? '已复制路径' : 'Copied') : (zh ? '复制路径' : 'Copy Path')}
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      type='button'
+                                      size='sm'
+                                      variant='outline'
+                                      className='h-7 text-[11px]'
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        copyText(`pjson-${p.pid}`, JSON.stringify(p, null, 2))
+                                      }}
+                                    >
+                                      {copiedId === `pjson-${p.pid}` ? <Check className='size-3' /> : <Copy className='size-3' />}
+                                      {copiedId === `pjson-${p.pid}` ? (zh ? '已复制 JSON' : 'Copied JSON') : (zh ? '复制取证 JSON' : 'Copy Forensic JSON')}
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                <div className='ws-forensic-grid'>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '进程谱系与会话' : 'Lineage & Session'}</span>
+                                    <strong className='ws-mono'>
+                                      PID {p.pid} ← {p.parentName ?? '?'} ({p.parentPid}) · Session {p.sessionId ?? '?'}
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '内核态 / 用户态 CPU 与运行时长' : 'Kernel/User CPU & Uptime'}</span>
+                                    <strong className='ws-mono'>
+                                      K {formatCpuMs(p.kernelCpuMs)} · U {formatCpuMs(p.userCpuMs)} · {formatUptime(p.uptimeSec, zh)}
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '专用内存 / 缺页中断 / 峰值' : 'Private / Page Faults / Peak'}</span>
+                                    <strong className='ws-mono'>
+                                      {formatBytes(p.privateBytes)} · PF {(p.pageFaults ?? 0).toLocaleString()} · {formatBytes(p.peakMemoryBytes)}
+                                    </strong>
+                                  </div>
+                                  <div className='ws-forensic-card'>
+                                    <span>{zh ? '累计读 / 写 / I/O 次数 / 访问级别' : 'Total R/W / I/O Ops / Access'}</span>
+                                    <strong className='ws-mono'>
+                                      {formatBytes(p.readBytes)} / {formatBytes(p.writeBytes)} · {(p.ioOps ?? 0).toLocaleString()} · {p.access}
+                                    </strong>
+                                  </div>
+                                </div>
+
+                                {flags.length > 0 ? (
+                                  <div className='flex flex-wrap items-center gap-1.5'>
+                                    <span className='text-[11px] text-muted-foreground'>{zh ? '客观审计特征:' : 'Objective Audit Flags:'}</span>
+                                    {flags.map((flag) => {
+                                      const fm = auditFlagLabel(flag, zh)
+                                      return (
+                                        <span key={flag} className={fm.cls}>
+                                          {fm.label}
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                ) : null}
                               </div>
                             </TableCell>
                           </TableRow>
