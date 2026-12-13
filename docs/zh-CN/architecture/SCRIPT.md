@@ -36,15 +36,27 @@
 
 Python 在真实源码上使用 `sys.settrace`。JavaScript 和 TypeScript 在 Node 下运行，行钩子位于私有 `debug` 目录中生成的引导文件里。该引导文件不是预设。TypeScript 使用 Node 的 `--experimental-strip-types`。`debug-start`、`debug-step`、`debug-continue` 和 `debug-stop` 使用一个暂停文件和一个控制文件。
 
+### 项目目录中的 TypeScript
+
+直接执行时，`plugins/strata-script/src/execute.rs` 以独占方式创建 `sources/package.json`，仅写入 `{}` 两个字节。已有文件必须是内容完全一致的普通文件。发现冲突即停止执行，保留原文件。子进程只读源码目录，Node 无需查找上级项目清单即可处理原有 `.ts` 文件中的 `import` 和 `require`。调试器生成 `wrapped.mts`，保留用户源码和版本。
+
+TypeScript SDK 入口旁没有包清单时，`sdk/javascript/winstrata.mjs` 临时注册 Node 解析钩子，仅为该入口 URL 指定 `module-typescript`，其余导入沿用 Node 常规解析，并在 `finally` 中注销钩子。自带包清单的入口保留 Node 原有包语义。[Windows 回归](../records/modules/strata-script.md#err-095) 使用实际存在的上级 `package.json`，核实读取被拒绝且文件保持不变。
+
 <a id="containment"></a>
 
 ## 隔离
 
-当 `libwinstrata_shim.so` 位于运行时旁边时，每个用户脚本子进程使用与[计划 015](RUNTIMES.md)相同的 Landlock 和 `LD_PRELOAD` 垫片。读访问覆盖解释器前缀、加载器路径和插件状态。调试期间的写访问覆盖 `debug`。只有授予 `storage.private` 时，写访问才覆盖 `private`。垫片或 Landlock 无法安装时不启动子进程，结果是 `isolation_unavailable`。本计划不把 Windows 子进程放入 AppContainer。这个缺口是 [OI-045](../records/OPEN_ITEMS.md#oi-045)，不记为成功。
+当 `libwinstrata_shim.so` 位于运行时旁边时，每个用户脚本子进程使用与[计划 015](RUNTIMES.md)相同的 Landlock 和 `LD_PRELOAD` 垫片。读访问覆盖解释器前缀、加载器路径和插件状态。调试期间的写访问覆盖 `debug`。只有授予 `storage.private` 时，写访问才覆盖 `private`。垫片或 Landlock 无法安装时不启动子进程，结果是 `isolation_unavailable`。[061](../records/STATUS.md#pr-061) 复用 Windows AppContainer 和作业对象。源文件只读，仅调试时允许写调试目录，写私有目录需要授权。隔离失败拒绝执行。每个输出流最多读入 4 KiB。[OI-045](../records/OPEN_ITEMS.md#oi-045) 跟踪 Windows 验证。
 
 ## 官方页面
 
-官方页面组合现有的 shadcn-admin [Button](../../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx)、[Input](../../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx) 和 [Badge](../../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx)，再加一个 textarea。它不加入 Fluent UI、Astryx 或 Monaco，也不建立新的视觉体系。它不为该插件发送 `enable` 或 `grant`。桥接命令 `script-workbench` 只在插件已经运行时转发载荷。
+官方页面组合现有的 shadcn-admin [Button](../../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx)、[Input](../../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx)、[Badge](../../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx)、[Textarea](../../../packages/ui/vendor/shadcn-admin/src/components/ui/textarea.tsx)、Card 和 Alert。[桌面插件选择器](FRONTEND.md) 通过 `opt-in` 切换已获授权的插件。工作台通过 `script-workbench` 操作运行中的实例。插件开关与 `enable-script` 是两项独立操作。当前实时会话创建的草稿可单击启用，不授予新权限。
+
+桌面宿主从 `toolchains/runtimes.json` 和根目录 `package.json` 分别读取 Python 最低版本和 Node 精确版本。显式配置的 `WINSTRATA_PYTHON` 与 `WINSTRATA_NODE` 必须是绝对文件路径。Windows 未显式配置时只在程序旁或项目自身构建树的固定位置查找。桥接不接受页面传入的解释器路径或授权请求。绑定失败后仍可编辑，启用脚本时返回 `toolchain_missing`。
+
+宿主最多跟踪当前实时会话创建的 64 个脚本 ID。新脚本保存后保持禁用。页面将源码编码为 Base64，每段最多 480 个字符。用户可对已保存的脚本执行诊断、高亮、补全、启用、运行、单次触发和调试。编辑前须先停用该脚本。手动触发只执行指定脚本一次，页面不开放定时或事件触发配置，也不转发跨插件命令。
+
+切换其他监测项会保留工作台。关闭脚本插件或释放实时会话时，宿主清空 ID 清单并请求停用已启用的草稿。源码仍保存在私有存储中，新会话拒绝旧 ID。实例变更时，页面清除已保存的 ID、结果和调试状态。见[宿主回归](../../../apps/desktop/tests/plugin_activation.rs)。
 
 ## 本计划之外
 

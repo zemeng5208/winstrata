@@ -29,6 +29,7 @@ struct Shared {
     samples: AtomicU64,
     measured: AtomicU64,
     unsupported: AtomicU64,
+    readings: std::sync::Mutex<Vec<crate::sample::Reading>>,
 }
 
 pub struct Session {
@@ -45,6 +46,7 @@ impl Session {
             samples: AtomicU64::new(0),
             measured: AtomicU64::new(0),
             unsupported: AtomicU64::new(0),
+            readings: std::sync::Mutex::default(),
         });
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
@@ -69,6 +71,38 @@ impl Session {
 
     pub fn request_stop(&self) {
         self.shared.stop.store(true, Ordering::Release);
+    }
+
+    /// 只读最近一次采样的八项标量，不传进程明细、路径或历史。使用紧凑行以适配帧上限。
+    pub fn summary(&self) -> String {
+        use crate::sample::{
+            CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
+            MEMORY_USED, SENSOR_TEMPERATURE,
+        };
+        let Ok(readings) = self.shared.readings.lock() else {
+            return "[]".into();
+        };
+        let rows = readings
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r.id,
+                    CPU_USAGE
+                        | MEMORY_TOTAL
+                        | MEMORY_USED
+                        | GPU_USAGE
+                        | GPU_VRAM_TOTAL
+                        | GPU_VRAM_USED
+                        | CPU_TEMPERATURE
+                        | SENSOR_TEMPERATURE
+                )
+            })
+            .map(|r| (r.id, r.status.as_str(), r.value, r.unit, r.source, r.reason))
+            .collect::<Vec<_>>();
+        serde_json::to_string(&rows)
+            .ok()
+            .filter(|s| s.len() <= 1024)
+            .unwrap_or_else(|| "[]".into())
     }
 
     pub fn status(&self) -> String {
@@ -133,6 +167,9 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
         if let Err(error) = write_sample(&state, &document, &peaks, ordinal) {
             let _ = write_error(&state, &error);
             break;
+        }
+        if let Ok(mut readings) = shared.readings.lock() {
+            *readings = sample.readings;
         }
         let _ = fs::remove_file(state.join("sample-error.txt"));
         shared.samples.fetch_add(1, Ordering::Release);

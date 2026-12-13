@@ -36,15 +36,27 @@ A manual trigger is `run`. An event trigger is `ingest` with a matching event to
 
 Python uses `sys.settrace` on the real source. JavaScript and TypeScript run under Node with a line hook in a generated harness file under the private `debug` directory. That harness is not a preset. TypeScript uses Node `--experimental-strip-types`. `debug-start`, `debug-step`, `debug-continue`, and `debug-stop` use a pause file and a control file.
 
+### TypeScript inside a project
+
+For direct execution, `plugins/strata-script/src/execute.rs` creates `sources/package.json` exclusively with the two bytes `{}`. It accepts an existing regular file only if the contents match exactly. A conflict stops execution without replacing the file. The child has read-only access to the sources. Node can resolve both `import` and `require` in the existing `.ts` files without consulting a parent project. The debugger generates `wrapped.mts` and preserves the user's source and version.
+
+For a TypeScript SDK entry without a sibling package file, `sdk/javascript/winstrata.mjs` temporarily registers a Node resolution hook for that entry URL only, using `module-typescript`. Other imports follow ordinary Node resolution. The hook is removed in `finally`. An entry with its own package file keeps Node's normal package behavior. The [Windows regressions](../records/modules/strata-script.md#err-095) use a real parent `package.json`, check that reads are denied and verify the file is unchanged.
+
 <a id="containment"></a>
 
 ## Containment
 
-When `libwinstrata_shim.so` is beside the runtime, each user-script child gets the same Landlock plus `LD_PRELOAD` shim as [plan 015](RUNTIMES.md). Read access covers the interpreter prefix, the loader paths, and the plugin state. Write access covers `debug` during debugging, and `private` only when `storage.private` is granted. If the shim or Landlock cannot be installed, the child is not started and the result is `isolation_unavailable`. This plan does not place Windows children in an AppContainer. That gap is [OI-045](../records/OPEN_ITEMS.md#oi-045), not a success.
+When `libwinstrata_shim.so` is beside the runtime, each user-script child gets the same Landlock plus `LD_PRELOAD` shim as [plan 015](RUNTIMES.md). Read access covers the interpreter prefix, the loader paths, and the plugin state. Write access covers `debug` during debugging, and `private` only when `storage.private` is granted. If the shim or Landlock cannot be installed, the child is not started and the result is `isolation_unavailable`. [061](../records/STATUS.md#pr-061) uses the shared Windows AppContainer and Job Object. Sources are read-only, debugging can write its own directory, and private writes require the corresponding grant. Setup failure refuses execution. Each captured stream reads at most 4 KiB into memory. [OI-045](../records/OPEN_ITEMS.md#oi-045) tracks Windows evidence.
 
 ## Official page
 
-The official page composes the existing shadcn-admin [Button](../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx), [Input](../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx), and [Badge](../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx), plus a textarea. It does not add Fluent UI, Astryx, Monaco, or a new visual system. It does not send `enable` or `grant` for the plugin. The bridge command `script-workbench` forwards a payload only when the plugin is already running.
+The official page composes the existing shadcn-admin [Button](../../packages/ui/vendor/shadcn-admin/src/components/ui/button.tsx), [Input](../../packages/ui/vendor/shadcn-admin/src/components/ui/input.tsx), [Badge](../../packages/ui/vendor/shadcn-admin/src/components/ui/badge.tsx), [Textarea](../../packages/ui/vendor/shadcn-admin/src/components/ui/textarea.tsx), Card and Alert. The [desktop selector](FRONTEND.md) uses `opt-in` for the already authorized plugin. The workbench uses `script-workbench` on its running instance. The plugin switch and `enable-script` are separate actions. Enabling a draft from the current live session takes one click and grants no new permissions.
+
+The desktop binds the Python minimum and exact Node version from `toolchains/runtimes.json` and the root `package.json`. Explicit `WINSTRATA_PYTHON` and `WINSTRATA_NODE` paths must be absolute files. On Windows the fallback is a fixed layout beside the executable or in the project's own build tree. The bridge accepts no interpreter paths or grant requests from the page. When binding fails, editing remains available and enabling a script reports `toolchain_missing`.
+
+The host tracks up to 64 script IDs created in this live session. Saving a new script leaves it disabled. The page sends Base64 source in parts of up to 480 characters. The user can diagnose, highlight, complete, enable, run, trigger once and debug a saved script. Editing requires disabling it first. Manual triggering targets only that script. The page cannot set up scheduled or event triggers or forward cross-plugin commands.
+
+Changing unrelated monitors preserves the workbench. Turning Script off or releasing the live session clears its ID list and requests that enabled drafts be disabled. Source files stay in private storage. A new session rejects old IDs. The page clears the saved ID, result and debug state when the instance changes. See [host regressions](../../apps/desktop/tests/plugin_activation.rs).
 
 ## Outside this plan
 

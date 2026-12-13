@@ -3,6 +3,12 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
 use winstrata_core::{Core, EventBus, Limits};
 use winstrata_protocols::Id;
 
@@ -92,6 +98,47 @@ fn history(state: &Path) -> Vec<serde_json::Value> {
         .collect()
 }
 
+#[cfg(windows)]
+fn check_counter_history(store: &winstrata_core::Hybrid, document: &serde_json::Value) {
+    let time = document["unix_ns"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    // 只有明确配有这些计数器的客户端才要求全部实测。无 GPU 的主机仍校验来源与缺失记录。
+    let require = std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1");
+    for (id, source, min, max) in [
+        ("gpu.usage.ppm", "pdh.gpu.engine", 0, 1_000_000),
+        ("gpu.vram.used.bytes", "pdh.gpu.adapter", 0, i64::MAX),
+        ("gpu.vram.total.bytes", "d3dkmt.segment", 0, i64::MAX),
+        (
+            "sensor.temperature.max.millic",
+            "pdh.thermal",
+            -100_000,
+            250_000,
+        ),
+        ("cpu.temperature.millic", "pdh.thermal", -100_000, 250_000),
+    ] {
+        let item = reading(document, id);
+        assert!(
+            item["source"] == source
+                || (id == "gpu.usage.ppm" && item["source"] == "pdh.gpu.engine.partial"),
+            "{item}"
+        );
+        assert_ne!(item["reason"], "reader_absent");
+        if require && id.starts_with("gpu.") {
+            assert_eq!(item["status"], "measured", "{item}");
+        }
+        let series = Id::new(format!("pulse.{id}")).unwrap();
+        let points = store.metrics(&series, 0, i64::MAX).unwrap();
+        let at_time = points.iter().find(|p| p.unix_ns == time).map(|p| p.value);
+        assert_eq!(at_time, item["value"].as_i64(), "{item}");
+        if let Some(value) = at_time {
+            assert!((min..=max).contains(&value), "{item}");
+        }
+    }
+}
+
 #[test]
 fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     let scratch = Scratch::new();
@@ -122,6 +169,14 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     let running = host.enable("strata.pulse").unwrap();
     assert!(running.enabled);
     assert_eq!(running.phase, "running");
+    #[cfg(windows)]
+    let process = {
+        // SAFETY: 只观察宿主刚启动的子进程，保留对象句柄防止 PID 复用影响退出判定。
+        let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, running.pid.unwrap()) };
+        assert!(!raw.is_null());
+        // SAFETY: OpenProcess 返回一个调用方独占的句柄。
+        unsafe { OwnedHandle::from_raw_handle(raw) }
+    };
     let status = host
         .call("strata.pulse", "pulse.observe", "status")
         .unwrap();
@@ -179,12 +234,22 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     let lines = history(&state);
     assert!(lines.len() >= 2);
     let first_cpu = reading(&lines[0], "cpu.usage.ppm");
+    #[cfg(windows)]
+    if gpu["status"] == "measured" {
+        let first = reading(&lines[0], "gpu.usage.ppm");
+        assert_eq!(first["status"], "baseline");
+        assert!(first.get("value").is_none());
+    }
     assert_eq!(first_cpu["status"], "baseline");
     assert!(first_cpu.get("value").is_none());
     let peaks: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(state.join("peaks.json")).unwrap()).unwrap();
     assert!(peaks["pulse.memory.total.bytes"].as_i64().unwrap() > 0);
 
+    #[cfg(windows)]
+    if std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1") {
+        wait_until(Duration::from_secs(10), || samples(&state) >= 12);
+    }
     host.pause("strata.pulse").unwrap();
     assert_eq!(host.report("strata.pulse").unwrap().phase, "paused");
     let paused = settle(&state, Duration::from_millis(450));
@@ -192,6 +257,8 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     assert_eq!(samples(&state), paused);
 
     let store = core.open_hybrid().unwrap();
+    #[cfg(windows)]
+    check_counter_history(&store, &document);
     let series = Id::new("pulse.memory.total.bytes").unwrap();
     let points = store.metrics(&series, 0, i64::MAX).unwrap();
     assert!(points.iter().any(|point| point.value == total));
@@ -206,6 +273,12 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     wait_until(Duration::from_secs(3), || samples(&state) > paused);
     let frozen = samples(&state);
     host.disable("strata.pulse").unwrap();
+    #[cfg(windows)]
+    // SAFETY: 仅等待上面持有的子进程句柄。释放标记和实际退出必须同时成立。
+    assert_eq!(
+        unsafe { WaitForSingleObject(process.as_raw_handle(), 1000) },
+        windows_sys::Win32::Foundation::WAIT_OBJECT_0
+    );
     assert_eq!(host.report("strata.pulse").unwrap().phase, "disabled");
     assert!(host.report("strata.pulse").unwrap().pid.is_none());
     assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");

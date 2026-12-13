@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -18,10 +17,10 @@ import {
   TableHeader,
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { formatBytes, postCommand } from './api'
+import { formatBytes } from './api'
 import { copyFor } from './copy'
 import { useHost } from './shell'
-import type { PluginQueryResult } from './types'
+import { usePluginQuery } from './telemetry-page'
 
 type DiskVolume = {
   mount?: string
@@ -30,26 +29,13 @@ type DiskVolume = {
   fs?: string
 }
 
+const observe = { command: 'disk-query', capability: 'disk.observe' }
+
 export function DisksPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
-  const plugin = state.plugins.find((item) => item.id === 'strata.disk')
-  const [result, setResult] = useState<PluginQueryResult | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  async function query(capability: 'disk.observe' | 'disk.smart' | 'disk.io' | 'disk.budget') {
-    const res = await postCommand<PluginQueryResult>({
-      command: 'disk-query',
-      capability,
-      payload: '{}',
-    })
-    setNotice(res.error)
-    setResult(res.data)
-  }
-
-  const running =
-    plugin?.enabled === true && (plugin.phase === 'running' || plugin.phase === 'paused')
+  const { plugin, result, notice, failed, running, busy, query } = usePluginQuery('strata.disk', observe)
   const volumes = Array.isArray(result?.volumes) ? (result.volumes as DiskVolume[]) : []
   const volumeChartData = volumes.flatMap(({ total_bytes, free_bytes, mount }) => {
     if (typeof total_bytes !== 'number' || typeof free_bytes !== 'number' ||
@@ -88,21 +74,30 @@ export function DisksPage() {
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
           <div className='flex flex-wrap gap-2'>
-            <Button type='button' size='sm' onClick={() => void query('disk.observe')}>
+            <Button type='button' size='sm' disabled={!running || busy}
+              onClick={() => query(observe)}>
               {copy.disksObserve}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.smart')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'disk-query', capability: 'disk.smart' })}>
               {copy.disksSmart}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.io')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'disk-query', capability: 'disk.io' })}>
               {copy.disksIo}
             </Button>
-            <Button type='button' size='sm' variant='outline' onClick={() => void query('disk.budget')}>
+            <Button type='button' size='sm' variant='outline' disabled={!running || busy}
+              onClick={() => query({ command: 'disk-query', capability: 'disk.budget' })}>
               {copy.disksBudget}
             </Button>
           </div>
-          {notice ? <p className='text-sm text-destructive'>{notice}</p> : null}
+          {notice ? <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-destructive' : 'text-sm'}>{notice}</p> : null}
 
+          {typeof result?.volumes === 'number' && typeof result.vol_free === 'number' ? (
+            <p className='text-sm'>{copy.volumeCount} {result.volumes} · {copy.freeSpace} {formatBytes(result.vol_free)}</p>
+          ) : typeof result?.volume_count === 'number' ? (
+            <p className='text-sm'>{copy.volumeCount} {volumes.length} / {result.volume_count}</p>
+          ) : null}
           {volumeChartData.length > 0 ? (
             <div className='flex flex-col gap-2'>
               <div className='text-sm font-medium'>{copy.disksChartTitle}</div>
@@ -118,13 +113,16 @@ export function DisksPage() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+            </div>
+          ) : null}
+          {volumes.length ? (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Mount</TableHead>
-                    <TableHead>FS</TableHead>
-                    <TableHead>Free</TableHead>
-                    <TableHead>Total</TableHead>
+                    <TableHead>{copy.volumeMount}</TableHead>
+                    <TableHead>{copy.volumeFs}</TableHead>
+                    <TableHead>{copy.freeSpace}</TableHead>
+                    <TableHead>{copy.totalSpace}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -138,10 +136,9 @@ export function DisksPage() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
-          ) : null}
+          ) : Array.isArray(result?.volumes) ? <p role='status'>{copy.unobserved}</p> : null}
 
-          {result ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
+          {result && !Array.isArray(result.volumes) ? <pre className='ws-pre ws-mono'>{JSON.stringify(result, null, 2)}</pre> : null}
         </CardContent>
       </Card>
     </section>

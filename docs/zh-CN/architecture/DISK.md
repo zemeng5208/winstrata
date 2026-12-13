@@ -38,4 +38,6 @@
 
 ## 4. 遗留边界
 
-未闭环边界见 [OI-047](../records/OPEN_ITEMS.md#oi-047)、[OI-051](../records/OPEN_ITEMS.md#oi-051) 与 [OI-063](../records/OPEN_ITEMS.md#oi-063)（提权物理测试机 NVMe/ATA 透传、USB/RAID 桥接及 [PR 042](../roadmap/PLAN.md#pr-042) 中的 `/disks` 图形界面）。
+[061](../records/CLIENT_061.md) 将 `/disks` 接入运行中的磁盘插件。自动刷新通过固定的 `volumes_only` 选项调用 `disk.observe`，分页读取最多 26 个卷，可用空间以调用者配额为准。页面隐藏时暂停自动刷新。自动刷新不探测 SMART 或进程 I/O，可单独手动查询 SMART、I/O 和预算状态。缺失的读数保持为空。
+
+提权 Windows 物理机 NVMe/ATA 透传、USB/RAID 桥接限制及 [PR 042](../roadmap/PLAN.md#pr-042) 完整页面仍见 [OI-047](../records/OPEN_ITEMS.md#oi-047)、[OI-051](../records/OPEN_ITEMS.md#oi-051) 与 [OI-063](../records/OPEN_ITEMS.md#oi-063)。

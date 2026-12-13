@@ -37,7 +37,8 @@
 
 - [OI-025](../records/OPEN_ITEMS.md#oi-025) 在所有者决定前保持开放：严格不持久化任何未标记连接元数据。
 - 已签名 WFP/NDIS 内核驱动 `strata-net.sys` 仍属于 [OI-007](../records/OPEN_ITEMS.md#oi-007)；提权/CI 下的非环回实时 TLS 抓包证据仍跟踪于 [OI-034](../records/OPEN_ITEMS.md#oi-034)。
-- 官方 GUI `/network` 页面与自定义仪表盘仍属 [PR 042](../roadmap/PLAN.md#pr-042)，MCP 暴露属 [PR 045](../roadmap/PLAN.md#pr-045)，持续压力测试属 [PR 048](../roadmap/PLAN.md#pr-048)，完整端到端验收 [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) 仍保持开放。
+- [061](../records/CLIENT_061.md) 在指定目录和网卡后将 `/network` 接入运行中的网络插件。进入页面时读取一次被动快照，可手动刷新。查询发现状态不会启动扫描。Windows 11 的一次采样显示 134 条流、零次扫描。普通用户原始抓包返回 10013。
+- 完整页面与自定义仪表盘仍属 [PR 042](../roadmap/PLAN.md#pr-042)，MCP 暴露属 [PR 045](../roadmap/PLAN.md#pr-045)，持续压力测试属 [PR 048](../roadmap/PLAN.md#pr-048)，完整端到端验收 [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04) 仍保持开放。
 
 ## 验证
 

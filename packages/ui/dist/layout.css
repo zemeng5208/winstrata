@@ -306,6 +306,9 @@
   .start {
     inset-inline-start: var(--spacing);
   }
+  .\!end {
+    inset-inline-end: var(--spacing) !important;
+  }
   .end {
     inset-inline-end: var(--spacing);
   }
@@ -641,6 +644,9 @@
   }
   .w-8 {
     width: calc(var(--spacing) * 8);
+  }
+  .w-20 {
+    width: calc(var(--spacing) * 20);
   }
   .w-72 {
     width: calc(var(--spacing) * 72);
@@ -1492,6 +1498,9 @@
   .zoom-in-95 {
     --tw-enter-scale: calc(95*1%);
     --tw-enter-scale: .95;
+  }
+  .\!running {
+    animation-play-state: running !important;
   }
   .fade-in {
     --tw-enter-opacity: 0;

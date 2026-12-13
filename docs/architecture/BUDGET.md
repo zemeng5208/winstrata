@@ -28,11 +28,11 @@ The host publishes the loss marker. The plugin does not. The marker is a protoco
 
 ## What this plan does not do
 
-Disk I/O, network, storage, and GUI refresh budgets are not implemented and are not reported as zero. That gap is [OI-051](../records/OPEN_ITEMS.md#oi-051). This plan does not read another process's CPU or resident set. Service and driver snapshots, drive health, and a GUI page stay outside this plan, in [OI-047](../records/OPEN_ITEMS.md#oi-047). File and registry collectors keep the separate buses from plan 009. This plan does not attach those buses. [OI-048](../records/OPEN_ITEMS.md#oi-048) stays open. Sustained pressure remains plan 048. The official shell already lists this plugin. This plan does not add a page, a theme, or a visual system. [GUI_SOURCES.md](../records/GUI_SOURCES.md) is unchanged. First-launch enablement remains plan 017. E2E-08 and E2E-15 are not complete.
+Plan 026 omitted disk I/O, network, storage and GUI refresh budgets. Later [Net](NET.md) and [Disk](DISK.md) accounting remains distinct from a unified budget. That gap is [OI-051](../records/OPEN_ITEMS.md#oi-051). This plan does not read another process's CPU or resident set. Service and driver snapshots, drive health, and a GUI page stay outside this plan, in [OI-047](../records/OPEN_ITEMS.md#oi-047). File and registry collectors keep the separate buses from plan 009. This plan does not attach those buses. [OI-048](../records/OPEN_ITEMS.md#oi-048) stays open. Sustained pressure remains plan 048. [061 quick setup](FRONTEND.md) selects Budget. A manual `budget-query` invokes `budget.regulate` on the running instance. The [desktop startup sample](#desktop-startup) is independent of this evaluation. E2E-08 and E2E-15 are not complete.
 
 ## Verification
 
-The evidence is in the [engineering record](../records/STATUS.md). The Windows tests were not run on the Linux authoring host. That gap is [OI-050](../records/OPEN_ITEMS.md#oi-050). It does not close [OI-001](../records/OPEN_ITEMS.md#oi-001).
+The Linux authoring host did not run Windows tests. Windows Server 2022 later satisfied [OI-050](../records/OPEN_ITEMS.md#oi-050). The [061 Windows 11 checks](../records/CLIENT_061.md) covered the live desktop controls. [OI-001](../records/OPEN_ITEMS.md#oi-001) remains open.
 
 <a id="desktop-startup"></a>
 
@@ -43,3 +43,7 @@ On the first authenticated state request the [desktop host](../../apps/desktop/s
 Version 1 records Unix milliseconds, elapsed microseconds from bridge initialization through first state preparation, process CPU microseconds, resident and peak resident KiB and logical read/write bytes. Unavailable readings are null. The elapsed time includes waiting for the browser to open the page. It does not measure first paint. The sample excludes separate WebView, services and plugins. [Full performance acceptance](../roadmap/ACCEPTANCE.md#section-10) still requires measuring the complete process tree and representative workloads. [Before and after](../records/STATUS.md#pr-059).
 
 An orderly exit before the first state or location request records `closedBeforeStateUs` with `elapsedUs` set to null if an existing workspace is available. This duration includes the close path. Exclude it from successful startup comparisons. Forced termination before the first sample can leave no record. [Regression](../records/modules/desktop.md#err-057).
+
+[061](../records/STATUS.md#pr-061) · The existing launch record adds nullable `treeProcesses`, `treeGaps`, `treeRssKiB`, `treeCpuUs`, `treeReadBytes`, `treeWriteBytes`, `serviceRssKiB` and `serviceCpuUs`. Only the connected server is sampled separately. At most 512 tree entries and 65,536 table entries are considered. Unknown totals stay null. Summed working sets can count shared pages more than once. The record covers one moment, excludes later launches and contains no process identity.
+
+If another session holds the exclusive workspace lock, the new window shows a localized busy message. Its startup sample stays in memory. After the other window exits, the next refresh or orderly close tries to save the original counters through Core. A window closed while the lock is still held cannot append to that workspace. A pending sample is never written to an alternate directory. [ERR-086](../records/modules/desktop.md#err-086).

@@ -160,10 +160,14 @@ fn handle(
                 .iter()
                 .any(|item| item.as_str() == capability)
             {
-                (
-                    reply(manifest, true, "ok", &session.status(), phase, pid),
-                    None,
-                )
+                let detail = if capability == "pulse.observe"
+                    && request.payload.as_deref() == Some("summary")
+                {
+                    session.summary()
+                } else {
+                    session.status()
+                };
+                (reply(manifest, true, "ok", &detail, phase, pid), None)
             } else {
                 (
                     reply(

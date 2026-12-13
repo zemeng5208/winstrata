@@ -155,6 +155,41 @@ fn disk_plugin_absent_until_beside_then_fault_isolates_and_releases() {
 }
 
 #[test]
+fn volume_only_observation_is_read_only_and_respects_budget_pause() {
+    let root = TempDir::new("volumes");
+    let rt = stage_bin_dir(&root.path().join("bin"), true);
+    let mut core = open_core(root.path());
+    let mut host = core.open_plugins(&rt).expect("open plugins");
+    host.enable(PLUGIN_ID).expect("enable strata.disk");
+    let before = call_json(&mut host, "disk.budget", json!({}));
+    let read = json!({"volumes_only": true});
+    let page = call_json(&mut host, "disk.observe", read.clone());
+    let rows = page["volumes"].as_array().expect("volumes");
+    assert!(!rows.is_empty());
+    assert!(page["volume_count"].as_u64().unwrap() >= rows.len() as u64);
+    for row in rows {
+        assert!(!row["mount"].as_str().unwrap().is_empty());
+        assert!(row["total_bytes"].as_u64().unwrap() >= row["free_bytes"].as_u64().unwrap());
+        assert!(row["fs"].is_null() || row["fs"].is_string());
+    }
+    assert!(page.get("proc_seen").is_none() && page.get("drives").is_none());
+    for flag in ["persist", "persist_stats", "force_smart"] {
+        let mut bad = read.clone();
+        bad[flag] = json!(true);
+        assert!(
+            host.call(PLUGIN_ID, "disk.observe", &bad.to_string())
+                .is_err()
+        );
+    }
+    assert_eq!(call_json(&mut host, "disk.budget", json!({})), before);
+    call_json(&mut host, "disk.budget", json!({"pause": true}));
+    let paused = call_json(&mut host, "disk.observe", read);
+    assert_eq!(paused["paused"], true);
+    assert!(paused.get("volumes").is_none());
+    host.disable(PLUGIN_ID).unwrap();
+}
+
+#[test]
 fn real_drive_io_smart_cooldown_and_three_way_write_distinction() {
     let root = TempDir::new("real-io");
     let rt = stage_bin_dir(&root.path().join("bin"), true);

@@ -39,3 +39,5 @@ The `winstrata-service` binary listens on the default endpoint, waits for one by
 ## Verification boundary
 
 Linux ran the manager and service tests. Windows Server 2022, on the corrected head, passed the manager tests, the three Service Control Manager tests, the live pipe exchange, and the restricted-token denial for both SCM create access and the pipe. No signed INF/CAT package was built or loaded. File and registry collection is plan 009 and is on main. Process user-mode sampling is plan 010 and is on main. Network observation is PR 011. E2E-14 and E2E-15 remain later scenarios. Commands, counts and remaining gaps are in the [engineering record](../records/STATUS.md).
+
+[061](../records/STATUS.md#pr-061) · Windows `--service` accepts SCM lifecycle events for `WinStrata` and retains the original client identity checks. Installation, account provisioning, restart policy and signed driver lifecycle remain separate. Missing-service retries are bounded to 80 ms for GUI connection attempts. The two-second server frame deadline includes the entire request. Stop interrupts blocked I/O. Linux endpoint lookup never unlinks an active listener.

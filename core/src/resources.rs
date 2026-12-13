@@ -1,4 +1,4 @@
-//! 桌面启动记录与资源预算共用当前进程的计数器，不枚举其他进程。
+//! 预算只读取自身。桌面首次读取状态时另做一次进程树快照。
 
 use serde::Serialize;
 
@@ -22,19 +22,30 @@ impl ProcessResources {
             let us = (u128::from(ticks) * 1_000_000).checked_div(u128::from(hz))?;
             u64::try_from(us).ok()
         });
-        Self { cpu_us, rss_kib, peak_rss_kib, read_bytes, write_bytes }
+        Self {
+            cpu_us,
+            rss_kib,
+            peak_rss_kib,
+            read_bytes,
+            write_bytes,
+        }
     }
 }
 
 #[cfg(target_os = "linux")]
 pub(crate) fn process_cpu() -> Option<(u64, u64)> {
     // 启动常短于一个调度节拍，使用进程 CPU 时钟保留短样本精度。
-    let mut stamp = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut stamp = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY: 时钟仅覆盖当前进程，内核写入一个有效的 timespec。
     if unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut stamp) } != 0 {
         return None;
     }
-    let ns = u64::try_from(stamp.tv_sec).ok()?.checked_mul(1_000_000_000)?
+    let ns = u64::try_from(stamp.tv_sec)
+        .ok()?
+        .checked_mul(1_000_000_000)?
         .checked_add(u64::try_from(stamp.tv_nsec).ok()?)?;
     Some((ns, 1_000_000_000))
 }
@@ -63,34 +74,41 @@ fn io_bytes() -> (Option<u64>, Option<u64>) {
 
 #[cfg(windows)]
 fn io_bytes() -> (Option<u64>, Option<u64>) {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessIoCounters, IO_COUNTERS};
+    // SAFETY: 当前进程伪句柄无需关闭。
+    io_bytes_of(unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() })
+}
+
+#[cfg(windows)]
+fn io_bytes_of(handle: windows_sys::Win32::Foundation::HANDLE) -> (Option<u64>, Option<u64>) {
+    use windows_sys::Win32::System::Threading::{GetProcessIoCounters, IO_COUNTERS};
 
     let mut counters = IO_COUNTERS::default();
-    // SAFETY: 仅查询当前进程，输出结构体由调用方持有。
-    if unsafe { GetProcessIoCounters(GetCurrentProcess(), &mut counters) } == 0 {
+    // SAFETY: 仅查询传入的进程句柄，输出结构体由调用方持有。
+    if unsafe { GetProcessIoCounters(handle, &mut counters) } == 0 {
         return (None, None);
     }
-    (Some(counters.ReadTransferCount), Some(counters.WriteTransferCount))
+    (
+        Some(counters.ReadTransferCount),
+        Some(counters.WriteTransferCount),
+    )
 }
 
 #[cfg(target_os = "windows")]
 pub(crate) fn process_cpu() -> Option<(u64, u64)> {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    // SAFETY: 当前进程伪句柄无需关闭。
+    process_cpu_of(unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() })
+}
+
+#[cfg(windows)]
+fn process_cpu_of(handle: windows_sys::Win32::Foundation::HANDLE) -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
 
     let mut created = zero_filetime();
     let mut exited = zero_filetime();
     let mut kernel = zero_filetime();
     let mut user = zero_filetime();
-    // SAFETY: 伪句柄属于当前进程，四个输出参数在调用期间独占可写。
-    let ok = unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            &mut created,
-            &mut exited,
-            &mut kernel,
-            &mut user,
-        )
-    };
+    // SAFETY: 调用方持有有效进程句柄，四个输出参数在调用期间独占可写。
+    let ok = unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) };
     if ok == 0 {
         return None;
     }
@@ -100,17 +118,22 @@ pub(crate) fn process_cpu() -> Option<(u64, u64)> {
 
 #[cfg(target_os = "windows")]
 pub(crate) fn memory_kib() -> (Option<u64>, Option<u64>) {
+    // SAFETY: 当前进程伪句柄无需关闭。
+    memory_kib_of(unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() })
+}
+
+#[cfg(windows)]
+fn memory_kib_of(handle: windows_sys::Win32::Foundation::HANDLE) -> (Option<u64>, Option<u64>) {
     use std::mem::size_of;
 
     use windows_sys::Win32::System::ProcessStatus::{
         GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
     };
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
     let mut counters = PROCESS_MEMORY_COUNTERS::default();
     counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
     // SAFETY: 结构体大小与 cb 一致，输出位于当前栈帧。
-    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    let ok = unsafe { GetProcessMemoryInfo(handle, &mut counters, counters.cb) };
     if ok == 0 {
         return (None, None);
     }
@@ -132,3 +155,7 @@ fn zero_filetime() -> windows_sys::Win32::Foundation::FILETIME {
 fn filetime_u64(value: windows_sys::Win32::Foundation::FILETIME) -> u64 {
     (u64::from(value.dwHighDateTime) << 32) | u64::from(value.dwLowDateTime)
 }
+
+#[path = "startup_tree.rs"]
+mod tree;
+pub use tree::StartupFootprint;

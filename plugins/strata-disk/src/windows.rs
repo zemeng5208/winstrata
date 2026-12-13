@@ -55,7 +55,7 @@ const DRIVE_CDROM: u32 = 5;
 const DRIVE_RAMDISK: u32 = 6;
 
 pub fn collect(include_smart: bool) -> PlatformSnapshot {
-    let volumes = collect_volumes();
+    let volumes = collect_volumes(true);
     let drives = collect_physical_drives(include_smart);
     let (processes, total_processes_seen, inaccessible_processes) = collect_processes();
     PlatformSnapshot {
@@ -67,7 +67,7 @@ pub fn collect(include_smart: bool) -> PlatformSnapshot {
     }
 }
 
-fn collect_volumes() -> Vec<VolumeInfo> {
+pub(super) fn collect_volumes(include_removable: bool) -> Vec<VolumeInfo> {
     let mask = unsafe { GetLogicalDrives() };
     let mut out = Vec::new();
     for idx in 0..26u32 {
@@ -86,7 +86,9 @@ fn collect_volumes() -> Vec<VolumeInfo> {
             DRIVE_RAMDISK => "ramdisk",
             _ => continue,
         };
-        if !matches!(dtype, DRIVE_FIXED | DRIVE_REMOVABLE | DRIVE_RAMDISK) {
+        if !matches!(dtype, DRIVE_FIXED | DRIVE_RAMDISK)
+            && !(include_removable && dtype == DRIVE_REMOVABLE)
+        {
             continue;
         }
         let mut fs_buf = [0u16; 64];

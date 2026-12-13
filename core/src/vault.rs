@@ -15,7 +15,7 @@ use crate::files::{self, open_existing};
 use crate::platform::Anchor;
 use crate::storage::Config;
 
-const VAULT_NAME: &str = "vault.wsv";
+pub(crate) const VAULT_NAME: &str = "vault.wsv";
 const DEVICE_NAME: &str = "device.wsd";
 const VAULT_MAGIC: &[u8; 4] = b"WSV1";
 const VAULT_VERSION: u32 = 1;
@@ -362,7 +362,7 @@ pub(crate) fn change_password(
     result.map(|generation| seal.set_generation(generation))
 }
 
-pub(crate) fn rewrap(
+pub(crate) fn prepare_rewrap(
     dir: &Anchor,
     user: &str,
     workspace: &str,
@@ -370,7 +370,7 @@ pub(crate) fn rewrap(
     dek: &[u8; 32],
     auto_lock_secs: u32,
     device_id: [u8; 16],
-) -> io::Result<[u8; 12]> {
+) -> io::Result<([u8; 12], Vec<u8>)> {
     check_password(password)?;
     let vault = read_vault(dir)?;
     if vault.user != user || vault.workspace != workspace {
@@ -385,8 +385,7 @@ pub(crate) fn rewrap(
             "password is not valid",
         ));
     }
-    write_vault(
-        dir,
+    encode_vault(
         user,
         workspace,
         password,
@@ -429,13 +428,13 @@ pub(crate) fn decode_record(
     category: u8,
     segment: u32,
     offset: u64,
-    stored: &[u8],
+    stored: Vec<u8>,
     user_facing: bool,
 ) -> io::Result<Vec<u8>> {
     let marked = stored.starts_with(SEAL_MAGIC);
     match (seal, marked) {
-        (Some(seal), true) => seal.unpack(category, segment, offset, stored, user_facing),
-        (None, false) => Ok(stored.to_vec()),
+        (Some(seal), true) => seal.unpack(category, segment, offset, &stored, user_facing),
+        (None, false) => Ok(stored),
         (Some(_), false) => Err(invalid("encrypted store contains a plaintext record")),
         (None, true) => Err(invalid("sealed record has no key")),
     }
@@ -572,6 +571,19 @@ fn write_vault(
     dek: &[u8; 32],
     device_id: [u8; 16],
 ) -> io::Result<[u8; 12]> {
+    let (nonce,bytes) = encode_vault(user,workspace,password,auto_lock_secs,dek,device_id)?;
+    files::write_encoded(dir, VAULT_NAME, &bytes)?;
+    Ok(nonce)
+}
+
+fn encode_vault(
+    user: &str,
+    workspace: &str,
+    password: &str,
+    auto_lock_secs: u32,
+    dek: &[u8; 32],
+    device_id: [u8; 16],
+) -> io::Result<([u8; 12], Vec<u8>)> {
     let mut salt = [0u8; 16];
     let mut nonce = [0u8; 12];
     random_bytes(&mut salt)?;
@@ -596,8 +608,7 @@ fn write_vault(
     bytes.extend_from_slice(&device_id);
     put_str(&mut bytes, user)?;
     put_str(&mut bytes, workspace)?;
-    files::write_encoded(dir, VAULT_NAME, &bytes)?;
-    Ok(nonce)
+    Ok((nonce,bytes))
 }
 
 fn read_vault(dir: &Anchor) -> io::Result<VaultFile> {

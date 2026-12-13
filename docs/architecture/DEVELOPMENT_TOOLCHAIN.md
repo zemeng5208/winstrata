@@ -29,7 +29,12 @@ cargo dev build
 cargo run --locked -p winstrata-desktop
 ```
 
-The first initialization fetches locked dependencies. Keep the Linux terminal open, visit the printed URL only on the same computer and press Enter to exit. Keep that session token private. Windows opens its own window. For a trial, choose an empty data folder and a separate folder containing a disposable text file. Skip optional plugins, enter the monitored folder and `txt` on separate fields, then choose retention. A blank field keeps data indefinitely. Keep your password safe if you enable encryption. Create the baseline and start monitoring explicitly. [Startup measurements](BUDGET.md#desktop-startup) appear under Pulse, Health & Resource Budget.
+The first initialization fetches locked dependencies. Windows opens the desktop window. During Linux development keep the terminal open, visit the printed URL only on the same computer and press Enter to exit. Keep the session token private. For a trial, prepare an empty data directory and a separate folder containing a disposable text file.
+
+- **Quick setup.** Choose both folders and select **Start monitoring**. The Windows picker only fills in the field. For a new workspace with no prior plugin selections, this enables Pulse, Health and Budget, starts live monitoring and opens the performance page. Retention is indefinite. Startup at boot, encryption, MCP, baseline creation, network monitoring and scripts stay off.
+- **Custom setup.** Choose language and location, select or skip plugins, then enter the monitored folder and any file types such as `txt` in separate fields. Net also needs an interface. Set retention (blank means indefinite), boot startup, encryption and MCP. Enable encryption before the first record and keep the password safe. Create or skip the baseline, then start monitoring from the dashboard.
+
+A reopened workspace starts stopped. Unlock an encrypted workspace before resuming. See the [061 client checks](../records/CLIENT_061.md) and [startup measurements](BUDGET.md#desktop-startup) under Pulse, Health & Budget.
 
 ## Commands
 
