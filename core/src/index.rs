@@ -138,7 +138,9 @@ impl SearchScope {
         let selected = core.onboarding()?.scope;
         selected.validate()?;
         let mut resolved = selected.clone();
-        resolved.roots = selected.roots.iter()
+        resolved.roots = selected
+            .roots
+            .iter()
             .filter_map(|root| fs::canonicalize(root).ok().map(|p| drive_path(&p)))
             .collect();
         Ok(Self { selected, resolved })
@@ -249,14 +251,21 @@ fn extract_event_meta(ev: &Event) -> Option<(String, ProfileEvent)> {
 
 impl SearchQuery {
     fn page_size(&self) -> usize {
-        if self.limit == 0 { 32 } else { self.limit.min(100) }
+        if self.limit == 0 {
+            32
+        } else {
+            self.limit.min(100)
+        }
     }
 
     fn range(&self) -> io::Result<(i64, i64)> {
         let min = self.min_unix_ns.unwrap_or(i64::MIN);
         let max = self.max_unix_ns.unwrap_or(i64::MAX);
         if min > max {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "event time range is reversed"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "event time range is reversed",
+            ));
         }
         Ok((min, max))
     }
@@ -294,7 +303,10 @@ impl Core {
         let start = Instant::now();
         let hybrid = self.open_hybrid()?;
         let scope = SearchScope::current(self)?;
-        let view = SearchView { hybrid: &hybrid, scope: &scope };
+        let view = SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
+        };
         Ok(view.search(query, None, false, start)?.0)
     }
 
@@ -303,7 +315,11 @@ impl Core {
         let start = Instant::now();
         let hybrid = self.open_hybrid()?;
         let scope = SearchScope::current(self)?;
-        SearchView { hybrid: &hybrid, scope: &scope }.profile(id, start)
+        SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
+        }
+        .profile(id, start)
     }
 
     /// 从指定对象出发执行有界广度优先遍历，生成跨来源对象关系图（最大深度 3、最多 128 节点）。
@@ -311,7 +327,11 @@ impl Core {
         let start = Instant::now();
         let hybrid = self.open_hybrid()?;
         let scope = SearchScope::current(self)?;
-        SearchView { hybrid: &hybrid, scope: &scope }.graph(root_id, max_depth, start)
+        SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
+        }
+        .graph(root_id, max_depth, start)
     }
 }
 
@@ -352,7 +372,9 @@ impl SearchView<'_> {
         const BLOCK: usize = 1024;
         'blocks: loop {
             let ids = hybrid.object_ids(edge, backwards, BLOCK);
-            let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else { break };
+            let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else {
+                break;
+            };
             let range = first.min(last)..=first.max(last);
             edge = Some(last);
             let mut matching = BTreeMap::<&str, Matches<'_>>::new();
@@ -371,7 +393,9 @@ impl SearchView<'_> {
                 }
             }
             for &id in &ids {
-                let obj = reader.object(id)?.ok_or_else(|| io::Error::other("missing indexed object"))?;
+                let obj = reader
+                    .object(id)?
+                    .ok_or_else(|| io::Error::other("missing indexed object"))?;
                 total_scanned += 1;
                 if !self.scope.allows(&obj) {
                     unauthorized_excluded += 1;
@@ -379,7 +403,8 @@ impl SearchView<'_> {
                 }
                 let prov = object_provenance(&obj);
                 let events = matching.remove(id).unwrap_or_default();
-                let mut obj_sources: BTreeSet<String> = events.providers.into_iter().map(str::to_owned).collect();
+                let mut obj_sources: BTreeSet<String> =
+                    events.providers.into_iter().map(str::to_owned).collect();
                 obj_sources.insert(prov.source.clone());
                 for source in &obj_sources {
                     if let Some(name) = EXPECTED_SOURCES.iter().find(|&&s| s == source.as_str()) {
@@ -387,9 +412,15 @@ impl SearchView<'_> {
                     }
                 }
                 if (!query.kinds.is_empty()
-                    && !query.kinds.iter().any(|k| k.eq_ignore_ascii_case(obj.kind.as_str())))
+                    && !query
+                        .kinds
+                        .iter()
+                        .any(|k| k.eq_ignore_ascii_case(obj.kind.as_str())))
                     || (!query.sources.is_empty()
-                        && !query.sources.iter().any(|s| obj_sources.iter().any(|os| os.eq_ignore_ascii_case(s))))
+                        && !query
+                            .sources
+                            .iter()
+                            .any(|s| obj_sources.iter().any(|os| os.eq_ignore_ascii_case(s))))
                 {
                     scope_filtered += 1;
                     continue;
@@ -422,20 +453,24 @@ impl SearchView<'_> {
             hits.reverse();
         }
 
-        let missing_sources = EXPECTED_SOURCES.iter()
+        let missing_sources = EXPECTED_SOURCES
+            .iter()
             .filter(|s| !observed_sources.contains(**s))
             .map(|s| (*s).to_owned())
             .collect();
 
-        Ok((SearchResult {
-            query: query.text.clone(),
-            hits,
-            total_scanned,
-            elapsed_us: start.elapsed().as_micros().min(u64::MAX as u128) as u64,
-            scope_filtered,
-            unauthorized_excluded,
-            missing_sources,
-        }, more))
+        Ok((
+            SearchResult {
+                query: query.text.clone(),
+                hits,
+                total_scanned,
+                elapsed_us: start.elapsed().as_micros().min(u64::MAX as u128) as u64,
+                scope_filtered,
+                unauthorized_excluded,
+                missing_sources,
+            },
+            more,
+        ))
     }
 
     fn relations(&self, obj: &ObjectRecord) -> io::Result<Vec<RelationEdge>> {
@@ -463,7 +498,8 @@ impl SearchView<'_> {
 
     fn authorized(&self, id: &str) -> io::Result<Option<ObjectRecord>> {
         let hybrid = self.hybrid;
-        let obj_id = Id::new(id).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid object id"))?;
+        let obj_id = Id::new(id)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid object id"))?;
         let Some(obj) = hybrid.get_object(&obj_id)? else {
             return Ok(None);
         };
@@ -478,14 +514,19 @@ impl SearchView<'_> {
 
     fn profile(&self, id: &str, start: Instant) -> io::Result<Option<ObjectProfile>> {
         let hybrid = self.hybrid;
-        let Some(obj) = self.authorized(id)? else { return Ok(None) };
+        let Some(obj) = self.authorized(id)? else {
+            return Ok(None);
+        };
         let base_prov = object_provenance(&obj);
         let mut sources: BTreeSet<String> = BTreeSet::new();
         sources.insert(base_prov.source.clone());
         let mut provenance = vec![base_prov];
 
         let mut earliest = BTreeMap::<&str, IndexedEvent<'_>>::new();
-        for event in hybrid.observations(i64::MIN, i64::MAX).filter(|e| e.subject == id) {
+        for event in hybrid
+            .observations(i64::MIN, i64::MAX)
+            .filter(|e| e.subject == id)
+        {
             let entry = earliest.entry(event.provider).or_insert(event);
             if event.position < entry.position {
                 *entry = event;
@@ -505,8 +546,13 @@ impl SearchView<'_> {
                 });
             }
         }
-        let recent_events = hybrid.event_window(i64::MIN, i64::MAX, 64, Some(id), None, true)?
-            .events.iter().filter_map(extract_event_meta).map(|(_, pe)| pe).collect();
+        let recent_events = hybrid
+            .event_window(i64::MIN, i64::MAX, 64, Some(id), None, true)?
+            .events
+            .iter()
+            .filter_map(extract_event_meta)
+            .map(|(_, pe)| pe)
+            .collect();
         let relations = self.relations(&obj)?;
         let missing_sources = EXPECTED_SOURCES
             .iter()

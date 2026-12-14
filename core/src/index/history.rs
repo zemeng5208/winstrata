@@ -40,10 +40,22 @@ impl HistoryStep {
         }
     }
 
-    fn links<T: ToString>(&self, first: Option<T>, last: Option<T>, more: bool) -> (Option<String>, Option<String>) {
+    fn links<T: ToString>(
+        &self,
+        first: Option<T>,
+        last: Option<T>,
+        more: bool,
+    ) -> (Option<String>, Option<String>) {
         let (edge, backwards) = self.edge();
-        let (prev, next) = if backwards { (more, edge.is_some()) } else { (edge.is_some(), more) };
-        (first.filter(|_| prev).map(|v| v.to_string()), last.filter(|_| next).map(|v| v.to_string()))
+        let (prev, next) = if backwards {
+            (more, edge.is_some())
+        } else {
+            (edge.is_some(), more)
+        };
+        (
+            first.filter(|_| prev).map(|v| v.to_string()),
+            last.filter(|_| next).map(|v| v.to_string()),
+        )
     }
 }
 
@@ -98,7 +110,12 @@ impl Core {
         self.read_page(snapshot, step, Instant::now())
     }
 
-    fn read_page(&mut self, snapshot: &str, step: HistoryStep, start: Instant) -> io::Result<HistoryPage> {
+    fn read_page(
+        &mut self,
+        snapshot: &str,
+        step: HistoryStep,
+        start: Instant,
+    ) -> io::Result<HistoryPage> {
         self.read_history(snapshot, |view, query| {
             let (edge, backwards) = step.edge();
             if edge.is_some_and(|id| Id::new(id).is_err()) {
@@ -123,14 +140,25 @@ impl Core {
     /// 画像、关系与最后一页事件使用同一批已提交证据。
     pub fn history_detail(&mut self, snapshot: &str, id: &str) -> io::Result<HistoryDetail> {
         self.read_history(snapshot, |view, query| {
-            let profile = view.profile(id, Instant::now())?.ok_or_else(missing_object)?;
+            let profile = view
+                .profile(id, Instant::now())?
+                .ok_or_else(missing_object)?;
             let graph = view.graph(id, 2, Instant::now())?;
             let history = view.events(id, query, HistoryStep::Last)?;
-            Ok(HistoryDetail { profile, graph, history })
+            Ok(HistoryDetail {
+                profile,
+                graph,
+                history,
+            })
         })
     }
 
-    pub fn history_events(&mut self, snapshot: &str, id: &str, step: HistoryStep) -> io::Result<HistoryEvents> {
+    pub fn history_events(
+        &mut self,
+        snapshot: &str,
+        id: &str,
+        step: HistoryStep,
+    ) -> io::Result<HistoryEvents> {
         self.read_history(snapshot, |view, query| {
             view.authorized(id)?.ok_or_else(missing_object)?;
             view.events(id, query, step)
@@ -148,9 +176,9 @@ impl Core {
     }
 
     pub(crate) fn expire_history(&mut self) {
-        if self.history.as_ref().is_some_and(|s| s.last_read.elapsed() >= IDLE
-            || self.seal.as_ref().is_some_and(vault::Seal::is_locked))
-        {
+        if self.history.as_ref().is_some_and(|s| {
+            s.last_read.elapsed() >= IDLE || self.seal.as_ref().is_some_and(vault::Seal::is_locked)
+        }) {
             self.history = None;
         }
     }
@@ -174,7 +202,13 @@ impl Core {
             return Err(history_expired());
         }
         let answer = state.index.read(user, self.seal.clone(), |hybrid| {
-            read(&SearchView { hybrid, scope: &state.scope }, &state.query)
+            read(
+                &SearchView {
+                    hybrid,
+                    scope: &state.scope,
+                },
+                &state.query,
+            )
         })?;
         if state.scope != SearchScope::current(self)? {
             return Err(history_expired());
@@ -190,17 +224,40 @@ fn missing_object() -> io::Error {
 }
 
 impl SearchView<'_> {
-    fn events(&self, id: &str, query: &SearchQuery, step: HistoryStep) -> io::Result<HistoryEvents> {
+    fn events(
+        &self,
+        id: &str,
+        query: &SearchQuery,
+        step: HistoryStep,
+    ) -> io::Result<HistoryEvents> {
         let (start, end) = query.range()?;
         let (edge, backwards) = step.edge();
-        let position = edge.map(serde_json::from_str).transpose().map_err(|_| history_expired())?;
-        let page = self.hybrid.event_window(start, end, query.page_size(), Some(id), position, backwards)?;
+        let position = edge
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| history_expired())?;
+        let page = self.hybrid.event_window(
+            start,
+            end,
+            query.page_size(),
+            Some(id),
+            position,
+            backwards,
+        )?;
         // 纳秒和序号以字符串内的精确整数传递，浏览器不解析游标。
         let (previous, next) = step.links(
-            page.first.map(|key| serde_json::to_string(&key)).transpose()?,
-            page.last.map(|key| serde_json::to_string(&key)).transpose()?,
+            page.first
+                .map(|key| serde_json::to_string(&key))
+                .transpose()?,
+            page.last
+                .map(|key| serde_json::to_string(&key))
+                .transpose()?,
             page.more,
         );
-        Ok(HistoryEvents { previous, next, events: page.events })
+        Ok(HistoryEvents {
+            previous,
+            next,
+            events: page.events,
+        })
     }
 }
