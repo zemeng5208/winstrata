@@ -4,6 +4,18 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-074"></a>
+
+## 2026-12-14 · 计划 074 · 保护 Pulse 历史与桌面退出收尾
+
+[#79](https://github.com/zemeng5208/winstrata/pull/79) 合并为 `df8fbf55bbdff34037a9cbd8f7604922086c1e7c`。复核父提交、文件树、前序错误、待办与[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49200710343)。
+
+[U03](OPEN_ITEMS.md#pr-067) · REQ-08/11/14/19.17 · E2E-08/10/15/19。已读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `097d2f64a30d8b428af3f3c67b62904170246af3` 与 `65afeb9a82dd9a586860d44f4e8f380a7a5b811e`。[Pulse](../architecture/PULSE.md) 遇到保险库拒绝后不再打开或更新兼容历史，也不在错误时静默转存。[ERR-105](modules/core.md#err-105) 记录风险。旧文件原样保留。需要回退时保留保护检查，或在受保护工作区停止 Pulse。本次不迁移数据，暂不提供加密归档。[ERR-107](modules/desktop.md#err-107) 修正桌面释放宿主时未请求 Pulse 正常退出的问题。超时或强制退出仍可能丢失尾批。
+
+Linux x86_64 通过 `cargo dev build`、Core 库 102 项、Pulse 单元 9 项和真实集成 3 项、官方界面 22 项和桌面启停 8 项。覆盖加密和普通工作区、两次启动无明文、历史追加受阻后继续采集并报告缺口、恢复不重复提交，以及通过真实桥接立即暂停、恢复和停止。合并策略 9 项通过。根据锁定的上游来源重新构建界面，不引入新样式体系、依赖或运行时。
+
+AG-64 · 性能、自检与预算 → Pulse → 刷新。直接复用[当前页面](GUI_SOURCES.md)的标签、提示和设置链接显示保存状态。Linux 实际桌面与 Chromium 复核普通和受保护两种工作区。[Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 验证受保护页面、8 项读数、切换设置、重新打开、停止、释放标记和无新增私有历史。对照原性能页标题与提示布局，中英文和三套主题在 1340、1024、920、780、640 像素宽下均无横向溢出。[Windows 全 25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/49200224256) 另测后台，不含 GUI。Windows 客户端验证、长测和历史分页仍待完成。
+
 <a id="pr-073"></a>
 
 ## 2026-12-14 · 计划 073 · Pulse 复用指标写入会话

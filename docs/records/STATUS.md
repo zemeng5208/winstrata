@@ -4,6 +4,18 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-074"></a>
+
+## 2026-12-14 · Plan 074 · Protect Pulse history and drain on desktop shutdown
+
+[#79](https://github.com/zemeng5208/winstrata/pull/79) merged at `df8fbf55bbdff34037a9cbd8f7604922086c1e7c`. Rechecked parent commits, exact tree, earlier failures, pending work and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49200710343).
+
+[U03](OPEN_ITEMS.md#pr-067) · REQ-08/11/14/19.17 · E2E-08/10/15/19. Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `097d2f64a30d8b428af3f3c67b62904170246af3` and `65afeb9a82dd9a586860d44f4e8f380a7a5b811e`. [Pulse](../architecture/PULSE.md) no longer opens or updates its compatibility history on vault refusal. No silent fallback on errors. [ERR-105](modules/core.md#err-105) tracks the specific risk. Existing files stay in place. For rollback retain the vault guard or stop Pulse in protected workspaces. This change does not migrate data or introduce encrypted archival. [ERR-107](modules/desktop.md#err-107) adds the existing bounded stop exchange when the desktop drops a live Pulse host. A timeout or forced termination can still lose the last batch.
+
+Linux x86_64 passed `cargo dev build`, 102 Core library tests, nine Pulse unit and three collector integration tests, 22 official GUI and eight desktop activation tests. Covered encrypted and ordinary sessions, no plaintext after two starts, a blocked append with continued collection and visible recovery, no duplicate points, and an immediate pause, resume and stop through the actual bridge. Nine merge-policy tests passed. Rebuilt the official UI from the pinned sources. No new visual system, crate, runtime or network dependency.
+
+AG-64 · Telemetry & Budget → Pulse → Refresh. The [existing page](GUI_SOURCES.md) uses its own badges, alerts and Settings link for storage status. Verified ordinary and protected storage with the actual Linux desktop and Chromium. [Windows Server 2022, WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) exercised the protected page, eight readings, Settings, reopen, stop, the release marker and absence of new private history. Verified the existing page header and alert layout without horizontal overflow at 1340, 1024, 920, 780 and 640 px, both languages and all three themes. [All-25 Windows trial](https://github.com/zemeng5208/winstrata/actions/runs/49200224256) is a separate benchmark without the GUI. Windows client checks, long runs and history paging remain open.
+
 <a id="pr-073"></a>
 
 ## 2026-12-14 · Plan 073 · Reuse the Pulse metric writer
