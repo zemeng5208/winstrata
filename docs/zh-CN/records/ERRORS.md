@@ -93,6 +93,13 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-113 | Linux 全新状态目录阻止首次配置，默认位置和自选位置已复测 | [桌面](modules/desktop.md#err-113)<a id="err-113"></a> |
 | ERR-114 | 总览温度卡片裁切已修正，六种宽度复测通过 | [桌面](modules/desktop.md#err-114)<a id="err-114"></a> |
 | ERR-115 | WebView2 用例已按实际内存路由复测 | [桌面](modules/desktop.md#err-115)<a id="err-115"></a> |
+| ERR-116 | Windows 资源检查已用系统 tar 复测 | [桌面](modules/desktop.md#err-116)<a id="err-116"></a> |
+| ERR-117 | Linux 全开探针误用 Windows 监视器，采样前停止 | [核心](modules/core.md#err-117)<a id="err-117"></a> |
+| ERR-118 | 共享检索漏掉后续记录并可能包含已排除路径，原生检查通过 | [核心](modules/core.md#err-118)<a id="err-118"></a> |
+| ERR-119 | 加密分页测试初始化已修正，两端复测通过 | [桌面](modules/desktop.md#err-119)<a id="err-119"></a> |
+| ERR-120 | 两端各 14 种宽度下时间输入均完整可见 | [桌面](modules/desktop.md#err-120)<a id="err-120"></a> |
+| ERR-121 | 窄窗口导航在两端复测通过 | [桌面](modules/desktop.md#err-121)<a id="err-121"></a> |
+| ERR-122 | 原生和界面复测均已阻止跨类型和设备歧义关联 | [核心](modules/core.md#err-122)<a id="err-122"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

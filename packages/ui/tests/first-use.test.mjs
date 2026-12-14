@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { blank, eventTime, openRequest } from '../compose/history-query.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
 
 test('only a blank retention field requests indefinite storage', () => {
@@ -72,4 +73,25 @@ test('checkbox, dashboard and filters share actual host status even after a fail
   assert.equal(pluginChecked(state, { id: 'legacy' }), true)
   state.onboarding.optedIn = []
   assert.equal(pluginChecked(state, { id: 'strata.net', enabled: true }), true)
+})
+
+test('history retains nanoseconds, validates both limits and includes the final local minute', () => {
+  const from = '2026-06-16T12:03'
+  const start = BigInt(new Date(from).getTime()) * 1_000_000n
+  const command = openRequest({ ...blank, from, through: from, text: ' 库 ', kind: ' application ' })
+  assert.equal(command.min_unix_ns, String(start))
+  assert.equal(command.max_unix_ns, String(start + 59_999_999_999n))
+  assert.equal(command.kind, 'application')
+  assert.equal(command.text, '库')
+  assert.equal(openRequest(blank).min_unix_ns, null)
+  assert.equal(openRequest(blank).max_unix_ns, null)
+  for (const through of ['2026-06-16T12:02', '2026-02-29T21:00', '2300-01-01T00:00', 'invalid']) {
+    assert.equal(openRequest({ ...blank, from, through }), 'range')
+  }
+  for (const text of ['中'.repeat(43), 'a\nb', 'a'.repeat(129)]) {
+    assert.equal(openRequest({ ...blank, text }), 'length')
+  }
+  assert.equal(openRequest({ ...blank, text: 'a'.repeat(128) }).text.length, 128)
+  assert.match(eventTime('-1', 'zh-CN'), /\.999999999$/)
+  assert.match(eventTime('1699999999000000001', 'en'), /\.000000001$/)
 })

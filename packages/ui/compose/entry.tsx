@@ -10,6 +10,7 @@ import { ActivityPage } from './activity-page'
 import { AnalyticsPage } from './bento-widgets'
 import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
+import { HistoryPage } from './history-page'
 import { NetworkPage } from './network-page'
 import { ScriptPage } from './script-page'
 import { OverviewPage, PluginsPage, ServicePage, SettingsPage, Shell } from './shell'
@@ -27,6 +28,11 @@ const analyticsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/analytics',
   component: AnalyticsPage,
+})
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  component: HistoryPage,
 })
 const pluginsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -91,6 +97,7 @@ const storageRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   overviewRoute,
   analyticsRoute,
+  historyRoute,
   pluginsRoute,
   activityRoute,
   telemetryRoute,

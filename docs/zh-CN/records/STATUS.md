@@ -4,6 +4,31 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-076"></a>
+
+## 2026-12-14 · 计划 076 · 浏览已保存历史
+
+复核主线 `26ec73148a9184e23bfd86923882db8dbc6a504a`、未验收项、错误、适用规范和 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `d9f851db15142914d4af39be5236ee97a8eb6ea2`。依 AG-24 按所有者本次升级授权开发、审查并正常合并受保护 PR。原有检查和顺序不变。使用 GitHub 托管机编译、验证界面和测量资源。
+
+[历史检索](../architecture/FRONTEND.md#saved-history) 使用一份经过范围复核的快照。对象与事件上限按单次请求计算。读取会话仅保留相关索引，每类数据同时只打开一个分段。状态轮询可复用仍有效的对象位置，不延长解锁与检索空闲期限。未修改文件格式、依赖、后台服务、采集权限和平台适配器。顺序追加一项计划，同步将精确顺序测试的预期项数从 76 增至 77。合并策略实现和保护工作流未变。
+
+[原生复测](https://github.com/zemeng5208/winstrata/actions/runs/49311319579)在 Windows Server 2022 和 Ubuntu 24.04 执行 `cargo test --locked -p winstrata-core --test shared_index --test security_regressions`、首次配置测试及桌面认证测试。覆盖 4,113 个对象、4,106 条同刻和乱序观测、带符号纳秒极值、并发追加、分段清理、日志残帧、目录替换、锁定、损坏的范围及多设备歧义。见 [ERR-118](ERRORS.md#err-118)、[ERR-119](ERRORS.md#err-119)、[ERR-122](ERRORS.md#err-122)。
+
+[范围复查](https://github.com/zemeng5208/winstrata/actions/runs/49312663712)在每端通过七项共享索引、十二项首次配置、一项安全及一项认证命令测试。显式选择的进程、软件、注册表和网络接口由原有规则核验。桌面事件响应不携带不需要的用户及进程标识。计划测试九项、首用测试七项和资源重建一致性通过。工件清单、正式门禁和全开性能在实际合并候选上单独核对。
+
+[界面验证](https://github.com/zemeng5208/winstrata/actions/runs/49311620621)在 Windows WebView2 和 Ubuntu Chrome 从内置侧栏、设置解锁及窄窗口菜单进入。对照遥测页的页头、卡片与表格，覆盖 480 至 1,590 像素的 14 种宽度、中英文、白色亚克力、黑色亚克力及液态玻璃。使用 56 个可见应用对象、其中一项的 67 条事件、两次真实暂停与停止缺口、已排除路径及多设备冲突。检查筛选、无效日期、空结果、正反翻页、超过 2^53 的原始序号、原始属性、两层关系、重开与锁定。[ERR-120](ERRORS.md#err-120)、[ERR-121](ERRORS.md#err-121) 已复测。Node 七项测试和界面构建通过。受控应用数据不能关闭 [E2E-09](OPEN_ITEMS.md#e2e-09)。
+
+[大库实验](https://github.com/zemeng5208/winstrata/actions/runs/49306486859)在最终范围及界面修改前的 `f3a54897` 执行。Windows Server 2022 发行版，AMD EPYC 9V74，4 个逻辑核，内存 17,174.36 MB，两块虚拟 NVMe。每阶段轮询 66 次，每次均确认 25 个插件启用且运行。宿主、插件和子进程共 45 个，未覆盖所有按需操作。每阶段预热后测 60 秒。MB 为 1,000,000 字节。RSS 求和可能重复计算共享页。
+
+| 阶段 | CPU 秒 / 平均核 / P95 核 | RSS 平均 / 峰值 MB | 进程逻辑读 / 写 MB | 整台虚拟机磁盘读 / 写 MB | 数据净增 MB |
+|---|---|---|---|---|---|
+| 空闲 | 22.484 / 0.375 / 0.453 | 362.47 / 363.73 | 156.248 / 2.933 | 6.020 / 17.697 | 1.367 |
+| 历史查询 | 28.141 / 0.469 / 1.422 | 365.98 / 384.29 | 199.631 / 2.333 | 0.299 / 23.900 | 1.256 |
+
+顺序核对 100,000 个对象标识及 10,043 条事件。首次打开 543.008 毫秒，后续 999 页对象中位数和 P95 分别为 4.039 和 6.688 毫秒，101 页事件为 4.352 和 7.053 毫秒。合计 6.446 秒，含详情及重新按关键词检索。停止后重开验证 7,016 个实测点。虚拟机整盘计数含其他程序和缓存的影响。宿主设备计数及 SSD NAND 物理磨损未知。短测保留 [OI-026](OPEN_ITEMS.md#oi-026) 与 Windows 10/11 客户端长测。
+
+回退时成组恢复 Core 检索、桌面桥接、界面源代码与生成物。已提交文件保持可读。回退性能改动时保留范围和保险库修复。旧读取端不再支持深度翻页。按 [U03](../roadmap/UPGRADE.md#delivery) 继续推进 Pulse 加密归档、既有文件保留和客户端验收。
+
 <a id="pr-075"></a>
 
 ## 2026-12-14 · 计划 075 · 限制历史查询临时内存
@@ -12,7 +37,9 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 [Linux 低频采集](../architecture/PULSE.md#sensor-cadence) 复用原有温度和电池读取，实时摘要单独保留上次温度与帧时间。只有新读数参与历史、指标及峰值。无协议操作、权限、依赖、服务或存储格式变更。Windows 的采集器未改。总览和性能页复用[已登记组件](GUI_SOURCES.md)。[首次启动和布局问题](modules/desktop.md#err-113) 均有实机复测。回退时成组恢复采集、桌面和官方界面，不覆盖历史或移除保险库保护。旧版 Linux 同步读取可能重新阻塞。
 
-[托管并发复测](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 原三项共 36 次通过。新增真实扫描回归覆盖四个温度和电池字段，检查缓存来源时间、缺失和重开后的点数与值。通过[桌面摘要测试](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370456)、[中英文三主题及首次启动](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) 和 [Windows WebView2 前次布局](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817581)。独立探针保留在 `codex/u03-hosted-checks`。最终合并候选检查及 Windows 25 插件对照另记。
+[托管并发复测](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 原三项共 36 次通过。新增真实扫描回归覆盖四个温度和电池字段，检查缓存来源时间、缺失和重开后的点数与值。通过[桌面摘要测试](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370456)、[中英文三主题及首次启动](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) 和 [Windows WebView2 前次布局](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817581)。独立探针保留在 `codex/u03-hosted-checks`。
+
+[075](https://github.com/zemeng5208/winstrata/actions/runs/49262904443) 和[主线](https://github.com/zemeng5208/winstrata/actions/runs/49266688732) 在相同的树 `2b9da2edf86a134ea6797cf4cec706f46e4a3e68` 上通过 Linux、Windows 及汇总检查。已核对 `26ec73148a9184e23bfd86923882db8dbc6a504a` 的两个父提交 01703800 和 d9f851db、[所有者确认](https://github.com/zemeng5208/winstrata/pull/81#issuecomment-7695685874)、[策略](https://github.com/zemeng5208/winstrata/actions/runs/49266488728)、实际规则、全部未验收项及错误。复读 AG-65 修订 `d9f851db15142914d4af39be5236ee97a8eb6ea2`。[发行版并发回归](https://github.com/zemeng5208/winstrata/actions/runs/49265767696) 在三台 Linux NVMe 主机上通过 48 次。[最终界面复测](https://github.com/zemeng5208/winstrata/actions/runs/49263201266)通过 WebView2 与 Chrome 中英文和三套主题，覆盖总览六种宽度、遥测五种宽度、刷新、重开与保护退出。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/49264774177) 和 [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49264288069/job/151565884984) 暂存目录分别 32 和 33 个文件，核对原生导入库、25 个可执行文件、七个相同的界面资源及 Linux 专用 shim。见 [25 插件对照](HANDOVER_075.md#comparison-075)、[ERR-116](modules/desktop.md#err-116) 和 [ERR-117](modules/core.md#err-117)。
 
 [#80](https://github.com/zemeng5208/winstrata/pull/80) 已合并到 `01703800f80fd4ded99fec20d083cc61434099a9`。已核对两个父提交、候选树、未验收项、错误登记及[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506)。网络测试首次失败后[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过，原因未明，见 [ERR-109](modules/strata-net.md#err-109)。复读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `9335d20ebf8465ff04ffa1dbaa406a309a4bab05`。
 

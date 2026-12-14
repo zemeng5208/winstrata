@@ -49,8 +49,8 @@ pub use hybrid::{
     SnapshotEntry, StoredCapture, compress_batch_block, compression_stats, decompress_batch_block,
 };
 pub use index::{
-    GraphNode, ObjectProfile, ProfileEvent, Provenance, RelationEdge, RelationGraph, SearchHit,
-    SearchQuery, SearchResult,
+    GraphNode, HistoryDetail, HistoryEvents, HistoryPage, HistoryStep, ObjectProfile, ProfileEvent,
+    Provenance, RelationEdge, RelationGraph, SearchHit, SearchQuery, SearchResult,
 };
 pub use market::{
     CompositeComponents, InstalledMarketPackage, MarketPackage, MarketSource, MarketState,
@@ -130,6 +130,7 @@ pub struct Core {
     seal: Option<vault::Seal>,
     // 只保留已解锁实时会话的加密标记写入者。历史查询仍须独立通过读取门禁。
     mode_writer: Option<Box<Hybrid>>,
+    history: Option<Box<index::HistorySession>>,
 }
 
 impl Drop for Core {
@@ -169,6 +170,7 @@ impl Core {
             collector_note: String::new(),
             seal: None,
             mode_writer: None,
+            history: None,
         };
         let candidate = core.selected_root().or(default).map(Path::to_owned);
         if let Some(path) = candidate {
@@ -197,6 +199,7 @@ impl Core {
     }
 
     fn suspend(&mut self, error: &io::Error) {
+        self.history = None;
         self.state = StorageState::NeedsDirectory {
             kind: error.kind(),
             detail: error.to_string(),
@@ -250,6 +253,7 @@ impl Core {
     pub fn update_settings(&mut self, settings: &Settings) -> io::Result<()> {
         settings.validate()?;
         let (dir, mut config) = self.active(0)?;
+        self.history = None;
         config.settings = settings.clone();
         if let Err(error) = config.save(&dir) {
             if error.kind() != ErrorKind::InvalidInput {
@@ -276,11 +280,13 @@ impl Core {
             return Err(error);
         }
         self.paused = false;
+        self.history = None;
         self.run = RunState::Live;
         Ok(())
     }
 
     pub fn stop(&mut self) {
+        self.history = None;
         self.collectors.clear();
         self.mode_writer = None;
         self.paused = false;
@@ -288,6 +294,7 @@ impl Core {
     }
 
     pub fn enter_history(&mut self) {
+        self.history = None;
         self.collectors.clear();
         self.mode_writer = None;
         self.paused = false;
@@ -389,6 +396,7 @@ impl Core {
     }
 
     pub fn select_directory(&mut self, root: &Path) -> io::Result<()> {
+        self.history = None;
         self.refresh_location()?;
         let target_path = self.check_destination(root)?;
         if self.is_selected_directory(root)? {
@@ -724,6 +732,7 @@ impl Core {
 
     // 用户明确选择新的空工作区，原卷离线时仍能开始工作；此操作不代表已迁移历史。
     pub fn select_empty_directory(&mut self, root: &Path) -> io::Result<()> {
+        self.history = None;
         self.refresh_location()?;
         self.check_destination(root)?;
         if let Some(location) = &self.location {
@@ -743,6 +752,7 @@ impl Core {
     }
 
     pub fn protection(&mut self) -> io::Result<Protection> {
+        self.expire_history();
         let (dir, _) = self.ready_dir()?;
         if let Some(header) = vault::peek(&dir)? {
             Ok(Protection {
@@ -765,6 +775,7 @@ impl Core {
     }
 
     pub fn enable_encryption(&mut self, password: &str, auto_lock_secs: u32) -> io::Result<()> {
+        self.history = None;
         self.require_idle()?;
         vault::check_password(password)?;
         vault::check_auto_lock(auto_lock_secs)?;
@@ -797,6 +808,7 @@ impl Core {
     }
 
     pub fn unlock(&mut self, password: &str) -> io::Result<()> {
+        self.history = None;
         let (dir, config) = self.ready_dir()?;
         let _writer = hybrid::writer_lock(&dir)?;
         if !vault::exists(&dir)? {
@@ -820,6 +832,7 @@ impl Core {
     }
 
     pub fn lock(&mut self) -> io::Result<()> {
+        self.history = None;
         let (dir, _) = self.ready_dir()?;
         if !vault::exists(&dir)? {
             return Err(io::Error::new(
@@ -835,6 +848,7 @@ impl Core {
     }
 
     pub fn change_password(&mut self, current: &str, next: &str) -> io::Result<()> {
+        self.history = None;
         self.require_idle()?;
         let (dir, config) = self.ready_dir()?;
         let Some(seal) = self.seal.clone() else {
@@ -854,6 +868,7 @@ impl Core {
 
     // 校验口令并生成新封装后才准备分段。提交点之后的中断由下一位写入者继续完成。
     pub fn rotate_keys(&mut self, store: &mut Hybrid, password: &str) -> io::Result<()> {
+        self.history = None;
         self.require_idle()?;
         let (dir, config) = self.ready_dir()?;
         let Some(seal) = self.seal.clone() else {
@@ -896,6 +911,7 @@ impl Core {
     }
 
     pub fn restore_full(&mut self, root: &Path, package: &Path) -> io::Result<RestoreReport> {
+        self.history = None;
         self.require_idle()?;
         let report = backup::restore_full(root, &self.user, package)?;
         self.seal = None;
@@ -908,6 +924,7 @@ impl Core {
         base: &Path,
         package: &Path,
     ) -> io::Result<RestoreReport> {
+        self.history = None;
         self.require_idle()?;
         if self.selected_root() != Some(root) {
             return Err(io::Error::new(

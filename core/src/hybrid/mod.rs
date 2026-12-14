@@ -8,6 +8,7 @@ mod compress;
 mod format;
 mod metric_writer;
 mod pcap;
+mod query;
 mod rekey;
 #[cfg(test)]
 pub(crate) use rekey::interrupted_image;
@@ -16,9 +17,10 @@ mod series;
 mod writer;
 
 pub use metric_writer::PluginMetricWriter;
+pub(crate) use query::{EventFilter, HistoryIndex, IndexedEvent, expired as history_expired};
 pub(crate) use writer::writer_lock;
 
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 #[cfg(test)]
@@ -73,6 +75,16 @@ impl JournalRevision {
         })
     }
 }
+type DirectoryKey = (u64, u128);
+
+fn directory_keys(dirs: &[Anchor; 6]) -> io::Result<[DirectoryKey; 6]> {
+    let mut keys = [(0, 0); 6];
+    for (key, dir) in keys.iter_mut().zip(dirs) {
+        *key = dir.directory_key()?;
+    }
+    Ok(keys)
+}
+
 const MAX_POINTS: usize = 8_192;
 const MAX_ENTRIES: usize = 8_192;
 const MAX_PATH: usize = 4_096;
@@ -365,8 +377,25 @@ struct Location {
 #[derive(Clone)]
 struct EventLoc {
     time: i64,
-    subject: Option<String>,
+    subject: EventSubject,
     loc: Location,
+}
+
+// 沿用同一张事件索引，区分无主体观测与明确记录的缺口。
+#[derive(Clone)]
+enum EventSubject {
+    Object(std::sync::Arc<ObjectRef>),
+    Unassigned,
+    Gap,
+}
+
+impl EventSubject {
+    fn reference(&self) -> Option<&ObjectRef> {
+        match self {
+            Self::Object(reference) => Some(reference),
+            Self::Unassigned | Self::Gap => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -918,47 +947,7 @@ impl Hybrid {
         end_ns: i64,
         limit: usize,
     ) -> io::Result<Vec<Event>> {
-        self.user_gate()?;
-        if start_ns > end_ns {
-            return Err(input("event time range is reversed"));
-        }
-        let cap = limit.min(4096);
-        if cap == 0 {
-            return Ok(Vec::new());
-        }
-        // 堆中只保留最早的 cap 条位置。跨来源同时间同序号时沿用原来的来源顺序。
-        let mut earliest = BinaryHeap::new();
-        for (source_order, map) in self.index.events.values().enumerate() {
-            let mut consider = |(&seq, loc): (&u64, &EventLoc)| {
-                if !(start_ns..=end_ns).contains(&loc.time) {
-                    return;
-                }
-                let key = (loc.time, seq, source_order, loc.loc);
-                if earliest.len() < cap {
-                    earliest.push(key);
-                } else if let Some(mut last) = earliest.peek_mut()
-                    && key < *last
-                {
-                    *last = key;
-                }
-            };
-            // 从较早的一端开始以减少堆替换。时钟可能回拨，仍检查范围内外的每条记录。
-            if map.first_key_value().map(|(_, e)| e.time)
-                > map.last_key_value().map(|(_, e)| e.time)
-            {
-                map.iter().rev().for_each(&mut consider);
-            } else {
-                map.iter().for_each(&mut consider);
-            }
-        }
-        let mut out = Vec::with_capacity(earliest.len());
-        for (_, _, _, loc) in earliest.into_sorted_vec() {
-            let payload = self.read_framed(EVENTS, loc)?;
-            let text = std::str::from_utf8(&payload).map_err(|_| invalid("event is not UTF-8"))?;
-            let ev = Event::from_json(text).map_err(|_| invalid("stored event is invalid"))?;
-            out.push(ev);
-        }
-        Ok(out)
+        Ok(self.event_window(start_ns, end_ns, limit, EventFilter::All, None, false)?.events)
     }
 
     pub fn event(&self, source: &Source, sequence: u64) -> io::Result<Option<Event>> {
@@ -971,11 +960,7 @@ impl Hybrid {
         else {
             return Ok(None);
         };
-        let payload = self.read_framed(EVENTS, loc.loc)?;
-        let text = std::str::from_utf8(&payload).map_err(|_| invalid("event is not UTF-8"))?;
-        Event::from_json(text)
-            .map(Some)
-            .map_err(|_| invalid("stored event is invalid"))
+        self.query_reader().event_at(loc.loc).map(Some)
     }
 
     pub fn events_in_time(
@@ -1148,7 +1133,7 @@ impl Hybrid {
         }
         for ((device, provider, epoch), sequences) in &self.index.events {
             for (sequence, loc) in sequences {
-                if loc.subject.as_deref() == Some(key) {
+                if loc.subject.reference().is_some_and(|r| r.id.as_str() == key) {
                     hits.push(RecordRef::Event {
                         source: Source {
                             device: stored_id(device)?,
@@ -1351,12 +1336,24 @@ impl Hybrid {
     }
 
     fn read_framed(&self, category: u8, loc: Location) -> io::Result<Vec<u8>> {
+        self.read_framed_with(category, loc, &mut None)
+    }
+
+    // 一个查询在同一类别内复用最近的分段句柄。逐条核验帧，查询结束即关闭。
+    fn read_framed_with(
+        &self,
+        category: u8,
+        loc: Location,
+        current: &mut Option<(u32, File)>,
+    ) -> io::Result<Vec<u8>> {
         if loc.offset < HEADER_LEN as u64 {
             return Err(invalid("record frame is outside the segment"));
         }
-        // 在同一文件句柄上连续读取头和正文，避免重复打开，也避免混用两次打开的内容。
-        let path = segment_path(&self.dirs[category as usize], loc.segment);
-        let mut file = open_existing(&path, false)?;
+        if current.as_ref().is_none_or(|(id, _)| *id != loc.segment) {
+            let path = segment_path(&self.dirs[category as usize], loc.segment);
+            *current = Some((loc.segment, open_existing(&path, false)?));
+        }
+        let (_, file) = current.as_mut().expect("opened segment");
         file.seek(SeekFrom::Start(loc.offset - HEADER_LEN as u64))?;
         let mut header = [0; HEADER_LEN];
         file.read_exact(&mut header)?;
@@ -1529,13 +1526,14 @@ fn source_key(source: &Source) -> (String, String, String) {
     )
 }
 
-fn subject_of(event: &Event) -> Option<String> {
-    match &event.record {
+fn subject_of(event: Event) -> EventSubject {
+    match event.record {
         Record::Observation {
-            subject: Some(ObjectRef { id, .. }),
+            subject: Some(reference),
             ..
-        } => Some(id.as_str().to_owned()),
-        _ => None,
+        } => EventSubject::Object(std::sync::Arc::new(reference)),
+        Record::Observation { subject: None, .. } => EventSubject::Unassigned,
+        Record::Gap { .. } => EventSubject::Gap,
     }
 }
 
@@ -1946,7 +1944,7 @@ impl Index {
                     sequence,
                     EventLoc {
                         time: event.time.unix_ns.get(),
-                        subject: subject_of(&event),
+                        subject: subject_of(event),
                         loc,
                     },
                 );

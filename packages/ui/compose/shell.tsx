@@ -11,6 +11,7 @@ import {
   EyeOff,
   Filter,
   HardDrive,
+  History,
   Languages,
   LayoutDashboard,
   Lock,
@@ -286,6 +287,7 @@ function OfficialSidebar({
       items: [
         { to: '/', label: isZh ? '总览仪表盘' : 'Overview', icon: LayoutDashboard },
         { to: '/analytics', label: isZh ? '统计分析仪表盘' : 'Analytics', icon: PieChart },
+        { to: '/history', label: isZh ? '历史检索' : 'Saved history', icon: History },
         { to: '/plugins', label: isZh ? '插件市场 (方块视图)' : 'Plugins Market', icon: Blocks },
       ],
     },
@@ -388,6 +390,7 @@ function CommandDialog({
     () => [
       { to: '/', label: copy.overview },
       { to: '/analytics', label: activeLang === 'zh-CN' ? '统计分析仪表盘' : 'Analytics Dashboard' },
+      { to: '/history', label: activeLang === 'zh-CN' ? '历史检索' : 'Saved history' },
       { to: '/plugins', label: copy.plugins },
       { to: '/activity', label: copy.activityNav },
       { to: '/telemetry', label: copy.telemetryNav },
@@ -648,6 +651,8 @@ export function Shell() {
     switch (pathname) {
       case '/':
         return copy.overview
+      case '/history':
+        return activeLang === 'zh-CN' ? '历史检索' : 'Saved history'
       case '/analytics':
         return activeLang === 'zh-CN' ? '统计分析仪表盘' : 'Analytics'
       case '/plugins':
@@ -776,7 +781,15 @@ export function Shell() {
                 type='button'
                 className='ws-icon-btn'
                 aria-label={activeLang === 'zh-CN' ? '折叠侧边栏' : 'Toggle sidebar'}
-                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                title={copy.quickNavigate}
+                onClick={() => {
+                  // 窄窗口没有侧栏，仍可用同一入口打开现有的页面导航。
+                  if (document.querySelector<HTMLElement>('.ws-sidebar')?.offsetWidth) {
+                    setSidebarCollapsed((prev) => !prev)
+                  } else {
+                    setCommandOpen(true)
+                  }
+                }}
               >
                 <PanelLeft className='size-4' />
               </button>

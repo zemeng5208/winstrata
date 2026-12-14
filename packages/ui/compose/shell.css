@@ -1455,7 +1455,7 @@ html[data-theme='black-acrylic'] .ws-badge-purple {
   .ws-h-center { display: none; }
 }
 @media (max-width: 560px) {
-  .ws-app { grid-template-columns: minmax(0, 1fr); padding: 6px; gap: 6px; }
+  .ws-app, .ws-app.collapsed { grid-template-columns: minmax(0, 1fr); padding: 6px; gap: 6px; }
   .ws-sidebar { display: none; }
   .ws-header-actions .ws-header-language,
   .ws-header-actions .ws-header-theme-seg,

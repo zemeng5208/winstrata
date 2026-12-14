@@ -6,6 +6,8 @@
 
 [2026-12-12 Windows 11 实测报告](../records/CLIENT_061.md)列出受测版本、命令、结果和限制。剩余工作见[需求矩阵](REQUIREMENTS.md)和[未验收登记](../records/OPEN_ITEMS.md)。以下验收要求完整保留。
 
+[076](../records/STATUS.md#pr-076) 在 GitHub 托管的 Windows Server 2022 WebView2 和 Ubuntu 开发宿主验证[历史检索](../architecture/FRONTEND.md#saved-history)。[界面实验](https://github.com/zemeng5208/winstrata/actions/runs/49310611594)使用真实加密工作区和受控记录，从普通导航验证解锁、筛选、翻页、关联、缺口、重开及锁定。Windows 客户端的真实应用、时间线、导出、迁移和资源目标仍按 [E2E-09](../records/OPEN_ITEMS.md#e2e-09)、[E2E-10](#e2e-10) 与 [E2E-15](#e2e-15) 验收。
+
 | 场景 | 061 新增证据 | 仍待覆盖 |
 |---|---|---|
 | [E2E-01](#e2e-01)、[E2E-11](#e2e-11) | 空配置、快速与自定义设置、双语、三主题、桌面开关、安全退出并重开 | 完整仪表盘持久化和参考环境性能测试 |

@@ -105,6 +105,14 @@ On window close, offer tray continuation or full exit with flushing and safe res
 
 [075](../records/STATUS.md#pr-075) · Overview reuses the cards, grid, thermometers, labels and scrolling main pane. Rows fit their content. VRAM and footer labels can wrap. Temperatures retain one decimal place and missing values leave the scale empty. The GPU bar reports utilization. The Linux development host uses Core to create private directories at first use only at the default state path.
 
+<a id="saved-history"></a>
+
+### [076](../records/STATUS.md#pr-076) · Saved history
+
+Open Saved history from the sidebar or command menu. When the sidebar is hidden the top-left navigation button opens the same menu. Select storage and unlock first. Leave filters blank to browse, or search by text, type and source. Local time bounds include the last minute. Time limits apply to events and gaps, keeping matching objects with no events. Source matches the object or a provider within the interval. Select an object for provenance, original attributes, two levels of links and events across all providers in range. Collection gaps lists recorded gaps by time and source. Both event views open at the last page. Refresh obtains a new snapshot. Leaving the route releases it.
+
+Reuse the [registered shell and controls](../records/GUI_SOURCES.md). Authenticated `POST /command` accepts just `command: "history-v1"` and `request`. Actions are `open`, `page`, `detail`, `events`, `gaps` and `close`. Limit text to 128 UTF-8 bytes, type and source to 256 each and page size to 1–50. Time bounds are decimal nanosecond strings. Preserve exact timestamps and sequences and return opaque page edges unchanged. Show only safe failure codes and recovery steps. Clear results on lock, scope change or expiry.
+
 ### [068](../records/STATUS.md#pr-068) · Settings → Self-monitoring
 
 Open Settings and select Self-monitoring, or search for the page with Ctrl+K. Select CPU cores, summed RSS or logical write rate to rank processes. Refresh twice at least 100 ms apart and no more than 20 s apart for rates. Automatic updates follow the dashboard interval. Pause updates freezes the display without pausing plugins. Refresh retries a failed read. Unlock in Settings if prompted. Leaving or hiding the page stops polling.

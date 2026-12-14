@@ -93,6 +93,13 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-113 | Fresh Linux setup could not open the state directory. Default and custom paths retested | [Desktop](modules/desktop.md#err-113)<a id="err-113"></a> |
 | ERR-114 | Temperature card clipping corrected and retested at six widths | [Desktop](modules/desktop.md#err-114)<a id="err-114"></a> |
 | ERR-115 | WebView2 probe retested against the memory router | [Desktop](modules/desktop.md#err-115)<a id="err-115"></a> |
+| ERR-116 | Windows asset audit retested with system tar | [Desktop](modules/desktop.md#err-116)<a id="err-116"></a> |
+| ERR-117 | The Linux benchmark stopped before sampling on an unsupported watcher | [Core](modules/core.md#err-117)<a id="err-117"></a> |
+| ERR-118 | Shared search skipped later records and could include excluded paths. Native checks passed | [Core](modules/core.md#err-118)<a id="err-118"></a> |
+| ERR-119 | Encrypted paging fixture corrected and retested on both hosts | [Desktop](modules/desktop.md#err-119)<a id="err-119"></a> |
+| ERR-120 | Both time inputs fit at 14 widths on each host | [Desktop](modules/desktop.md#err-120)<a id="err-120"></a> |
+| ERR-121 | Compact window menu retested on both hosts | [Desktop](modules/desktop.md#err-121)<a id="err-121"></a> |
+| ERR-122 | Cross-kind and ambiguous device joins prevented in native and GUI retests | [Core](modules/core.md#err-122)<a id="err-122"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

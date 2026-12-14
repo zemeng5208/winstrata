@@ -480,3 +480,27 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 09:22 UTC [独立诊断分支](https://github.com/zemeng5208/winstrata/commit/11cfb7e49059686962a72cdcc641d73fb230c049) 确认 200 毫秒循环逐帧同步调用 `thermal_readings` 和 `hwmon_millic`，耗时集中在 NVMe 的 sysfs 读取。两台 AWS 机器上单采样器、三个并发采样器的温度读取中位数分别为 [293.27 和 1293.46 毫秒](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703672)、[293.65 和 1293.65 毫秒](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703696)，各取 10 和 30 次观察。两台均三项全败，[另一台](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703202) 通过。分段计时仅用于定位原因，不能代表整机产品性能。
 - 计划 075 沿用[低频传感器方案](../../roadmap/UPGRADE.md)。Linux 每次最多一轮在途扫描，单独保存带时间的实时缓存。按原期限验证实际点数、峰值、缺口、保护重启和释放。已复读 [AG-65](../../standards/PLATFORM_ISOLATION.md) 修订 `129a5f163f035379dbd1350e3153a7357cb47e1c`。
 - [当前状态](../ERRORS.md#err-112) · [原三项并发检查](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 共 36 次全通过，包括[两项 NVMe 来源的 AWS 宿主](https://github.com/zemeng5208/winstrata/actions/runs/49259316433/job/151548966083)。[新增跨两轮扫描的测试](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370279) 比对实时摘要、私有历史和重开后的四条序列。三台机器各两轮四项均通过。同次运行中独立的界面失败见 [ERR-113](desktop.md#err-113) 和 [ERR-115](desktop.md#err-115)。
+
+<a id="err-117"></a>
+
+## ERR-117
+
+- 2026-12-14 10:29 UTC，[075](../STATUS.md#pr-075) 补充 Linux 性能实验在 074 基线上要求 25 个插件同时运行。[三台 Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49265129164) 均在采样前收到 `strata.trace` 的 `unsupported`。探针误以为 Windows 进程内监视器可在 Linux 启用。[平台记录](../../standards/PLATFORM_ISOLATION.md)和 `plugins/strata-trace/src/lib.rs` 明确要求拒绝。[合并候选的两个拒绝用例](https://github.com/zemeng5208/winstrata/actions/runs/49262904443/job/151561159048)均通过。
+- [处理](../ERRORS.md#err-117) · Windows 性能对照仍要求 25 个插件同时运行。Linux 无有效性能数据，未替代监视器或减少插件。传感器、保护工作区与写入恢复在 Linux 单独验证功能。 [发行版复测](https://github.com/zemeng5208/winstrata/actions/runs/49265767696)在三台 NVMe 主机上通过，含两项平台断言和 48 次 Pulse 用例。[Windows 25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/49263059905)通过。
+
+<a id="err-118"></a>
+
+## ERR-118
+
+- 2026-12-14 10:37 UTC · [076](../STATUS.md#pr-076) 审查 `26ec7314` 的 `core/src/index.rs`。保存 4,113 个对象和 4,106 条同刻、乱序观测，搜索最后一条事件并查看画像。将范围缩为文本文件、清空范围或损坏 `onboarding.json`，再查关系与来源。
+- 原检索只检查前 4,096 项，范围读取失败时使用默认值，空根目录集合放行全部路径，规范化路径的回退逻辑还可能绕过扩展名筛选。关系计数和来源列表包含授权范围外的证据。可能漏掉匹配记录或暴露被排除的元数据，未发现实际外泄证据。
+- [修复和复测](../ERRORS.md#err-118) · 按块读有序索引，在全部来源中选取最新事件。拒绝无效范围，同时核对原路径与解析后的路径，限制关系计数和来源依据。[Windows Server 2022 和 Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49269131877) 各通过三项共享索引和一项范围回归，含撤权、保险库锁定、刷新和重开。
+- [补充复测](https://github.com/zemeng5208/winstrata/actions/runs/49312663712)通过显式进程名及映像、软件名、注册表子键和网络接口筛选。更换选择后旧检索失效。桌面事件页去掉未使用的用户和进程标识。原生检查通过，合并候选须复查。
+
+<a id="err-122"></a>
+
+## ERR-122
+
+- 2026-12-14 14:30 UTC · [076](../STATUS.md#pr-076) 将 `26ec7314` 的事件关联与[协议](../../architecture/PROTOCOLS.md)对照。让文件与进程事件使用同一主体标识，再由另一台设备在检索时段外记录同标识文件事件。旧索引只保留主体标识，可能把不相关的证据归入同一对象。默认置信度也会将重建基线标成实测。
+- [修正](../ERRORS.md#err-122) · 在内存索引保留已解码的对象引用，按类型及标识匹配。即使区间外的设备被时间条件过滤，也仍报告设备归属不明，不把有歧义的事件归入该对象。保留存储中的证据。明确标记重建基线和缺少的置信度。
+- [原生复测](https://github.com/zemeng5208/winstrata/actions/runs/49311319579)覆盖同标识的不同类型与设备、区间过滤和置信度。[加密工作区界面复测](https://github.com/zemeng5208/winstrata/actions/runs/49311620621)在 Windows Server 2022 WebView2 和 Ubuntu 24.04 Chrome 的中英文与三套主题下均显示歧义提示，未出现两条归属不明的事件。

@@ -383,3 +383,33 @@
 
 - 2026-12-14 10:02 UTC，计划 075 [Windows WebView2 验证](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370363) 进入性能页后未通过行定位。探针错误地要求地址栏路径随内存路由变化。改用实际标题、八行指标和刷新操作核对页面，保留两种语言、三种主题、五种宽度、重开、停止和保护断言。
 - [当前状态](../ERRORS.md#err-115) · [复测通过](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633702)。Linux 另使用托管机临时目录中的 CJK 字体验证中文字形，未打入产品。
+
+<a id="err-116"></a>
+
+## ERR-116
+
+- 2026-12-14 10:23 UTC，[075](../STATUS.md#pr-075) 的 Windows Server 2022 补充核验中，[Git Bash 步骤](https://github.com/zemeng5208/winstrata/actions/runs/49264288069/job/151565885514)通过首用测试 6 项后，`node packages/ui/build.mjs` 选到将 Windows 盘符解释为远端主机的 tar。在解开锁定版本的 React 压缩包时失败，未能比较生成物。产品和主线工作流未受影响。
+- [当前状态](../ERRORS.md#err-116) · 在同一合并候选上使用原生 PowerShell 和 `C:\Windows\System32\tar.exe` [复测通过](https://github.com/zemeng5208/winstrata/actions/runs/49264774177/job/151567537758)。包含首用 6 项、界面生成物一致性、锁定依赖的发行版编译、依赖树、文件清单与 PE 导入库。Windows 资源重建继续使用原生环境。
+
+<a id="err-119"></a>
+
+## ERR-119
+
+- 2026-12-14 14:21 UTC · [076](../STATUS.md#pr-076) 的[独立测试](https://github.com/zemeng5208/winstrata/actions/runs/49307673446)在 Ubuntu 24.04 和 Windows Server 2022 执行 `saved_history_requires_the_local_session_and_drops_expired_pages`，到 MCP 步骤时提示当前向导步骤不符。用例直接调用 `enable_encryption`，向导仍停在加密步骤。产品流程未失败。
+- [复测](../ERRORS.md#err-119) · 按桌面流程使用 `enable_onboarding_encryption` 准备环境。[两端](https://github.com/zemeng5208/winstrata/actions/runs/49307945659)均通过原有锁定、错误输入、翻页、缺口、释放和失效检查，以及四项共享索引和一项安全回归。
+
+<a id="err-120"></a>
+
+## ERR-120
+
+- 2026-12-14 14:30 UTC · [076](../STATUS.md#pr-076)。在 [Ubuntu Chrome](https://github.com/zemeng5208/winstrata/actions/runs/49309423306/job/151722647555) 以英文黑色亚克力主题打开历史检索，缩至 640 像素。两个本地日期时间输入控件均需要 252 像素，实际只有 239 像素。原双列断点未为原生控件与侧栏留足空间。[Windows WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49309423306/job/151722646976) 首轮六种宽度通过。
+- [修正](../ERRORS.md#err-120) · 复用原有 Input，窄窗口单列，1,024 像素起两列，1,536 像素起四列。在断点两侧、中英双语和三套主题下复测。
+- [复测](https://github.com/zemeng5208/winstrata/actions/runs/49310611594)在两端覆盖 480 至 1,590 像素、两种语言与三套主题，原溢出断言和日期校验均通过。
+
+<a id="err-121"></a>
+
+## ERR-121
+
+- 2026-12-14 14:32 UTC · [076](../STATUS.md#pr-076) 审查 `packages/ui/compose/shell.css` 和 `shell.tsx`。窗口宽度小于 561 像素时，同时隐藏侧栏和顶栏搜索，导航按钮仍切换不可见的侧栏。折叠后的栅格还可能把可见内容挤进窄列。仅可用键盘切换页面不足以完成验收。
+- [修正](../ERRORS.md#err-121) · 当侧栏不可见时，让导航按钮打开原有命令菜单。无论侧栏是否已折叠，均保留一列内容。以 480 像素窗口使用可见控件从设置进入历史检索。
+- [复测](https://github.com/zemeng5208/winstrata/actions/runs/49310611594)在两端 1,024 像素下折叠侧栏，转至设置后缩到 480 像素，通过导航菜单打开历史检索。两种语言和三套主题均显示全新的查询视图。

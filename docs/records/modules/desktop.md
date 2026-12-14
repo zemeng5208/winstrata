@@ -383,3 +383,33 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - Found 2026-12-14 10:02 UTC in the plan 075 [Windows WebView2 probe](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370363). The metric row selector failed after navigation because it expected the address bar to follow the memory router. Use the actual heading, eight metric rows and refresh interaction. Keep both languages, three themes, five widths, reopen, stop and protection assertions.
 - [Current state](../ERRORS.md#err-115) · [Passed on retest](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633702). Linux also uses a CJK font in runner temporary storage to check Chinese glyphs. No font ships with the product.
+
+<a id="err-116"></a>
+
+## ERR-116
+
+- 2026-12-14 10:23 UTC, [075](../STATUS.md#pr-075) supplemental audit on Windows Server 2022. [The Git Bash step](https://github.com/zemeng5208/winstrata/actions/runs/49264288069/job/151565885514) passed all six first-use tests, then `node packages/ui/build.mjs` selected a tar that interpreted a Windows drive letter as a remote host. It failed unpacking the pinned React archive before comparison. The product and the main workflow were unaffected.
+- [Retested](../ERRORS.md#err-116) on the same merge candidate using native PowerShell with `C:\Windows\System32\tar.exe`. [All checks](https://github.com/zemeng5208/winstrata/actions/runs/49264774177/job/151567537758) passed including six first-use tests, exact UI regeneration, the locked Release build, dependency trees, file manifest and PE imports. Keep the native shell for Windows asset rebuilds.
+
+<a id="err-119"></a>
+
+## ERR-119
+
+- 2026-12-14 14:21 UTC · [076](../STATUS.md#pr-076), [isolated run](https://github.com/zemeng5208/winstrata/actions/runs/49307673446) on Ubuntu 24.04 and Windows Server 2022. `saved_history_requires_the_local_session_and_drops_expired_pages` stopped on the MCP step with “that onboarding step is not current”. The test used `enable_encryption` directly and left the wizard on its encryption step. No product operation failed.
+- [Retest](../ERRORS.md#err-119) · Prepare the test through `enable_onboarding_encryption`, as the desktop does. [Both hosts](https://github.com/zemeng5208/winstrata/actions/runs/49307945659) passed the same locked, malformed, forward, gap, close and stale-page checks, plus four shared-index tests and the security regression.
+
+<a id="err-120"></a>
+
+## ERR-120
+
+- 2026-12-14 14:30 UTC · [076](../STATUS.md#pr-076). In [Ubuntu Chrome](https://github.com/zemeng5208/winstrata/actions/runs/49309423306/job/151722647555) at 640 px, open Saved history and search under Black Acrylic in English. Each local date and time input needed 252 px inside a 239 px box. The two-column breakpoint left too little room for the native fields and sidebar. [Windows WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49309423306/job/151722646976) passed the six initial widths.
+- [Correction](../ERRORS.md#err-120) · Keep the existing Input controls. Stack on narrow windows, use two columns from 1,024 px and four from 1,536 px. Retest both sides of the breakpoints, both languages and all themes.
+- [Retested](https://github.com/zemeng5208/winstrata/actions/runs/49310611594) on both hosts at 480–1,590 px. Both language variants and all three themes passed the original overflow checks and date validation.
+
+<a id="err-121"></a>
+
+## ERR-121
+
+- 2026-12-14 14:32 UTC · [076](../STATUS.md#pr-076) review of `packages/ui/compose/shell.css` and `shell.tsx`. Below 561 px both the sidebar and header search were hidden. The navigation button still toggled an invisible sidebar. The collapsed grid could leave the visible pane in a narrow column. Keyboard navigation alone was insufficient.
+- [Correction](../ERRORS.md#err-121) · Use the original command dialog from the navigation button when the sidebar is hidden. Keep one content column in both sidebar states. Test Settings → Saved history at 480 px using visible controls.
+- [Retested](https://github.com/zemeng5208/winstrata/actions/runs/49310611594) on both hosts. After collapsing the sidebar at 1,024 px, Settings → navigation menu → Saved history opened a clean view at 480 px in both languages and all themes.
