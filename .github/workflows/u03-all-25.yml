@@ -1,0 +1,74 @@
+name: U03 isolated validation
+on:
+  push:
+    branches: [codex/u03-linux-all-25]
+permissions: {}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify both release trees and attach only the external test
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=2 "https://github.com/$GITHUB_REPOSITORY.git" 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e 01703800f80fd4ded99fec20d083cc61434099a9
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^1)" = "01703800f80fd4ded99fec20d083cc61434099a9"
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^2)" = "d9f851db15142914d4af39be5236ee97a8eb6ea2"
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^{tree})" = "$(git rev-parse d9f851db15142914d4af39be5236ee97a8eb6ea2^{tree})"
+          for variant in old new; do
+            ref=01703800f80fd4ded99fec20d083cc61434099a9
+            if [[ "$variant" == new ]]; then ref=77bd9c127dd7ab4c3be22f2c1b14225fdf80932e; fi
+            git init --quiet "$RUNNER_TEMP/$variant"
+            git -C "$RUNNER_TEMP/$variant" fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$ref"
+            git -C "$RUNNER_TEMP/$variant" checkout --quiet --detach "$ref"
+            test "$(git -C "$RUNNER_TEMP/$variant" rev-parse HEAD)" = "$ref"
+            git -C "$RUNNER_TEMP/$variant" show -s --format='%H %T %P'
+            test ! -e "$RUNNER_TEMP/$variant/core/tests/all_live.rs"
+            cp .github/scripts/all_live.rs "$RUNNER_TEMP/$variant/core/tests/all_live.rs"
+          done
+      - name: Prepare a temporary measurement environment
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install-ci-toolchain.sh
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/python" -m pip install --only-binary=:all: psutil==7.2.2
+          lsblk -dn -o NAME,MODEL,SIZE
+          lscpu | grep -E '^(CPU\(s\)|Model name|Hypervisor vendor)'
+          cat /sys/class/hwmon/*/name || true
+      - name: Build both full releases
+        run: |
+          set -euo pipefail
+          for variant in old new; do
+            cd "$RUNNER_TEMP/$variant"
+            cargo build --release --locked --workspace
+            cargo test -p winstrata-core --release --locked --test all_live --no-run
+            git diff --exit-code
+          done
+      - name: Run all 25 with normal Linux sensor collection
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/py/bin:$PATH"
+          export PERF_SCRIPT="$PWD/.github/scripts/sample.py"
+          for round in old1 new1 new2 old2; do
+            export ROUND="$round"
+            export PERF_OUT="$RUNNER_TEMP/$round"
+            mkdir "$PERF_OUT"
+            cd "$RUNNER_TEMP/${round:0:3}"
+            export PERF_RUNTIME="$PWD/target/release/winstrata-runtime"
+            echo "ROUND_BEGIN $round"
+            cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+            echo "ROUND_END $round"
+          done
