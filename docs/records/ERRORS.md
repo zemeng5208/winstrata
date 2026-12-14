@@ -87,8 +87,12 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-107 | Desktop shutdown corrected and retested | [Desktop](modules/desktop.md#err-107)<a id="err-107"></a> |
 | ERR-108 | Test directory allocation fixed and retested on Linux and Windows | [Pulse](modules/core.md#err-108)<a id="err-108"></a> |
 | ERR-109 | Passed on the same commit, cause unknown | [StrataNet](modules/strata-net.md#err-109)<a id="err-109"></a> |
-| ERR-110 | Early batch assertion reproduced and corrected | [Pulse](modules/core.md#err-110)<a id="err-110"></a> |
-| ERR-111 | Protected sampling timeout under observation, original deadline passed on retest | [Pulse](modules/core.md#err-111)<a id="err-111"></a> |
+| ERR-110 | Short-batch assertion fixed. Separate sampling delay in ERR-112 | [Pulse](modules/core.md#err-110)<a id="err-110"></a> |
+| ERR-111 | Both protected starts passed the original deadlines under concurrency | [Pulse](modules/core.md#err-111)<a id="err-111"></a> |
+| ERR-112 | Linux sensor delay corrected. Two real scans checked | [Pulse](modules/core.md#err-112)<a id="err-112"></a> |
+| ERR-113 | Fresh Linux setup could not open the state directory. Default and custom paths retested | [Desktop](modules/desktop.md#err-113)<a id="err-113"></a> |
+| ERR-114 | Temperature card clipping corrected and retested at six widths | [Desktop](modules/desktop.md#err-114)<a id="err-114"></a> |
+| ERR-115 | WebView2 probe retested against the memory router | [Desktop](modules/desktop.md#err-115)<a id="err-115"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

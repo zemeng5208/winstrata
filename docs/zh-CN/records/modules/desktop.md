@@ -360,3 +360,26 @@
 - 原因与影响。桌面释放监控宿主时直接强制结束运行中的 Pulse，未先请求停止。正常暂停或停止也可能丢失待提交尾批。
 - 修正与复测。释放宿主时，运行中的 Pulse 先走已有的限时停止流程，再清理进程。其他插件不变。Linux 桌面回归测试核验暂停和停止两次都写入释放标记和新增历史行。[Windows WebView2 复测](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 确认已释放且没有明文历史。
 - [当前状态](../ERRORS.md#err-107) · 已修正并复测。强制退出仍可能丢失未提交数据。
+
+<a id="err-113"></a>
+
+## ERR-113
+
+- 2026-12-14 10:01 UTC，在计划 075 [Linux 开发宿主](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370311) 为 `XDG_STATE_HOME` 指定全新的绝对路径，启动官方桌面，选择存储位置。首次配置报系统错误 2，无法进入性能页。
+- 预建目录[可以继续](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633387)。桌面直接调用 `Core::open_at`，要求父目录已存在。为默认位置复用 `Core::open` 的逐级安全创建，保留自定义父目录和 Windows 的显式打开方式。
+- [当前状态](../ERRORS.md#err-113) · [新目录复测](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817997) 完成选址、权限检查、保险库启动和温度读取，随后遇到 ERR-114。新增独立进程测试核对默认目录权限和自定义位置无创建。 [独立进程复测通过](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489)。
+
+<a id="err-114"></a>
+
+## ERR-114
+
+- 2026-12-14 10:07 UTC，计划 075 [Linux Chrome 截图](https://github.com/zemeng5208/winstrata/actions/runs/49261150235/job/151555168641) 在 640 像素的总览中只显示温度卡片上半部。界面文字存在，原有高度约束和隐藏溢出使时间、来源和操作不可见。首次修正后 [1024 像素英文复测](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817997) 仍有 293 像素的内容挤入 243 像素的卡片。
+- 保留已有总览栅格和主区滚动。按内容设置行高下限，显存和操作标签可换行，测量时间放在温度计上方。空值不填充刻度，按实际精度显示温度。检查各断点的内容尺寸、底栏位置和截屏。
+- [当前状态](../ERRORS.md#err-114) · [Linux 实机复测](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) 在 480、640、780、920、1024、1340 像素均通过温度卡片尺寸和底栏边界检查。该机无温度来源，另复测实测温度的时间标签。
+
+<a id="err-115"></a>
+
+## ERR-115
+
+- 2026-12-14 10:02 UTC，计划 075 [Windows WebView2 验证](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370363) 进入性能页后未通过行定位。探针错误地要求地址栏路径随内存路由变化。改用实际标题、八行指标和刷新操作核对页面，保留两种语言、三种主题、五种宽度、重开、停止和保护断言。
+- [当前状态](../ERRORS.md#err-115) · [复测通过](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633702)。Linux 另使用托管机临时目录中的 CJK 字体验证中文字形，未打入产品。

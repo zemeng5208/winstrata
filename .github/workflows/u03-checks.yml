@@ -4,36 +4,11 @@ on:
     branches: [codex/u03-hosted-checks]
 permissions: {}
 jobs:
-  ui:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Build the pinned official shell
-        run: |
-          set -euo pipefail
-          node packages/ui/build.mjs
-          git diff --stat -- packages/ui/dist
-          git diff --check -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
-          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
-      - name: Check formatting of the collector
-        run: |
-          set -euo pipefail
-          rustup component add rustfmt
-          rustfmt --edition 2024 plugins/strata-pulse/src/linux.rs plugins/strata-pulse/src/session.rs
-          git diff -- plugins/strata-pulse/src
-          git diff -- plugins/strata-pulse/src | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
   linux-ui:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -45,6 +20,17 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify the exact protected merge candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/u01-gui.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          git checkout --quiet --detach 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          test "$(git rev-parse HEAD^1)" = 01703800f80fd4ded99fec20d083cc61434099a9
+          test "$(git rev-parse HEAD^2)" = d9f851db15142914d4af39be5236ee97a8eb6ea2
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse HEAD^2^{tree})"
+          git show -s --format='%H %T %P'
       - run: bash .github/scripts/install-ci-toolchain.sh
       - run: |
           set -euo pipefail
@@ -59,6 +45,36 @@ jobs:
           fc-match -f '%{family}\n' 'sans:lang=zh-cn'
           test -n "$(fc-list :lang=zh family)"
           node packages/ui/build.mjs
+          git diff --exit-code -- packages/ui/dist
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-desktop --test plugin_activation first_launch_creates_only_the_default_private_locator -- --exact
-          node .github/scripts/u01-gui.mjs
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  webview:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify the exact protected merge candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/u01-gui.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          git checkout --quiet --detach 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          test "$(git rev-parse HEAD^1)" = 01703800f80fd4ded99fec20d083cc61434099a9
+          test "$(git rev-parse HEAD^2)" = d9f851db15142914d4af39be5236ee97a8eb6ea2
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse HEAD^2^{tree})"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"

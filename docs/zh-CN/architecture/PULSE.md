@@ -32,6 +32,16 @@ Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`
 
 驱动 SMART、逻辑和物理写入以及磨损属于计划 032 的 `strata.disk`（见[磁盘插件](DISK.md)）。这个采集器不读取它们，也不编造它们。
 
+<a id="sensor-cadence"></a>
+
+### [075](../records/STATUS.md#pr-075) · 低频温度和电池
+
+Linux 开发宿主的每个采集会话至多有一轮温度和电池扫描。首次采样用 Rust 标准库线程启动原有热区、[hwmon](https://docs.kernel.org/hwmon/sysfs-interface.html) 和电源读取。200 毫秒循环用 [is_finished](https://doc.rust-lang.org/std/thread/struct.JoinHandle.html#method.is_finished) 检查完成状态，不等待硬件。按单调时钟从收回结果起至少间隔十秒，不追补。暂停及停用时收回正在进行的扫描，形成最后一帧，沿用原有提交和确认期限。创建线程失败或线程异常以 `failed` 和 `sensor_worker` 报告。Windows 保留原有计数器和频率。
+
+每轮结果只并入一个采样帧。`unix_ns` 记录采样器接收这组读数并开始构造该帧的时间，不估算单个设备的内部测时。未扫描的帧省略这四个字段。仅实测值计入测量数、峰值与 Hybrid。即使连续两轮数值相同也分别保留。实时摘要单独保留最近两项温度。失败和不支持替换旧值，不填零。
+
+`summary` 沿用不超过 1,024 字节的六列行。当前读数仍是标识、状态、值、单位、来源及原因。间隔帧中的上次实测温度标为 `cached`，末列为原始帧纳秒时间的十进制字符串。桌面仅接受两项温度的此类读数，将时间转成整数毫秒 `observedAtMs`。总览和性能页以本地时间标出上次测量。旧桌面忽略未知状态的数值，新桌面兼容旧采集器。该状态不进入采样帧、历史文件、指标或导出。
+
 ## 历史
 
 [072](../records/STATUS.md#pr-072) 兼容阶段每批最多 8 个样本。从首个待写样本起按单调时钟计时，每次循环检查 2 秒期限。暂停及正常退出时提交尾部。强制退出可能丢失未提交部分。测得值按序列分组，组内按时间排序后交给现有无损编码器。JSON 与逐次峰值沿用采集顺序。性能页与实时计数无须等待文件更新。 采集线程处理尾批、释放写入端之后才[确认暂停](../records/modules/core.md#err-106)，超过 2.6 秒返回失败。
@@ -40,7 +50,7 @@ Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`
 
 未加密工作区每批成功后往私有状态目录的 `history.jsonl` 追加每个样本对应的 JSON 对象，并替换一次 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是本次会话最后发布的采样编号，允许存在缺口。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
 
-测得的值还通过 [`PluginMetricWriter`](CORE-STORAGE.md#plugin-metric-writer) 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时，Pulse 在内存中工作，不写入 Hybrid 指标或明文历史。未加密工作区中，没有测得值的样本标为 `private_only`，不增加指标点。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中的最新采样读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有测得的字段才带数值。
+测得的值还通过 [`PluginMetricWriter`](CORE-STORAGE.md#plugin-metric-writer) 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时，Pulse 在内存中工作，不写入 Hybrid 指标或明文历史。未加密工作区中，没有测得值的样本标为 `private_only`，不增加指标点。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有实测字段和明确标为上次测量的温度才带数值。
 
 计划 024 提供计数器。[061 快速设置](FRONTEND.md)同时选择性能、[健康](HEALTH.md)与[预算](BUDGET.md)。性能页支持手动和定时刷新，隐藏时暂停查询。
 

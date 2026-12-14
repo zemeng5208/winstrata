@@ -360,3 +360,26 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Cause and impact. The desktop dropped the monitor host, which forcibly finished a live Pulse process without its stop request. Uncommitted samples could be lost on an orderly pause or stop.
 - Fix and retest. During host teardown use the existing bounded stop exchange for live Pulse before process cleanup. Other plugins are unchanged. The Linux desktop test now verifies the release marker and additional history rows after both pause and stop. [Windows WebView2 retest](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) passed the marker check without plaintext history.
 - [Current state](../ERRORS.md#err-107) · Corrected and retested. Forced termination can still lose pending data.
+
+<a id="err-113"></a>
+
+## ERR-113
+
+- Found 2026-12-14 10:01 UTC on the plan 075 [Linux development host](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370311). Set `XDG_STATE_HOME` to a fresh absolute path, launch the official desktop and choose storage. OS error 2 blocked onboarding and Telemetry.
+- [Precreating the directory](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633387) allowed setup. The desktop called `Core::open_at`, which expects its parent to exist. Reuse the checked component creation in `Core::open` at the default Linux location. Keep explicit open for custom parents and Windows.
+- [Current state](../ERRORS.md#err-113) · [Fresh setup](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817997) passed location selection, permissions, vault start and sensor reading before ERR-114. The new isolated process test checks private modes and no custom parent creation. [The isolated test passed](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489).
+
+<a id="err-114"></a>
+
+## ERR-114
+
+- Found 2026-12-14 10:07 UTC in the plan 075 [Linux Chrome capture](https://github.com/zemeng5208/winstrata/actions/runs/49261150235/job/151555168641) of Overview at 640 px. The temperature card displayed only its top half. Fixed heights and hidden overflow clipped time, source and controls even though the text was present. After the first correction the [English check at 1024 px](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817997) still found 293 px of content inside 243 px.
+- Keep the existing grid and main pane scrolling. Allow rows to fit content and wrap VRAM and actions. Show the time above the thermometers. Missing values leave scales empty and temperatures keep their displayed precision. Check content bounds, footer visibility and screenshots at each breakpoint.
+- [Current state](../ERRORS.md#err-114) · [Linux retest](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) passed card dimensions and footer bounds at 480, 640, 780, 920, 1024 and 1340 px. That host lacked a sensor. Check time labels separately with a real source.
+
+<a id="err-115"></a>
+
+## ERR-115
+
+- Found 2026-12-14 10:02 UTC in the plan 075 [Windows WebView2 probe](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370363). The metric row selector failed after navigation because it expected the address bar to follow the memory router. Use the actual heading, eight metric rows and refresh interaction. Keep both languages, three themes, five widths, reopen, stop and protection assertions.
+- [Current state](../ERRORS.md#err-115) · [Passed on retest](https://github.com/zemeng5208/winstrata/actions/runs/49260695910/job/151553633702). Linux also uses a CJK font in runner temporary storage to check Chinese glyphs. No font ships with the product.

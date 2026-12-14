@@ -10,6 +10,7 @@
 2. 计划 074 的 `2a50999` 修正了 Windows 测试目录重名。[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过。继续跟踪 [ERR-109](modules/strata-net.md#err-109)。保护开启时 Pulse 只提供实时读数。保留已有明文文件。回退时保留保护检查，或在受保护工作区停用 Pulse。
 3. 核对 [计划 075](../roadmap/PLAN.md#pr-075) 的最终状态。先提交交接文档 `a27106c`，再提交实现 `65929cc`。写入只复制一份候选索引。查询按时间、序号和来源顺序返回，仍最多 4,096 条。[本地试验](STATUS.md#pr-075)查 64 条时暂存位置从 10,043 降到 64，查询耗时从 71.876 增至 76.770 毫秒。需复核发行版延迟。
 4. 合并前核对完整候选树、父提交、阻塞项、Linux、Windows、汇总与合并策略检查。需要所有者决策的 PR 留在草稿。不得把测试分支合入产品，不直接推送主线。
+5. [#81](https://github.com/zemeng5208/winstrata/pull/81) 的 `129a5f16` 在 Linux 超时。根因、修正和复测见 [ERR-110 至 ERR-112](modules/core.md#err-110)。检查 [Linux 默认状态目录、总览裁切和探针](modules/desktop.md#err-113)。[低频扫描](../architecture/PULSE.md#sensor-cadence) 不跨暂停，不补写缓存。用 GitHub 托管机跑编译、并发、界面和 25 插件全开对照，保留本地运行目录。
 
 ## 已有成果和测量口径
 

@@ -8,6 +8,12 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 ## 2026-12-14 · 计划 075 · 限制历史查询临时内存
 
+**[#81](https://github.com/zemeng5208/winstrata/pull/81) 复查。** 已核对 `01703800`、`129a5f16`、独立探针 `11cfb7e4`、所有未验收项和错误。按升级授权执行开发、审查和受保护合并。复读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `129a5f163f035379dbd1350e3153a7357cb47e1c`。保留原断言和超时。见 [ERR-110](modules/core.md#err-110)、[ERR-111](modules/core.md#err-111)、[ERR-112](modules/core.md#err-112)。
+
+[Linux 低频采集](../architecture/PULSE.md#sensor-cadence) 复用原有温度和电池读取，实时摘要单独保留上次温度与帧时间。只有新读数参与历史、指标及峰值。无协议操作、权限、依赖、服务或存储格式变更。Windows 的采集器未改。总览和性能页复用[已登记组件](GUI_SOURCES.md)。[首次启动和布局问题](modules/desktop.md#err-113) 均有实机复测。回退时成组恢复采集、桌面和官方界面，不覆盖历史或移除保险库保护。旧版 Linux 同步读取可能重新阻塞。
+
+[托管并发复测](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 原三项共 36 次通过。新增真实扫描回归覆盖四个温度和电池字段，检查缓存来源时间、缺失和重开后的点数与值。通过[桌面摘要测试](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370456)、[中英文三主题及首次启动](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) 和 [Windows WebView2 前次布局](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817581)。独立探针保留在 `codex/u03-hosted-checks`。最终合并候选检查及 Windows 25 插件对照另记。
+
 [#80](https://github.com/zemeng5208/winstrata/pull/80) 已合并到 `01703800f80fd4ded99fec20d083cc61434099a9`。已核对两个父提交、候选树、未验收项、错误登记及[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506)。网络测试首次失败后[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过，原因未明，见 [ERR-109](modules/strata-net.md#err-109)。复读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `9335d20ebf8465ff04ffa1dbaa406a309a4bab05`。
 
 [25 插件 Windows 复测](https://github.com/zemeng5208/winstrata/actions/runs/49200224256)采用 072 与修订版 Pulse 同机交替对照，非 075 历史查询基准。新版空闲时每分钟 Pulse 逻辑读取为 0 MB，逻辑写入为 1.273 MB。四轮主动停用后重开核验 27,657 个点，均匹配。[交接记录](HANDOVER_075.md)列出整组开销及虚拟机写入上升情况。

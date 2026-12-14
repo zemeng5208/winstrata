@@ -87,7 +87,12 @@ try {
   assert(result.readings.some(r=>r.id==='memory.total.bytes' && r.value>0))
   console.log('Pulse live only, fields',result.readings.length)
   const latest=()=>command('pulse-query')
-  const initialSensor=result.readings.find(r=>r.id==='sensor.temperature.max.millic')
+  let initialSensor=result.readings.find(r=>r.id==='sensor.temperature.max.millic')
+  if(linux && initialSensor?.status==='measured'){
+    await wait(450)
+    initialSensor=(await latest()).readings.find(r=>r.id==='sensor.temperature.max.millic')
+    assert.equal(initialSensor.status,'cached')
+  }
   if(linux && initialSensor?.status==='cached'){
     assert(Number.isSafeInteger(initialSensor.observedAtMs))
     assert(Number.isSafeInteger(initialSensor.value))

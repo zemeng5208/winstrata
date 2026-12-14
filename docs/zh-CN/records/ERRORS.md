@@ -87,8 +87,12 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-107 | 桌面停止流程已修正并复测 | [Desktop](modules/desktop.md#err-107)<a id="err-107"></a> |
 | ERR-108 | 测试目录分配已修正，Linux 和 Windows 复测通过 | [Pulse](modules/core.md#err-108)<a id="err-108"></a> |
 | ERR-109 | 同一提交复测通过，原因未明 | [网络插件](modules/strata-net.md#err-109)<a id="err-109"></a> |
-| ERR-110 | 已复现并修正过早检查批量大小的问题 | [Pulse](modules/core.md#err-110)<a id="err-110"></a> |
-| ERR-111 | 保护模式超时待跟踪，原期限复测通过 | [Pulse](modules/core.md#err-111)<a id="err-111"></a> |
+| ERR-110 | 短批次断言已修正，另见 ERR-112 采样延迟 | [Pulse](modules/core.md#err-110)<a id="err-110"></a> |
+| ERR-111 | 两次保护启动已按原期限并发复测 | [Pulse](modules/core.md#err-111)<a id="err-111"></a> |
+| ERR-112 | Linux 传感器阻塞已修正，复测覆盖两次实测 | [Pulse](modules/core.md#err-112)<a id="err-112"></a> |
+| ERR-113 | Linux 全新状态目录阻止首次配置，默认位置和自选位置已复测 | [桌面](modules/desktop.md#err-113)<a id="err-113"></a> |
+| ERR-114 | 总览温度卡片裁切已修正，六种宽度复测通过 | [桌面](modules/desktop.md#err-114)<a id="err-114"></a> |
+| ERR-115 | WebView2 用例已按实际内存路由复测 | [桌面](modules/desktop.md#err-115)<a id="err-115"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
