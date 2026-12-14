@@ -25,6 +25,7 @@ pub(crate) struct HistoryIndex {
     generation: Option<[u8; 12]>,
     checked: JournalRevision,
     checked_commit: u64,
+    objects_changed: bool,
     segment_bytes: u32,
     index: Index,
 }
@@ -38,6 +39,7 @@ impl HistoryIndex {
             generation: store.seal.as_ref().map(Seal::generation),
             checked: store.revision.ok_or_else(expired)?,
             checked_commit: store.index.commit,
+            objects_changed: false,
             segment_bytes: store.segment_bytes,
             // 直接迁移已恢复的三张表。分页不保留时序、抓包等无关索引。
             index: Index {
@@ -83,6 +85,10 @@ impl HistoryIndex {
         Ok(result)
     }
 
+    pub(crate) fn objects_current(&self) -> bool {
+        !self.objects_changed
+    }
+
     fn check(&mut self, store: &Hybrid) -> io::Result<()> {
         let _writer = writer_lock(&store.user)?;
         vault::check_generation(&store.user, store.seal.as_ref())?;
@@ -117,6 +123,7 @@ impl HistoryIndex {
             {
                 return Err(expired());
             }
+            self.objects_changed |= record.refs.iter().any(|entry| entry.category == STRUCTURED);
             self.checked_commit = record.seq;
         }
         self.checked = revision;

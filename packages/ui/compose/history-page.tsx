@@ -213,7 +213,7 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
                   {zh ? '清空' : 'Clear'}
                 </Button>
               </div>
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+              <div className='grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'>
                 <div className='min-w-0 grid gap-2'>
                   <Label htmlFor='history-kind'>{zh ? '对象类型' : 'Object type'}</Label>
                   <Input {...field('kind')} list='history-kinds' placeholder={zh ? '全部类型' : 'Any type'} />
@@ -346,7 +346,7 @@ function ObjectList({ page, zh, busy, inspect }: Inspect & { page: ObjectPage })
               {hits.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className='whitespace-normal break-all'>
-                    <Button variant='link' className='p-0 h-auto max-w-full text-left whitespace-normal justify-start'
+                    <Button variant='link' className='underline underline-offset-4 p-0 h-auto max-w-full text-left whitespace-normal justify-start'
                       disabled={busy} onClick={() => inspect(item.id)}>
                       <span className='break-all'>{item.label}</span>
                     </Button>
@@ -401,7 +401,7 @@ function ObjectEvidence({ detail, zh, busy, inspect }: Inspect & { detail: Detai
       return <span className='break-all'>{id} ({zh ? '未解析' : 'Unresolved'})</span>
     }
     return (
-      <Button variant='link' className='p-0 h-auto max-w-full whitespace-normal text-left'
+      <Button variant='link' className='underline underline-offset-4 p-0 h-auto max-w-full whitespace-normal text-left'
         disabled={busy} onClick={() => inspect(id)}>
         <span className='break-all'>{node.label} · {node.kind}</span>
       </Button>

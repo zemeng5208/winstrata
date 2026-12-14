@@ -280,6 +280,7 @@ impl Core {
             return Err(error);
         }
         self.paused = false;
+        self.history = None;
         self.run = RunState::Live;
         Ok(())
     }

@@ -88,7 +88,7 @@ try {
     for(const chunk of shot.data.match(/.{1,1800}/g)) console.log('HISTORYIMAGE'+name,chunk)
   }
   const layout=async (phase,language,theme)=>{
-    const report=await evaluate('(()=>{const main=document.querySelector("main");let overflow=Array.from(main.querySelectorAll("section,div.glass,button,table,th,td,p,pre,input,summary")).filter(e=>e.getBoundingClientRect().width && (e.clientWidth+2<e.scrollWidth||e.getBoundingClientRect().right>main.getBoundingClientRect().right+2||e.getBoundingClientRect().left<main.getBoundingClientRect().left-2)).map(e=>[e.tagName,e.className,e.clientWidth,e.scrollWidth]).slice(0,6);return {width:innerWidth,doc:document.documentElement.scrollWidth,area:main.clientWidth,content:main.scrollWidth,overflow,theme:document.documentElement.dataset.theme,language:document.documentElement.lang}})()')
+    const report=await evaluate('(()=>{const main=document.querySelector("main");let overflow=Array.from(main.querySelectorAll("section,div.glass,button,table,th,td,p,pre,input,summary")).filter(e=>e.getBoundingClientRect().width && (e.clientWidth+2<e.scrollWidth||e.getBoundingClientRect().right>main.getBoundingClientRect().right+2||e.getBoundingClientRect().left<main.getBoundingClientRect().left-2)).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,6);return {width:innerWidth,doc:document.documentElement.scrollWidth,area:main.clientWidth,content:main.scrollWidth,overflow,theme:document.documentElement.dataset.theme,language:document.documentElement.lang}})()')
     assert.equal(report.theme,theme)
     assert.equal(report.language,language)
     assert(report.width>=report.doc && report.content<=report.area+2 && !report.overflow.length,phase+' '+JSON.stringify(report))
@@ -118,7 +118,7 @@ try {
       await press(search)
       await until('document.querySelectorAll("main tbody tr").length===24','first 24 objects')
       await until(has('Aurora Studio'),'saved object')
-      for(const width of [1340,1024,920,780,640,480]){
+      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
         await resize(width)
         await layout('search',language,theme)
         if(linux && theme==='white-acrylic'&&language==='zh-CN'&&[640,1340].includes(width)){
@@ -142,7 +142,7 @@ try {
       await until(has('trust.confirmed'),'latest evidence')
       await click('main details summary')
       await until(has('9007199254740993'),'exact body integer')
-      for(const width of [1340,1024,920,780,640,480]) {
+      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]) {
         await resize(width)
         await layout('detail',language,theme)
         if(!linux&&theme==='liquid-glass'&&language==='en'&&width===1340){
@@ -188,10 +188,17 @@ try {
       await click('button[aria-label="'+(zh?'折叠侧边栏':'Toggle sidebar')+'"]')
       await layout('collapsed',language,theme)
       await click('a[href="/settings"]')
-      await click('a[href="/history"]')
-      await until('!!document.querySelector("#history-text")','reopened')
+      await resize(480)
+      await click('button[aria-label="'+(zh?'折叠侧边栏':'Toggle sidebar')+'"]')
+      const item='Array.from(document.querySelectorAll("[role=dialog] button")).find(b=>b.innerText.includes("/history")&&b.getBoundingClientRect().width>0)'
+      await until('!!('+item+')','page in narrow navigation')
+      await evaluate('('+item+').click()')
+      await until('!!document.querySelector("#history-text")','reopened from the compact navigation')
+      await wait(380)
+      await layout('compact search',language,theme)
+      await resize(1024)
       assert(!await evaluate(has('Aurora Studio')))
-      console.log('PASS',language,theme,'objects/events/gaps/links/precision/filters/clear/reopen/6 widths')
+      console.log('PASS',language,theme,'objects/events/gaps/links/precision/filters/clear/reopen/14 widths')
     }
   }
   await click('a[href="/settings"]')

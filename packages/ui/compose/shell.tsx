@@ -781,7 +781,15 @@ export function Shell() {
                 type='button'
                 className='ws-icon-btn'
                 aria-label={activeLang === 'zh-CN' ? '折叠侧边栏' : 'Toggle sidebar'}
-                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                title={copy.quickNavigate}
+                onClick={() => {
+                  // 窄窗口没有侧栏，仍可用同一入口打开现有的页面导航。
+                  if (document.querySelector<HTMLElement>('.ws-sidebar')?.offsetWidth) {
+                    setSidebarCollapsed((prev) => !prev)
+                  } else {
+                    setCommandOpen(true)
+                  }
+                }}
               >
                 <PanelLeft className='size-4' />
               </button>
