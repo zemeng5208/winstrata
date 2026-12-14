@@ -60,7 +60,11 @@ struct Sensors {
 }
 
 impl Sensors {
-    fn poll(&mut self, now: Instant, read: impl FnOnce() -> Vec<Reading> + Send + 'static) -> Vec<Reading> {
+    fn poll(
+        &mut self,
+        now: Instant,
+        read: impl FnOnce() -> Vec<Reading> + Send + 'static,
+    ) -> Vec<Reading> {
         if let Some(scan) = &self.scan {
             return if scan.is_finished() {
                 self.finish().unwrap_or_default()
@@ -68,10 +72,16 @@ impl Sensors {
                 Vec::new()
             };
         }
-        if self.last.is_some_and(|last| now.duration_since(last) < SENSOR_INTERVAL) {
+        if self
+            .last
+            .is_some_and(|last| now.duration_since(last) < SENSOR_INTERVAL)
+        {
             return Vec::new();
         }
-        match thread::Builder::new().name("ws-pulse-sensors".into()).spawn(read) {
+        match thread::Builder::new()
+            .name("ws-pulse-sensors".into())
+            .spawn(read)
+        {
             Ok(scan) => {
                 self.scan = Some(scan);
                 Vec::new()
@@ -84,9 +94,20 @@ impl Sensors {
     }
 
     fn finish(&mut self) -> Option<Vec<Reading>> {
-        let readings = self.scan.take()?.join().unwrap_or_else(|_| sensor_failure());
+        let readings = self
+            .scan
+            .take()?
+            .join()
+            .unwrap_or_else(|_| sensor_failure());
         self.last = Some(Instant::now());
         Some(readings)
+    }
+}
+
+impl Drop for Sensors {
+    fn drop(&mut self) {
+        // 正常暂停和退出已收回结果。采样循环异常退出也不遗留后台扫描。
+        let _ = self.finish();
     }
 }
 
@@ -1058,6 +1079,34 @@ mod tests {
     use super::*;
 
     use crate::sample::{MEMORY_USED, Status};
+
+    #[test]
+    fn one_sensor_scan_can_span_many_frames_and_never_catches_up_in_bursts() {
+        let mut sensors = Sensors::default();
+        let (release, waiting) = std::sync::mpsc::sync_channel(0);
+        let now = Instant::now();
+        let actual = || vec![Reading::measured(SENSOR_TEMPERATURE, 0, "millic", "test")];
+        let first = sensors.poll(now, move || {
+            waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+            actual()
+        });
+        assert!(first.is_empty());
+        for offset in [1, 10, 100] {
+            let frame = sensors.poll(now + Duration::from_secs(offset), || panic!("overlap"));
+            assert!(frame.is_empty());
+        }
+        release.send(()).unwrap();
+        assert_eq!(sensors.finish(), Some(actual()));
+        assert!(sensors.finish().is_none());
+        let due = sensors.last.unwrap() + SENSOR_INTERVAL;
+        assert!(sensors.poll(due - Duration::from_nanos(1), actual).is_empty());
+        assert!(sensors.scan.is_none());
+        assert!(sensors.poll(due, actual).is_empty());
+        assert_eq!(sensors.finish(), Some(actual()));
+        assert!(sensors.poll(due + SENSOR_INTERVAL * 30, actual).is_empty());
+        assert_eq!(sensors.finish(), Some(actual()));
+        assert!(sensors.scan.is_none());
+    }
 
     #[test]
     fn cpu_delta_is_parts_per_million_and_the_first_sample_is_baseline() {

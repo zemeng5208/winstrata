@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "4fa33ce2204a74480c6ba6345947a66ff52e9c714079b27efc670458d69495a2"
+      "sha256": "a7f459f94266d777fc6fd362dd7ee7437a11bc0c783a6f57286e7ab25674372d"
     },
     {
       "path": "compose/copy.ts",
@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "5ad4ea43cb4c553827abf9e0edd1f3d1e7abdd59e4602c3652652ec6851a1e9c"
+      "sha256": "ccd441c8f4fe92ed616ea27984c15a3314e9128c5a724e544d69034c756945ac"
     },
     {
       "path": "compose/types.ts",

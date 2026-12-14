@@ -19,8 +19,8 @@ use winstrata_protocols::Id;
 
 use crate::platform::Sampler;
 use crate::sample::{
-    CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL, MEMORY_USED,
-    Reading, SENSOR_TEMPERATURE, Sample, Status, sample_document, update_peaks,
+    CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
+    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status, sample_document, update_peaks,
 };
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
@@ -57,7 +57,8 @@ impl LiveReadings {
                 .peekable();
             if temperatures.peek().is_some() {
                 // 不支持或失败也要替换旧值，不能把掉线前的数据继续显示为有效。
-                self.temperatures = Some((sample.unix_ns.to_string(), temperatures.cloned().collect()));
+                self.temperatures =
+                    Some((sample.unix_ns.to_string(), temperatures.cloned().collect()));
             }
         }
     }
@@ -228,7 +229,13 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
             }
             Some(Command::Resume) | None => {}
         }
-        accept_frame(sampler.sample(), &shared, &mut pending, &state, &mut had_error);
+        accept_frame(
+            sampler.sample(),
+            &shared,
+            &mut pending,
+            &state,
+            &mut had_error,
+        );
         if pending.due(Instant::now()) {
             pending.publish(&state, &mut peaks, &shared);
         }
@@ -248,12 +255,22 @@ fn accept_frame(
         *had_error = true;
         return;
     }
-    let count = |status| sample.readings.iter().filter(|r| r.status == status).count() as u64;
+    let count = |status| {
+        sample
+            .readings
+            .iter()
+            .filter(|r| r.status == status)
+            .count() as u64
+    };
     if let Ok(mut readings) = shared.readings.lock() {
         readings.update(&sample);
     }
-    shared.measured.store(count(Status::Measured), Ordering::Release);
-    shared.unsupported.store(count(Status::Unsupported), Ordering::Release);
+    shared
+        .measured
+        .store(count(Status::Measured), Ordering::Release);
+    shared
+        .unsupported
+        .store(count(Status::Unsupported), Ordering::Release);
     let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
     pending.push(ordinal, sample);
     if *had_error {
@@ -475,6 +492,54 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 mod tests {
     use super::*;
     use winstrata_core::Core;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cached_temperatures_never_become_measurements_and_failures_replace_them() {
+        use crate::sample::Processes;
+        let mut live = LiveReadings::default();
+        let mut peaks = BTreeMap::new();
+        let frame = |unix_ns, readings| Sample {
+            unix_ns,
+            readings,
+            processes: Processes::failed(),
+        };
+        let measured = Reading::measured(SENSOR_TEMPERATURE, 0, "millic", "test");
+        let cpu = Reading::unsupported(CPU_TEMPERATURE, "millic", "absent", "no_cpu_zone");
+        let sample = frame(123, vec![cpu.clone(), measured.clone()]);
+        live.update(&sample);
+        let rows = |live: &LiveReadings| {
+            serde_json::from_str::<Vec<serde_json::Value>>(&live.summary()).unwrap()
+        };
+        assert_eq!(rows(&live)[1][1], "measured");
+        let fast = frame(456, vec![Reading::measured(CPU_USAGE, 17, "ppm", "test")]);
+        live.update(&fast);
+        for _ in 0..2 {
+            let summary = rows(&live);
+            assert_eq!(summary.len(), 3);
+            assert_eq!(summary[0][1], "measured");
+            assert_eq!(summary[1][1], "unsupported");
+            assert!(summary[1][2].is_null());
+            assert_eq!(
+                summary[2],
+                serde_json::json!([SENSOR_TEMPERATURE, "cached", 0, "millic", "test", "123"])
+            );
+        }
+        update_peaks(&mut peaks, &fast.readings);
+        assert!(!sample_document(&fast, &peaks, "committed", 2).contains("temperature"));
+        let same_value = frame(789, vec![cpu.clone(), measured]);
+        live.update(&same_value);
+        assert_eq!(rows(&live)[1][1], "measured");
+        live.update(&fast);
+        assert_eq!(rows(&live)[2][5], "789");
+        let failed = Reading::failed(SENSOR_TEMPERATURE, "millic", "test", "sensor_worker");
+        live.update(&frame(900, vec![cpu, failed]));
+        live.update(&fast);
+        let summary = rows(&live);
+        assert_eq!(summary[2][1], "failed");
+        assert!(summary[2][2].is_null());
+        assert_eq!(summary[2][5], "sensor_worker");
+    }
 
     #[test]
     fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
