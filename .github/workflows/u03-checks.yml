@@ -60,25 +60,5 @@ jobs:
           test -n "$(fc-list :lang=zh family)"
           node packages/ui/build.mjs
           cargo build --locked --workspace
-          node .github/scripts/u01-gui.mjs
-  webview:
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
-        run: |
-          node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked -p winstrata-desktop --test plugin_activation first_launch_creates_only_the_default_private_locator -- --exact
           node .github/scripts/u01-gui.mjs

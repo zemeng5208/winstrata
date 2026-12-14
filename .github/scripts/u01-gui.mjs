@@ -106,6 +106,7 @@ try {
         await call('Emulation.setDeviceMetricsOverride',{width,height:815,deviceScaleFactor:1,mobile:false})
         await wait(110)
         const sizes=await evaluate('(()=>{const r=document.querySelector(".ws-thermo-grid").closest(".ws-bento-card"),b=r.getBoundingClientRect();return [r.clientHeight,r.scrollHeight,r.clientWidth,r.scrollWidth,r.querySelector(".ws-bento-foot").getBoundingClientRect().bottom<=b.bottom+1,document.documentElement.scrollWidth<=innerWidth]})()')
+        if(sizes[1]>sizes[0]+1 || sizes[3]>sizes[2]+1)console.log("Overflow",await evaluate('(()=>{const r=document.querySelector(".ws-thermo-grid").closest(".ws-bento-card");return Array.from(r.querySelectorAll("*")).filter(e=>e.getBoundingClientRect().right>r.getBoundingClientRect().right+1).map(e=>[e.tagName,e.className])})()'))
         assert(sizes[1]<=sizes[0]+1 && sizes[3]<=sizes[2]+1 && sizes[4]&&sizes[5],'overview clipped at '+width+' '+JSON.stringify(sizes))
       }
       await call('Emulation.setDeviceMetricsOverride',{width:780,height:815,deviceScaleFactor:1,mobile:false})

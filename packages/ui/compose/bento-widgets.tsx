@@ -590,7 +590,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
 
           <div className='ws-sub-pill'>
             <div className='ws-sub-pill-top'>
-              <span>{zh ? '当前主活跃显卡 · 显存' : 'Active GPU · Dedicated VRAM'}</span>
+              <span>{zh ? '专用显存' : 'Dedicated VRAM'}</span>
               <span style={{ color: '#a855f7' }}>
                 {vramUsed !== null && vramTotal !== null ? `${formatBytes(vramUsed)} / ${formatBytes(vramTotal)}` : copy.unobserved}
               </span>

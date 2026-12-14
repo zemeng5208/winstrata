@@ -783,6 +783,7 @@ html[data-theme='liquid-glass'] .ws-bento-card:hover {
 .ws-bento-foot {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -935,11 +936,12 @@ html[data-theme='liquid-glass'] .ws-mem-sq:not(.used) {
 }
 .ws-sub-pill-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
   font-weight: 700;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Soft tinted metric cards inside Network Bento (Pink / Mint) */
