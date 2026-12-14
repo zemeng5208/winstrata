@@ -11,16 +11,7 @@ import {
 import { formatBytes, implemented, normalizeDashboard, pluginChecked, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
-import { usePluginQuery } from './telemetry-page'
-
-type Reading = {
-  id: string
-  status: string
-  unit: string
-  source: string
-  value?: number
-  reason?: string
-}
+import { type Reading, temperatureReading, usePluginQuery } from './telemetry-page'
 
 type DiskVolume = {
   mount?: string
@@ -276,14 +267,12 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
   const vramUsed = measuredNumber(readings, 'gpu.vram.used.bytes')
   const vramTotal = measuredNumber(readings, 'gpu.vram.total.bytes')
   const vramRatio = vramUsed !== null && vramTotal && vramTotal > 0 ? vramUsed / vramTotal : null
-  const cpuTempC = (() => {
-    const raw = measuredNumber(readings, 'cpu.temperature.millic')
-    return raw !== null ? raw / 1000 : null
-  })()
-  const maxTempC = (() => {
-    const raw = measuredNumber(readings, 'sensor.temperature.max.millic')
-    return raw !== null ? raw / 1000 : null
-  })()
+  const cpuTemp = temperatureReading(readings.find(r => r.id === 'cpu.temperature.millic'), zh)
+  const sensor = readings.find(r => r.id === 'sensor.temperature.max.millic')
+  const maxTemp = temperatureReading(sensor, zh)
+  const cpuTempC = cpuTemp?.celsius ?? null
+  const maxTempC = maxTemp?.celsius ?? null
+  const cachedAt = maxTemp?.cachedAt ?? cpuTemp?.cachedAt
 
   const cpuHistoryRef = useRef<number[]>(persistedCpuHistory)
   const [cpuHistory, setCpuHistory] = useState<number[]>(persistedCpuHistory)
@@ -545,7 +534,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                 <span className='ws-dot' style={{ background: '#a855f7' }} />
                 <span>{zh ? 'GPU · 温控与功耗' : 'GPU · Thermal & Power'}</span>
                 <span className='ws-badge-green'>
-                  {gpuPct !== null ? (zh ? '活跃主显' : 'Active GPU') : (zh ? 'PDH 传感器' : 'PDH Ready')}
+                  {gpuPct !== null ? (zh ? '活跃主显' : 'Active GPU') : copy.unobserved}
                 </span>
               </div>
               <div className='ws-bento-sub'>
@@ -593,7 +582,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
               {zh ? 'P2 阶梯能量方块 · 无外槽' : 'P2 Floating Energy Blocks'}
             </span>
             <span className='ws-badge-blue'>
-              {pulse.running ? (zh ? '实时均衡' : 'Live') : (zh ? '待机' : 'Standby')}
+              {cachedAt ?? (pulse.running ? (zh ? '实时均衡' : 'Live') : (zh ? '待机' : 'Standby'))}
             </span>
           </div>
 
@@ -616,9 +605,8 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
               />
             </div>
             <span className='text-muted-foreground text-[10px]'>
-              {zh
-                ? `热区峰值: ${maxTempC !== null ? `${maxTempC.toFixed(1)} °C` : '未暴露'} · Windows PDH / D3DKMT`
-                : `Thermal Max: ${maxTempC !== null ? `${maxTempC.toFixed(1)} °C` : 'N/A'} · PDH / D3DKMT`}
+              {zh ? '热区峰值' : 'Thermal max'} · {maxTempC !== null ? `${maxTempC.toFixed(1)} °C` : copy.unobserved}
+              {sensor?.source && sensor.source !== 'absent' ? ' · ' + sensor.source : null}
             </span>
           </div>
 

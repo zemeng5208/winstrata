@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use crate::sample::{
     BATTERY_CAPACITY, BATTERY_POWER, CPU_FREQUENCY_MAX, CPU_FREQUENCY_MIN, CPU_LOGICAL,
@@ -17,6 +19,7 @@ use crate::sample::{
 };
 
 const MAX_PROCESSES: usize = 4_096;
+const SENSOR_INTERVAL: Duration = Duration::from_secs(10);
 
 struct CpuTicks {
     busy: u64,
@@ -48,11 +51,68 @@ struct PerfSource {
     absent: Option<&'static str>,
 }
 
+// 部分 NVMe 驱动会串行处理各个温度文件的读取。每个会话最多有一次在途扫描，
+// 不让首次读取或后续刷新占住 200 毫秒的采样循环，也不排队追补错过的周期。
+#[derive(Default)]
+struct Sensors {
+    scan: Option<JoinHandle<Vec<Reading>>>,
+    last: Option<Instant>,
+}
+
+impl Sensors {
+    fn poll(&mut self, now: Instant, read: impl FnOnce() -> Vec<Reading> + Send + 'static) -> Vec<Reading> {
+        if let Some(scan) = &self.scan {
+            return if scan.is_finished() {
+                self.finish().unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+        }
+        if self.last.is_some_and(|last| now.duration_since(last) < SENSOR_INTERVAL) {
+            return Vec::new();
+        }
+        match thread::Builder::new().name("ws-pulse-sensors".into()).spawn(read) {
+            Ok(scan) => {
+                self.scan = Some(scan);
+                Vec::new()
+            }
+            Err(_) => {
+                self.last = Some(now);
+                sensor_failure()
+            }
+        }
+    }
+
+    fn finish(&mut self) -> Option<Vec<Reading>> {
+        let readings = self.scan.take()?.join().unwrap_or_else(|_| sensor_failure());
+        self.last = Some(Instant::now());
+        Some(readings)
+    }
+}
+
+fn read_sensors() -> Vec<Reading> {
+    let mut readings = thermal_readings();
+    readings.extend(battery_readings());
+    readings
+}
+
+fn sensor_failure() -> Vec<Reading> {
+    [
+        (CPU_TEMPERATURE, "millic"),
+        (SENSOR_TEMPERATURE, "millic"),
+        (BATTERY_CAPACITY, "percent"),
+        (BATTERY_POWER, "microwatts"),
+    ]
+    .map(|(id, unit)| Reading::failed(id, unit, "sysfs", "sensor_worker"))
+    .into()
+}
+
 pub struct Sampler {
     cpu: Option<CpuTicks>,
     rapl: Option<u64>,
     processes: BTreeMap<u32, ProcBase>,
     perf: PerfSource,
+    sensors: Sensors,
 }
 
 impl Sampler {
@@ -62,10 +122,22 @@ impl Sampler {
             rapl: None,
             processes: BTreeMap::new(),
             perf: open_perf(),
+            sensors: Sensors::default(),
         }
     }
 
     pub fn sample(&mut self) -> Sample {
+        let sensors = self.sensors.poll(Instant::now(), read_sensors);
+        self.frame(sensors)
+    }
+
+    // 暂停或停止时只收回已经开始的扫描，完成最后一帧后再确认，不跨暂停投递。
+    pub fn finish_scan(&mut self) -> Option<Sample> {
+        let sensors = self.sensors.finish()?;
+        Some(self.frame(sensors))
+    }
+
+    fn frame(&mut self, sensors: Vec<Reading>) -> Sample {
         let unix_ns = clock_unix_ns().unwrap_or(-1);
         let mut readings = Vec::new();
         match fs::read_to_string("/proc/stat") {
@@ -91,8 +163,7 @@ impl Sampler {
         }
         readings.push(load_reading());
         readings.extend(frequency_readings());
-        readings.extend(thermal_readings());
-        readings.extend(battery_readings());
+        readings.extend(sensors);
         readings.push(rapl_reading(&mut self.rapl));
         readings.extend(gpu_readings());
         readings.extend(self.perf.readings());

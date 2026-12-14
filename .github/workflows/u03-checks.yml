@@ -1,0 +1,61 @@
+name: U03 isolated validation
+on:
+  push:
+    branches: [codex/u03-hosted-checks]
+permissions: {}
+jobs:
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Build the pinned official shell
+        run: |
+          set -euo pipefail
+          node packages/ui/build.mjs
+          git diff --stat -- packages/ui/dist
+          git diff --check -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
+          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
+      - name: Check formatting of the collector
+        run: |
+          set -euo pipefail
+          rustup component add rustfmt
+          rustfmt --edition 2024 plugins/strata-pulse/src/linux.rs plugins/strata-pulse/src/session.rs
+          git diff -- plugins/strata-pulse/src
+          git diff -- plugins/strata-pulse/src | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
+  pulse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [1, 2, 3]
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check the actual collector and concurrent workflows
+        run: |
+          set -euo pipefail
+          cat /sys/class/dmi/id/sys_vendor || true
+          cat /sys/class/hwmon/hwmon*/name || true
+          cargo test --locked -p winstrata-strata-pulse --bin winstrata-strata-pulse
+          for trial in 1 2 3 4; do
+            echo "Trial $trial"
+            cargo test --locked -p winstrata-strata-pulse --test observe -- --test-threads=3 --nocapture
+          done
