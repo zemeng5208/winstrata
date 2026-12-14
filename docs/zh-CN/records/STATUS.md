@@ -8,9 +8,17 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 ## 2026-12-14 · 计划 075 · 限制历史查询临时内存
 
+[#80](https://github.com/zemeng5208/winstrata/pull/80) 已合并到 `01703800f80fd4ded99fec20d083cc61434099a9`。已核对两个父提交、候选树、未验收项、错误登记及[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506)。网络测试首次失败后[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过，原因未明，见 [ERR-109](modules/strata-net.md#err-109)。复读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `9335d20ebf8465ff04ffa1dbaa406a309a4bab05`。
+
+[25 插件 Windows 复测](https://github.com/zemeng5208/winstrata/actions/runs/49200224256)采用 072 与修订版 Pulse 同机交替对照，非 075 历史查询基准。新版空闲时每分钟 Pulse 逻辑读取为 0 MB，逻辑写入为 1.273 MB。四轮主动停用后重开核验 27,657 个点，均匹配。[交接记录](HANDOVER_075.md)列出整组开销及虚拟机写入上升情况。
+
 先以 `a27106c` 提交[交接文档](HANDOVER_075.md)，再以 `65929cc` 提交产品代码。[U03](OPEN_ITEMS.md#pr-067) · REQ-08/11/14/18 · E2E-08/10/15。已读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `8c08301ca230e5a842c88aac44078f6b1c10e62e`。保留 [Hybrid](../architecture/CORE-STORAGE.md#plugin-metric-writer) 日志、校验、加密、时间范围与排序约定。回退时同时恢复查询、候选索引及对应测试。无需迁移，没有新增界面操作。仍需扫描索引，单次上限不变。
 
 Linux x86_64 通过 Core 库 104 项、真实共享索引范围和保险库集成测试、合并规则 9 项。重开前后均用独立全排序比对跨来源同时间同序号的顺序。首个对象有效、后续载荷无效时，原索引不被部分替换。[独立历史探针](https://github.com/zemeng5208/winstrata/tree/bench/u03-history-probe) 使用倒序时间的 10,043 个事件、20 次追加和 15 次每次 64 条的查询，逐个核对返回时间。索引复制 40 → 20 次，临时保留位置峰值 10,043 → 64。初版堆与分区筛选在倒序输入时代价较高，最终从较早的一侧开始，仍检查全部记录。调试版各测一轮，追加耗时 100.241 → 55.224 毫秒，查询耗时 71.876 → 76.770 毫秒。临时内存减少，这轮查询稍慢，不能推算发行版延迟。[写入探针](https://github.com/zemeng5208/winstrata/tree/bench/u03-writer-probe) 同样保留在独立分支。
+
+主线首轮 Linux 检查遇到[短批次断言失败](modules/core.md#err-110)和[受保护启动超时](modules/core.md#err-111)，[原提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/attempts/2)通过。075 依据已提交的指标数核对短批次恢复，并保留原有超时门槛。
+
+本地 Pulse 九项单元测试通过，三项集成测试连续四轮并发运行通过。额外在主线隔离副本中给每次采样增加 180 毫秒等待，复现原断言失败。仅替换测试后同条件三项通过。全库 `cargo fmt --all --check` 仍在 84 个文件报告差异，归一化路径和行号后与 074 主线完全相同。
 
 <a id="pr-074"></a>
 

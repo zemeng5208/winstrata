@@ -83,9 +83,12 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-103 | Corrected empty-source assertions and retested | [Services plugin](modules/strata-services.md#err-103)<a id="err-103"></a> |
 | ERR-104 | Handle lifetime corrected and retested on Windows | [Desktop](modules/desktop.md#err-104)<a id="err-104"></a> |
 | ERR-105 | Tested on Linux and Windows Server 2022 | [Core and Pulse](modules/core.md#err-105)<a id="err-105"></a> |
-| ERR-106 | Pause race corrected and retested locally | [Pulse](modules/core.md#err-106)<a id="err-106"></a> |
+| ERR-106 | Pause race corrected and retested on main | [Pulse](modules/core.md#err-106)<a id="err-106"></a> |
 | ERR-107 | Desktop shutdown corrected and retested | [Desktop](modules/desktop.md#err-107)<a id="err-107"></a> |
-| ERR-108 | Test directory allocation fixed and retested locally | [Pulse](modules/core.md#err-108)<a id="err-108"></a> |
+| ERR-108 | Test directory allocation fixed and retested on Linux and Windows | [Pulse](modules/core.md#err-108)<a id="err-108"></a> |
+| ERR-109 | Passed on the same commit, cause unknown | [StrataNet](modules/strata-net.md#err-109)<a id="err-109"></a> |
+| ERR-110 | Early batch assertion reproduced and corrected | [Pulse](modules/core.md#err-110)<a id="err-110"></a> |
+| ERR-111 | Protected sampling timeout under observation, original deadline passed on retest | [Pulse](modules/core.md#err-111)<a id="err-111"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

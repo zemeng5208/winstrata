@@ -62,6 +62,7 @@ fn samples(state: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+#[track_caller]
 fn wait_until(deadline: Duration, mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
@@ -365,9 +366,17 @@ fn protected_workspace_keeps_pulse_live_without_plaintext_history() {
         .join("plugins/state/strata.pulse");
     let mut host = core.open_plugins(collector()).unwrap();
     host.attach_bus(EventBus::new(Limits::standard()).unwrap());
-    for _ in 0..2 {
+    for start in 1..=2 {
         host.enable("strata.pulse").unwrap();
-        wait_until(Duration::from_secs(8), || live_samples(&mut host) >= 9);
+        let mut previous = None;
+        wait_until(Duration::from_secs(8), || {
+            let count = live_samples(&mut host);
+            if previous != Some(count) {
+                eprintln!("protected start {start}, live samples {count}");
+                previous = Some(count);
+            }
+            count >= 9
+        });
         let readings = host
             .call("strata.pulse", "pulse.observe", "summary")
             .unwrap();
@@ -413,20 +422,42 @@ fn a_failed_history_append_reports_a_gap_and_keeps_sampling() {
         host.call("strata.pulse", "pulse.observe", "storage")
             .unwrap()
     };
-    wait_until(Duration::from_secs(10), || mode(&mut host) == "failed");
-    let lost = live_samples(&mut host);
+    let series = Id::new("pulse.memory.total.bytes").unwrap();
+    // 两秒到期可能先提交不足八帧。以已提交的指标确定受阻的历史范围。
+    let mut lost = 0;
+    wait_until(Duration::from_secs(10), || {
+        if mode(&mut host) != "failed" || live_samples(&mut host) < 8 {
+            return false;
+        }
+        lost = core
+            .open_hybrid()
+            .unwrap()
+            .metrics(&series, 0, i64::MAX)
+            .unwrap()
+            .len() as u64;
+        lost >= 8
+    });
     assert!(lost >= 8);
+    let before_recovery = live_samples(&mut host);
+    assert!(before_recovery >= lost);
     fs::remove_dir(&blocked).unwrap();
-    wait_until(Duration::from_secs(10), || mode(&mut host) == "gap");
-    assert!(live_samples(&mut host) > lost);
+    wait_until(Duration::from_secs(10), || {
+        mode(&mut host) == "gap" && live_samples(&mut host) > before_recovery
+    });
+    assert!(live_samples(&mut host) > before_recovery);
     host.disable("strata.pulse").unwrap();
     let rows = history(&state);
     assert!(!rows.is_empty());
-    assert!(rows[0]["sample"].as_u64().unwrap() > 8);
+    let first = rows[0]["sample"].as_u64().unwrap();
+    assert!(first > lost);
+    for (offset, row) in rows.iter().enumerate() {
+        assert_eq!(row["sample"], first + offset as u64);
+    }
+    assert_eq!(rows.last().unwrap()["sample"], samples(&state));
     let points = core
         .open_hybrid()
         .unwrap()
-        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .metrics(&series, 0, i64::MAX)
         .unwrap();
     assert_eq!(points.len() as u64, samples(&state));
 }

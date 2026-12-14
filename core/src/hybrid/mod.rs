@@ -943,7 +943,9 @@ impl Hybrid {
                 }
             };
             // 从较早的一端开始以减少堆替换。时钟可能回拨，仍检查范围内外的每条记录。
-            if map.first_key_value().map(|(_, e)| e.time) > map.last_key_value().map(|(_, e)| e.time) {
+            if map.first_key_value().map(|(_, e)| e.time)
+                > map.last_key_value().map(|(_, e)| e.time)
+            {
                 map.iter().rev().for_each(&mut consider);
             } else {
                 map.iter().for_each(&mut consider);

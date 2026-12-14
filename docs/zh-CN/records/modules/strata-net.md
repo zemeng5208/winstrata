@@ -19,3 +19,12 @@
 - 修复计划: 在 `runtimes/tests/lifecycle.rs` 中增加 `net_seeded = collector_present("winstrata-strata-net")`，在 `builtins.iter().all(...)` 中加入 `!report.enabled && report.phase == "disabled" && report.availability == "ready"` 判断，并检查 seeded 时的 `builtin_retained` 与缺失时的 `implementation_absent`。
 - 重测结果: 在头 `fc75e7e80abd5602e222fc4a7738536ccd759b3b`（运行 `46265775559`）上，`Linux workspace checks` 于 `2026-11-29T13:08:28Z` 成功（[作业 141355286531](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355286531)），`windows-2022` 上的 `Windows workspace checks` 于 `2026-11-29T13:09:38Z` 成功（[作业 141355286845](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355286845)），`Workspace checks` 于 `2026-11-29T13:09:44Z` 成功（[作业 141355913792](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355913792)）；Windows 11（`10.0.26200`）本机 `winstrata-runtime --test lifecycle` 通过 `5/5` 且全部 11 个无特权下游 crate 通过。
 - 当前状态: 已在分支 `pr/031-strata-net` 解决（已在头 `fc75e7e80abd5602e222fc4a7738536ccd759b3b` 的双端 CI 验证通过）
+
+<a id="err-109"></a>
+
+## ERR-109
+
+- 2026-12-14 02:54 UTC，计划 074、[#80 首次检查](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151359174031)，Windows Server 2022，提交 `2a50999`。
+- 运行 `cargo test --locked --workspace`，网络插件集成测试在 `plugins/strata-net/tests/net.rs:535` 预期错误却收到成功响应。Windows 检查失败，暂时阻塞合并。
+- 原因未明。此次变更未修改该插件及其用例。保留原断言，在同一提交上[复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902)通过。若再现，保存当次环境和时序，单独复现并核查预期，再决定修复方式。
+- [当前状态](../ERRORS.md#err-109) · 同一提交复测未复现，继续跟踪。

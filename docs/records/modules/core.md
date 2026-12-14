@@ -433,7 +433,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Found 2026-12-14 02:38 UTC on plan 073, [#79 Linux CI](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935195), `65afeb9`.
 - In the real Pulse integration test, pause after the first batch. After the reply the persisted count went from 6 to 7. The control thread acknowledged an atomic flag while the collector could still be sampling or flushing. A paused UI could therefore precede its final checkpoint.
 - The collector now acknowledges only after handling the last batch and dropping the writer. A 2.6 s timeout returns failure before the host deadline. Resume and stop wake the worker directly. Four consecutive local runs passed with the original stability checks and new assertions for count at acknowledgement and after settling.
-- [Current state](../ERRORS.md#err-106) · Corrected and locally retested.
+- [Current state](../ERRORS.md#err-106) · Corrected. [Linux and Windows checks on main after #79](https://github.com/zemeng5208/winstrata/actions/runs/49200710343) passed.
 
 <a id="err-105"></a>
 
@@ -452,4 +452,21 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Found 2026-12-14 02:50 UTC in [#80 on Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292), `6aa2abb`. Run three Pulse integration cases concurrently. The protected-workspace case failed in Scratch::new before opening storage with error 183.
 - Cause and impact. The tests used PID plus wall clock. Parallel threads could receive the same timestamp. One fixture could not start. Production paths were unaffected.
 - Use an atomic serial and exclusive directory creation. Skip existing names without opening or deleting them. Three concurrent Linux cases passed with unchanged assertions. Reviewed [AG-65](../../standards/PLATFORM_ISOLATION.md) at `8c08301ca230e5a842c88aac44078f6b1c10e62e`.
-- [Current state](../ERRORS.md#err-108) · Fixture fixed and tested locally.
+- [Current state](../ERRORS.md#err-108) · Fixture corrected and retested on Linux and [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902).
+
+<a id="err-110"></a>
+
+## ERR-110
+
+- Found 2026-12-14 09:13 UTC after plan 074 at `0170380` in [Ubuntu 24.04 CI](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999). With history append blocked, the first failure did not satisfy `lost >= 8` in `observe.rs:418`. Subsequent merges were held.
+- The test assumed the eight-frame threshold always fired first. A two-second deadline also permits a short batch. A separate main checkout with 180 ms added after each sample reproduced the assertion. This delay was confined to the experiment.
+- Plan 075 keeps the ten-second bound. Wait for at least eight committed memory-total points while history remains blocked. Verify continued sampling, a persistent gap, no replay of the blocked prefix, contiguous recovered rows and matching final ordinal, file count and metric count.
+- [Current state](../ERRORS.md#err-110) · Test corrected. All three concurrent cases passed with the same delay and in four normal runs. Sampling and commit behavior are unchanged.
+
+<a id="err-111"></a>
+
+## ERR-111
+
+- Found 2026-12-14 09:13 UTC after plan 074 at `0170380` in [the same Linux job](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999). Start the protected workspace twice and wait for nine live samples each time. An eight-second timeout blocked CI. The log lacked the restart number and current count. Cause unknown. The timeout provides no evidence of plaintext writes.
+- Plan 075 adds the caller, restart number and observed sample counts to diagnostics. Keep the eight-second deadline, nine readings, two starts, live-only mode, absence of new plaintext files and zero commits. On recurrence, check the restart and progress to distinguish startup delay from stalled sampling.
+- [Current state](../ERRORS.md#err-111) · Passed four local Linux rounds and the added-delay experiment. Continue tracking.

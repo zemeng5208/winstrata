@@ -4,11 +4,11 @@
 
 ## Resume here
 
-At this checkpoint on 2026-12-14 UTC, verified main is [#79](https://github.com/zemeng5208/winstrata/pull/79) at `df8fbf55bbdff34037a9cbd8f7604922086c1e7c`. [Main checks](https://github.com/zemeng5208/winstrata/actions/runs/49200710343) passed. Check the current remote main, PR heads and checks for subsequent changes. Plan numbers differ from GitHub PR numbers.
+On 2026-12-14 UTC, [#80](https://github.com/zemeng5208/winstrata/pull/80) merged at `01703800f80fd4ded99fec20d083cc61434099a9` and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49251562506) passed on rerun. Check the remote main branch and later PR heads and checks when resuming. Plan numbers differ from GitHub PR numbers.
 
 1. Read the [project rules](../../AGENTS.md), [platform isolation standard](../standards/PLATFORM_ISOLATION.md), [upgrade](../roadmap/UPGRADE.md) and three registers above. Extend the existing implementation. Every official workflow needs an accessible navigation path, reuse of the official components, themes and layout, and tests of success, errors, recovery and reopening.
-2. Check [#80](https://github.com/zemeng5208/winstrata/pull/80), `pr/074-pulse-protection`. Head `2a50999` at handover fixes the Windows test directory collision. Check the [rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) and post-merge workflow. With a vault, Pulse offers live readings only. Leave existing private files intact. Keep the protection guard on rollback or disable Pulse in protected workspaces.
-3. Continue with `pr/075-bounded-history` on top of 074. This handover precedes the implementation commit. Writes use one candidate index copy. Cross-source queries keep the requested locations in a standard-library heap and return time, sequence and source order. A single query remains capped at 4,096 rows. Check reopening, ties, time ranges, empty results and late validation failure.
+2. Plan 074 at `2a50999` fixed the Windows test directory collision. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) passed. Monitor [ERR-109](modules/strata-net.md#err-109). With a vault, Pulse offers live readings only. Leave existing plaintext files intact. Keep the guard on rollback or disable Pulse in protected workspaces.
+3. Verify the final state of [plan 075](../roadmap/PLAN.md#pr-075). Handover `a27106c` preceded implementation `65929cc`. A write copies the candidate index once. Queries still return up to 4,096 rows ordered by time, sequence and source. In the [local trial](STATUS.md#pr-075), selecting 64 rows reduced retained positions from 10,043 to 64. Query time rose from 71.876 to 76.770 ms. Verify release latency.
 4. Verify the exact candidate tree, parents, blockers, Linux, Windows, aggregate and merge-policy checks. Leave owner decisions in draft PRs. Keep test branches separate from production and use protected PR merges.
 
 ## Existing work and measurement scope
@@ -20,9 +20,24 @@ At this checkpoint on 2026-12-14 UTC, verified main is [#79](https://github.com/
 | 072–073 | Sample at 200 ms, batch up to eight frames and check a two-second deadline in the loop. Reuse append state without retaining directory handles. The collector acknowledges pause. [Early comparison](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) predates the handle and pause corrections |
 | 074 | [Windows WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) covered both languages, three themes, five widths, release and no new plaintext history. [Revised comparison](https://github.com/zemeng5208/winstrata/actions/runs/49200224256) separately exercises background costs and tail delivery |
 
-The Windows Server 2022 Release background trials had no GUI. All 25 plugins reported running each second, 22 in separate plugin processes and three inside the host. Some on-demand tasks stayed idle. Windows lasted 60 seconds. Shared pages can count repeatedly in RSS. Process logical writes and VM writes cannot establish SSD wear.
+The Windows Server 2022 Release background trials had no GUI. All 25 plugins reported running each second, 22 in separate plugin processes and three inside the host. Some on-demand tasks stayed idle. Each sampling window lasted 60 seconds. Shared pages can count repeatedly in RSS. Process logical writes and VM writes cannot establish SSD wear.
+
+The [revised paired trial](https://github.com/zemeng5208/winstrata/actions/runs/49200224256) swapped only Pulse, using the batching version from 072 as the baseline. The table averages two idle windows per build in old, new, new, old order. Compare only within one runner.
+
+| Per 60-second window | 072 baseline | Revised |
+|---|---:|---:|
+| Mean CPU, host and process tree (logical cores) | 0.465 | 0.440 |
+| Mean summed RSS (MB) | 356.25 | 352.54 |
+| Process logical writes (MB) | 2.820 | 2.313 |
+| Whole VM writes including unrelated activity (MB) | 9.657 | 20.305 |
+| Pulse logical reads (MB) | 0.982 | 0 |
+| Pulse logical writes (MB) | 1.290 | 1.273 |
+
+All four rounds disabled Pulse with pending readings. Reopening matched timestamps and values for all 27,657 measured points, including 13,713 on the revised build. Disabling the revised Pulse took 39.354 and 38.550 ms.
 
 ## Remaining work and boundaries
+
+- The first main run hit a [short-batch assertion](modules/core.md#err-110) and a [protected start timeout](modules/core.md#err-111) on Linux. The [same commit passed on rerun](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/attempts/2). Plan 075 verifies recovery against committed metrics and preserves the timeout.
 
 - Check [ERR-104](modules/desktop.md#err-104) through [ERR-108](modules/core.md#err-108) for Windows control files, protection, pause confirmation and shutdown. Forced termination can still lose the pending tail.
 - U03 still needs search beyond the first 4,096 records, pagination, large histories, replay with other writers, encrypted archival and preservation of existing files. Bounded selection alone does not deliver pagination.
