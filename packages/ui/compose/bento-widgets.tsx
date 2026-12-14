@@ -189,7 +189,7 @@ export function ThermometerBarGroup({
   return (
     <div className='ws-thermo-grid'>
       {items.map((item) => {
-        const fillPct = item.pct === null ? 18 : Math.max(14, Math.min(100, Math.round(item.pct)))
+        const fillPct = item.pct === null ? 0 : Math.max(0, Math.min(100, item.pct))
         return (
           <div key={item.label} className='ws-thermo-col'>
             <div className='ws-thermo-tube'>
@@ -197,8 +197,7 @@ export function ThermometerBarGroup({
                 className='ws-thermo-fill'
                 style={{
                   height: `${fillPct}%`,
-                  background: item.pct === null ? item.color : item.color,
-                  opacity: item.pct === null ? 0.34 : 1,
+                  background: item.color,
                 }}
               />
             </div>
@@ -213,14 +212,16 @@ export function ThermometerBarGroup({
 
 export function PowerBlocksBar({
   ratio,
+  label,
   blocks = 12,
 }: {
   ratio: number | null
+  label: string
   blocks?: number
 }) {
   const active = ratio === null ? 0 : Math.max(0, Math.min(blocks, Math.round(ratio * blocks)))
   return (
-    <div className='ws-pwr-blocks' aria-label={ratio === null ? 'Power unobserved' : `Power ${Math.round(ratio * 100)}%`}>
+    <div className='ws-pwr-blocks' aria-label={label}>
       {Array.from({ length: blocks }, (_, i) => {
         const on = i < active
         const t = i / Math.max(1, blocks - 1)
@@ -532,15 +533,13 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             <div>
               <div className='ws-bento-title'>
                 <span className='ws-dot' style={{ background: '#a855f7' }} />
-                <span>{zh ? 'GPU · 温控与功耗' : 'GPU · Thermal & Power'}</span>
+                <span>{zh ? 'GPU 与温度' : 'GPU & Temperature'}</span>
                 <span className='ws-badge-green'>
-                  {gpuPct !== null ? (zh ? '活跃主显' : 'Active GPU') : copy.unobserved}
+                  {gpuPct !== null ? (zh ? '活跃主显' : 'Active GPU') : (zh ? '暂无 GPU 读数' : 'GPU unavailable')}
                 </span>
               </div>
               <div className='ws-bento-sub'>
-                {vramUsed !== null && vramTotal !== null
-                  ? `${zh ? '当前活跃主显 · 专用显存' : 'Active GPU · VRAM'} ${formatBytes(vramUsed)} / ${formatBytes(vramTotal)}`
-                  : zh ? 'T2 竖向温度计 · P2 无槽方格能量条' : 'T2 Vertical Thermometers · P2 Power Blocks'}
+                {cachedAt ?? (zh ? 'CPU 温度与传感器最高温度' : 'CPU and highest sensor temperatures')}
               </div>
             </div>
             <div className='ws-bento-big' style={{ color: '#a855f7' }}>
@@ -552,13 +551,13 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             items={[
               {
                 label: 'CPU',
-                display: cpuTempC !== null ? `${Math.round(cpuTempC)}°` : '—',
+                display: cpuTempC !== null ? `${cpuTempC.toFixed(1)} °C` : '—',
                 pct: cpuTempC,
                 color: 'linear-gradient(180deg,#f59e0b,#ef4444)',
               },
               {
                 label: zh ? '热区' : 'Max',
-                display: maxTempC !== null ? `${Math.round(maxTempC)}°` : '—',
+                display: maxTempC !== null ? `${maxTempC.toFixed(1)} °C` : '—',
                 pct: maxTempC,
                 color: 'linear-gradient(180deg,#ef4444,#ec4899)',
               },
@@ -579,14 +578,15 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
 
           <div className='flex items-center justify-between text-[11px]'>
             <span className='text-muted-foreground'>
-              {zh ? 'P2 阶梯能量方块 · 无外槽' : 'P2 Floating Energy Blocks'}
+              {zh ? 'GPU 使用率' : 'GPU usage'}
             </span>
             <span className='ws-badge-blue'>
-              {cachedAt ?? (pulse.running ? (zh ? '实时均衡' : 'Live') : (zh ? '待机' : 'Standby'))}
+              {gpuPct !== null ? `${gpuPct.toFixed(1)}%` : copy.unobserved}
             </span>
           </div>
 
-          <PowerBlocksBar ratio={gpuPct !== null ? gpuPct / 100 : null} blocks={12} />
+          <PowerBlocksBar ratio={gpuPct !== null ? gpuPct / 100 : null}
+            label={`${zh ? 'GPU 使用率' : 'GPU usage'} ${gpuPct !== null ? gpuPct.toFixed(1) + '%' : copy.unobserved}`} />
 
           <div className='ws-sub-pill'>
             <div className='ws-sub-pill-top'>

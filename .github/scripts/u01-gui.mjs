@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 const linux=process.platform==='linux'
-if (linux) (await import('node:fs')).mkdirSync(process.env.RUNNER_TEMP+'/scratch',{mode:0o700})
+if (linux) assert(!(await import('node:fs')).existsSync(process.env.RUNNER_TEMP+'/scratch'))
 const app = spawn(linux?'target/debug/winstrata-desktop':'target/debug/winstrata-desktop.exe', [], {env: {
   XDG_STATE_HOME:process.env.RUNNER_TEMP+'/scratch',
   ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=19761 --remote-debugging-address=127.0.0.1'
@@ -73,6 +73,7 @@ try {
     return r[1]
   }
   await command('choose-location',{root:data,language:'en'})
+  if(linux) assert.equal(fs.statSync(process.env.RUNNER_TEMP+'/scratch').mode & 0o777,0o700)
   await command('opt-in',{ids:['strata.pulse','strata.health','strata.budget']})
   await command('set-scope',{roots:[scope]})
   for (const step of ['retention','boot','encryption','mcp','baseline']) {
@@ -99,11 +100,19 @@ try {
       await call('Page.reload',{})
       await wait(760)
       const timeLabel=language==='en'?'Last read ':'上次测量 '
+      await click('a[href="/"]')
+      await until('document.querySelectorAll(".ws-bento-top .ws-bento-card").length===3','overview')
+      for(const width of [1340,1024,920,780,640,480]){
+        await call('Emulation.setDeviceMetricsOverride',{width,height:815,deviceScaleFactor:1,mobile:false})
+        await wait(110)
+        const sizes=await evaluate('(()=>{const r=document.querySelector(".ws-thermo-grid").closest(".ws-bento-card"),b=r.getBoundingClientRect();return [r.clientHeight,r.scrollHeight,r.clientWidth,r.scrollWidth,r.querySelector(".ws-bento-foot").getBoundingClientRect().bottom<=b.bottom+1,document.documentElement.scrollWidth<=innerWidth]})()')
+        assert(sizes[1]<=sizes[0]+1 && sizes[3]<=sizes[2]+1 && sizes[4]&&sizes[5],'overview clipped at '+width+' '+JSON.stringify(sizes))
+      }
+      await call('Emulation.setDeviceMetricsOverride',{width:780,height:815,deviceScaleFactor:1,mobile:false})
       if (linux && initialSensor?.status==='cached'){
-        await click('a[href="/"]')
         await until('document.body.innerText.includes('+JSON.stringify(timeLabel)+')','temperature time on Overview')
         if(theme==='white-acrylic' && language==='zh-CN'){
-          const card='[...document.querySelectorAll(".ws-bento-card")].find(e=>e.innerText.includes("上次测量 "))'
+          const card='document.querySelector(".ws-thermo-grid").closest(".ws-bento-card")'
           await evaluate('('+card+').scrollIntoView({block:"center"})')
           await wait(400)
           const clip=await evaluate('(()=>{const r=('+card+').getBoundingClientRect();return {x:Math.max(0,r.x),y:Math.max(0,r.y),width:Math.min(innerWidth-Math.max(0,r.x),r.width),height:Math.min(innerHeight-Math.max(0,r.y),r.height),scale:1}})()')

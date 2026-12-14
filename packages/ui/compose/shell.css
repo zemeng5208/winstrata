@@ -697,43 +697,33 @@ html[data-theme='liquid-glass'][data-glass='5B'] .ws-plugin-tile {
   padding: 0;
 }
 .ws-main-glass.ws-main-bento {
-  overflow: hidden;
   scrollbar-gutter: auto;
 }
 .ws-main-glass > * {
   min-width: 0;
 }
-.ws-main-glass.ws-main-bento > * {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 .ws-main-glass :where(pre, td, p) {
   overflow-wrap: anywhere;
 }
 
-/* ============================================================
-   V1 Zero-Scroll 5-Card Bento Glass Cockpit (1:1 Exact Proportions)
-   ============================================================ */
+/* 总览优先平分两行。内容放不下时只滚动主区，不裁掉读数、测量时间和操作。 */
 .ws-bento-host {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(min-content, 1fr));
   gap: 10px;
 }
 .ws-bento-top {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  min-height: 0;
+  min-height: min-content;
 }
 .ws-bento-mid {
   display: grid;
   grid-template-columns: minmax(0, 1.04fr) minmax(0, 1.16fr);
   gap: 10px;
-  min-height: 0;
+  min-height: min-content;
 }
 
 .ws-bento-card {
@@ -745,7 +735,7 @@ html[data-theme='liquid-glass'][data-glass='5B'] .ws-plugin-tile {
   gap: 6px;
   position: relative;
   overflow: hidden;
-  min-height: 0;
+  min-height: min-content;
   transition: transform 0.18s cubic-bezier(.2,.8,.2,1), border-color 0.18s, box-shadow 0.2s;
 }
 .ws-bento-card:hover {
@@ -1452,7 +1442,6 @@ html[data-theme='black-acrylic'] .ws-badge-purple {
 
 /* Responsive & Narrow Window (480x700 official_gui.rs check) */
 @media (max-width: 1023px) {
-  .ws-main-glass.ws-main-bento { overflow-y: auto; }
   .ws-bento-host { grid-template-rows: auto auto; }
   .ws-bento-top, .ws-bento-mid { grid-template-columns: 1fr; }
 }

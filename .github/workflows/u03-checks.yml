@@ -4,6 +4,35 @@ on:
     branches: [codex/u03-hosted-checks]
 permissions: {}
 jobs:
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Build the pinned official shell
+        run: |
+          set -euo pipefail
+          node packages/ui/build.mjs
+          git diff --stat -- packages/ui/dist
+          git diff --check -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
+          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
+      - name: Check formatting of the collector
+        run: |
+          set -euo pipefail
+          rustup component add rustfmt
+          rustfmt --edition 2024 plugins/strata-pulse/src/linux.rs plugins/strata-pulse/src/session.rs
+          git diff -- plugins/strata-pulse/src
+          git diff -- plugins/strata-pulse/src | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
   linux-ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
@@ -29,5 +58,27 @@ jobs:
           fi
           fc-match -f '%{family}\n' 'sans:lang=zh-cn'
           test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
           cargo build --locked --workspace
+          node .github/scripts/u01-gui.mjs
+  webview:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node .github/scripts/u01-gui.mjs

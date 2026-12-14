@@ -37,7 +37,16 @@ pub enum FollowUp {
 
 pub fn ensure<'a>(slot: &'a mut Option<Core>, locator: &Path) -> io::Result<&'a mut Core> {
     if slot.is_none() {
-        *slot = Some(Core::open_at(locator, None)?);
+        // Linux 首次启动的默认状态父目录可能尚未创建。仅默认位置使用 Core 的安全逐级创建。
+        #[cfg(target_os = "linux")]
+        let core = if crate::preference_directory().is_ok_and(|dir| dir.parent() == Some(locator)) {
+            Core::open()?
+        } else {
+            Core::open_at(locator, None)?
+        };
+        #[cfg(windows)]
+        let core = Core::open_at(locator, None)?;
+        *slot = Some(core);
     }
     Ok(slot.as_mut().expect("core session"))
 }
