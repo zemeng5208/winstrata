@@ -9,12 +9,12 @@ use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Batch, Core, Point};
+use winstrata_core::{Batch, PluginMetricWriter, Point};
 use winstrata_protocols::Id;
 
 use crate::platform::Sampler;
@@ -27,15 +27,20 @@ const MAX_WAIT: Duration = Duration::from_secs(2);
 const MAX_HISTORY_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
-    stop: AtomicBool,
-    paused: AtomicBool,
     samples: AtomicU64,
     measured: AtomicU64,
     unsupported: AtomicU64,
     readings: std::sync::Mutex<Vec<crate::sample::Reading>>,
 }
 
+enum Command {
+    Pause(mpsc::SyncSender<()>),
+    Resume,
+    Stop,
+}
+
 pub struct Session {
+    commands: mpsc::Sender<Command>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     state: PathBuf,
@@ -44,36 +49,39 @@ pub struct Session {
 impl Session {
     pub fn start(state: &Path) -> io::Result<Self> {
         let shared = Arc::new(Shared {
-            stop: AtomicBool::new(false),
-            paused: AtomicBool::new(false),
             samples: AtomicU64::new(0),
             measured: AtomicU64::new(0),
             unsupported: AtomicU64::new(0),
             readings: std::sync::Mutex::default(),
         });
+        let (commands, receiver) = mpsc::channel();
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
             .name("ws-pulse".to_owned())
-            .spawn(move || sample_loop(worker, directory))
+            .spawn(move || sample_loop(worker, directory, receiver))
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
+            commands,
             shared,
             thread: Some(thread),
             state: state.to_path_buf(),
         })
     }
 
-    pub fn pause(&self) {
-        self.shared.paused.store(true, Ordering::Release);
+    pub fn pause(&self) -> bool {
+        // 在宿主的 3 秒请求期限之前返回。仅在采集线程处理完尾批后确认暂停。
+        let (ack, received) = mpsc::sync_channel(0);
+        self.commands.send(Command::Pause(ack)).is_ok()
+            && received.recv_timeout(Duration::from_millis(2600)).is_ok()
     }
 
     pub fn resume(&self) {
-        self.shared.paused.store(false, Ordering::Release);
+        let _ = self.commands.send(Command::Resume);
     }
 
     pub fn request_stop(&self) {
-        self.shared.stop.store(true, Ordering::Release);
+        let _ = self.commands.send(Command::Stop);
     }
 
     /// 只读最近一次采样的八项标量，不传进程明细、路径或历史。使用紧凑行以适配帧上限。
@@ -119,7 +127,7 @@ impl Session {
 
     /// 停止采样并等待线程结束后才写释放标记。进程此时仍未退出。
     pub fn release(mut self) -> io::Result<()> {
-        self.shared.stop.store(true, Ordering::Release);
+        self.request_stop();
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
@@ -132,39 +140,44 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::Release);
+        self.request_stop();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
+fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Command>) {
     let mut sampler = Sampler::new();
     let mut peaks = load_peaks(&state);
     let mut pending = Pending::default();
     let mut had_error = state.join("sample-error.txt").exists();
+    let mut command = None;
     loop {
-        let stop = shared.stop.load(Ordering::Acquire);
-        let paused = shared.paused.load(Ordering::Acquire);
-        if (stop || paused || pending.due(Instant::now()))
+        let draining = matches!(command, Some(Command::Stop | Command::Pause(_)));
+        if (draining || pending.due(Instant::now()))
             && let Err(error) = pending.flush(&state, &mut peaks)
         {
             let _ = write_error(&state, &error);
             return;
         }
-        if stop {
-            return;
-        }
-        if paused {
-            interruptible_wait(&shared, SAMPLE_INTERVAL);
-            continue;
+        match command.take() {
+            Some(Command::Stop) => return,
+            Some(Command::Pause(ack)) => {
+                pending.writer = None;
+                // 超时请求不能让仍显示运行中的采集器永久挂起。
+                if ack.send(()).is_ok() {
+                    command = Some(receiver.recv().unwrap_or(Command::Stop));
+                    continue;
+                }
+            }
+            Some(Command::Resume) | None => {}
         }
         let sample = sampler.sample();
         if sample.unix_ns < 0 {
             let _ = write_error(&state, &io::Error::other("clock is not available"));
             had_error = true;
-            interruptible_wait(&shared, SAMPLE_INTERVAL);
+            command = wait_command(&receiver);
             continue;
         }
         let measured = sample
@@ -199,22 +212,21 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
             u64::try_from(unsupported).unwrap_or(u64::MAX),
             Ordering::Release,
         );
-        interruptible_wait(&shared, SAMPLE_INTERVAL);
+        command = wait_command(&receiver);
     }
 }
 
-fn interruptible_wait(shared: &Shared, duration: Duration) {
-    let start = std::time::Instant::now();
-    while start.elapsed() < duration {
-        if shared.stop.load(Ordering::Acquire) {
-            return;
-        }
-        thread::sleep(Duration::from_millis(20));
+fn wait_command(receiver: &mpsc::Receiver<Command>) -> Option<Command> {
+    match receiver.recv_timeout(SAMPLE_INTERVAL) {
+        Ok(command) => Some(command),
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+        Err(mpsc::RecvTimeoutError::Disconnected) => Some(Command::Stop),
     }
 }
 
 #[derive(Default)]
 struct Pending {
+    writer: Option<PluginMetricWriter>,
     first: Option<Instant>,
     samples: Vec<(u64, Sample)>,
 }
@@ -236,7 +248,10 @@ impl Pending {
         let Some((ordinal, _)) = self.samples.last() else {
             return Ok(());
         };
-        let store = store_metrics(state, &self.samples);
+        let writer = self
+            .writer
+            .get_or_insert_with(|| PluginMetricWriter::new(state));
+        let store = store_metrics(writer, &self.samples);
         let mut history = String::new();
         let mut latest = 0;
         for (index, sample) in &self.samples {
@@ -271,7 +286,7 @@ impl Pending {
     }
 }
 
-fn store_metrics(state: &Path, samples: &[(u64, Sample)]) -> &'static str {
+fn store_metrics(writer: &mut PluginMetricWriter, samples: &[(u64, Sample)]) -> &'static str {
     let mut series = BTreeMap::<&str, Vec<Point>>::new();
     for (_, sample) in samples {
         for reading in &sample.readings {
@@ -298,7 +313,7 @@ fn store_metrics(state: &Path, samples: &[(u64, Sample)]) -> &'static str {
             return "failed";
         }
     }
-    match Core::commit_plugin_metrics(state, batch) {
+    match writer.commit(batch) {
         Ok(_) => "committed",
         Err(error)
             if error.kind() == ErrorKind::PermissionDenied
@@ -385,6 +400,7 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winstrata_core::Core;
 
     #[test]
     fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
@@ -457,6 +473,7 @@ mod tests {
             })
             .collect();
         assert_eq!(values, [2, 3, 3]);
+        drop(pending);
         drop(store);
         drop(core);
         fs::remove_dir_all(root).unwrap();

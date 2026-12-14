@@ -980,3 +980,109 @@ fn external_pcapng_tools_read_risk_tagged_capture_segment() {
         }
     }
 }
+
+fn metric_batch(value: i64) -> Batch {
+    let mut batch = Batch::new();
+    batch
+        .append_metrics(
+            id("pulse.session"),
+            vec![Point {
+                unix_ns: value * 10,
+                value,
+            }],
+        )
+        .unwrap();
+    batch
+}
+
+#[test]
+fn metric_session_tracks_foreign_commits_and_segment_rollover() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut other = Hybrid::create(&user, 256).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    for value in 1..=32 {
+        if value == 9 {
+            let mut foreign = metric_batch(value);
+            foreign.put_object(object("shared", "kept")).unwrap();
+            assert_eq!(other.commit(foreign).unwrap(), 9);
+        } else if value == 17 {
+            assert_eq!(
+                Core::commit_plugin_metrics(&state, metric_batch(value)).unwrap(),
+                17
+            );
+        } else {
+            assert_eq!(writer.commit(metric_batch(value)).unwrap(), value as u64);
+        }
+    }
+    drop(writer);
+    drop(other);
+    let store = Hybrid::open(&user).unwrap();
+    assert_eq!(store.commits(), 32);
+    assert!(store.index.tail[METRICS as usize].segment > 0);
+    assert_eq!(
+        store.get_object(&id("shared")).unwrap().unwrap().body["token"],
+        "kept"
+    );
+    let points = store.metrics(&id("pulse.session"), 0, 320).unwrap();
+    assert_eq!(points.len(), 32);
+    for (n, point) in points.iter().enumerate() {
+        let value = n as i64 + 1;
+        assert_eq!((point.unix_ns, point.value), (value * 10, value));
+    }
+}
+
+#[test]
+fn metric_session_rechecks_vault_and_rejects_unrelated_operations() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    writer.commit(metric_batch(1)).unwrap();
+    let vault = temp.0.join("user").join(crate::vault::VAULT_NAME);
+    fs::write(&vault, b"unreadable vault must also block writes").unwrap();
+    let error = writer.commit(metric_batch(2)).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    fs::remove_file(vault).unwrap();
+    let mut wrong = metric_batch(3);
+    wrong.put_object(object("no", "rejected")).unwrap();
+    assert_eq!(
+        writer.commit(wrong).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+    assert_eq!(writer.commit(metric_batch(4)).unwrap(), 2);
+    fs::remove_dir(&state).unwrap();
+    assert!(writer.commit(metric_batch(5)).is_err());
+    drop(writer);
+    let store = Hybrid::open(&user).unwrap();
+    assert!(store.get_object(&id("no")).unwrap().is_none());
+    let points = store.metrics(&id("pulse.session"), 0, 50).unwrap();
+    assert_eq!(points.iter().map(|p| p.value).collect::<Vec<_>>(), [1, 4]);
+}
+
+#[test]
+fn metric_session_rejects_a_replaced_metric_directory() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    writer.commit(metric_batch(1)).unwrap();
+    let metrics = temp.0.join("user/data/metrics");
+    let original = temp.0.join("user/data/old-metrics");
+    fs::rename(&metrics, &original).unwrap();
+    user.child(std::ffi::OsStr::new("data"), false, true)
+        .unwrap()
+        .child(std::ffi::OsStr::new("metrics"), true, true)
+        .unwrap();
+    let error = writer.commit(metric_batch(2)).unwrap_err();
+    assert_eq!(error.to_string(), "metric workspace directory changed");
+    assert_eq!(fs::read_dir(&metrics).unwrap().count(), 0);
+    fs::remove_dir(&metrics).unwrap();
+    fs::rename(&original, &metrics).unwrap();
+    assert_eq!(writer.commit(metric_batch(3)).unwrap(), 2);
+    assert_eq!(Hybrid::open(&user).unwrap().commits(), 2);
+}

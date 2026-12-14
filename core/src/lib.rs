@@ -45,7 +45,7 @@ pub use file_registry::{
 };
 pub use hybrid::{
     Batch, CapacityReport, CaptureWrite, CompressionStats, Confidence, DataClass, Hybrid,
-    ObjectRecord, Point, RecordRef, Recovery, Relation, RiskTag as HybridRiskTag, Snapshot,
+    ObjectRecord, PluginMetricWriter, Point, RecordRef, Recovery, Relation, RiskTag as HybridRiskTag, Snapshot,
     SnapshotEntry, StoredCapture, compress_batch_block, compression_stats, decompress_batch_block,
 };
 pub use index::{

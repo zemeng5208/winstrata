@@ -6,6 +6,7 @@
 
 mod compress;
 mod format;
+mod metric_writer;
 mod pcap;
 mod rekey;
 #[cfg(test)]
@@ -14,6 +15,7 @@ pub(crate) use rekey::STAGE as REKEY_STAGE;
 mod series;
 mod writer;
 
+pub use metric_writer::PluginMetricWriter;
 pub(crate) use writer::writer_lock;
 
 use std::collections::{BTreeMap, BTreeSet};

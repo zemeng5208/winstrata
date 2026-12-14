@@ -4,6 +4,20 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-073"></a>
+
+## 2026-12-14 · Plan 073 · Reuse the Pulse metric writer
+
+[#78](https://github.com/zemeng5208/winstrata/pull/78) merged at `ba596b0f8b5ac6cfe8f32bfd1ca9511cb3a75f78`. Rechecked parents, tree, links, open work and [main CI](https://github.com/zemeng5208/winstrata/actions/runs/49198213891). Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `40e042ea2e743472a56bcfd9c4b2ce6a5fc8ceda`. [U03](OPEN_ITEMS.md#pr-067), REQ-08/11/14, E2E-08/10/15. [Pulse](../architecture/PULSE.md) uses the [metric-only writer](../architecture/CORE-STORAGE.md#plugin-metric-writer) until pause or shutdown. Existing desktop telemetry, counter timing, vault restrictions and Disk's one-shot API remain unchanged. Reverting the writer and Pulse call together restores per-batch opens with no migration.
+
+Local Linux debug experiment in two temporary instrumented trees, 120 batches of 12 series × 8 points, one writer, initially empty journal. Both reopened and verified all 11,520 points. Hybrid opens 120 → 1, journal frames decoded during writes 7,140 → 0, lock acquisitions 240 → 120, measured acquisition time including initialization 10,719 → 2,123 µs. The two index copies per append remain, but carry no historical query maps in the new path. Elapsed 956 → 116 ms and process read characters 5,976,177 → 112 in these single runs. Timing includes instrumentation. No product benchmark or device claim. A different writer changing the revision still triggers recovery.
+
+Linux passed 102 Core library tests, nine Pulse unit tests, the live pause/disable and reopen test and nine policy checks. Tested rollover, an independent mixed writer, the legacy API, a vault appearing, invalid state, unexpected operations and a replaced metric directory on Linux. [Windows comparison](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) uses an isolated branch and checks shutdown and reopened values. U03 client, privacy, paging and long-window work remains open.
+
+[ERR-104](modules/desktop.md#err-104) · The first Windows candidate encountered two sharing violations. Read AG-65 again at `097d2f64a30d8b428af3f3c67b62904170246af3`. The revised writer retains directory IDs without any open handles. Repeating the debug probe returned one open, no historical frames, 240 index copies, 120 locks, 2,273 µs in lock acquisition, 139 ms elapsed and 111 process read characters. All points verified. The earlier Windows probe measures the initial candidate only.
+
+[Windows paired trial](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) compared 072 and the initial `e5c9069` implementation with all 25 running. Idle Pulse logical reads averaged 988,597 → 0 bytes per minute, writes 1,290,210 → 1,289,395 bytes, CPU 0.01654 → 0.01419 cores and RSS 12.039 → 11.691 MB. Each of four explicit disables saved a partial batch and verified all committed points. No GUI. These figures predate the handle and [pause](modules/core.md#err-106) corrections. Read AG-65 at `65afeb9a82dd9a586860d44f4e8f380a7a5b811e`.
+
 <a id="pr-072"></a>
 
 ## 2026-12-14 · Plan 072 · Bounded Pulse batches
