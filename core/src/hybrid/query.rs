@@ -243,11 +243,8 @@ impl Hybrid {
         first: &'a str,
         last: &'a str,
     ) -> impl Iterator<Item = IndexedEvent<'a>> {
-        self.index
-            .events
-            .iter()
-            .enumerate()
-            .flat_map(move |(rank, ((device, provider, _), events))| {
+        self.index.events.iter().enumerate().flat_map(
+            move |(rank, ((device, provider, _), events))| {
                 events.iter().filter_map(move |(&sequence, event)| {
                     let reference = event.subject.reference()?;
                     let subject = reference.id.as_str();
@@ -264,13 +261,15 @@ impl Hybrid {
                         loc: event.loc,
                     })
                 })
-            })
+            },
+        )
     }
 
     // 原有对象键没有设备字段。若不同设备同时引用同类型同标识对象，不能猜测归属。
     pub(crate) fn ambiguous_subject(&self, id: &str) -> bool {
         let events = &self.index.events;
-        if events.first_key_value().map(|(k, _)| &k.0) == events.last_key_value().map(|(k, _)| &k.0) {
+        if events.first_key_value().map(|(k, _)| &k.0) == events.last_key_value().map(|(k, _)| &k.0)
+        {
             return false;
         }
         let mut rows = self.observations(id, id);

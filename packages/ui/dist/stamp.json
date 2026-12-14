@@ -34,11 +34,11 @@
     },
     {
       "path": "compose/history-page.tsx",
-      "sha256": "00ea72b6a293aee0b6c78f65100c365136b203632b280555c30fe5a121608832"
+      "sha256": "98dcb1e6170e1d36e898e397cff27d8c5c07f9bd5f8fb8f895a0e93a49c653f8"
     },
     {
       "path": "compose/history-query.ts",
-      "sha256": "a84246fcf06abd2bed6fd6d156526ca7c76714b6aee51a8b215dc6251048e9e8"
+      "sha256": "b62ad27f42072ca449c08c5d6dc346500280e06b7c482f2fdd0b18312e244e9c"
     },
     {
       "path": "compose/ink-switch.js",

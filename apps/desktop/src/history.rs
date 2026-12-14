@@ -4,7 +4,7 @@ use std::io::{self, ErrorKind};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use winstrata_core::{Core, HistoryStep, SearchQuery, StorageState};
+use winstrata_core::{Core, HistoryEvents, HistoryStep, SearchQuery, StorageState};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,6 +76,20 @@ fn nanos<'de, D: serde::Deserializer<'de>>(raw: D) -> Result<Option<i64>, D::Err
     Ok(Some(ns))
 }
 
+// 关联已由 Core 验证。这个页面不需要事件里的用户和进程标识。
+fn event_page(events: HistoryEvents) -> io::Result<Value> {
+    let mut value = serde_json::to_value(events)?;
+    if let Some(rows) = value.get_mut("events").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(record) = row.get_mut("record").and_then(Value::as_object_mut) {
+                record.remove("user");
+                record.remove("process");
+            }
+        }
+    }
+    Ok(value)
+}
+
 impl Request {
     fn valid(&self) -> bool {
         let snapshot = match self {
@@ -139,14 +153,14 @@ impl Request {
                         "provenance": profile.provenance, "missing_sources": profile.missing_sources,
                     },
                     "graph": detail.graph,
-                    "history": detail.history,
+                    "history": event_page(detail.history)?,
                 })
             }
             Self::Events { snapshot, id, step } => {
-                serde_json::to_value(core.history_events(&snapshot, &id, step)?)?
+                event_page(core.history_events(&snapshot, &id, step)?)?
             }
             Self::Gaps { snapshot, step } => {
-                serde_json::to_value(core.history_gaps(&snapshot, step)?)?
+                event_page(core.history_gaps(&snapshot, step)?)?
             }
             Self::Close { snapshot } => json!({"closed": core.close_history(&snapshot)}),
         };

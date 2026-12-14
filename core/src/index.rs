@@ -133,6 +133,7 @@ pub struct RelationGraph {
 
 #[derive(PartialEq, Eq)]
 struct SearchScope {
+    user: String,
     selected: CollectionScope,
     resolved: CollectionScope,
 }
@@ -147,22 +148,60 @@ impl SearchScope {
             .iter()
             .filter_map(|root| fs::canonicalize(root).ok().map(|p| drive_path(&p)))
             .collect();
-        Ok(Self { selected, resolved })
+        Ok(Self { user: core.current_user().to_owned(), selected, resolved })
     }
 
     fn allows(&self, obj: &ObjectRecord) -> bool {
+        let kind = obj.kind.as_str();
+        let text = |key| obj.body.get(key).and_then(Value::as_str);
+        if kind == "process" {
+            let name = text("name").unwrap_or("");
+            let image = text("image").or_else(|| text("path"));
+            if !self.selected.admits_process(name, image)
+                || !image.is_some_and(|s| self.allows_path(Path::new(s), false))
+            {
+                return false;
+            }
+        }
+        if matches!(kind, "application" | "software")
+            && !self.selected.software.is_empty()
+            && !self.selected.admits_software(&object_label(obj))
+        {
+            return false;
+        }
+        if matches!(kind, "registry" | "registry-key")
+            && !text("subkey").or_else(|| text("key")).is_some_and(|key|
+                self.selected.admits_registry(key, Some(&self.user)))
+        {
+            return false;
+        }
+        if matches!(kind, "network" | "network-flow")
+            && obj.body.contains_key("interface")
+            && !text("interface").is_some_and(|name| self.selected.admits_interface(name))
+        {
+            return false;
+        }
         let Some(value) = obj.body.get("path") else {
             return true;
         };
         let Some(path) = value.as_str().map(Path::new) else {
             return false;
         };
-        // 空范围不会授予全部文件权限。路径别名也必须满足私有目录和扩展名限制。
-        if !self.selected.admits_file(path) {
+        self.allows_path(path, true)
+    }
+
+    fn allows_path(&self, path: &Path, check_extension: bool) -> bool {
+        // 空范围不会授予全部文件权限。进程映像使用原有进程范围规则，文件仍须检查扩展名。
+        let admits = |scope: &CollectionScope, path: &Path| if check_extension {
+            scope.admits_file(path)
+        } else {
+            scope.admits_directory(path)
+        };
+        if !admits(&self.selected, path) {
             return false;
         }
         match fs::canonicalize(path) {
-            Ok(canonical) => self.resolved.admits_file(&drive_path(&canonical)),
+            Ok(canonical) => admits(&self.resolved, &drive_path(&canonical)),
             // 已删除对象仍可查看历史。已存在的父目录不能经链接离开选择范围。
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 for parent in path.ancestors().skip(1) {
@@ -201,13 +240,15 @@ fn object_provenance(obj: &ObjectRecord) -> Provenance {
         .body
         .get("confidence")
         .and_then(Value::as_str)
-        .unwrap_or(if obj.kind.as_str() == "baseline"
-            && obj.body.get("label").and_then(Value::as_str) == Some("reconstructed")
-        {
-            "reconstructed"
-        } else {
-            "unknown"
-        })
+        .unwrap_or(
+            if obj.kind.as_str() == "baseline"
+                && obj.body.get("label").and_then(Value::as_str) == Some("reconstructed")
+            {
+                "reconstructed"
+            } else {
+                "unknown"
+            },
+        )
         .to_owned();
     let evidence = obj
         .body
@@ -396,7 +437,10 @@ impl SearchView<'_> {
                     continue;
                 }
                 if summary.device.is_some_and(|first| first != event.device) {
-                    *summary = Matches { ambiguous_device: true, ..Matches::default() };
+                    *summary = Matches {
+                        ambiguous_device: true,
+                        ..Matches::default()
+                    };
                     continue;
                 }
                 summary.device = Some(event.device);

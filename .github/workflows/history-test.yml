@@ -68,9 +68,9 @@ jobs:
           git diff --check
           sha256sum core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs
           git diff -- core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
-  ui:
+  roadmap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -81,13 +81,12 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Build the pinned official shell
+      - name: Check the changed implementation
+        shell: bash
         run: |
           set -euo pipefail
+          node --test --test-isolation=none .github/scripts/merge-policy.test.mjs
           node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
           node packages/ui/build.mjs
-          git diff --stat -- packages/ui/dist
-          git diff --check -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
-          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
+          git diff --exit-code --stat -- packages/ui/dist
+          git diff --exit-code -- Cargo.lock pnpm-lock.yaml

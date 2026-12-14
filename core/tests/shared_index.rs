@@ -465,6 +465,46 @@ fn pages_cross_the_legacy_limit_without_losing_ties_or_following_new_appends() {
 }
 
 #[test]
+fn paging_respects_explicit_process_software_registry_and_interface_selections() {
+    let dir = TestDir::new();
+    let mut core = history_workspace(&dir);
+    let image = dir.chosen().join("tool.exe");
+    fs::write(&image, b"test").unwrap();
+    let mut writer = core.open_hybrid().unwrap();
+    let mut batch = Batch::new();
+    for i in ["chosen", "other"] {
+        for (kind, body) in [
+            ("process", json!({"name":i,"image":image})),
+            ("software", json!({"name":i})),
+            ("network-flow", json!({"interface":i})),
+            ("registry-key", json!({"subkey":format!(r"Software\{i}\test")})),
+        ] {
+            batch.put_object(obj(&format!("{i}-{kind}"), kind, body)).unwrap();
+        }
+    }
+    writer.commit(batch).unwrap();
+    drop(writer);
+    let choose = |name: &str| CollectionScope {
+        roots: vec![dir.chosen()],
+        processes: vec![name.into()],
+        software: vec![name.into()],
+        interfaces: vec![name.into()],
+        registry: vec![format!(r"Software\{name}")],
+        ..Default::default()
+    };
+    core.set_collection_scope(choose("chosen")).unwrap();
+    let page = core.open_history(SearchQuery::default()).unwrap();
+    assert_eq!(page.result.hits.len(), 4);
+    assert!(page.result.hits.iter().all(|hit| hit.id.starts_with("chosen-")));
+    assert!(core.object_profile("other-process").is_err());
+    core.set_collection_scope(choose("other")).unwrap();
+    assert!(core.history_detail(&page.snapshot,"chosen-software").is_err());
+    let fresh = core.open_history(SearchQuery::default()).unwrap();
+    assert_eq!(fresh.result.hits.len(), 4);
+    assert!(fresh.result.hits.iter().all(|hit| hit.id.starts_with("other-")));
+}
+
+#[test]
 fn history_keeps_object_kinds_and_source_devices_distinct_across_time_filters() {
     use winstrata_core::HistoryStep::First;
 
@@ -472,10 +512,18 @@ fn history_keeps_object_kinds_and_source_devices_distinct_across_time_filters() 
     let mut core = history_workspace(&dir);
     let mut writer = core.open_hybrid().unwrap();
     let mut batch = Batch::new();
-    batch.put_object(obj("shared", "file", json!({"name":"local"}))).unwrap();
-    batch.put_object(obj("base", "baseline", json!({"label":"reconstructed"}))).unwrap();
-    batch.append_event(obs_event("files", 1, "visible", "file", "shared", 1)).unwrap();
-    batch.append_event(obs_event("other", 1, "other-kind", "process", "shared", 2)).unwrap();
+    batch
+        .put_object(obj("shared", "file", json!({"name":"local"})))
+        .unwrap();
+    batch
+        .put_object(obj("base", "baseline", json!({"label":"reconstructed"})))
+        .unwrap();
+    batch
+        .append_event(obs_event("files", 1, "visible", "file", "shared", 1))
+        .unwrap();
+    batch
+        .append_event(obs_event("other", 1, "other-kind", "process", "shared", 2))
+        .unwrap();
     writer.commit(batch).unwrap();
     let page = core.open_history(SearchQuery::default()).unwrap();
     let local = core.history_detail(&page.snapshot, "shared").unwrap();
@@ -485,16 +533,34 @@ fn history_keeps_object_kinds_and_source_devices_distinct_across_time_filters() 
     assert!(!local.profile.ambiguous_device);
     assert_eq!(page.result.hits[0].provenance.confidence, "reconstructed");
     assert_eq!(page.result.hits[1].event_count, 1);
-    assert!(core.search_index(&SearchQuery{text:"other-kind".into(),..Default::default()}).unwrap().hits.is_empty());
+    assert!(
+        core.search_index(&SearchQuery {
+            text: "other-kind".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .hits
+        .is_empty()
+    );
     let mut remote = obs_event("files", 2, "remote", "file", "shared", 3);
     remote.source.device = Id::new("another-host").unwrap();
     let mut batch = Batch::new();
     batch.append_event(remote).unwrap();
     writer.commit(batch).unwrap();
-    assert_eq!(core.history_events(&page.snapshot, "shared", First).unwrap().events.len(), 1);
-    let fresh = core.open_history(SearchQuery{
-        text:"local".into(), max_unix_ns:Some(1), ..Default::default()
-    }).unwrap();
+    assert_eq!(
+        core.history_events(&page.snapshot, "shared", First)
+            .unwrap()
+            .events
+            .len(),
+        1
+    );
+    let fresh = core
+        .open_history(SearchQuery {
+            text: "local".into(),
+            max_unix_ns: Some(1),
+            ..Default::default()
+        })
+        .unwrap();
     assert_eq!(fresh.result.hits.len(), 1);
     let hit = &fresh.result.hits[0];
     assert!(hit.ambiguous_device);
@@ -504,7 +570,12 @@ fn history_keeps_object_kinds_and_source_devices_distinct_across_time_filters() 
     assert!(detail.profile.ambiguous_device);
     assert!(detail.profile.recent_events.is_empty());
     assert!(detail.history.events.is_empty());
-    assert!(core.history_events(&fresh.snapshot,"shared",First).unwrap().events.is_empty());
+    assert!(
+        core.history_events(&fresh.snapshot, "shared", First)
+            .unwrap()
+            .events
+            .is_empty()
+    );
 }
 
 #[test]
