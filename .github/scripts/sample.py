@@ -52,6 +52,7 @@ last=start
 initial_disk=disk
 (out/(phase+'.ready')).touch()
 totals=[]
+intervals=[]
 details={pid:[] for pid in prev}
 for i in range(count):
     deadline=start+i+1
@@ -66,6 +67,7 @@ for i in range(count):
         tick.append(values)
         details[pid].append(values)
     totals.append([*map(sum,zip(*tick)),now-last])
+    intervals.append((i+1,(d.write_bytes-disk.write_bytes)/1e6,totals[-1][2]))
     last,prev,disk=now,cur,d
 after=data_size()
 cpu,ram,w,r,private,sec=zip(*totals)
@@ -76,6 +78,7 @@ p95=lambda ns:sorted(ns)[math.ceil(len(ns)*.95)-1]
 print('U03_ENV',logical,psutil.virtual_memory().total/1e6,'tracked',len(workers))
 result=dict(phase=phase,seconds=sum(sec),cpu_s=sum(cpu),cores=avg,cores_p95=p95(cores),cores_peak=max(cores),pct=100*avg/logical,rss=statistics.mean(ram),rss_p95=p95(ram),rss_peak=max(ram),private_committed=statistics.mean(private),logical_read=sum(r),logical_write=sum(w),vm_read=(disk.read_bytes-initial_disk.read_bytes)/1e6,vm_write=(disk.write_bytes-initial_disk.write_bytes)/1e6,data_before=before/1e6,net_growth=(after-before)/1e6)
 print('U03_SUMMARY',json.dumps(result))
+print('U03_INTERVAL',phase,'top five by VM write (second, VM MB, process logical MB)',sorted(intervals,key=lambda x:x[1],reverse=True)[:5])
 for pid,values in details.items():
     c,m,w,r,private=zip(*values)
     print("U03_PID",phase,names[pid],sum(c)/sum(sec),statistics.mean(m),sum(r),sum(w))
