@@ -795,3 +795,38 @@ fn sharing_conflicts_leave_intent_and_history_consistent() {
     );
     assert!(plugin(&bridge, "strata.filter")["pid"].is_null());
 }
+
+#[test]
+fn desktop_pause_and_stop_wait_for_pulse_history() {
+    if !in_isolated_layout("desktop_pause_and_stop_wait_for_pulse_history") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &["strata.pulse"]);
+    let status = exchange(&bridge, Value::Null, 200);
+    let state = root.0.join("data").join(status["user"].as_str().unwrap())
+        .join("plugins/state/strata.pulse");
+    let mut previous_rows = 0;
+    for (start, stop) in [("start-live", "pause"), ("resume", "stop")] {
+        command(&bridge, start);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let current = exchange(&bridge, json!({"command":"pulse-query"}), 200);
+            if current["readings"].as_array().is_some_and(|rows| {
+                rows.iter().any(|r| r["id"] == "memory.total.bytes" && r["value"].is_i64())
+            }) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{current}");
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        command(&bridge, stop);
+        assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
+        let rows = fs::read_to_string(state.join("history.jsonl")).unwrap().lines().count();
+        assert!(rows > previous_rows);
+        previous_rows = rows;
+        fs::remove_file(state.join("released")).unwrap();
+    }
+}
