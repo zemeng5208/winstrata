@@ -1,0 +1,48 @@
+name: U03 isolated validation
+on:
+  push:
+    branches: [codex/u03-pulse-functional]
+permissions: {}
+jobs:
+  pulse:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Confirm the protected merge and the platform
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          git checkout --quiet --detach 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e
+          test "$(git rev-parse HEAD^1)" = 01703800f80fd4ded99fec20d083cc61434099a9
+          test "$(git rev-parse HEAD^2)" = d9f851db15142914d4af39be5236ee97a8eb6ea2
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse HEAD^2^{tree})"
+          git show -s --format='%H %T %P'
+          lsblk -dn -o NAME,MODEL,SIZE
+          cat /sys/class/hwmon/*/name || true
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Verify platform and sensor behavior on this release
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p winstrata-strata-trace --lib tests::linux_start_is_unsupported -- --exact | tee trace.log
+          grep -F 'test tests::linux_start_is_unsupported ... ok' trace.log
+          cargo test --locked --release -p winstrata-core --lib plugins::trace::tests::trace_is_in_process_and_linux_cannot_start_it -- --exact | tee host.log
+          grep -F 'test plugins::trace::tests::trace_is_in_process_and_linux_cannot_start_it ... ok' host.log
+          cargo test --locked --release -p winstrata-strata-pulse --no-run
+          for run in 1 2 3 4; do
+            echo "Regression run $run"
+            cargo test --locked --release -p winstrata-strata-pulse --test observe -- --test-threads=4 | tee pulse.log
+            grep -F '4 passed; 0 failed; 0 ignored' pulse.log
+          done
+          git diff --exit-code
