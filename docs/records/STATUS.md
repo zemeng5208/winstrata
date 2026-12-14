@@ -4,6 +4,18 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-072"></a>
+
+## 2026-12-14 · Plan 072 · Bounded Pulse batches
+
+[#77](https://github.com/zemeng5208/winstrata/pull/77) merged at `994a6fc75af30d20510c9ef5416a36fe9576f8b7`. Verified its tree, parents and documentation. [Main CI](https://github.com/zemeng5208/winstrata/actions/runs/49197279971). Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `d4da1b5a8f249ea48a565bd517fbb6e565dc1d62`. [U03](OPEN_ITEMS.md#pr-067), REQ-08/11/14, E2E-08/10/15. Rechecked live reads, file readers, rotation, existing vault rules, error records and open work. [Pulse](../architecture/PULSE.md) keeps 200 ms sampling, in-memory desktop readings, original file schemas and the existing Hybrid transaction. Only the timing of writes changes. Revert the writer and tests together. Both versions read all committed points. A forced exit can lose uncommitted samples.
+
+[Same-runner comparison of U02](https://github.com/zemeng5208/winstrata/actions/runs/49161617692/job/151231608057) swapped only Process, Startup and Services executables in old/new/new/old order. All 25 reported running each second and counters advanced in all three changed plugins. Two 60 s idle windows per version after warm-up. Average cores 0.434375 → 0.357162, summed RSS 364.279 → 353.257 MB, logical writes 97.797 → 3.432 MB (−96.49%), logical reads 194.162 → 195.647 MB. Whole VM writes 63.303 → 31.468 MB. Observed tree replacements averaged 168 → 2, Startup inventory 281 → 0. New idle service summaries had no observed replacements. Single light and heavy windows measured 107.062 → 3.259 and 103.101 → 4.657 MB of logical writes. New heavy whole-VM writes reached 1,118.393 MB including other activity. No device wear inference.
+
+[Separate Windows Server 2022 Release probe](https://github.com/zemeng5208/winstrata/actions/runs/49162616596) at `06391df` included Pulse `8ffc9b3`. All 25 reporting running. Idle, light and heavy 60 s logical writes were 2.471, 7.152 and 2.394 MB overall, 1.277, 1.248 and 1.288 MB in Pulse. Observed 36, 35 and 36 latest snapshot replacements. Idle mean 0.38490 cores and summed RSS 360.85 MB. No GUI, separate VM and no shutdown measurement. No direct comparison to the paired run.
+
+Linux passed nine unit tests and one live collector integration test. The tests cover a deadline anchored to the first sample, equal and reordered timestamps, one commit, partial tail on disable, pause, peaks per frame and every measured value after reopening. The desktop telemetry page still uses the live summary. Full client testing, the existing private JSON history policy and remaining U03 work stay open.
+
 <a id="pr-071"></a>
 
 ## 2026-12-13 · Plan 071 · Service and driver summaries
