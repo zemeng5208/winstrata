@@ -64,6 +64,7 @@ Use these sources for governing requirements, the proposed plan, and actual evid
 - [Performance and end-to-end acceptance](roadmap/ACCEPTANCE.md)
 - [Requirements traceability](roadmap/REQUIREMENTS.md)
 - [Progress, decisions and handover](records/STATUS.md)
+- [Incremental upgrade handover · 075](records/HANDOVER_075.md)
 - [Consolidated owner confirmations, missing items, and errors](records/OWNER_CONFIRMATIONS.md)
 - [Open-item register](records/OPEN_ITEMS.md)
 - [GUI source register](records/GUI_SOURCES.md)
