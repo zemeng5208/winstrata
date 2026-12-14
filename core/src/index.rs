@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use winstrata_protocols::{Attribution, Completeness, Event, Id, Record};
 
-use crate::hybrid::IndexedEvent;
+use crate::hybrid::{EventFilter, IndexedEvent};
 use crate::{CollectionScope, Core, Hybrid, ObjectRecord, drive_path};
 
 mod history;
@@ -547,7 +547,7 @@ impl SearchView<'_> {
             }
         }
         let recent_events = hybrid
-            .event_window(i64::MIN, i64::MAX, 64, Some(id), None, true)?
+            .event_window(i64::MIN, i64::MAX, 64, EventFilter::Subject(id), None, true)?
             .events
             .iter()
             .filter_map(extract_event_meta)

@@ -17,7 +17,7 @@ mod series;
 mod writer;
 
 pub use metric_writer::PluginMetricWriter;
-pub(crate) use query::{HistoryIndex, IndexedEvent, expired as history_expired};
+pub(crate) use query::{EventFilter, HistoryIndex, IndexedEvent, expired as history_expired};
 pub(crate) use writer::writer_lock;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -377,8 +377,25 @@ struct Location {
 #[derive(Clone)]
 struct EventLoc {
     time: i64,
-    subject: Option<String>,
+    subject: EventSubject,
     loc: Location,
+}
+
+// 沿用同一张事件索引，区分无主体观测与明确记录的缺口。
+#[derive(Clone)]
+enum EventSubject {
+    Object(String),
+    Unassigned,
+    Gap,
+}
+
+impl EventSubject {
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::Object(id) => Some(id),
+            Self::Unassigned | Self::Gap => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -930,7 +947,7 @@ impl Hybrid {
         end_ns: i64,
         limit: usize,
     ) -> io::Result<Vec<Event>> {
-        Ok(self.event_window(start_ns, end_ns, limit, None, None, false)?.events)
+        Ok(self.event_window(start_ns, end_ns, limit, EventFilter::All, None, false)?.events)
     }
 
     pub fn event(&self, source: &Source, sequence: u64) -> io::Result<Option<Event>> {
@@ -1116,7 +1133,7 @@ impl Hybrid {
         }
         for ((device, provider, epoch), sequences) in &self.index.events {
             for (sequence, loc) in sequences {
-                if loc.subject.as_deref() == Some(key) {
+                if loc.subject.id() == Some(key) {
                     hits.push(RecordRef::Event {
                         source: Source {
                             device: stored_id(device)?,
@@ -1509,13 +1526,14 @@ fn source_key(source: &Source) -> (String, String, String) {
     )
 }
 
-fn subject_of(event: &Event) -> Option<String> {
+fn subject_of(event: &Event) -> EventSubject {
     match &event.record {
         Record::Observation {
             subject: Some(ObjectRef { id, .. }),
             ..
-        } => Some(id.as_str().to_owned()),
-        _ => None,
+        } => EventSubject::Object(id.as_str().to_owned()),
+        Record::Observation { subject: None, .. } => EventSubject::Unassigned,
+        Record::Gap { .. } => EventSubject::Gap,
     }
 }
 

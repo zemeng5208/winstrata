@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use winstrata_protocols::{Event, Id};
 
 use super::{ObjectProfile, RelationGraph, SearchQuery, SearchResult, SearchScope, SearchView};
-use crate::hybrid::{HistoryIndex, history_expired};
+use crate::hybrid::{EventFilter, HistoryIndex, history_expired};
 use crate::{Core, crypto, vault};
 
 const IDLE: Duration = Duration::from_secs(300);
@@ -144,7 +144,7 @@ impl Core {
                 .profile(id, Instant::now())?
                 .ok_or_else(missing_object)?;
             let graph = view.graph(id, 2, Instant::now())?;
-            let history = view.events(id, query, HistoryStep::Last)?;
+            let history = view.events(EventFilter::Subject(id), query, HistoryStep::Last)?;
             Ok(HistoryDetail {
                 profile,
                 graph,
@@ -161,7 +161,14 @@ impl Core {
     ) -> io::Result<HistoryEvents> {
         self.read_history(snapshot, |view, query| {
             view.authorized(id)?.ok_or_else(missing_object)?;
-            view.events(id, query, step)
+            view.events(EventFilter::Subject(id), query, step)
+        })
+    }
+
+    /// 缺口不属于某个对象。只读取明确记录的缺口，按检索中的事件时间和来源筛选。
+    pub fn history_gaps(&mut self, snapshot: &str, step: HistoryStep) -> io::Result<HistoryEvents> {
+        self.read_history(snapshot, |view, query| {
+            view.events(EventFilter::Gaps(&query.sources), query, step)
         })
     }
 
@@ -226,7 +233,7 @@ fn missing_object() -> io::Error {
 impl SearchView<'_> {
     fn events(
         &self,
-        id: &str,
+        filter: EventFilter<'_>,
         query: &SearchQuery,
         step: HistoryStep,
     ) -> io::Result<HistoryEvents> {
@@ -240,7 +247,7 @@ impl SearchView<'_> {
             start,
             end,
             query.page_size(),
-            Some(id),
+            filter,
             position,
             backwards,
         )?;

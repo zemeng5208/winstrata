@@ -599,6 +599,97 @@ fn json_body(response: &str) -> serde_json::Value {
 }
 
 #[test]
+fn saved_history_requires_the_local_session_and_drops_expired_pages() {
+    use serde_json::{Value, json};
+    use winstrata_core::{CollectionScope, Core};
+
+    let root = scratch("history-pages");
+    let locator = root.join("state");
+    let folder = root.join("data");
+    let scope = root.join("watched");
+    for dir in [&locator, &folder, &scope] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    {
+        let mut core = Core::open_at(&locator, None).unwrap();
+        core.choose_location(&folder, Some("en"), false).unwrap();
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(CollectionScope {
+            roots: vec![scope],
+            ..Default::default()
+        }).unwrap();
+        for step in ["retention", "boot"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        core.enable_encryption("read-only-076", 0).unwrap();
+        for step in ["mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        core.begin_live().unwrap();
+        core.pause_monitoring().unwrap();
+        core.resume_monitoring().unwrap();
+        core.stop_monitoring().unwrap();
+    }
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(root.join("prefs"), assets, locator, None).unwrap();
+    let post = |body: Value, cookie: bool| {
+        http(&bridge, "POST", "/command", Some(&body.to_string()), cookie)
+    };
+    let history = |request: Value| {
+        let response = post(json!({"command":"history-v1","request":request}), true);
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        json_body(&response)
+    };
+    let open = json!({"action":"open","text":"","limit":1,"kind":"mode"});
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["protection"]["locked"], true);
+    assert!(post(json!({"command":"history-v1","request":open}), false).starts_with("HTTP/1.1 403"));
+    assert_eq!(history(open.clone()), json!({"ok":false,"code":"locked"}));
+    assert!(post(json!({"command":"vault-unlock","password":"read-only-076"}), true).starts_with("HTTP/1.1 200"));
+    for bad in [
+        json!({"action":"open","text":"文".repeat(43),"limit":2}),
+        json!({"action":"open","text":"","limit":0}),
+        json!({"action":"open","text":"","limit":51}),
+        json!({"action":"open","text":"","limit":2,"min_unix_ns":1}),
+        json!({"action":"open","text":"","limit":2,"min_unix_ns":"1","max_unix_ns":"0"}),
+        json!({"action":"open","text":"","limit":2,"max_unix_ns":"9223372036854775808"}),
+        json!({"action":"open","text":"","limit":2,"root":folder}),
+        json!({"action":"page","snapshot":"","step":"first"}),
+        json!({"action":"events","snapshot":"0".repeat(32),"id":"x","step":{"next":""}}),
+        json!({"action":"delete","id":"mode-1"}),
+    ] {
+        let response = post(json!({"command":"history-v1","request":bad}), true);
+        assert!(response.starts_with("HTTP/1.1 403"), "{response}");
+    }
+    let first = history(open.clone());
+    let snap = &first["result"]["snapshot"];
+    assert_eq!(snap.as_str().unwrap().len(), 32);
+    assert_eq!(first["result"]["result"]["hits"][0]["id"], "mode-1");
+    let next = history(json!({"action":"page","snapshot":snap,"step":{"next":first["result"]["next"]}}));
+    assert_eq!(next["result"]["result"]["hits"][0]["id"], "mode-2");
+    let detail = history(json!({"action":"detail","snapshot":snap,"id":"mode-2"}));
+    assert_eq!(detail["result"]["profile"]["kind"], "mode");
+    assert_eq!(detail["result"]["history"]["events"], json!([]));
+    let gaps = history(json!({"action":"gaps","snapshot":snap,"step":"first"}));
+    let gap = &gaps["result"]["events"][0];
+    assert_eq!(gap["record"]["reason"], "paused");
+    assert_eq!(gap["sequence"], "2");
+    assert!(gap["time"]["unix_ns"].is_string());
+    let more = history(json!({"action":"gaps","snapshot":snap,"step":{"next":gaps["result"]["next"]}}));
+    assert_eq!(more["result"]["events"][0]["sequence"], "4");
+    assert!(more["result"]["next"].is_null());
+    let new = history(open);
+    let token = &new["result"]["snapshot"];
+    assert_eq!(history(json!({"action":"close","snapshot":snap}))["result"]["closed"], false);
+    assert_eq!(history(json!({"action":"page","snapshot":snap,"step":"first"})),
+        json!({"ok":false,"code":"expired"}));
+    assert_eq!(history(json!({"action":"close","snapshot":token}))["result"]["closed"], true);
+    assert_eq!(history(json!({"action":"detail","snapshot":token,"id":"mode-1"}))["code"], "expired");
+    drop(bridge);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn vendored_shell_is_built_from_the_approved_sources() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui");
     let source = std::fs::read_to_string(root.join("compose/shell.tsx")).unwrap();

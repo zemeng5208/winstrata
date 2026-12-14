@@ -22,6 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
+          cargo test --locked -p winstrata-desktop --test official_gui saved_history_requires_the_local_session_and_drops_expired_pages -- --exact --nocapture
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
   windows:
     runs-on: windows-2022
@@ -42,6 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
+          cargo test --locked -p winstrata-desktop --test official_gui saved_history_requires_the_local_session_and_drops_expired_pages -- --exact --nocapture
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
   format:
     runs-on: ubuntu-24.04
@@ -59,8 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           rustup component add rustfmt
-          rustfmt --edition 2024 --config skip_children=true core/tests/shared_index.rs
+          rustfmt --edition 2024 --config skip_children=true core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs
           git diff --stat
           git diff --check
-          sha256sum core/tests/shared_index.rs
-          git diff -- core/tests/shared_index.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
+          sha256sum core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs
+          git diff -- core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'

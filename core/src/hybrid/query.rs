@@ -140,6 +140,12 @@ impl EventPosition {
     }
 }
 
+pub(crate) enum EventFilter<'a> {
+    All,
+    Subject(&'a str),
+    Gaps(&'a [String]),
+}
+
 pub(crate) struct EventWindow {
     pub events: Vec<Event>,
     pub first: Option<EventPosition>,
@@ -235,7 +241,7 @@ impl Hybrid {
                         return None;
                     }
                     Some(IndexedEvent {
-                        subject: event.subject.as_deref()?,
+                        subject: event.subject.id()?,
                         provider,
                         position: EventPosition(event.time, sequence, rank),
                         loc: event.loc,
@@ -250,7 +256,7 @@ impl Hybrid {
         start_ns: i64,
         end_ns: i64,
         limit: usize,
-        subject: Option<&str>,
+        filter: EventFilter<'_>,
         bound: Option<EventPosition>,
         backwards: bool,
     ) -> io::Result<EventWindow> {
@@ -270,11 +276,20 @@ impl Hybrid {
         }
         let bound = bound.map(|p| p.ordered(backwards));
         let mut earliest = BinaryHeap::new();
-        for (rank, map) in self.index.events.values().enumerate() {
+        for (rank, ((_, provider, _), map)) in self.index.events.iter().enumerate() {
+            if let EventFilter::Gaps(sources) = &filter
+                && !sources.is_empty()
+                && !sources.iter().any(|s| s.eq_ignore_ascii_case(provider))
+            {
+                continue;
+            }
             let mut consider = |(&seq, loc): (&u64, &super::EventLoc)| {
-                if !(start_ns..=end_ns).contains(&loc.time)
-                    || subject.is_some_and(|id| loc.subject.as_deref() != Some(id))
-                {
+                let included = match filter {
+                    EventFilter::All => true,
+                    EventFilter::Subject(id) => loc.subject.id() == Some(id),
+                    EventFilter::Gaps(_) => matches!(loc.subject, super::EventSubject::Gap),
+                };
+                if !included || !(start_ns..=end_ns).contains(&loc.time) {
                     return;
                 }
                 let pos = EventPosition(loc.time, seq, rank).ordered(backwards);
