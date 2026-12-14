@@ -1463,6 +1463,19 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
         Ok(detail) => detail,
         Err(error) => return json!({"enabled":true,"ok":false,"code":error.code()}),
     };
+    let Some(readings) = pulse_readings(&detail) else {
+        return json!({"enabled":true,"ok":false,"code":"invalid_record"});
+    };
+    // 旧版采集器对未知请求会返回计数摘要。只转发白名单内的保存状态。
+    let storage = host.call("strata.pulse", "pulse.observe", "storage").ok();
+    let mode = match storage.as_deref() {
+        Some(value @ ("pending" | "saved" | "live_only" | "failed" | "gap")) => value,
+        _ => "unknown",
+    };
+    json!({"enabled":true, "ok":true, "readings":readings, "history":mode})
+}
+
+fn pulse_readings(detail: &str) -> Option<Vec<Value>> {
     type Row<'a> = (
         &'a str,
         &'a str,
@@ -1471,29 +1484,29 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
         &'a str,
         Option<&'a str>,
     );
-    let Ok(rows) = serde_json::from_str::<Vec<Row<'_>>>(&detail) else {
-        return json!({"enabled":true,"ok":false,"code":"invalid_record"});
-    };
-    let readings = rows
+    let rows = serde_json::from_str::<Vec<Row<'_>>>(detail).ok()?;
+    rows
         .into_iter()
-        .map(|(id, status, value, unit, source, reason)| {
+        .map(|(id, status, value, unit, source, detail)| {
             let mut reading = json!({"id":id, "status":status, "unit":unit, "source":source});
-            if let Some(value) = value.filter(|_| status == "measured") {
-                reading["value"] = json!(value);
-            }
-            if let Some(reason) = reason {
+            if status == "cached" {
+                // 缓存仅适用于温度。先在整数域转换成毫秒，避免纳秒转 JS 数字丢失精度。
+                if !matches!(id, "cpu.temperature.millic" | "sensor.temperature.max.millic")
+                    || unit != "millic"
+                {
+                    return None;
+                }
+                let ns = detail?.parse::<i64>().ok().filter(|time| *time >= 0)?;
+                reading["observedAtMs"] = json!(ns / 1_000_000);
+                reading["value"] = json!(value?);
+            } else if status == "measured" {
+                reading["value"] = json!(value?);
+            } else if let Some(reason) = detail {
                 reading["reason"] = json!(reason);
             }
-            reading
+            Some(reading)
         })
-        .collect::<Vec<_>>();
-    // 旧版采集器对未知请求会返回计数摘要。只转发白名单内的保存状态。
-    let storage = host.call("strata.pulse", "pulse.observe", "storage").ok();
-    let mode = match storage.as_deref() {
-        Some(value @ ("pending" | "saved" | "live_only" | "failed" | "gap")) => value,
-        _ => "unknown",
-    };
-    json!({"enabled":true, "ok":true, "readings":readings, "history":mode})
+        .collect()
 }
 
 fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {
@@ -1951,3 +1964,29 @@ pub const TOGGLE_MAXIMIZE: u8 = ACTION_TOGGLE_MAXIMIZE;
 pub const START_DRAG: u8 = ACTION_START_DRAG;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const SYNC_APPEARANCE: u8 = ACTION_SYNC_APPEARANCE;
+
+#[test]
+fn pulse_preserves_cached_observation_time_only_for_temperatures() {
+    let rows = pulse_readings(
+        r#"[["cpu.usage.ppm","measured",0,"ppm","test",null],
+            ["cpu.temperature.millic","unsupported",null,"millic","absent","no_cpu_zone"],
+            ["sensor.temperature.max.millic","cached",0,"millic","sysfs.hwmon","1234567890987654321"]]"#,
+    )
+    .unwrap();
+    assert_eq!(rows[0]["value"], 0);
+    assert!(rows[0].get("observedAtMs").is_none());
+    assert_eq!(rows[1]["reason"], "no_cpu_zone");
+    assert!(rows[1].get("value").is_none());
+    assert_eq!(rows[2]["status"], "cached");
+    assert_eq!(rows[2]["observedAtMs"], 1_234_567_890_987_i64);
+    assert_eq!(rows[2]["value"], 0);
+    assert!(rows[2].get("reason").is_none());
+    for malformed in [
+        r#"[["cpu.usage.ppm","cached",2,"ppm","test","123"]]"#,
+        r#"[["cpu.temperature.millic","cached",2,"millic","test",null]]"#,
+        r#"[["cpu.temperature.millic","cached",2,"millic","test","-1"]]"#,
+        r#"[["cpu.temperature.millic","cached",null,"millic","test","123"]]"#,
+    ] {
+        assert!(pulse_readings(malformed).is_none());
+    }
+}

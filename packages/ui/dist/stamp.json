@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "4fa33ce2204a74480c6ba6345947a66ff52e9c714079b27efc670458d69495a2"
+      "sha256": "2b61e5a87f8d434b34fc567d99cd084e58f589948787fa7da255d04f6714abc3"
     },
     {
       "path": "compose/copy.ts",
@@ -50,7 +50,7 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "4a1c5519f3d81231abac9505b2a5d9b2257a0e60a657179a3c525c8d5ead273a"
+      "sha256": "1532b8d928f950c90e9fcef87c4e5eacd559779e4a17f7e4d91f455aae555075"
     },
     {
       "path": "compose/shell.tsx",
@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "5ad4ea43cb4c553827abf9e0edd1f3d1e7abdd59e4602c3652652ec6851a1e9c"
+      "sha256": "ccd441c8f4fe92ed616ea27984c15a3314e9128c5a724e544d69034c756945ac"
     },
     {
       "path": "compose/types.ts",

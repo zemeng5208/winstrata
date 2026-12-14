@@ -120,19 +120,41 @@ const pulseMetrics = [
   ['sensor.temperature.max.millic', 'Highest sensor temperature', '传感器最高温度'],
 ]
 
-type Reading = { id: string; status: string; unit: string; source: string; value?: number; reason?: string }
+export type Reading = {
+  id: string
+  status: string
+  unit: string
+  source: string
+  value?: number
+  reason?: string
+  observedAtMs?: number
+}
+
+export function temperatureReading(item: Reading | undefined, zh: boolean) {
+  if (item?.unit !== 'millic' || typeof item.value !== 'number' || !Number.isFinite(item.value)) return null
+  const celsius = item.value / 1000
+  if (item.status === 'measured') return { celsius, cachedAt: null }
+  if (item.status !== 'cached' || typeof item.observedAtMs !== 'number' ||
+    !Number.isSafeInteger(item.observedAtMs) || item.observedAtMs < 0) return null
+  const time = new Date(item.observedAtMs).toLocaleTimeString(zh ? 'zh-CN' : 'en-GB', { hour12: false })
+  return { celsius, cachedAt: (zh ? '上次测量 ' : 'Last read ') + time }
+}
 
 function displayReading(item: Reading | undefined, zh: boolean, unavailable: string) {
   if (!item) return unavailable
   const { value, unit, status, reason } = item
   if (status === 'baseline') return zh ? '正在采集基线' : 'Collecting baseline'
+  const temperature = temperatureReading(item, zh)
+  if (temperature) {
+    const { celsius, cachedAt } = temperature
+    return celsius.toFixed(1) + ' °C' + (cachedAt ? ' · ' + cachedAt : '')
+  }
   if (status !== 'measured' || typeof value !== 'number' || !Number.isFinite(value)) {
     const message = status === 'unsupported' ? (zh ? '不支持' : 'Unsupported')
       : status === 'failed' ? (zh ? '采集失败' : 'Failed') : unavailable
     return reason ? message + ' · ' + reason : message
   }
   if (unit === 'ppm') return (value / 10000).toFixed(1) + '%'
-  if (unit === 'millic') return (value / 1000).toFixed(1) + ' °C'
   if (unit === 'bytes') return formatBytes(value)
   return value + ' ' + unit
 }

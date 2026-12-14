@@ -166,6 +166,41 @@ fn invoke(bridge: &Bridge, command: &str, payload: Value, expected: u16) -> Valu
     )
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn first_launch_creates_only_the_default_private_locator() {
+    use std::os::unix::fs::PermissionsExt;
+    // 在独立进程设置 XDG，避免修改并发测试或真实用户的环境。
+    const TEST: &str = "first_launch_creates_only_the_default_private_locator";
+    let Some(root) = std::env::var_os("WINSTRATA_TEST_FIRST_LAUNCH") else {
+        let root = Fixture::new();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", TEST, "--nocapture"])
+            .env("WINSTRATA_TEST_FIRST_LAUNCH", &root.0)
+            .env("XDG_STATE_HOME", root.0.join("fresh/state"))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    };
+    let root = PathBuf::from(root);
+    let prefs = winstrata_desktop::preference_directory().unwrap();
+    let locator = root.join("fresh/state");
+    assert_eq!(prefs.parent(), Some(locator.as_path()));
+    assert!(!locator.exists());
+    let custom = root.join("custom");
+    let bridge = Bridge::start(prefs.clone(), asset_directory(), custom.clone(), None).unwrap();
+    let _ = exchange(&bridge, Value::Null, 200);
+    drop(bridge);
+    assert!(!custom.exists() && !locator.exists());
+    let bridge = Bridge::start(prefs, asset_directory(), locator.clone(), None).unwrap();
+    let selection = json!({"command":"choose-location","root":root.join("data"),"language":"en"});
+    assert_eq!(exchange(&bridge, selection, 200)["ok"], true);
+    for path in [root.join("fresh"), locator.clone(), locator.join("WinStrata")] {
+        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+}
+
 #[test]
 fn web_commands_cannot_expand_permissions_or_supply_executable_paths() {
     let root = Fixture::new();

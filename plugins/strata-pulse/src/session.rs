@@ -18,7 +18,10 @@ use winstrata_core::{Batch, PluginMetricWriter, Point};
 use winstrata_protocols::Id;
 
 use crate::platform::Sampler;
-use crate::sample::{Sample, Status, sample_document, update_peaks};
+use crate::sample::{
+    CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
+    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status, sample_document, update_peaks,
+};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 // 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
@@ -30,8 +33,73 @@ struct Shared {
     samples: AtomicU64,
     measured: AtomicU64,
     unsupported: AtomicU64,
-    readings: std::sync::Mutex<Vec<crate::sample::Reading>>,
+    readings: std::sync::Mutex<LiveReadings>,
     storage: std::sync::Mutex<&'static str>,
+}
+
+// 缓存只属于实时摘要。历史、峰值和计数只接收采样器交出的原始帧。
+#[derive(Default)]
+struct LiveReadings {
+    frame: Vec<Reading>,
+    #[cfg(target_os = "linux")]
+    temperatures: Option<(String, Vec<Reading>)>,
+}
+
+impl LiveReadings {
+    fn update(&mut self, sample: &Sample) {
+        self.frame.clone_from(&sample.readings);
+        #[cfg(target_os = "linux")]
+        {
+            let mut temperatures = sample
+                .readings
+                .iter()
+                .filter(|r| matches!(r.id, CPU_TEMPERATURE | SENSOR_TEMPERATURE))
+                .peekable();
+            if temperatures.peek().is_some() {
+                // 不支持或失败也要替换旧值，不能把掉线前的数据继续显示为有效。
+                self.temperatures =
+                    Some((sample.unix_ns.to_string(), temperatures.cloned().collect()));
+            }
+        }
+    }
+
+    fn summary(&self) -> String {
+        let mut rows = Vec::with_capacity(8);
+        for r in &self.frame {
+            if matches!(
+                r.id,
+                CPU_USAGE
+                    | MEMORY_TOTAL
+                    | MEMORY_USED
+                    | GPU_USAGE
+                    | GPU_VRAM_TOTAL
+                    | GPU_VRAM_USED
+                    | CPU_TEMPERATURE
+                    | SENSOR_TEMPERATURE
+            ) {
+                rows.push((r.id, r.status.as_str(), r.value, r.unit, r.source, r.reason));
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if let Some((time, temperatures)) = &self.temperatures {
+            for r in temperatures {
+                if rows.iter().any(|row| row.0 == r.id) {
+                    continue;
+                }
+                // 六列紧凑行保持兼容。仅 cached 行的末列是原始帧的纳秒时间。
+                let (status, detail) = if r.status == Status::Measured {
+                    ("cached", Some(time.as_str()))
+                } else {
+                    (r.status.as_str(), r.reason)
+                };
+                rows.push((r.id, status, r.value, r.unit, r.source, detail));
+            }
+        }
+        serde_json::to_string(&rows)
+            .ok()
+            .filter(|s| s.len() <= 1024)
+            .unwrap_or_else(|| "[]".into())
+    }
 }
 
 enum Command {
@@ -86,36 +154,13 @@ impl Session {
         let _ = self.commands.send(Command::Stop);
     }
 
-    /// 只读最近一次采样的八项标量，不传进程明细、路径或历史。使用紧凑行以适配帧上限。
+    /// 只读八项实时标量，不传进程明细、路径或历史。
     pub fn summary(&self) -> String {
-        use crate::sample::{
-            CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
-            MEMORY_USED, SENSOR_TEMPERATURE,
-        };
-        let Ok(readings) = self.shared.readings.lock() else {
-            return "[]".into();
-        };
-        let rows = readings
-            .iter()
-            .filter(|r| {
-                matches!(
-                    r.id,
-                    CPU_USAGE
-                        | MEMORY_TOTAL
-                        | MEMORY_USED
-                        | GPU_USAGE
-                        | GPU_VRAM_TOTAL
-                        | GPU_VRAM_USED
-                        | CPU_TEMPERATURE
-                        | SENSOR_TEMPERATURE
-                )
-            })
-            .map(|r| (r.id, r.status.as_str(), r.value, r.unit, r.source, r.reason))
-            .collect::<Vec<_>>();
-        serde_json::to_string(&rows)
-            .ok()
-            .filter(|s| s.len() <= 1024)
-            .unwrap_or_else(|| "[]".into())
+        self.shared
+            .readings
+            .lock()
+            .map(|readings| readings.summary())
+            .unwrap_or_else(|_| "[]".into())
     }
 
     pub fn storage(&self) -> &'static str {
@@ -165,6 +210,10 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
     let mut command = None;
     loop {
         let draining = matches!(command, Some(Command::Stop | Command::Pause(_)));
+        #[cfg(target_os = "linux")]
+        if draining && let Some(sample) = sampler.finish_scan() {
+            accept_frame(sample, &shared, &mut pending, &state, &mut had_error);
+        }
         if draining || pending.due(Instant::now()) {
             pending.publish(&state, &mut peaks, &shared);
         }
@@ -180,43 +229,52 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
             }
             Some(Command::Resume) | None => {}
         }
-        let sample = sampler.sample();
-        if sample.unix_ns < 0 {
-            let _ = write_error(&state, &io::Error::other("clock is not available"));
-            had_error = true;
-            command = wait_command(&receiver);
-            continue;
-        }
-        let measured = sample
-            .readings
-            .iter()
-            .filter(|reading| reading.status == Status::Measured)
-            .count();
-        let unsupported = sample
-            .readings
-            .iter()
-            .filter(|reading| reading.status == Status::Unsupported)
-            .count();
-        if let Ok(mut readings) = shared.readings.lock() {
-            readings.clone_from(&sample.readings);
-        }
-        let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
-        pending.push(ordinal, sample);
+        accept_frame(
+            sampler.sample(),
+            &shared,
+            &mut pending,
+            &state,
+            &mut had_error,
+        );
         if pending.due(Instant::now()) {
             pending.publish(&state, &mut peaks, &shared);
         }
-        if had_error {
-            had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
-        }
-        shared.measured.store(
-            u64::try_from(measured).unwrap_or(u64::MAX),
-            Ordering::Release,
-        );
-        shared.unsupported.store(
-            u64::try_from(unsupported).unwrap_or(u64::MAX),
-            Ordering::Release,
-        );
         command = wait_command(&receiver);
+    }
+}
+
+fn accept_frame(
+    sample: Sample,
+    shared: &Shared,
+    pending: &mut Pending,
+    state: &Path,
+    had_error: &mut bool,
+) {
+    if sample.unix_ns < 0 {
+        let _ = write_error(state, &io::Error::other("clock is not available"));
+        *had_error = true;
+        return;
+    }
+    let count = |status| {
+        sample
+            .readings
+            .iter()
+            .filter(|r| r.status == status)
+            .count() as u64
+    };
+    if let Ok(mut readings) = shared.readings.lock() {
+        readings.update(&sample);
+    }
+    shared
+        .measured
+        .store(count(Status::Measured), Ordering::Release);
+    shared
+        .unsupported
+        .store(count(Status::Unsupported), Ordering::Release);
+    let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
+    pending.push(ordinal, sample);
+    if *had_error {
+        *had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
     }
 }
 
@@ -434,6 +492,54 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 mod tests {
     use super::*;
     use winstrata_core::Core;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cached_temperatures_never_become_measurements_and_failures_replace_them() {
+        use crate::sample::Processes;
+        let mut live = LiveReadings::default();
+        let mut peaks = BTreeMap::new();
+        let frame = |unix_ns, readings| Sample {
+            unix_ns,
+            readings,
+            processes: Processes::failed(),
+        };
+        let measured = Reading::measured(SENSOR_TEMPERATURE, 0, "millic", "test");
+        let cpu = Reading::unsupported(CPU_TEMPERATURE, "millic", "absent", "no_cpu_zone");
+        let sample = frame(123, vec![cpu.clone(), measured.clone()]);
+        live.update(&sample);
+        let rows = |live: &LiveReadings| {
+            serde_json::from_str::<Vec<serde_json::Value>>(&live.summary()).unwrap()
+        };
+        assert_eq!(rows(&live)[1][1], "measured");
+        let fast = frame(456, vec![Reading::measured(CPU_USAGE, 17, "ppm", "test")]);
+        live.update(&fast);
+        for _ in 0..2 {
+            let summary = rows(&live);
+            assert_eq!(summary.len(), 3);
+            assert_eq!(summary[0][1], "measured");
+            assert_eq!(summary[1][1], "unsupported");
+            assert!(summary[1][2].is_null());
+            assert_eq!(
+                summary[2],
+                serde_json::json!([SENSOR_TEMPERATURE, "cached", 0, "millic", "test", "123"])
+            );
+        }
+        update_peaks(&mut peaks, &fast.readings);
+        assert!(!sample_document(&fast, &peaks, "committed", 2).contains("temperature"));
+        let same_value = frame(789, vec![cpu.clone(), measured]);
+        live.update(&same_value);
+        assert_eq!(rows(&live)[1][1], "measured");
+        live.update(&fast);
+        assert_eq!(rows(&live)[2][5], "789");
+        let failed = Reading::failed(SENSOR_TEMPERATURE, "millic", "test", "sensor_worker");
+        live.update(&frame(900, vec![cpu, failed]));
+        live.update(&fast);
+        let summary = rows(&live);
+        assert_eq!(summary[2][1], "failed");
+        assert!(summary[2][2].is_null());
+        assert_eq!(summary[2][5], "sensor_worker");
+    }
 
     #[test]
     fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
