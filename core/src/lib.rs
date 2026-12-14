@@ -68,7 +68,7 @@ pub use onboarding::{ModeMarker, Onboarding};
 pub use plugins::ScriptChild;
 pub use plugins::{
     DependencyStatus, LanguageRequirement, OFFICIAL, OfficialPlugin, PluginError, PluginHost,
-    PluginReport,
+    PluginReport, PulseArchiveStatus,
 };
 pub use process::{
     MODULE_LOADED, MODULE_UNLOADED, PROCESS_EXITED, PROCESS_PROVIDER, PROCESS_SERVICE,
