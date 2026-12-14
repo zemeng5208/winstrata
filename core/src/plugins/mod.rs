@@ -24,7 +24,6 @@ mod mcp;
 mod rescue;
 mod net;
 mod process;
-mod pulse;
 mod registry;
 mod rules;
 mod sandbox;
@@ -64,8 +63,6 @@ use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
 pub use language::LanguageRequirement;
-pub use pulse::PulseArchiveStatus;
-pub(crate) use pulse::SERIES as PULSE_SERIES;
 use language::{Toolchain, entry_name, language_runtime, shim_beside, supported_runtime};
 use process::{Live, native_command};
 
@@ -638,9 +635,6 @@ impl PluginHost {
     pub fn set_collection_scope(&mut self, scope: CollectionScope) -> Result<(), PluginError> {
         scope.validate()?;
         self.cancel_trust_on_scope_change(&scope)?;
-        if scope != self.collection_scope && self.pulse_archive_status().is_some_and(|s| s.active) {
-            self.set_pulse_archive(false)?;
-        }
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
             self.forget_dependencies()?;
             self.forget_apps()?;
@@ -1177,11 +1171,6 @@ impl PluginHost {
         let permission = Permission::parse(permission).map_err(|_| {
             PluginError::new("undeclared_permission", "permission is not recognized")
         })?;
-        if id == PULSE_PLUGIN && self.granted(id, permission)
-            && self.pulse_archive_status().is_some_and(|s| s.active)
-        {
-            self.set_pulse_archive(false)?;
-        }
         {
             let entry = self.entry_mut(id)?;
             if !entry.grants.contains(&permission) {
@@ -3252,9 +3241,6 @@ impl PluginHost {
         capability: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
-        if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
-            return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
-        }
         if provider == health::PLUGIN && capability == "health.observe" {
             let text = health::snapshot_text(
                 unix_ns(),

@@ -1203,36 +1203,6 @@ fn command_response(
             let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "pulse-archive-v1" => {
-            // 写入意向和只读轮询分开。使用当前实时会话的进程身份，旧页面不能操作新实例。
-            #[derive(serde::Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct SetArchive {
-                command: String,
-                pid: u32,
-                enabled: bool,
-            }
-            let Ok(request) = serde_json::from_slice::<SetArchive>(body) else {
-                return denied(stream);
-            };
-            if request.command != name || !guard.core.as_mut().is_some_and(|core| {
-                core.protection().is_ok_and(|p| p.encrypted && !p.locked)
-            }) {
-                return denied(stream);
-            }
-            let Some(host) = running_host(guard.monitor.as_mut().map(|m| m.host.as_mut()), "strata.pulse") else {
-                return denied(stream);
-            };
-            if !host.report("strata.pulse").is_ok_and(|p| p.pid == Some(request.pid)) {
-                return denied(stream);
-            }
-            let result = match host.set_pulse_archive(request.enabled) {
-                Ok(status) => json!({"ok":true, "archive":status}),
-                Err(error) => json!({"ok":false, "code":error.code()}),
-            };
-            drop(guard);
-            return write_status(stream, 200, "application/json", &serde_json::to_vec(&result).map_err(io::Error::other)?);
-        }
         "pulse-query" | "disk-query" | "net-query" | "health-query" | "budget-query" => {
             if name == "pulse-query" && command.as_object().is_none_or(|args| args.len() != 1) {
                 return denied(stream);
@@ -1511,15 +1481,7 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
         Some(value @ ("pending" | "saved" | "live_only" | "failed" | "gap")) => value,
         _ => "unknown",
     };
-    let archive = host.pulse_archive_status();
-    let history = match &archive {
-        Some(status) if status.active && status.failed => "failed",
-        Some(status) if status.active && status.first_unsaved_ns.is_some() => "gap",
-        Some(status) if status.active && status.points > 0 => "saved",
-        Some(status) if status.active => "pending",
-        _ => mode,
-    };
-    json!({"enabled":true, "ok":true, "readings":readings, "history":history, "archive":archive})
+    json!({"enabled":true, "ok":true, "readings":readings, "history":mode})
 }
 
 fn pulse_readings(detail: &str) -> Option<Vec<Value>> {

@@ -9,13 +9,15 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/card'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { Label } from '../vendor/shadcn-admin/src/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../vendor/shadcn-admin/src/components/ui/select'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { normalizeUiStyle, postCommand } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { blank, eventTime, openRequest } from './history-query'
-import type { Detail, Edges, EventPage, ObjectPage, Step } from './history-query'
+import type { Detail, Edges, EventPage, ObjectPage, PulsePage, Step } from './history-query'
+import { pulseSeries, pulseUnit, pulseValue } from './pulse-series'
 import { cardSurface, useHost, useRefreshState } from './shell'
 
 type Reply<T> = { ok: true; result: T } | { ok: false; code: string }
@@ -43,7 +45,7 @@ function message(code: string, zh: boolean) {
   }
 }
 
-export function HistoryPage() {
+export function HistoryPage({ pulse = false }: { pulse?: boolean } = {}) {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
@@ -56,14 +58,24 @@ export function HistoryPage() {
     <section className='flex flex-col gap-3 min-w-0'>
       <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
         <div className='min-w-0'>
-          <h1 className='text-lg font-bold tracking-tight'>{zh ? '历史检索' : 'Saved history'}</h1>
+          <h1 className='text-lg font-bold tracking-tight'>{pulse ? (zh ? '性能历史' : 'Performance history') : (zh ? '历史检索' : 'Saved history')}</h1>
           <p className='text-xs text-muted-foreground mt-0.5'>
-            {zh ? '查看本地已保存的对象、事件与采集缺口。检索不会切换采集模式。' : 'Explore saved objects, events and gaps on this device. Monitoring continues in its current mode.'}
+            {pulse ? (zh ? '按本地时间查看 Pulse 已保存的实测值。' : 'Browse saved Pulse measurements in local time.') :
+              zh ? '查看本地已保存的对象、事件与采集缺口。检索不会切换采集模式。' : 'Explore saved objects, events and gaps on this device. Monitoring continues in its current mode.'}
           </p>
         </div>
         <Button size='sm' variant='outline' asChild><Link to='/settings'>{copy.settings}</Link></Button>
       </div>
-      {ready ? <HistoryBrowser key={identity} zh={zh} /> : (
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button size='sm' variant={pulse ? 'outline' : 'default'} asChild>
+          <Link to='/history' activeOptions={{ exact: true }}>{zh ? '对象与事件' : 'Objects and events'}</Link>
+        </Button>
+        <Button size='sm' variant={pulse ? 'default' : 'outline'} asChild>
+          <Link to='/history/pulse'>{zh ? '性能读数' : 'Performance readings'}</Link>
+        </Button>
+        {pulse && <Link to='/telemetry' className='text-sm underline'>{zh ? '采样与保存' : 'Sampling and saving'}</Link>}
+      </div>
+      {ready ? <HistoryBrowser key={identity + String(pulse)} zh={zh} pulse={pulse} /> : (
         <Alert><AlertDescription><Link to='/settings' className='underline'>
           {state.protection?.locked ? copy.unlockFirst : zh ? '请在设置中选择可用的存储目录。' : 'Select an available storage folder in Settings.'}
         </Link></AlertDescription></Alert>
@@ -72,12 +84,14 @@ export function HistoryPage() {
   )
 }
 
-function HistoryBrowser({ zh }: { zh: boolean }) {
+function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
   const state = useHost()
   const refresh = useRefreshState()
   const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
   const [filters, setFilters] = useState(blank)
   const [page, setPage] = useState<ObjectPage>()
+  const [series, setSeries] = useState('memory.used.bytes')
+  const [metrics, setMetrics] = useState<PulsePage>()
   const [detail, setDetail] = useState<Detail>()
   const [gaps, setGaps] = useState<EventPage>()
   const [error, setError] = useState('')
@@ -89,6 +103,7 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
     release(session.current)
     setBusy(false)
     setPage(undefined)
+    setMetrics(undefined)
     setDetail(undefined)
     setGaps(undefined)
     setError(reason)
@@ -126,7 +141,7 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
     const { ok, data } = await postCommand<Reply<T>>({ command: 'history-v1', request })
     if (version !== current.version) {
       // 关闭页面时检索可能尚未返回。只释放这次请求创建的快照。
-      if (request.action === 'open' && ok && data?.ok) {
+      if ((request.action === 'open' || request.action === 'pulse') && ok && data?.ok) {
         release({ snapshot: (data.result as ObjectPage).snapshot, version: 0, busy: false })
       }
       return
@@ -157,6 +172,14 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
     const request = openRequest(filters)
     reset()
     if (typeof request === 'string') return setError(request)
+    if (pulse) {
+      const { min_unix_ns, max_unix_ns, limit } = request
+      void read<PulsePage>({ action: 'pulse', series, min_unix_ns, max_unix_ns, limit }, (value) => {
+        session.current.snapshot = value.snapshot
+        setMetrics(value)
+      })
+      return
+    }
     void read<ObjectPage>(request, (value) => {
       session.current.snapshot = value.snapshot
       setPage(value)
@@ -170,13 +193,13 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
       disabled: busy,
       autoComplete: 'off',
       onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-        if (page || error) reset()
+        if (page || metrics || error) reset()
         setFilters({ ...filters, [name]: event.target.value })
       },
     }
   }
 
-  const snapshot = page?.snapshot
+  const snapshot = metrics?.snapshot ?? page?.snapshot
   const inspect = (id: string) => void read<Detail>({ action: 'detail', snapshot, id }, setDetail)
   const back = () => {
     setDetail(undefined)
@@ -185,7 +208,8 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
   }
   const events = gaps ?? detail?.history
   function move(step: Step) {
-    if (gaps) void read<EventPage>({ action: 'gaps', snapshot, step }, setGaps)
+    if (metrics) void read<PulsePage>({ action: 'pulse_page', snapshot, step }, setMetrics)
+    else if (gaps) void read<EventPage>({ action: 'gaps', snapshot, step }, setGaps)
     else if (detail) {
       void read<EventPage>({ action: 'events', snapshot, step, id: detail.profile.id },
         (history) => setDetail({ ...detail, history }))
@@ -200,45 +224,64 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
             <form className='flex flex-col gap-3' onSubmit={(event) => { event.preventDefault(); search() }}>
               <div className='flex items-end flex-wrap gap-2'>
                 <div className='min-w-0 flex-1 basis-48 grid gap-2'>
-                  <Label htmlFor='history-text'>{zh ? '关键词' : 'Search terms'}</Label>
-                  <Input {...field('text')} type='search'
-                    placeholder={zh ? '名称、路径、标识或事件类型' : 'Name, path, ID or event type'} />
+                  {pulse ? (
+                    <>
+                      <Label htmlFor='history-series'>{zh ? '性能指标' : 'Performance metric'}</Label>
+                      <Select value={series} disabled={busy} onValueChange={(name) => { reset(); setSeries(name) }}>
+                        <SelectTrigger id='history-series' className='w-full min-w-0'><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {pulseSeries.map(([key, en, cn]) => (
+                            <SelectItem key={key} value={key}>{zh ? cn : en}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </>
+                  ) : (
+                    <>
+                      <Label htmlFor='history-text'>{zh ? '关键词' : 'Search terms'}</Label>
+                      <Input {...field('text')} type='search'
+                        placeholder={zh ? '名称、路径、标识或事件类型' : 'Name, path, ID or event type'} />
+                    </>
+                  )}
                 </div>
                 <Button size='sm' disabled={busy} type='submit'>
-                  {matches ? <RefreshCw /> : <Search />}
-                  {matches ? (zh ? '刷新结果' : 'Refresh results') : (zh ? '检索' : 'Search')}
+                  {matches || metrics ? <RefreshCw /> : <Search />}
+                  {matches || metrics ? (zh ? '刷新结果' : 'Refresh results') : (zh ? '检索' : 'Search')}
                 </Button>
                 <Button size='sm' type='button' variant='outline' disabled={busy}
-                  onClick={() => { reset(); setFilters(blank) }}>
+                  onClick={() => { reset(); setFilters(blank); setSeries('memory.used.bytes') }}>
                   {zh ? '清空' : 'Clear'}
                 </Button>
               </div>
-              <div className='grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'>
+              <div className={pulse ? 'grid grid-cols-1 gap-3 lg:grid-cols-2' : 'grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'}>
+                {!pulse && <>
+                  <div className='min-w-0 grid gap-2'>
+                    <Label htmlFor='history-kind'>{zh ? '对象类型' : 'Object type'}</Label>
+                    <Input {...field('kind')} list='history-kinds' placeholder={zh ? '全部类型' : 'Any type'} />
+                    <datalist id='history-kinds'>
+                      {['mode', 'baseline', 'application', 'software', 'process', 'network-flow'].map((k) => <option key={k} value={k} />)}
+                    </datalist>
+                  </div>
+                  <div className='min-w-0 grid gap-2'>
+                    <Label htmlFor='history-source'>{zh ? '来源' : 'Source'}</Label>
+                    <Input {...field('source')} list='history-sources' placeholder={zh ? '全部来源' : 'Any source'} />
+                    <datalist id='history-sources'>
+                      {['core.hybrid', 'winstrata.modes', ...state.plugins.map((p) => p.id)].map((k) => <option key={k} value={k} />)}
+                    </datalist>
+                  </div>
+                </>}
                 <div className='min-w-0 grid gap-2'>
-                  <Label htmlFor='history-kind'>{zh ? '对象类型' : 'Object type'}</Label>
-                  <Input {...field('kind')} list='history-kinds' placeholder={zh ? '全部类型' : 'Any type'} />
-                  <datalist id='history-kinds'>
-                    {['mode', 'baseline', 'application', 'software', 'process', 'network-flow'].map((k) => <option key={k} value={k} />)}
-                  </datalist>
-                </div>
-                <div className='min-w-0 grid gap-2'>
-                  <Label htmlFor='history-source'>{zh ? '来源' : 'Source'}</Label>
-                  <Input {...field('source')} list='history-sources' placeholder={zh ? '全部来源' : 'Any source'} />
-                  <datalist id='history-sources'>
-                    {['core.hybrid', 'winstrata.modes', ...state.plugins.map((p) => p.id)].map((k) => <option key={k} value={k} />)}
-                  </datalist>
-                </div>
-                <div className='min-w-0 grid gap-2'>
-                  <Label htmlFor='history-from'>{zh ? '事件起始时间' : 'Events from'}</Label>
+                  <Label htmlFor='history-from'>{pulse ? (zh ? '采样起始时间' : 'Samples from') : zh ? '事件起始时间' : 'Events from'}</Label>
                   <Input {...field('from')} type='datetime-local' />
                 </div>
                 <div className='min-w-0 grid gap-2'>
-                  <Label htmlFor='history-through'>{zh ? '事件结束时间' : 'Events through'}</Label>
+                  <Label htmlFor='history-through'>{pulse ? (zh ? '采样结束时间' : 'Samples through') : zh ? '事件结束时间' : 'Events through'}</Label>
                   <Input {...field('through')} type='datetime-local' />
                 </div>
               </div>
               <p className='text-xs text-muted-foreground'>
-                {zh ? '留空检索全部可见对象。时间按本地时区，包含结束分钟。时间只限制事件与缺口，保留没有匹配事件的对象。' :
+                {pulse ? (zh ? '默认显示最新一页。留空不限时间，包含结束分钟。点“刷新结果”查看新提交。'
+                  : 'Opens on the latest page. Leave times blank for all dates. The last minute is included. Refresh results to see new commits.') : zh ? '留空检索全部可见对象。时间按本地时区，包含结束分钟。时间只限制事件与缺口，保留没有匹配事件的对象。' :
                   'Leave fields blank to browse all visible objects. Local times include the last minute. The range limits events and gaps only. Objects with no matching events stay visible.'}
               </p>
             </form>
@@ -250,7 +293,9 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
       </AlertDescription></Alert>}
       <div tabIndex={-1} ref={results} className='min-w-0 flex flex-col gap-3 outline-none' aria-busy={busy}>
         {busy && <p role='status' className='text-sm text-muted-foreground'>{zh ? '正在读取已保存的记录…' : 'Reading saved records…'}</p>}
-        {page && matches ? (
+        {metrics ? (
+          <PulseList page={metrics} busy={busy} move={move} zh={zh} />
+        ) : page && matches ? (
           <>
             <div className='flex flex-wrap gap-2 items-center justify-between'>
               {events ? (
@@ -286,11 +331,73 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
           </>
         ) : !error && !busy && (
           <p className='text-sm text-muted-foreground'>
-            {zh ? '点击“检索”读取当前工作区。打开对象可查看证据与关联，点击“采集缺口”可查看暂停或遗漏。' :
+            {pulse ? (zh ? '选择指标后点击“检索”。只展示实际测得的值，未采集和缓存读数不计入历史。'
+              : 'Choose a metric and select Search. Only measured points appear. Missing and cached readings are excluded.') : zh ? '点击“检索”读取当前工作区。打开对象可查看证据与关联，点击“采集缺口”可查看暂停或遗漏。' :
               'Select Search to read the current workspace. Open an object to trace evidence or select Collection gaps to review pauses and losses.'}
           </p>
         )}
       </div>
+    </>
+  )
+}
+
+function PulseList({ page, zh, busy, move }: {
+  page: PulsePage; zh: boolean; busy: boolean; move: (step: Step) => void
+}) {
+  const state = useHost()
+  const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
+  const name = page.series.slice('pulse.'.length)
+  const label = pulseSeries.find(([key]) => key === name)?.[zh ? 2 : 1] ?? name
+  const { points } = page
+  const peak = points.length ? points.reduce((a, b) => BigInt(a.value) > BigInt(b.value) ? a : b) : undefined
+  return (
+    <>
+      <div className='flex flex-wrap justify-between items-center gap-2'>
+        <p role='status' className='text-sm text-muted-foreground'>
+          {zh ? '提交' : 'Commit'} {page.commit} · {zh ? '本页' : 'On this page'} {points.length}
+          {peak && <> · {zh ? '本页峰值' : 'Page peak'} {pulseValue(name, peak.value)}</>}
+        </p>
+        <PageActions edges={page} move={move} busy={busy} zh={zh} />
+      </div>
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader>
+          <CardTitle>{label}</CardTitle>
+          <CardDescription className='break-all'>{page.series}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!points.length ? (
+            <p role='status' className='text-sm'>
+              {zh ? '此时段没有保存该指标的实测值。可扩大时间范围或选择其他指标。'
+                : 'No saved measurements for this metric in the selected range. Widen the range or choose another metric.'}
+              {' '}<Link className='underline' to='/telemetry'>{zh ? '检查采样与保存' : 'Check sampling and saving'}</Link>
+            </p>
+          ) : (
+            <Table className='table-fixed'>
+              <TableHeader><TableRow>
+                <TableHead className='w-1/2'>{zh ? '本地时间' : 'Local time'}</TableHead>
+                <TableHead>{zh ? '实测值' : 'Measurement'}</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {points.map(({ unix_ns, value }, index) => (
+                  <TableRow key={unix_ns + '-' + index}>
+                    <TableCell className='whitespace-normal break-all'>
+                      <p className='ws-num'>{eventTime(unix_ns, zh ? 'zh-CN' : 'en')}</p>
+                      <p className='text-xs text-muted-foreground'>{unix_ns} ns</p>
+                    </TableCell>
+                    <TableCell className='whitespace-normal break-all'>
+                      <p className='ws-num'>{pulseValue(name, value)}</p>
+                      {pulseUnit(name) && <p className='text-xs text-muted-foreground'>
+                        {zh ? '原值' : 'Raw'} {value} {pulseUnit(name)}
+                      </p>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+      <PageActions edges={page} move={move} busy={busy} zh={zh} />
     </>
   )
 }

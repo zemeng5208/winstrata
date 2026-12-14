@@ -18,7 +18,7 @@ use crate::{CollectionScope, Core, Hybrid, ObjectRecord, drive_path};
 
 mod history;
 pub(crate) use history::HistorySession;
-pub use history::{HistoryDetail, HistoryEvents, HistoryPage, HistoryStep, PulseHistoryPage};
+pub use history::{HistoryDetail, HistoryEvents, HistoryPage, HistoryStep};
 
 const EXPECTED_SOURCES: &[&str] = &[
     "strata.apps",

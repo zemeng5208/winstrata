@@ -651,6 +651,8 @@ export function Shell() {
     switch (pathname) {
       case '/':
         return copy.overview
+      case '/history/pulse':
+        return activeLang === 'zh-CN' ? '性能历史' : 'Performance history'
       case '/history':
         return activeLang === 'zh-CN' ? '历史检索' : 'Saved history'
       case '/analytics':

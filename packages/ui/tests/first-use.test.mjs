@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
+import { pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
 
 test('only a blank retention field requests indefinite storage', () => {
@@ -94,4 +95,21 @@ test('history retains nanoseconds, validates both limits and includes the final 
   assert.equal(openRequest({ ...blank, text: 'a'.repeat(128) }).text.length, 128)
   assert.match(eventTime('-1', 'zh-CN'), /\.999999999$/)
   assert.match(eventTime('1699999999000000001', 'en'), /\.000000001$/)
+})
+
+test('the Pulse browser covers each scalar once and displays exact large values', () => {
+  const names = new Set(pulseSeries.map(([id]) => id))
+  assert.equal(names.size, 21)
+  assert.equal(names.size, pulseSeries.length)
+  assert.equal(pulseMetrics.length, 8)
+  for (const [name, en, zh] of pulseSeries) {
+    assert.ok(name && en && zh)
+    assert.ok(!pulseValue(name, '0').includes('NaN'))
+  }
+  assert.equal(pulseValue('memory.used.bytes', '9223372036854775807'), '9223372036854.775807 MB')
+  assert.equal(pulseValue('sensor.temperature.max.millic', '-1'), '-0.001 °C')
+  assert.equal(pulseValue('cpu.usage.ppm', '1000000'), '100 %')
+  assert.equal(pulseValue('perf.cycles', '9007199254740993'), '9007199254740993')
+  assert.equal(pulseValue('battery.power.microwatts', '2000000'), '2 W')
+  assert.equal(pulseValue('process.count', '0'), '0')
 })

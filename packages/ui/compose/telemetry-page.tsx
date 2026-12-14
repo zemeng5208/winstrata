@@ -21,6 +21,8 @@ import {
 import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { StructuredDataView } from './data-viz'
+import { pulseMetrics } from './pulse-series'
+import { eventTime } from './history-query'
 import { cardSurface, useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
@@ -109,16 +111,81 @@ export function usePluginQuery(id: string, automatic?: Query) {
 }
 
 const pulseQuery = { command: 'pulse-query' }
-const pulseMetrics = [
-  ['cpu.usage.ppm', 'CPU usage', 'CPU 使用率'],
-  ['memory.used.bytes', 'Memory used', '已用内存'],
-  ['memory.total.bytes', 'Total memory', '内存总量'],
-  ['gpu.usage.ppm', 'GPU usage', 'GPU 使用率'],
-  ['gpu.vram.used.bytes', 'Video memory used', '已用显存'],
-  ['gpu.vram.total.bytes', 'Total video memory', '显存总量'],
-  ['cpu.temperature.millic', 'CPU temperature', 'CPU 温度'],
-  ['sensor.temperature.max.millic', 'Highest sensor temperature', '传感器最高温度'],
-]
+
+type Archive = {
+  active: boolean; failed: boolean; frames: number; points: number
+  commit: string | null; firstUnsavedNs: string | null
+}
+
+function PulseArchive({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; zh: boolean }) {
+  const state = useHost()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+  const status = pulse.result?.archive as Archive | null | undefined
+  const active = !!status?.active
+  const pid = pulse.plugin?.pid
+  const selected = state.onboarding.optedIn.includes('strata.pulse')
+  const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
+  const link = <Button type='button' variant='outline' size='sm' asChild>
+    <Link to='/history/pulse'>{zh ? '查看性能历史' : 'View performance history'}</Link>
+  </Button>
+  async function change() {
+    if (saving || !pid || !pulse.running) return
+    setSaving(true)
+    setError(false)
+    const enabled = !active
+    const { ok, data } = await postCommand<{ ok: boolean; archive?: Archive }>({
+      command: 'pulse-archive-v1', pid, enabled,
+    })
+    setError(!ok || !data?.ok || data.archive?.active !== enabled)
+    setSaving(false)
+    pulse.query(pulseQuery)
+  }
+
+  if (!state.protection?.encrypted) return <div className='flex flex-wrap gap-2'>{link}</div>
+  return (
+    <Card className={card.className} data-kind={card.kind}>
+      <CardContent className='flex flex-col gap-2'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h2 className='font-semibold'>{zh ? '加密保存性能读数' : 'Encrypted performance history'}</h2>
+            {active && <Badge>{zh ? '本次会话已开启' : 'On for this session'}</Badge>}
+          </div>
+          <div className='flex flex-wrap gap-2'>
+            {state.protection.locked ? (
+              <Button size='sm' asChild><Link to='/settings'>{zh ? '前往解锁' : 'Unlock in Settings'}</Link></Button>
+            ) : !selected ? (
+              <Button size='sm' asChild><Link to='/plugins'>{zh ? '启用 Pulse' : 'Enable Pulse'}</Link></Button>
+            ) : !pulse.running ? (
+              <Button size='sm' asChild><Link to='/service'>{zh ? '前往实时监控' : 'Start or resume monitoring'}</Link></Button>
+            ) : (
+              <Button type='button' size='sm' disabled={saving || pulse.busy || !pid || pulse.failed || !pulse.result}
+                onClick={() => void change()}>
+                {saving ? (zh ? '正在更新…' : 'Updating…') : active
+                  ? (zh ? '停止保存' : 'Stop saving') : (zh ? '本次开始保存' : 'Save for this session')}
+              </Button>
+            )}
+            {link}
+          </div>
+        </div>
+        <p className='text-xs text-muted-foreground'>
+          {zh ? '只保存开启后的实测值，不含进程明细和缓存温度。暂停监控、锁定或退出后需重新开启。旧明文文件保持原样。'
+            : 'Save new measurements only. Process details and cached temperatures stay out. Turn saving on again after pausing monitoring, locking or exiting. Existing plaintext files stay unchanged.'}
+        </p>
+        {status?.commit && <p className='text-sm ws-num' role='status'>
+          {zh ? '已保存' : 'Saved'} {status.frames} {zh ? '帧' : 'frames'} · {status.points} {zh ? '个实测点' : 'measurements'} · {zh ? '提交' : 'Commit'} {status.commit}
+        </p>}
+        {status?.firstUnsavedNs && <p role='alert' className='text-sm break-all'>
+          {zh ? '首次未能确认保存的时间' : 'First unconfirmed save'} {eventTime(status.firstUnsavedNs, zh ? 'zh-CN' : 'en')}{' '}
+          <Link className='underline' to='/history'>{zh ? '查看采集缺口' : 'Review collection gaps'}</Link>
+        </p>}
+        {error && <Alert variant='destructive'><AlertDescription role='alert'>
+          {zh ? '无法确认保存状态。请刷新读数，检查保险库、插件版本和权限后再试。' : 'Unable to confirm saving. Refresh readings and check vault access, plugin version and permissions before retrying.'}
+        </AlertDescription></Alert>}
+      </CardContent>
+    </Card>
+  )
+}
 
 export type Reading = {
   id: string
@@ -220,6 +287,7 @@ export function TelemetryPage() {
         </AlertDescription>
       </Alert> : null}
 
+      <PulseArchive key={pulse.running ? pulse.plugin?.pid : 'idle'} pulse={pulse} zh={zh} />
       {/* Animated Visual Telemetry Hero (True 3-Column Grid: Health Ring + Oscilloscope + Budget Bars) */}
       <div className='ws-grid-telem'>
         <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>

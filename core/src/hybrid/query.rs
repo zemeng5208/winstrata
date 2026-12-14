@@ -31,22 +31,8 @@ pub(crate) struct HistoryIndex {
 }
 
 impl HistoryIndex {
-    pub(crate) fn capture(mut store: Hybrid, series: Option<&str>) -> io::Result<Self> {
+    pub(crate) fn capture(store: Hybrid) -> io::Result<Self> {
         store.user_gate()?;
-        // 桌面状态仍需对象索引。历史页只保留所选的一组指标，或事件与关系。
-        let mut index = Index {
-            commit: store.index.commit,
-            objects: store.index.objects,
-            ..Index::default()
-        };
-        if let Some(name) = series {
-            if let Some(entry) = store.index.metrics.remove_entry(name) {
-                index.metrics.insert(entry.0, entry.1);
-            }
-        } else {
-            index.events = store.index.events;
-            index.relations = store.index.relations;
-        }
         Ok(Self {
             user: store.user.directory_key()?,
             dirs: directory_keys(&store.dirs)?,
@@ -55,7 +41,14 @@ impl HistoryIndex {
             checked_commit: store.index.commit,
             objects_changed: false,
             segment_bytes: store.segment_bytes,
-            index,
+            // 直接迁移已恢复的三张表。分页不保留时序、抓包等无关索引。
+            index: Index {
+                commit: store.index.commit,
+                objects: store.index.objects,
+                events: store.index.events,
+                relations: store.index.relations,
+                ..Index::default()
+            },
         })
     }
 
@@ -375,99 +368,5 @@ impl Hybrid {
             .map(|(_, loc)| reader.event_at(loc))
             .collect::<io::Result<_>>()?;
         Ok(window)
-    }
-}
-
-// 时间和值沿用 Hybrid::metrics 的顺序。同刻同值以稳定的分段、偏移和组内序号区分。
-#[derive(
-    Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
-)]
-pub(crate) struct MetricPosition(i64, i64, u32, u64, usize);
-
-impl MetricPosition {
-    fn ordered(self, backwards: bool) -> Self {
-        if backwards {
-            Self(!self.0, !self.1, !self.2, !self.3, !self.4)
-        } else {
-            self
-        }
-    }
-
-    pub(crate) fn point(self) -> super::Point {
-        super::Point {
-            unix_ns: self.0,
-            value: self.1,
-        }
-    }
-}
-
-impl Hybrid {
-    pub(crate) fn metric_window(
-        &self,
-        series: &str,
-        range: (i64, i64),
-        limit: usize,
-        bound: Option<MetricPosition>,
-        backwards: bool,
-    ) -> io::Result<(Vec<MetricPosition>, bool)> {
-        self.user_gate()?;
-        let Some(spans) = self.index.metrics.get(series) else {
-            return Ok((Vec::new(), false));
-        };
-        let edge = bound.map(|p| p.ordered(backwards));
-        let cap = limit.min(4096);
-        let mut current = None;
-        // 多保留一个点判断是否还有下一页。乱序批次只按跨度排除，不能按文件顺序提前退出。
-        let mut best = BinaryHeap::<MetricPosition>::new();
-        for n in 0..spans.len() {
-            let span = &spans[if backwards { spans.len() - n - 1 } else { n }];
-            if span.end < range.0 || span.start > range.1 {
-                continue;
-            }
-            let (lo, hi) = if backwards {
-                (!span.end, !span.start)
-            } else {
-                (span.start, span.end)
-            };
-            if edge.is_some_and(|p| hi < p.0)
-                || (best.len() > cap && best.peek().is_some_and(|p| lo > p.0))
-            {
-                continue;
-            }
-            let payload = self.read_framed_with(super::METRICS, span.loc, &mut current)?;
-            let (name, points) = super::decode_metric(&payload)?;
-            if name != series {
-                return Err(invalid("metric does not match the index"));
-            }
-            for (i, (time, value)) in points.into_iter().enumerate() {
-                if !(range.0..=range.1).contains(&time) {
-                    continue;
-                }
-                let pos = MetricPosition(time, value, span.loc.segment, span.loc.offset, i)
-                    .ordered(backwards);
-                if edge.is_some_and(|p| pos <= p) {
-                    continue;
-                }
-                if best.len() <= cap {
-                    best.push(pos);
-                } else if let Some(mut last) = best.peek_mut()
-                    && pos < *last
-                {
-                    *last = pos;
-                }
-            }
-        }
-        let more = best.len() > cap;
-        if more {
-            best.pop();
-        }
-        let mut result = best.into_sorted_vec();
-        if backwards {
-            result.reverse();
-            for point in &mut result {
-                *point = point.ordered(true);
-            }
-        }
-        Ok((result, more))
     }
 }

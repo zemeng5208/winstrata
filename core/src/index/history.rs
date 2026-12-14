@@ -17,7 +17,6 @@ pub(crate) struct HistorySession {
     workspace: String,
     scope: SearchScope,
     query: SearchQuery,
-    series: Option<String>,
     index: HistoryIndex,
     last_read: Instant,
 }
@@ -83,30 +82,15 @@ pub struct HistoryDetail {
     pub history: HistoryEvents,
 }
 
-#[derive(Debug)]
-pub struct PulseHistoryPage {
-    pub snapshot: String,
-    pub commit: u64,
-    pub series: String,
-    pub previous: Option<String>,
-    pub next: Option<String>,
-    pub points: Vec<crate::Point>,
-}
-
 impl Core {
     /// 同一工作区保留至多一次主动检索。新查询、显式释放、锁定、撤权或空闲到期后重开。
     pub fn open_history(&mut self, query: SearchQuery) -> io::Result<HistoryPage> {
         let start = Instant::now();
-        let token = self.begin_history(query, None)?;
-        self.read_page(&token, HistoryStep::First, start)
-    }
-
-    fn begin_history(&mut self, query: SearchQuery, series: Option<String>) -> io::Result<String> {
         self.history = None;
         query.range()?;
         let scope = SearchScope::current(self)?;
         let (_, config) = self.active(0)?;
-        let index = HistoryIndex::capture(self.open_hybrid()?, series.as_deref())?;
+        let index = HistoryIndex::capture(self.open_hybrid()?)?;
         let mut nonce = [0; 16];
         crypto::random_bytes(&mut nonce)?;
         let token = format!("{:032x}", u128::from_be_bytes(nonce));
@@ -115,67 +99,10 @@ impl Core {
             workspace: config.workspace_id().to_owned(),
             scope,
             query,
-            series,
             index,
             last_read: Instant::now(),
         }));
-        Ok(token)
-    }
-
-    /// 仅访问内置 Pulse 标量。沿用已提交的时序编码和个人工作区的读取边界。
-    pub fn open_pulse_history(
-        &mut self,
-        name: &str,
-        min_unix_ns: Option<i64>,
-        max_unix_ns: Option<i64>,
-        limit: usize,
-    ) -> io::Result<PulseHistoryPage> {
-        self.history = None;
-        if !crate::plugins::PULSE_SERIES.contains(&name) || !(1..=4096).contains(&limit) {
-            return Err(io::Error::new(
-                ErrorKind::InvalidInput,
-                "invalid Pulse series or page size",
-            ));
-        }
-        let query = SearchQuery {
-            min_unix_ns,
-            max_unix_ns,
-            limit,
-            ..SearchQuery::default()
-        };
-        let token = self.begin_history(query, Some(format!("pulse.{name}")))?;
-        self.pulse_history_page(&token, HistoryStep::Last)
-    }
-
-    pub fn pulse_history_page(
-        &mut self,
-        snapshot: &str,
-        step: HistoryStep,
-    ) -> io::Result<PulseHistoryPage> {
-        self.read_snapshot(snapshot, |view, query, series| {
-            let series = series.ok_or_else(history_expired)?;
-            let (value, backwards) = step.edge();
-            let edge = value
-                .map(serde_json::from_str)
-                .transpose()
-                .map_err(|_| history_expired())?;
-            let (items, more) =
-                view.hybrid
-                    .metric_window(series, query.range()?, query.limit, edge, backwards)?;
-            let (previous, next) = step.links(
-                items.first().map(serde_json::to_string).transpose()?,
-                items.last().map(serde_json::to_string).transpose()?,
-                more,
-            );
-            Ok(PulseHistoryPage {
-                snapshot: snapshot.to_owned(),
-                commit: view.hybrid.commits(),
-                series: series.to_owned(),
-                previous,
-                next,
-                points: items.into_iter().map(|p| p.point()).collect(),
-            })
-        })
+        self.read_page(&token, HistoryStep::First, start)
     }
 
     /// 翻页不重新打开和回放整个日志。第一页之后的普通追加只在刷新时可见。
@@ -303,19 +230,6 @@ impl Core {
         snapshot: &str,
         read: impl FnOnce(&SearchView<'_>, &SearchQuery) -> io::Result<T>,
     ) -> io::Result<T> {
-        self.read_snapshot(snapshot, |view, query, series| {
-            if series.is_some() {
-                return Err(history_expired());
-            }
-            read(view, query)
-        })
-    }
-
-    fn read_snapshot<T>(
-        &mut self,
-        snapshot: &str,
-        read: impl FnOnce(&SearchView<'_>, &SearchQuery, Option<&str>) -> io::Result<T>,
-    ) -> io::Result<T> {
         if self.seal.as_ref().is_some_and(vault::Seal::is_locked) {
             self.history = None;
             return Err(vault::locked_error());
@@ -336,7 +250,6 @@ impl Core {
                     scope: &state.scope,
                 },
                 &state.query,
-                state.series.as_deref(),
             )
         })?;
         if state.scope != SearchScope::current(self)? {
