@@ -14,6 +14,8 @@ Local Linux debug experiment in two temporary instrumented trees, 120 batches of
 
 Linux passed 102 Core library tests, nine Pulse unit tests, the live pause/disable and reopen test and nine policy checks. Tested rollover, an independent mixed writer, the legacy API, a vault appearing, invalid state, unexpected operations and a replaced metric directory on Linux. [Windows comparison](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) uses an isolated branch and checks shutdown and reopened values. U03 client, privacy, paging and long-window work remains open.
 
+[ERR-104](modules/desktop.md#err-104) · The first Windows candidate encountered two sharing violations. Read AG-65 again at `097d2f64a30d8b428af3f3c67b62904170246af3`. The revised writer retains directory IDs without any open handles. Repeating the debug probe returned one open, no historical frames, 240 index copies, 120 locks, 2,273 µs in lock acquisition, 139 ms elapsed and 111 process read characters. All points verified. The earlier Windows probe measures the initial candidate only.
+
 <a id="pr-072"></a>
 
 ## 2026-12-14 · Plan 072 · Bounded Pulse batches
