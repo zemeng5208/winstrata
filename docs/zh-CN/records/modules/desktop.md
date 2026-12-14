@@ -348,5 +348,6 @@
 - 复现方式为运行桌面集成测试 `live_network_can_join_five_monitors_after_saving_scope`。五个监控项运行时，选择测试日志预览清理。[首轮作业](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151350553502) 在确认之前的 `storage-propose` 返回 HTTP 400 和 Windows 共享冲突 32。指标会话测试通过。
 - 影响与原因。清理预览失败。具体被占用文件和进程未知。该日志没有证据表明发生了删除或 Pulse 故障。
 - 修复安排与复测。原版本保留原断言复测。核查 [ERR-098](core.md#err-098) 和目录句柄生命周期。不重试删除或跳过确认。
-- [当前状态](../ERRORS.md#err-104) · 已修正句柄生命周期，待 Windows 复测
+- [当前状态](../ERRORS.md#err-104) · 已修正句柄生命周期并通过 Windows 复测
 - [第二轮](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151352060504) 同一用例在更新网络监控选择时也出现错误 32。原会话在两次提交间保留工作区叶目录的严格共享句柄。现已取消句柄缓存，逐批在写锁内打开新锚点并验证卷和目录身份。具体哪个系统调用返回 32 尚未确认。Windows 与 Linux 均加入目录改名替换回归测试。Linux Core 102 项和 Pulse 全组复测通过。
+- [Windows 复测](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935576) 在 `65afeb9` 通过原始桌面场景、目录替换与其余工作区检查。
