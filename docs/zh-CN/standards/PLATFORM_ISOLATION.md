@@ -39,6 +39,7 @@
 - [072](../records/STATUS.md#pr-072) · 主动阅读 `d4da1b5a8f249ea48a565bd517fbb6e565dc1d62`。Pulse 批量保存复用共享 Rust 计数和既有 Hybrid 编码。Windows 与 Linux 开发采集器、依赖和打包不变。
 - [073](../records/STATUS.md#pr-073) · 已读 `40e042ea2e743472a56bcfd9c4b2ce6a5fc8ceda`。Core 和 Pulse 共用写入逻辑。复用 Windows 目录固定机制和 Linux 私有锚点。Linux 测试覆盖目录被改名替换。不增加依赖或系统接口。 修复 [ERR-104](../records/modules/desktop.md#err-104) 前复读 `097d2f64a30d8b428af3f3c67b62904170246af3`。复用现有 Windows 卷序列号与 128 位文件 ID，Linux 用设备号与 inode。两端均测试目录替换。
 - [074](../records/STATUS.md#pr-074) · 已读 `097d2f64a30d8b428af3f3c67b62904170246af3` 和 `65afeb9a82dd9a586860d44f4e8f380a7a5b811e`。Pulse、Core、桌面桥接和共享性能页复用现有文件操作、进程控制与界面绑定，不新增目标平台依赖。
+- [075](../records/STATUS.md#pr-075) · 已读 `8c08301ca230e5a842c88aac44078f6b1c10e62e`。Hybrid 共享逻辑仅使用 Rust 标准库。索引生命周期和堆筛选不改变平台接口、依赖或打包。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

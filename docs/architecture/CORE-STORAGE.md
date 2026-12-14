@@ -71,6 +71,8 @@ Use `cargo test --locked -p winstrata-core` on Linux and Windows. Check startup,
 
 ## Concurrent Core and plugin writers
 
+[075](../records/STATUS.md#pr-075) builds one candidate index while validating an append. The current index remains unchanged until the journal sync succeeds. A cross-source time query scans all event locations and retains at most `min(limit, 4096)` in a standard-library max heap. It starts at the earlier endpoint of each source without relying on a monotonic clock. Equal timestamps sort by sequence then source order. Reversed ranges are still rejected, even for zero results. The existing per-call cap is unchanged. Pagination beyond that cap remains open.
+
 <a id="plugin-metric-writer"></a>
 
 [073](../records/STATUS.md#pr-073) gives the [Pulse collector](PULSE.md) a private `PluginMetricWriter` per active session. It accepts metric operations only. Each batch reopens the workspace anchor and validates protection, takes the ordinary writer lock and compares the fresh directory identities, generation and journal revision. A foreign revision still requires recovery. Directory handles are closed after each append. In addition to the directory and journal identities, only the commit number, segment tails, watermarks and retention settings are needed between appends. The writer drops query indexes and never exposes a read handle. A failed commit discards the cache without retrying an ambiguous write. Pause and shutdown release it. Disk continues using the one-shot API. No format or migration change.
