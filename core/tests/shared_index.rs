@@ -477,25 +477,46 @@ fn retained_pages_detect_updates_cleanup_torn_commits_and_directory_replacement(
     let page = core.open_history(query.clone()).unwrap();
     let mut writer = core.open_hybrid().unwrap();
     let mut update = Batch::new();
-    update.put_object(obj(&id, "mode", json!({"activity":"changed","reason":"retained"}))).unwrap();
+    update
+        .put_object(obj(
+            &id,
+            "mode",
+            json!({"activity":"changed","reason":"retained"}),
+        ))
+        .unwrap();
     writer.commit(update).unwrap();
     assert_eq!(core.markers().unwrap()[0].activity, "changed");
     let frozen = core.history_detail(&page.snapshot, &id).unwrap();
     assert_eq!(frozen.profile.attributes["activity"], "history");
 
-    let piece = writer.pieces().unwrap().into_iter().find(|p| p.id == id).unwrap();
-    writer.drop_segments(&[(piece.category, piece.segment)]).unwrap();
+    let piece = writer
+        .pieces()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == id)
+        .unwrap();
+    writer
+        .drop_segments(&[(piece.category, piece.segment)])
+        .unwrap();
     drop(writer);
     assert!(core.history_page(&page.snapshot, First).is_err());
     assert!(core.markers().unwrap().is_empty());
     let page = core.open_history(query.clone()).unwrap();
     assert!(page.result.hits.is_empty());
 
-    let data = dir.0.join("workspace").join(core.current_user()).join("data");
+    let data = dir
+        .0
+        .join("workspace")
+        .join(core.current_user())
+        .join("data");
     let journal = data.join("indexes/journal.wsj");
     let prior = fs::metadata(&journal).unwrap().len();
-    fs::OpenOptions::new().append(true).open(&journal).unwrap()
-        .write_all(b"TORN").unwrap();
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .unwrap()
+        .write_all(b"TORN")
+        .unwrap();
     assert!(core.history_page(&page.snapshot, First).is_err());
     let recovered = core.open_history(query.clone()).unwrap();
     assert_eq!(recovered.commit, page.commit);

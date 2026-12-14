@@ -196,7 +196,11 @@ impl Core {
         read: impl FnOnce(&crate::Hybrid) -> io::Result<T>,
     ) -> io::Result<Option<T>> {
         self.expire_history();
-        if self.history.as_ref().is_none_or(|s| !s.index.objects_current()) {
+        if self
+            .history
+            .as_ref()
+            .is_none_or(|s| !s.index.objects_current())
+        {
             return Ok(None);
         }
         let (user, config) = self.active(0)?;

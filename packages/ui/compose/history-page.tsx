@@ -346,7 +346,7 @@ function ObjectList({ page, zh, busy, inspect }: Inspect & { page: ObjectPage })
               {hits.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className='whitespace-normal break-all'>
-                    <Button variant='link' className='p-0 h-auto max-w-full text-left whitespace-normal justify-start'
+                    <Button variant='link' className='underline underline-offset-4 p-0 h-auto max-w-full text-left whitespace-normal justify-start'
                       disabled={busy} onClick={() => inspect(item.id)}>
                       <span className='break-all'>{item.label}</span>
                     </Button>
@@ -401,7 +401,7 @@ function ObjectEvidence({ detail, zh, busy, inspect }: Inspect & { detail: Detai
       return <span className='break-all'>{id} ({zh ? '未解析' : 'Unresolved'})</span>
     }
     return (
-      <Button variant='link' className='p-0 h-auto max-w-full whitespace-normal text-left'
+      <Button variant='link' className='underline underline-offset-4 p-0 h-auto max-w-full whitespace-normal text-left'
         disabled={busy} onClick={() => inspect(id)}>
         <span className='break-all'>{node.label} · {node.kind}</span>
       </Button>
