@@ -190,6 +190,37 @@ impl Core {
         }
     }
 
+    // 桌面状态轮询只需要模式标记。复用未发生结构化写入的索引，不延长检索或保险库的空闲期限。
+    pub(crate) fn current_history_objects<T>(
+        &mut self,
+        read: impl FnOnce(&crate::Hybrid) -> io::Result<T>,
+    ) -> io::Result<Option<T>> {
+        self.expire_history();
+        if self.history.as_ref().is_none_or(|s| !s.index.objects_current()) {
+            return Ok(None);
+        }
+        let (user, config) = self.active(0)?;
+        let Some(mut state) = self.history.take() else {
+            return Ok(None);
+        };
+        if state.workspace != config.workspace_id() {
+            return Ok(None);
+        }
+        let mut seal = self.seal.clone();
+        if let Some(ref mut key) = seal {
+            key.refresh_idle = false;
+        }
+        let value = match state.index.read(user, seal, read) {
+            Ok(value) => value,
+            Err(e) if e.kind() == ErrorKind::InvalidInput => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        // 读取期间写入者可能替换过标记。此时沿用原方法读最新提交。
+        let current = state.index.objects_current();
+        self.history = Some(state);
+        Ok(current.then_some(value))
+    }
+
     fn read_history<T>(
         &mut self,
         snapshot: &str,

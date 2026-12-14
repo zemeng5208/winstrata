@@ -213,7 +213,7 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
                   {zh ? '清空' : 'Clear'}
                 </Button>
               </div>
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+              <div className='grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'>
                 <div className='min-w-0 grid gap-2'>
                   <Label htmlFor='history-kind'>{zh ? '对象类型' : 'Object type'}</Label>
                   <Input {...field('kind')} list='history-kinds' placeholder={zh ? '全部类型' : 'Any type'} />

@@ -26,11 +26,19 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "e6e804da913febf47bcc5b6a6a28a9c4ebb2799feb5c87ca7d76f3c7c8d98f5c"
+      "sha256": "57139ed8f3a7d99a4c107ec5ad41439adaae950cd0c2ab218136e4d32d877e9f"
     },
     {
       "path": "compose/filter-page.tsx",
       "sha256": "68ff569cd6264be3c53205e4c57974f47a968a1ce1d4d8c37603764fc27b6344"
+    },
+    {
+      "path": "compose/history-page.tsx",
+      "sha256": "3721e8ef5f3a4901b4c2aba97cf24b3c904fb20b2b18fd5b416765ececa5bf37"
+    },
+    {
+      "path": "compose/history-query.ts",
+      "sha256": "a84246fcf06abd2bed6fd6d156526ca7c76714b6aee51a8b215dc6251048e9e8"
     },
     {
       "path": "compose/ink-switch.js",
@@ -54,7 +62,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "248475998d6f83bf4a36c1bea2e0a89abe9bdd33fe1d1c16ca09e6dcf4a6b06b"
+      "sha256": "c1ce3a5df785de6ac9375cee7ce4b9eb10c0d1cbd1b3b276c71dc274ea5a16cd"
     },
     {
       "path": "compose/slots.tsx",

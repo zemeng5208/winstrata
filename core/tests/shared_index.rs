@@ -465,6 +465,55 @@ fn pages_cross_the_legacy_limit_without_losing_ties_or_following_new_appends() {
 }
 
 #[test]
+fn retained_pages_detect_updates_cleanup_torn_commits_and_directory_replacement() {
+    use std::io::Write;
+    use winstrata_core::HistoryStep::First;
+
+    let dir = TestDir::new();
+    let mut core = history_workspace(&dir);
+    let marker = core.switch_to_history().unwrap();
+    let id = format!("mode-{}", marker.sequence);
+    let query = SearchQuery::default();
+    let page = core.open_history(query.clone()).unwrap();
+    let mut writer = core.open_hybrid().unwrap();
+    let mut update = Batch::new();
+    update.put_object(obj(&id, "mode", json!({"activity":"changed","reason":"retained"}))).unwrap();
+    writer.commit(update).unwrap();
+    assert_eq!(core.markers().unwrap()[0].activity, "changed");
+    let frozen = core.history_detail(&page.snapshot, &id).unwrap();
+    assert_eq!(frozen.profile.attributes["activity"], "history");
+
+    let piece = writer.pieces().unwrap().into_iter().find(|p| p.id == id).unwrap();
+    writer.drop_segments(&[(piece.category, piece.segment)]).unwrap();
+    drop(writer);
+    assert!(core.history_page(&page.snapshot, First).is_err());
+    assert!(core.markers().unwrap().is_empty());
+    let page = core.open_history(query.clone()).unwrap();
+    assert!(page.result.hits.is_empty());
+
+    let data = dir.0.join("workspace").join(core.current_user()).join("data");
+    let journal = data.join("indexes/journal.wsj");
+    let prior = fs::metadata(&journal).unwrap().len();
+    fs::OpenOptions::new().append(true).open(&journal).unwrap()
+        .write_all(b"TORN").unwrap();
+    assert!(core.history_page(&page.snapshot, First).is_err());
+    let recovered = core.open_history(query.clone()).unwrap();
+    assert_eq!(recovered.commit, page.commit);
+    assert_eq!(fs::metadata(&journal).unwrap().len(), prior);
+
+    // 两页之间没有保留目录句柄。替换同名目录后，旧快照必须失效。
+    let original = data.join("events");
+    let backup = data.join("events.saved");
+    fs::rename(&original, &backup).unwrap();
+    fs::create_dir(&original).unwrap();
+    assert!(core.history_page(&recovered.snapshot, First).is_err());
+    fs::remove_dir(&original).unwrap();
+    fs::rename(&backup, &original).unwrap();
+    assert!(core.history_page(&recovered.snapshot, First).is_err());
+    assert_eq!(core.open_history(query).unwrap().commit, page.commit);
+}
+
+#[test]
 fn gaps_exclude_subjectless_observations_and_use_the_same_snapshot() {
     use winstrata_core::HistoryStep::{First, Last, Next};
     use winstrata_protocols::GapReason;

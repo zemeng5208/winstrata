@@ -478,7 +478,16 @@ impl Core {
                 Ok(Vec::new())
             };
         }
+        if let Some(markers) = self.current_history_objects(|store| {
+            Self::read_markers(store, record.marker_count)
+        })? {
+            return Ok(markers);
+        }
         let store = self.open_hybrid_with_activity(false)?;
+        Self::read_markers(&store, record.marker_count)
+    }
+
+    fn read_markers(store: &crate::Hybrid, count: u64) -> io::Result<Vec<ModeMarker>> {
         let mut markers = Vec::new();
         // 基线也会占用序号，清理后序号还可能有空洞。只访问保留的正规编号。
         const PREFIX: &str = "mode-";
@@ -490,7 +499,7 @@ impl Core {
             let Ok(sequence) = digits.parse::<u64>() else {
                 continue;
             };
-            if sequence > record.marker_count {
+            if sequence > count {
                 continue;
             }
             let id = Id::new(key)
@@ -1199,6 +1208,29 @@ mod tests {
         assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
         core.unlock("private test key").unwrap();
         assert_eq!(core.markers().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn browsing_reuses_only_current_markers_without_extending_unlock() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("private test key", 2).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+        let history = core.switch_to_history().unwrap();
+        let page = core.open_history(Default::default()).unwrap();
+        assert_eq!(core.markers().unwrap(), [history]);
+        assert!(core.history.is_some());
+        for _ in 0..5 {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            if let Err(error) = core.markers() {
+                assert!(crate::vault::is_locked(&error));
+            }
+        }
+        assert!(core.protection().unwrap().locked);
+        assert!(core.history.is_none());
+        core.unlock("private test key").unwrap();
+        assert!(core.history_page(&page.snapshot, crate::HistoryStep::First).is_err());
     }
 
     #[test]
