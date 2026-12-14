@@ -1009,6 +1009,15 @@ fn command_response(
             let bytes = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "history-v1" => {
+            let reply = crate::history::respond(guard.core.as_mut(), body);
+            drop(guard);
+            let Some(reply) = reply else {
+                return denied(stream);
+            };
+            let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "index-search" => {
             let query_text = command
                 .get("query")

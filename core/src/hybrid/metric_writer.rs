@@ -3,10 +3,11 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use super::{Batch, Hybrid, Index, JournalRevision, Op, Recovery, data_dirs, input, writer_lock};
-use crate::{platform::Anchor, plugin_workspace, vault};
-
-type DirectoryKey = (u64, u128);
+use super::{
+    Batch, DirectoryKey, Hybrid, Index, JournalRevision, Op, Recovery, data_dirs, directory_keys,
+    input, writer_lock,
+};
+use crate::{plugin_workspace, vault};
 
 // 两批之间不持有目录句柄。Windows 下长期保留严格的叶目录句柄会阻碍控制文件替换。
 struct Cursor {
@@ -16,14 +17,6 @@ struct Cursor {
     segment_bytes: u32,
     index: Index,
     recovery: Recovery,
-}
-
-fn directory_keys(dirs: &[Anchor; 6]) -> io::Result<[DirectoryKey; 6]> {
-    let mut keys = [(0, 0); 6];
-    for (key, dir) in keys.iter_mut().zip(dirs) {
-        *key = dir.directory_key()?;
-    }
-    Ok(keys)
 }
 
 /// 单个插件采集会话的指标写入端。不会在两次提交之间持有写锁。

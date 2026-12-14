@@ -6,14 +6,19 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use winstrata_protocols::{Attribution, Completeness, Event, Id, Record};
 
-use crate::{CollectionScope, Core, ObjectRecord, drive_path};
+use crate::hybrid::{EventFilter, IndexedEvent};
+use crate::{CollectionScope, Core, Hybrid, ObjectRecord, drive_path};
+
+mod history;
+pub(crate) use history::HistorySession;
+pub use history::{HistoryDetail, HistoryEvents, HistoryPage, HistoryStep};
 
 const EXPECTED_SOURCES: &[&str] = &[
     "strata.apps",
@@ -122,24 +127,52 @@ pub struct RelationGraph {
     pub elapsed_us: u64,
 }
 
-fn object_allowed(obj: &ObjectRecord, scope: &CollectionScope, canon_roots: &[PathBuf]) -> bool {
-    if canon_roots.is_empty() && scope.roots.is_empty() {
-        return true;
-    }
-    let Some(path_str) = obj.body.get("path").and_then(Value::as_str) else {
-        return true;
-    };
-    let path = Path::new(path_str);
-    if scope.admits_file(path) {
-        return true;
-    }
-    if let Ok(canon) = fs::canonicalize(path) {
-        let cleaned = drive_path(&canon);
-        return canon_roots
+#[derive(PartialEq, Eq)]
+struct SearchScope {
+    selected: CollectionScope,
+    resolved: CollectionScope,
+}
+
+impl SearchScope {
+    fn current(core: &mut Core) -> io::Result<Self> {
+        let selected = core.onboarding()?.scope;
+        selected.validate()?;
+        let mut resolved = selected.clone();
+        resolved.roots = selected
+            .roots
             .iter()
-            .any(|root| crate::scope::under_root(&cleaned, root));
+            .filter_map(|root| fs::canonicalize(root).ok().map(|p| drive_path(&p)))
+            .collect();
+        Ok(Self { selected, resolved })
     }
-    false
+
+    fn allows(&self, obj: &ObjectRecord) -> bool {
+        let Some(value) = obj.body.get("path") else {
+            return true;
+        };
+        let Some(path) = value.as_str().map(Path::new) else {
+            return false;
+        };
+        // 空范围不会授予全部文件权限。路径别名也必须满足私有目录和扩展名限制。
+        if !self.selected.admits_file(path) {
+            return false;
+        }
+        match fs::canonicalize(path) {
+            Ok(canonical) => self.resolved.admits_file(&drive_path(&canonical)),
+            // 已删除对象仍可查看历史。已存在的父目录不能经链接离开选择范围。
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                for parent in path.ancestors().skip(1) {
+                    match fs::canonicalize(parent) {
+                        Ok(dir) => return self.resolved.admits_directory(&drive_path(&dir)),
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                        Err(_) => return false,
+                    }
+                }
+                false
+            }
+            Err(_) => false,
+        }
+    }
 }
 
 fn object_label(obj: &ObjectRecord) -> String {
@@ -216,18 +249,52 @@ fn extract_event_meta(ev: &Event) -> Option<(String, ProfileEvent)> {
     }
 }
 
-fn active_scope_and_roots(core: &mut Core) -> (CollectionScope, Vec<PathBuf>) {
-    let scope = core
-        .onboarding()
-        .ok()
-        .map(|o| o.scope)
-        .unwrap_or_default();
-    let canon_roots: Vec<PathBuf> = scope
-        .roots
-        .iter()
-        .filter_map(|r| fs::canonicalize(r).ok().map(|c| drive_path(&c)))
-        .collect();
-    (scope, canon_roots)
+impl SearchQuery {
+    fn page_size(&self) -> usize {
+        if self.limit == 0 {
+            32
+        } else {
+            self.limit.min(100)
+        }
+    }
+
+    fn range(&self) -> io::Result<(i64, i64)> {
+        let min = self.min_unix_ns.unwrap_or(i64::MIN);
+        let max = self.max_unix_ns.unwrap_or(i64::MAX);
+        if min > max {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "event time range is reversed",
+            ));
+        }
+        Ok((min, max))
+    }
+}
+
+fn match_fields(obj: &ObjectRecord, needle: &str, event_match: bool) -> Vec<String> {
+    if needle.is_empty() {
+        return vec!["all".to_owned()];
+    }
+    let mut fields = Vec::new();
+    if obj.id.as_str().to_ascii_lowercase().contains(needle) {
+        fields.push("id".to_owned());
+    }
+    if obj.kind.as_str().to_ascii_lowercase().contains(needle) {
+        fields.push("kind".to_owned());
+    }
+    for (key, value) in &obj.body {
+        let text = match value {
+            Value::String(s) => s.to_lowercase(),
+            other => other.to_string().to_lowercase(),
+        };
+        if text.contains(needle) {
+            fields.push(key.clone());
+        }
+    }
+    if event_match {
+        fields.push("events".to_owned());
+    }
+    fields
 }
 
 impl Core {
@@ -235,112 +302,155 @@ impl Core {
     pub fn search_index(&mut self, query: &SearchQuery) -> io::Result<SearchResult> {
         let start = Instant::now();
         let hybrid = self.open_hybrid()?;
-        let (scope, canon_roots) = active_scope_and_roots(self);
-
-        let needle = query.text.trim().to_ascii_lowercase();
-        let limit = if query.limit == 0 {
-            32
-        } else {
-            query.limit.min(100)
+        let scope = SearchScope::current(self)?;
+        let view = SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
         };
-        let objects = hybrid.list_objects(4096)?;
-        let total_scanned = objects.len();
+        Ok(view.search(query, None, false, start)?.0)
+    }
 
-        let min_ns = query.min_unix_ns.unwrap_or(i64::MIN);
-        let max_ns = query.max_unix_ns.unwrap_or(i64::MAX);
-        let all_events = hybrid.all_events_in_time(min_ns, max_ns, 4096)?;
-
-        let mut events_by_subject: BTreeMap<String, Vec<ProfileEvent>> = BTreeMap::new();
-        let mut observed_sources: BTreeSet<String> = BTreeSet::new();
-        for ev in &all_events {
-            observed_sources.insert(ev.source.provider.as_str().to_owned());
-            if let Some((subj_id, pe)) = extract_event_meta(ev) {
-                events_by_subject.entry(subj_id).or_default().push(pe);
-            }
+    /// 构建单一对象的跨来源共享画像（含来源置信度、入/出边关系、近期事件及缺失来源清单）。
+    pub fn object_profile(&mut self, id: &str) -> io::Result<Option<ObjectProfile>> {
+        let start = Instant::now();
+        let hybrid = self.open_hybrid()?;
+        let scope = SearchScope::current(self)?;
+        SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
         }
+        .profile(id, start)
+    }
 
+    /// 从指定对象出发执行有界广度优先遍历，生成跨来源对象关系图（最大深度 3、最多 128 节点）。
+    pub fn relation_graph(&mut self, root_id: &str, max_depth: usize) -> io::Result<RelationGraph> {
+        let start = Instant::now();
+        let hybrid = self.open_hybrid()?;
+        let scope = SearchScope::current(self)?;
+        SearchView {
+            hybrid: &hybrid,
+            scope: &scope,
+        }
+        .graph(root_id, max_depth, start)
+    }
+}
+
+struct SearchView<'a> {
+    hybrid: &'a Hybrid,
+    scope: &'a SearchScope,
+}
+
+#[derive(Default)]
+struct Matches<'a> {
+    count: usize,
+    providers: BTreeSet<&'a str>,
+    text: bool,
+}
+
+impl SearchView<'_> {
+    fn search(
+        &self,
+        query: &SearchQuery,
+        bound: Option<&str>,
+        backwards: bool,
+        start: Instant,
+    ) -> io::Result<(SearchResult, bool)> {
+        let hybrid = self.hybrid;
+        let needle = query.text.trim().to_lowercase();
+        let limit = query.page_size();
+        let (min_ns, max_ns) = query.range()?;
+        let mut reader = hybrid.query_reader();
+        let mut observed_sources = BTreeSet::new();
+        let mut total_scanned = 0;
         let mut hits = Vec::new();
-        let mut scope_filtered = 0usize;
-        let mut unauthorized_excluded = 0usize;
+        let mut scope_filtered = 0;
+        let mut unauthorized_excluded = 0;
+        let mut more = false;
+        let mut edge = bound;
 
-        for obj in &objects {
-            if !object_allowed(obj, &scope, &canon_roots) {
-                unauthorized_excluded += 1;
-                continue;
-            }
-            let prov = object_provenance(obj);
-            observed_sources.insert(prov.source.clone());
-
-            if !query.kinds.is_empty()
-                && !query.kinds.iter().any(|k| k.eq_ignore_ascii_case(obj.kind.as_str()))
-            {
-                scope_filtered += 1;
-                continue;
-            }
-
-            let mut obj_sources: BTreeSet<String> = BTreeSet::new();
-            obj_sources.insert(prov.source.clone());
-            let ev_list = events_by_subject
-                .get(obj.id.as_str())
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            for pe in ev_list {
-                obj_sources.insert(pe.source.clone());
-            }
-            if !query.sources.is_empty()
-                && !query
-                    .sources
-                    .iter()
-                    .any(|s| obj_sources.iter().any(|os| os.eq_ignore_ascii_case(s)))
-            {
-                scope_filtered += 1;
-                continue;
-            }
-
-            let mut matched_fields = Vec::new();
-            if needle.is_empty() {
-                matched_fields.push("all".to_owned());
-            } else {
-                if obj.id.as_str().to_ascii_lowercase().contains(&needle) {
-                    matched_fields.push("id".to_owned());
+        // 只按块借用有序对象键。每次读取一个正文，关联事件只累计计数、来源和命中。
+        const BLOCK: usize = 1024;
+        'blocks: loop {
+            let ids = hybrid.object_ids(edge, backwards, BLOCK);
+            let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else {
+                break;
+            };
+            let range = first.min(last)..=first.max(last);
+            edge = Some(last);
+            let mut matching = BTreeMap::<&str, Matches<'_>>::new();
+            for event in hybrid.observations(min_ns, max_ns) {
+                if !range.contains(&event.subject) {
+                    continue;
                 }
-                if obj.kind.as_str().to_ascii_lowercase().contains(&needle) {
-                    matched_fields.push("kind".to_owned());
+                let summary = matching.entry(event.subject).or_default();
+                summary.count += 1;
+                summary.providers.insert(event.provider);
+                if !needle.is_empty() && !summary.text {
+                    summary.text = event.provider.to_ascii_lowercase().contains(&needle)
+                        || matches!(reader.observation(event)?.record,
+                            Record::Observation { event_type, .. }
+                                if event_type.as_str().to_ascii_lowercase().contains(&needle));
                 }
-                for (k, v) in &obj.body {
-                    let text = match v {
-                        Value::String(s) => s.to_ascii_lowercase(),
-                        other => other.to_string().to_ascii_lowercase(),
-                    };
-                    if text.contains(&needle) {
-                        matched_fields.push(k.clone());
+            }
+            for &id in &ids {
+                let obj = reader
+                    .object(id)?
+                    .ok_or_else(|| io::Error::other("missing indexed object"))?;
+                total_scanned += 1;
+                if !self.scope.allows(&obj) {
+                    unauthorized_excluded += 1;
+                    continue;
+                }
+                let prov = object_provenance(&obj);
+                let events = matching.remove(id).unwrap_or_default();
+                let mut obj_sources: BTreeSet<String> =
+                    events.providers.into_iter().map(str::to_owned).collect();
+                obj_sources.insert(prov.source.clone());
+                for source in &obj_sources {
+                    if let Some(name) = EXPECTED_SOURCES.iter().find(|&&s| s == source.as_str()) {
+                        observed_sources.insert(*name);
                     }
                 }
-                if ev_list.iter().any(|pe| {
-                    pe.event_type.to_ascii_lowercase().contains(&needle)
-                        || pe.source.to_ascii_lowercase().contains(&needle)
-                }) {
-                    matched_fields.push("events".to_owned());
+                if (!query.kinds.is_empty()
+                    && !query
+                        .kinds
+                        .iter()
+                        .any(|k| k.eq_ignore_ascii_case(obj.kind.as_str())))
+                    || (!query.sources.is_empty()
+                        && !query
+                            .sources
+                            .iter()
+                            .any(|s| obj_sources.iter().any(|os| os.eq_ignore_ascii_case(s))))
+                {
+                    scope_filtered += 1;
+                    continue;
                 }
+                let matched_fields = match_fields(&obj, &needle, events.text);
+                if matched_fields.is_empty() {
+                    continue;
+                }
+                if hits.len() == limit {
+                    more = true;
+                    break 'blocks;
+                }
+                let relation_count = self.relations(&obj)?.len();
+                hits.push(SearchHit {
+                    id: id.to_owned(),
+                    kind: obj.kind.as_str().to_owned(),
+                    label: object_label(&obj),
+                    matched_fields,
+                    sources: obj_sources.into_iter().collect(),
+                    provenance: prov,
+                    relation_count,
+                    event_count: events.count,
+                });
             }
-            if matched_fields.is_empty() {
-                continue;
-            }
-
-            let rels = hybrid.relations_involving(&obj.id)?;
-            hits.push(SearchHit {
-                id: obj.id.as_str().to_owned(),
-                kind: obj.kind.as_str().to_owned(),
-                label: object_label(obj),
-                matched_fields,
-                sources: obj_sources.into_iter().collect(),
-                provenance: prov,
-                relation_count: rels.len(),
-                event_count: ev_list.len(),
-            });
-            if hits.len() >= limit {
+            if ids.len() < BLOCK {
                 break;
             }
+        }
+        if backwards {
+            hits.reverse();
         }
 
         let missing_sources = EXPECTED_SOURCES
@@ -349,66 +459,29 @@ impl Core {
             .map(|s| (*s).to_owned())
             .collect();
 
-        Ok(SearchResult {
-            query: query.text.clone(),
-            hits,
-            total_scanned,
-            elapsed_us: start.elapsed().as_micros().min(u64::MAX as u128) as u64,
-            scope_filtered,
-            unauthorized_excluded,
-            missing_sources,
-        })
+        Ok((
+            SearchResult {
+                query: query.text.clone(),
+                hits,
+                total_scanned,
+                elapsed_us: start.elapsed().as_micros().min(u64::MAX as u128) as u64,
+                scope_filtered,
+                unauthorized_excluded,
+                missing_sources,
+            },
+            more,
+        ))
     }
 
-    /// 构建单一对象的跨来源共享画像（含来源置信度、入/出边关系、近期事件及缺失来源清单）。
-    pub fn object_profile(&mut self, id: &str) -> io::Result<Option<ObjectProfile>> {
-        let start = Instant::now();
-        let hybrid = self.open_hybrid()?;
-        let (scope, canon_roots) = active_scope_and_roots(self);
-        let obj_id = Id::new(id).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid object id"))?;
-        let Some(obj) = hybrid.get_object(&obj_id)? else {
-            return Ok(None);
-        };
-        if !object_allowed(&obj, &scope, &canon_roots) {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "object is outside authorized collection scope",
-            ));
-        }
-
-        let base_prov = object_provenance(&obj);
-        let mut sources: BTreeSet<String> = BTreeSet::new();
-        sources.insert(base_prov.source.clone());
-        let mut provenance = vec![base_prov];
-
-        let all_events = hybrid.all_events_in_time(i64::MIN, i64::MAX, 4096)?;
-        let mut recent_events = Vec::new();
-        for ev in &all_events {
-            if let Some((subj_id, pe)) = extract_event_meta(ev)
-                && subj_id == obj.id.as_str()
-            {
-                if sources.insert(pe.source.clone()) {
-                    provenance.push(Provenance {
-                        source: pe.source.clone(),
-                        confidence: pe.attribution.clone(),
-                        evidence: pe.evidence.clone(),
-                    });
-                }
-                recent_events.push(pe);
-            }
-        }
-        if recent_events.len() > 64 {
-            let drop_n = recent_events.len() - 64;
-            recent_events.drain(0..drop_n);
-        }
-
+    fn relations(&self, obj: &ObjectRecord) -> io::Result<Vec<RelationEdge>> {
+        let hybrid = self.hybrid;
         let raw_rels = hybrid.relations_involving(&obj.id)?;
         let mut relations = Vec::new();
         for r in raw_rels {
             let direction = if r.from == obj.id { "out" } else { "in" };
             let peer_id = if direction == "out" { &r.to } else { &r.from };
             if let Some(peer) = hybrid.get_object(peer_id)?
-                && !object_allowed(&peer, &scope, &canon_roots)
+                && !self.scope.allows(&peer)
             {
                 continue;
             }
@@ -420,6 +493,67 @@ impl Core {
             });
         }
 
+        Ok(relations)
+    }
+
+    fn authorized(&self, id: &str) -> io::Result<Option<ObjectRecord>> {
+        let hybrid = self.hybrid;
+        let obj_id = Id::new(id)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid object id"))?;
+        let Some(obj) = hybrid.get_object(&obj_id)? else {
+            return Ok(None);
+        };
+        if !self.scope.allows(&obj) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "object is outside authorized collection scope",
+            ));
+        }
+        Ok(Some(obj))
+    }
+
+    fn profile(&self, id: &str, start: Instant) -> io::Result<Option<ObjectProfile>> {
+        let hybrid = self.hybrid;
+        let Some(obj) = self.authorized(id)? else {
+            return Ok(None);
+        };
+        let base_prov = object_provenance(&obj);
+        let mut sources: BTreeSet<String> = BTreeSet::new();
+        sources.insert(base_prov.source.clone());
+        let mut provenance = vec![base_prov];
+
+        let mut earliest = BTreeMap::<&str, IndexedEvent<'_>>::new();
+        for event in hybrid
+            .observations(i64::MIN, i64::MAX)
+            .filter(|e| e.subject == id)
+        {
+            let entry = earliest.entry(event.provider).or_insert(event);
+            if event.position < entry.position {
+                *entry = event;
+            }
+        }
+        let mut earliest: Vec<_> = earliest.into_values().collect();
+        earliest.sort_unstable_by_key(|e| e.position);
+        let mut reader = hybrid.query_reader();
+        for event in earliest {
+            if sources.insert(event.provider.to_owned())
+                && let Some((_, pe)) = extract_event_meta(&reader.observation(event)?)
+            {
+                provenance.push(Provenance {
+                    source: pe.source,
+                    confidence: pe.attribution,
+                    evidence: pe.evidence,
+                });
+            }
+        }
+        let recent_events = hybrid
+            .event_window(i64::MIN, i64::MAX, 64, EventFilter::Subject(id), None, true)?
+            .events
+            .iter()
+            .filter_map(extract_event_meta)
+            .map(|(_, pe)| pe)
+            .collect();
+        let relations = self.relations(&obj)?;
         let missing_sources = EXPECTED_SOURCES
             .iter()
             .filter(|s| !sources.contains(**s))
@@ -440,11 +574,8 @@ impl Core {
         }))
     }
 
-    /// 从指定对象出发执行有界广度优先遍历，生成跨来源对象关系图（最大深度 3、最多 128 节点）。
-    pub fn relation_graph(&mut self, root_id: &str, max_depth: usize) -> io::Result<RelationGraph> {
-        let start = Instant::now();
-        let hybrid = self.open_hybrid()?;
-        let (scope, canon_roots) = active_scope_and_roots(self);
+    fn graph(&self, root_id: &str, max_depth: usize, start: Instant) -> io::Result<RelationGraph> {
+        let hybrid = self.hybrid;
         let depth_cap = max_depth.clamp(1, 3);
         let root = Id::new(root_id)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid root id"))?;
@@ -458,7 +589,7 @@ impl Core {
         let mut unauthorized_excluded = 0usize;
 
         if let Some(root_obj) = hybrid.get_object(&root)? {
-            if !object_allowed(&root_obj, &scope, &canon_roots) {
+            if !self.scope.allows(&root_obj) {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
                     "root object is outside authorized collection scope",
@@ -488,7 +619,7 @@ impl Core {
                     ("in", rel.from.clone())
                 };
                 if let Some(peer_obj) = hybrid.get_object(&peer_id)? {
-                    if !object_allowed(&peer_obj, &scope, &canon_roots) {
+                    if !self.scope.allows(&peer_obj) {
                         unauthorized_excluded += 1;
                         continue;
                     }

@@ -1,0 +1,186 @@
+//! 官方检索页只借用当前的 Core 会话。快照不授予读取权限，桥接不解释事件游标。
+
+use std::io::{self, ErrorKind};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use winstrata_core::{Core, HistoryStep, SearchQuery, StorageState};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Command {
+    command: String,
+    request: Request,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Open {
+        text: String,
+        kind: Option<String>,
+        source: Option<String>,
+        #[serde(default, deserialize_with = "nanos")]
+        min_unix_ns: Option<i64>,
+        #[serde(default, deserialize_with = "nanos")]
+        max_unix_ns: Option<i64>,
+        limit: usize,
+    },
+    Page {
+        snapshot: String,
+        step: HistoryStep,
+    },
+    Detail {
+        snapshot: String,
+        id: String,
+    },
+    Events {
+        snapshot: String,
+        id: String,
+        step: HistoryStep,
+    },
+    Gaps {
+        snapshot: String,
+        step: HistoryStep,
+    },
+    Close {
+        snapshot: String,
+    },
+}
+
+fn valid_text(text: &str, max: usize) -> bool {
+    text.len() <= max && !text.chars().any(char::is_control)
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.trim() == id && valid_text(id, 256)
+}
+
+fn valid_step(step: &HistoryStep) -> bool {
+    match step {
+        HistoryStep::First | HistoryStep::Last => true,
+        HistoryStep::Next(edge) | HistoryStep::Previous(edge) => valid_id(edge),
+    }
+}
+
+fn nanos<'de, D: serde::Deserializer<'de>>(raw: D) -> Result<Option<i64>, D::Error> {
+    use serde::de::Error;
+
+    let Some(value) = Option::<String>::deserialize(raw)? else {
+        return Ok(None);
+    };
+    let ns = value.parse::<i64>().map_err(Error::custom)?;
+    if ns.to_string() != value {
+        return Err(Error::custom("expected canonical decimal nanoseconds"));
+    }
+    Ok(Some(ns))
+}
+
+impl Request {
+    fn valid(&self) -> bool {
+        let snapshot = match self {
+            Self::Open {
+                text,
+                kind,
+                source,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => {
+                return valid_text(text, 128)
+                    && kind.as_deref().is_none_or(valid_id)
+                    && source.as_deref().is_none_or(valid_id)
+                    && (1..=50).contains(limit)
+                    && min_unix_ns.zip(*max_unix_ns).is_none_or(|(a, b)| a <= b);
+            }
+            Self::Page { snapshot, step } | Self::Gaps { snapshot, step } if valid_step(step) => {
+                snapshot
+            }
+            Self::Detail { snapshot, id } if valid_id(id) => snapshot,
+            Self::Events { snapshot, id, step } if valid_id(id) && valid_step(step) => snapshot,
+            Self::Close { snapshot } => snapshot,
+            _ => return false,
+        };
+        snapshot.len() == 32 && snapshot.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+
+    fn run(self, core: &mut Core) -> io::Result<Value> {
+        let reply = match self {
+            Self::Open {
+                text,
+                kind,
+                source,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => {
+                let query = SearchQuery {
+                    text,
+                    kinds: kind.into_iter().collect(),
+                    sources: source.into_iter().collect(),
+                    min_unix_ns,
+                    max_unix_ns,
+                    limit,
+                };
+                serde_json::to_value(core.open_history(query)?)?
+            }
+            Self::Page { snapshot, step } => {
+                serde_json::to_value(core.history_page(&snapshot, step)?)?
+            }
+            Self::Detail { snapshot, id } => {
+                let detail = core.history_detail(&snapshot, &id)?;
+                let profile = detail.profile;
+                // 仅返回一份保留十进制时间和序号的事件页。属性中可能含有超过 JS 安全整数的值。
+                json!({
+                    "profile": {
+                        "id": profile.id, "kind": profile.kind, "label": profile.label,
+                        "attributes": serde_json::to_string_pretty(&profile.attributes)?,
+                        "provenance": profile.provenance, "missing_sources": profile.missing_sources,
+                    },
+                    "graph": detail.graph,
+                    "history": detail.history,
+                })
+            }
+            Self::Events { snapshot, id, step } => {
+                serde_json::to_value(core.history_events(&snapshot, &id, step)?)?
+            }
+            Self::Gaps { snapshot, step } => {
+                serde_json::to_value(core.history_gaps(&snapshot, step)?)?
+            }
+            Self::Close { snapshot } => json!({"closed": core.close_history(&snapshot)}),
+        };
+        Ok(reply)
+    }
+}
+
+pub(super) fn respond(slot: Option<&mut Core>, body: &[u8]) -> Option<Value> {
+    let Command { command, request } = serde_json::from_slice(body).ok()?;
+    if command != "history-v1" || !request.valid() {
+        return None;
+    }
+    let failed = |code: &str| json!({"ok": false, "code": code});
+    let Some(core) = slot else {
+        return Some(failed("unavailable"));
+    };
+    if !matches!(request, Request::Close { .. }) {
+        if !matches!(core.storage_state(), StorageState::Ready) {
+            return Some(failed("unavailable"));
+        }
+        match core.protection() {
+            Ok(state) if state.locked => return Some(failed("locked")),
+            Err(_) => return Some(failed("unavailable")),
+            Ok(_) => {}
+        }
+    }
+    Some(match request.run(core) {
+        Ok(result) => json!({"ok": true, "result": result}),
+        Err(err) => failed(match err.kind() {
+            ErrorKind::PermissionDenied if core.protection().is_ok_and(|p| p.locked) => "locked",
+            ErrorKind::PermissionDenied => "permission_denied",
+            ErrorKind::InvalidInput => "expired",
+            ErrorKind::NotFound => "missing",
+            ErrorKind::WouldBlock => "busy",
+            _ => "unavailable",
+        }),
+    })
+}
