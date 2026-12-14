@@ -4,6 +4,16 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-073"></a>
+
+## 2026-12-14 · 计划 073 · Pulse 复用指标写入会话
+
+[#78](https://github.com/zemeng5208/winstrata/pull/78) 合并为 `ba596b0f8b5ac6cfe8f32bfd1ca9511cb3a75f78`。复核父提交、文件树、链接、待办和[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49198213891)。已读 [AG-65](../standards/PLATFORM_ISOLATION.md) 修订 `40e042ea2e743472a56bcfd9c4b2ce6a5fc8ceda`。[U03](OPEN_ITEMS.md#pr-067)，REQ-08/11/14，E2E-08/10/15。[Pulse](../architecture/PULSE.md) 复用[只追加指标的写入端](../architecture/CORE-STORAGE.md#plugin-metric-writer)，暂停和退出即释放。桌面性能页、实时计数时机、保险库限制与 Disk 单次提交接口不变。同时回退写入端和调用即可恢复逐批打开，无须迁移。
+
+本地 Linux 调试构建临时加计数器。单写入者从空日志开始，每批 12 个序列，每序列 8 点，共 120 批。两版重开后均逐点核对 11,520 个值。写入时 Hybrid 打开 120 → 1 次，重放日志帧 7,140 → 0，取锁 240 → 120 次，计时含初始化，取锁共 10,719 → 2,123 微秒。每次追加仍有两处索引复制，新路径无需复制历史查询表。单轮用时 956 → 116 毫秒，进程读取字符计数 5,976,177 → 112。含测量开销，不能据此推算整机性能或介质读写。其他写入者改变日志后仍会恢复。
+
+Linux 通过 Core 库 102 项、Pulse 单元 9 项、真实采集暂停、禁用和重开测试以及 9 项合并策略检查。覆盖跨分段、外部混合写入、旧接口、出现保险库、状态目录失效、非指标操作与 Linux 指标目录替换。[Windows 对照](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) 使用独立测试分支，检查退出和重开后的值。U03 客户端、私有历史保护、分页和长测仍待验证。
+
 <a id="pr-072"></a>
 
 ## 2026-12-14 · 计划 072 · Pulse 有界批量写入

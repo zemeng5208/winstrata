@@ -38,7 +38,7 @@ Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`
 
 每批往私有状态目录的 `history.jsonl` 追加每个样本对应的 JSON 对象，并替换一次 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是已保留的采样次数。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
 
-测得的值还通过 `Core::commit_plugin_metrics` 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时提交被拒绝，采样把 `store` 记为 `locked`，私有历史仍然写入。没有测得值的采样记为 `private_only`，并且不打开存储。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中的最新采样读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有测得的字段才带数值。
+测得的值还通过 [`PluginMetricWriter`](CORE-STORAGE.md#plugin-metric-writer) 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时提交被拒绝，采样把 `store` 记为 `locked`，私有历史仍然写入。没有测得值的采样记为 `private_only`，并且不打开存储。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中的最新采样读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有测得的字段才带数值。
 
 计划 024 提供计数器。[061 快速设置](FRONTEND.md)同时选择性能、[健康](HEALTH.md)与[预算](BUDGET.md)。性能页支持手动和定时刷新，隐藏时暂停查询。
 

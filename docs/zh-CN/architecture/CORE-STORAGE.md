@@ -43,7 +43,7 @@ PR 006 提供本地 Core 会话、运行设置及重新加载设置所需的存�
 - 抓包写入小端 PCAPNG。节头块魔数为 `0x0A0D0D0A`，接口块使用纳秒时间分辨率，增强包块的注释保存风险标签。没有标签的包在任何写入之前被拒绝。时间戳必须大于或等于 0。链路类型变化时更换分段。
 - 快照只保存路径和状态标识，不保存文件内容，也不根据这些路径写文件系统。完整快照没有基线，增量快照指向基线。`materialize_snapshot` 沿这条链合并路径。空路径、`..`、NUL、超过 4096 字节的路径、重复路径和超过 8192 项都会被拒绝。
 
-计划 024 由脉冲采集进程调用 `Core::commit_plugin_metrics`。状态路径必须是 `<用户>/plugins/state/<id>`。测得的点写入以 `pulse.` 开头的序列。基线、失败和不支持的读数不是点。存在 `vault.wsv` 时调用返回 `storage is locked`，并且不写入。采集进程仍保留自己的私有历史。
+计划 024 引入 `Core::commit_plugin_metrics`。Pulse 现使用[可复用写入端](#plugin-metric-writer)。状态路径必须是 `<用户>/plugins/state/<id>`。测得的点写入以 `pulse.` 开头的序列。基线、失败和不支持的读数不是点。存在 `vault.wsv` 时调用返回 `storage is locked`，并且不写入。采集进程仍保留自己的私有历史。
 
 `set_retention` 按 `DataClass` 保存天数。`None` 表示继续永久保留，`Some(0)` 会被拒绝。这个调用不删除数据。清理和配额执行属于计划 030。`capacity` 分别统计六个目录里普通文件的字节，抓包单独计数。`reserve` 使用既有的 `storage::capacity`。用 `u64::MAX` 调用会返回空间不足，测试没有为此写满物理磁盘。卷错误会暂停 Core 会话并停止实时模式。`InvalidInput` 和 `InvalidData` 不暂停会话。
 
@@ -70,6 +70,10 @@ Linux 使用系统 OpenSSL 3 的 `libcrypto.so.3` 封装记录。Windows 使用 
 在 Linux 和 Windows 上运行 `cargo test --locked -p winstrata-core`，覆盖启动、设置、重启、存储失联与恢复、私有目录访问和 Core 配置迁移。工作区 CI 在 Linux 与 Windows Server 2022 上运行测试。计划 012 覆盖混合存储的写入、查询、分段、索引、容量和损坏回退。计划 013 覆盖口令、锁定、加密和解密、备份、恢复以及跨位置迁移。Windows Server 2022 在送审头 `36b5cd688afa2f9690f4a634d0a4c57ec6eba7cd` 上运行了这些测试并通过。该作业不是 Windows 10/11 客户端。当次未完成 ReFS、第二台物理设备、第二个操作系统账户、界面锁定、崩溃安全的密钥轮换和 E2E-10。[061 Windows 11 实测](../records/CLIENT_061.md)随后覆盖了界面锁定、解锁和加密工作区重开。main `a2471d5fc13f0a307ee39d2629c454aea4537809` 随后在 Windows 工作区检查中，`process::tests::real_process_tree_pid_lifecycle_and_dedup` 失败。见 [ERR-013](../records/modules/core.md#err-013)。那次运行不是该 main 提交的加密验收通过。见[工程记录](../records/STATUS.md)和[数据架构](DATA.md#section-8)。
 
 ## Core 与插件并发写入
+
+<a id="plugin-metric-writer"></a>
+
+[073](../records/STATUS.md#pr-073) 让 [Pulse 采集器](PULSE.md) 在活动期间复用私有的 `PluginMetricWriter`，只接受指标操作。每批重新打开工作区锚点并验证保护状态，取得原有写锁，复核固定目录、保险库代次和日志修订。其他写入者改变日志后仍须恢复。两批间只需保留提交序号、分段尾、水位和保留策略。释放查询索引，不提供读取句柄。失败即释放缓存，提交结果不明时不自动重写。暂停和退出释放会话。Disk 沿用单次提交。格式不变，无需迁移。
 
 各进程在恢复、提交、确认清理分段、备份或恢复备份时持有用户工作区内的私有 hybrid.lock。已打开的句柄在写前比较日志文件标识和长度，发现日志有新提交或被替换时先恢复当前索引。清理预览过期时需要重新确认。锁争用超过两秒返回可重试错误。保险库用现有的随机封装 nonce 辨认当前密钥代次，空的加密库也能判断。另一会话更改密钥后，持有旧代次的写入端重新解锁才能追加。备份包排除运行中的写锁。换钥过程中崩溃的既有限制继续跟踪于 [OI-008](../records/OPEN_ITEMS.md#oi-008)。[ERR-039](../records/modules/core.md#err-039)。
 
