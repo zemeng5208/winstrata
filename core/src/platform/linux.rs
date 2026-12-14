@@ -112,10 +112,13 @@ impl Anchor {
         &self.io_path
     }
 
+    pub(crate) fn directory_key(&self) -> io::Result<(u64, u128)> {
+        let metadata = self.directory.metadata()?;
+        Ok((metadata.dev(), u128::from(metadata.ino())))
+    }
+
     pub(crate) fn same_directory(&self, other: &Anchor) -> io::Result<bool> {
-        let left = self.directory.metadata()?;
-        let right = other.directory.metadata()?;
-        Ok((left.dev(), left.ino()) == (right.dev(), right.ino()))
+        Ok(self.directory_key()? == other.directory_key()?)
     }
 
     pub(crate) fn available(&self) -> io::Result<u64> {

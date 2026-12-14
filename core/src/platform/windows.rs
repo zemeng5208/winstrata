@@ -450,9 +450,12 @@ impl Anchor {
         })
     }
 
+    pub(crate) fn directory_key(&self) -> io::Result<(u64, u128)> {
+        handle_key(self.pin.handle.as_raw_handle())
+    }
+
     pub(crate) fn same_directory(&self, other: &Self) -> io::Result<bool> {
-        Ok(handle_key(self.pin.handle.as_raw_handle())?
-            == handle_key(other.pin.handle.as_raw_handle())?)
+        Ok(self.directory_key()? == other.directory_key()?)
     }
 
     /// 在短暂共享冲突后复核卷 GUID 路径仍指向原先固定的普通目录。

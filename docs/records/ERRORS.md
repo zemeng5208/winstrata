@@ -81,6 +81,9 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-101 | Corrected and retested locally | [This file](#err-101) |
 | ERR-102 | WebView2 test locator corrected and retested | [This file](#err-102) |
 | ERR-103 | Corrected empty-source assertions and retested | [Services plugin](modules/strata-services.md#err-103)<a id="err-103"></a> |
+| ERR-104 | Handle lifetime corrected and retested on Windows | [Desktop](modules/desktop.md#err-104)<a id="err-104"></a> |
+| ERR-105 | Protected workspace regression tested on Linux | [Core and Pulse](modules/core.md#err-105)<a id="err-105"></a> |
+| ERR-106 | Pause race corrected and retested locally | [Pulse](modules/core.md#err-106)<a id="err-106"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

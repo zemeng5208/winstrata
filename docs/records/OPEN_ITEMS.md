@@ -97,6 +97,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 **U03 · [072](STATUS.md#pr-072).** The first increment covers short multi-point batches and recovery of committed values. The next U03 developer must verify writer reuse, paging, protection of private history, bounded failure handling, long windows, migration and readable old journals under the [acceptance matrix](../roadmap/UPGRADE.md#delivery).
 
+[073](STATUS.md#pr-073) covers isolated writer reuse, external revisions and errors. Keep mixed-writer replay costs, protected history, bounded queries, long runs, power loss and desktop client evidence open for the U03 developer under the same matrix.
+
 <a id="oi-001"></a>
 
 ## OI-001
