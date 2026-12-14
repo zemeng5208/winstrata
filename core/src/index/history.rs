@@ -123,22 +123,45 @@ impl Core {
     }
 
     /// 仅访问内置 Pulse 标量。沿用已提交的时序编码和个人工作区的读取边界。
-    pub fn open_pulse_history(&mut self, name: &str, min_unix_ns: Option<i64>, max_unix_ns: Option<i64>, limit: usize) -> io::Result<PulseHistoryPage> {
+    pub fn open_pulse_history(
+        &mut self,
+        name: &str,
+        min_unix_ns: Option<i64>,
+        max_unix_ns: Option<i64>,
+        limit: usize,
+    ) -> io::Result<PulseHistoryPage> {
         self.history = None;
         if !crate::plugins::PULSE_SERIES.contains(&name) || !(1..=4096).contains(&limit) {
-            return Err(io::Error::new(ErrorKind::InvalidInput, "invalid Pulse series or page size"));
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "invalid Pulse series or page size",
+            ));
         }
-        let query = SearchQuery { min_unix_ns, max_unix_ns, limit, ..SearchQuery::default() };
+        let query = SearchQuery {
+            min_unix_ns,
+            max_unix_ns,
+            limit,
+            ..SearchQuery::default()
+        };
         let token = self.begin_history(query, Some(format!("pulse.{name}")))?;
         self.pulse_history_page(&token, HistoryStep::Last)
     }
 
-    pub fn pulse_history_page(&mut self, snapshot: &str, step: HistoryStep) -> io::Result<PulseHistoryPage> {
+    pub fn pulse_history_page(
+        &mut self,
+        snapshot: &str,
+        step: HistoryStep,
+    ) -> io::Result<PulseHistoryPage> {
         self.read_snapshot(snapshot, |view, query, series| {
             let series = series.ok_or_else(history_expired)?;
             let (value, backwards) = step.edge();
-            let edge = value.map(serde_json::from_str).transpose().map_err(|_| history_expired())?;
-            let (items, more) = view.hybrid.metric_window(series, query.range()?, query.limit, edge, backwards)?;
+            let edge = value
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|_| history_expired())?;
+            let (items, more) =
+                view.hybrid
+                    .metric_window(series, query.range()?, query.limit, edge, backwards)?;
             let (previous, next) = step.links(
                 items.first().map(serde_json::to_string).transpose()?,
                 items.last().map(serde_json::to_string).transpose()?,

@@ -379,7 +379,9 @@ impl Hybrid {
 }
 
 // 时间和值沿用 Hybrid::metrics 的顺序。同刻同值以稳定的分段、偏移和组内序号区分。
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
+)]
 pub(crate) struct MetricPosition(i64, i64, u32, u64, usize);
 
 impl MetricPosition {
@@ -392,14 +394,21 @@ impl MetricPosition {
     }
 
     pub(crate) fn point(self) -> super::Point {
-        super::Point { unix_ns: self.0, value: self.1 }
+        super::Point {
+            unix_ns: self.0,
+            value: self.1,
+        }
     }
 }
 
 impl Hybrid {
     pub(crate) fn metric_window(
-        &self, series: &str, range: (i64, i64), limit: usize,
-        bound: Option<MetricPosition>, backwards: bool,
+        &self,
+        series: &str,
+        range: (i64, i64),
+        limit: usize,
+        bound: Option<MetricPosition>,
+        backwards: bool,
     ) -> io::Result<(Vec<MetricPosition>, bool)> {
         self.user_gate()?;
         let Some(spans) = self.index.metrics.get(series) else {
@@ -415,7 +424,11 @@ impl Hybrid {
             if span.end < range.0 || span.start > range.1 {
                 continue;
             }
-            let (lo, hi) = if backwards { (!span.end, !span.start) } else { (span.start, span.end) };
+            let (lo, hi) = if backwards {
+                (!span.end, !span.start)
+            } else {
+                (span.start, span.end)
+            };
             if edge.is_some_and(|p| hi < p.0)
                 || (best.len() > cap && best.peek().is_some_and(|p| lo > p.0))
             {
@@ -430,7 +443,8 @@ impl Hybrid {
                 if !(range.0..=range.1).contains(&time) {
                     continue;
                 }
-                let pos = MetricPosition(time, value, span.loc.segment, span.loc.offset, i).ordered(backwards);
+                let pos = MetricPosition(time, value, span.loc.segment, span.loc.offset, i)
+                    .ordered(backwards);
                 if edge.is_some_and(|p| pos <= p) {
                     continue;
                 }

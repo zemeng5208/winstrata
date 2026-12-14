@@ -865,3 +865,73 @@ fn desktop_pause_and_stop_wait_for_pulse_history() {
         fs::remove_file(state.join("released")).unwrap();
     }
 }
+
+#[test]
+fn pulse_archive_requires_a_live_approved_pid_and_unlock_for_history() {
+    if !in_isolated_layout("pulse_archive_requires_a_live_approved_pid_and_unlock_for_history") {
+        return;
+    }
+    let root = Fixture::new();
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    }).unwrap();
+    let password = "desktop archive workspace";
+    core.enable_encryption(password, 0).unwrap();
+    core.build_baseline().unwrap();
+    drop(core);
+    let bridge = root.bridge();
+    let history = |request: Value, status| {
+        exchange(&bridge, json!({"command":"history-v1","request":request}), status)
+    };
+    let totals = || history(json!({"action":"pulse","series":"memory.total.bytes","limit":2}), 200);
+    let change = |pid: &Value, enabled: bool, status| {
+        exchange(&bridge, json!({"command":"pulse-archive-v1","pid":pid,"enabled":enabled}), status)
+    };
+    let view = exchange(&bridge, Value::Null, 200);
+    assert_eq!(view["protection"]["locked"], true);
+    change(&json!(1), true, 403);
+    assert_eq!(totals()["code"], "locked");
+    assert_eq!(exchange(&bridge, json!({"command":"vault-unlock","password":password}), 200)["ok"], true);
+    choose(&bridge, &["strata.pulse"]);
+    command(&bridge, "start-live");
+    let pid = plugin(&bridge, "strata.pulse")["pid"].clone();
+    assert!(pid.as_u64().is_some());
+    let query = || exchange(&bridge, json!({"command":"pulse-query"}), 200);
+    assert_eq!(query()["history"], "live_only");
+    change(&json!(0), true, 403);
+    exchange(&bridge, json!({"command":"pulse-archive-v1","pid":pid,"enabled":true,"path":"other"}), 403);
+    assert!(totals()["result"]["points"].as_array().unwrap().is_empty());
+    assert_eq!(change(&pid, true, 200)["archive"]["active"], true);
+    let start = std::time::Instant::now();
+    loop {
+        let saved = query();
+        if saved["history"] == "saved" {
+            assert!(saved["archive"]["points"].as_u64().unwrap() > 0);
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(8), "{saved}");
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    assert_eq!(change(&pid, false, 200)["archive"]["active"], false);
+    assert_eq!(query()["history"], "live_only");
+    command(&bridge, "stop");
+    change(&pid, true, 403);
+    let result = totals()["result"].clone();
+    assert_eq!(result["series"], "pulse.memory.total.bytes");
+    let points = result["points"].as_array().unwrap();
+    assert_eq!(points.len(), 2);
+    assert!(points[0]["unix_ns"].as_str().unwrap().parse::<i64>().unwrap() > (1 << 53));
+    assert!(points[0]["value"].as_str().unwrap().parse::<i64>().unwrap() > 0);
+    let previous = json!({"action":"pulse_page","snapshot":result["snapshot"],"step":{"previous":result["previous"]}});
+    assert_eq!(history(previous.clone(), 200)["ok"], true);
+    history(json!({"action":"pulse","series":"memory.total.bytes","limit":51}), 403);
+    history(json!({"action":"pulse","series":"memory.total.bytes","limit":1,"key":"untrusted"}), 403);
+    assert_eq!(history(json!({"action":"pulse","series":"other.private","limit":1}), 200)["ok"], false);
+    command(&bridge, "vault-lock");
+    assert_eq!(history(previous, 200)["code"], "locked");
+    assert_eq!(exchange(&bridge, json!({"command":"vault-unlock","password":password}), 200)["ok"], true);
+    assert_eq!(totals()["result"]["points"], result["points"]);
+}

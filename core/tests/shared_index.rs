@@ -819,7 +819,10 @@ fn locked_revoked_and_malformed_scopes_cannot_reuse_a_history_page() {
 
 #[test]
 fn pulse_metric_pages_preserve_repeated_points_and_expire_with_the_vault() {
-    use winstrata_core::{HistoryStep::{First, Last, Next, Previous}, Point};
+    use winstrata_core::{
+        HistoryStep::{First, Last, Next, Previous},
+        Point,
+    };
 
     let dir = TestDir::new();
     let mut core = history_workspace(&dir);
@@ -829,21 +832,37 @@ fn pulse_metric_pages_preserve_repeated_points_and_expire_with_the_vault() {
     let mut batch = Batch::new();
     // 每批按时间有序，批次之间交错。同刻同值也必须逐个返回。
     for part in (0..65).rev() {
-        let points = (0..65).map(|i| Point { unix_ns: 9_007_199_254_740_993 + part / 3 + i, value: i % 4 - 1 }).collect();
+        let points = (0..65)
+            .map(|i| Point {
+                unix_ns: 9_007_199_254_740_993 + part / 3 + i,
+                value: i % 4 - 1,
+            })
+            .collect();
         batch.append_metrics(series.clone(), points).unwrap();
     }
     for (unix_ns, value) in [(i64::MIN, i64::MIN), (i64::MAX, i64::MAX)] {
-        batch.append_metrics(series.clone(), vec![Point { unix_ns, value }]).unwrap();
+        batch
+            .append_metrics(series.clone(), vec![Point { unix_ns, value }])
+            .unwrap();
     }
     store.commit(batch).unwrap();
     let all = store.metrics(&series, i64::MIN, i64::MAX).unwrap();
     assert_eq!(all.len(), 4227);
-    let latest = core.open_pulse_history("memory.used.bytes", None, None, 89).unwrap();
+    let latest = core
+        .open_pulse_history("memory.used.bytes", None, None, 89)
+        .unwrap();
     let token = latest.snapshot.clone();
     assert_eq!(latest.points, all[all.len() - 89..]);
     assert!(latest.next.is_none());
     let mut late = Batch::new();
-    late.append_metrics(series.clone(), vec![Point { unix_ns: 0, value: 5 }]).unwrap();
+    late.append_metrics(
+        series.clone(),
+        vec![Point {
+            unix_ns: 0,
+            value: 5,
+        }],
+    )
+    .unwrap();
     store.commit(late).unwrap();
 
     let mut direction = First;
@@ -867,20 +886,46 @@ fn pulse_metric_pages_preserve_repeated_points_and_expire_with_the_vault() {
     }
     seen.reverse();
     assert_eq!(seen, all);
-    let same = core.open_pulse_history("memory.used.bytes", Some(0), Some(0), 1).unwrap();
-    assert_eq!(same.points, vec![Point { unix_ns: 0, value: 5 }]);
+    let same = core
+        .open_pulse_history("memory.used.bytes", Some(0), Some(0), 1)
+        .unwrap();
+    assert_eq!(
+        same.points,
+        vec![Point {
+            unix_ns: 0,
+            value: 5
+        }]
+    );
     assert!(core.pulse_history_page(&token, First).is_err());
     assert!(core.history_page(&same.snapshot, First).is_err());
-    assert!(core.open_pulse_history("other.plugin", None, None, 1).is_err());
-    assert!(core.open_pulse_history("memory.used.bytes", Some(2), Some(1), 1).is_err());
-    assert!(core.open_pulse_history("memory.used.bytes", None, None, 0).is_err());
-    let empty = core.open_pulse_history("cpu.usage.ppm", None, None, 1).unwrap();
+    assert!(
+        core.open_pulse_history("other.plugin", None, None, 1)
+            .is_err()
+    );
+    assert!(
+        core.open_pulse_history("memory.used.bytes", Some(2), Some(1), 1)
+            .is_err()
+    );
+    assert!(
+        core.open_pulse_history("memory.used.bytes", None, None, 0)
+            .is_err()
+    );
+    let empty = core
+        .open_pulse_history("cpu.usage.ppm", None, None, 1)
+        .unwrap();
     assert!(empty.points.is_empty());
     assert!(empty.next.is_none() && empty.previous.is_none());
-    let latest = core.open_pulse_history("memory.used.bytes", None, None, 18).unwrap();
+    let latest = core
+        .open_pulse_history("memory.used.bytes", None, None, 18)
+        .unwrap();
     core.lock().unwrap();
     assert!(core.pulse_history_page(&latest.snapshot, First).is_err());
     core.unlock("page-passphrase-077").unwrap();
     assert!(core.pulse_history_page(&latest.snapshot, First).is_err());
-    assert_eq!(core.open_pulse_history("memory.used.bytes", None, None, 18).unwrap().points, latest.points);
+    assert_eq!(
+        core.open_pulse_history("memory.used.bytes", None, None, 18)
+            .unwrap()
+            .points,
+        latest.points
+    );
 }
