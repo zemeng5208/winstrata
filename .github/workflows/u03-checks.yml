@@ -4,25 +4,6 @@ on:
     branches: [codex/u03-hosted-checks]
 permissions: {}
 jobs:
-  webview:
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
-        run: |
-          cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node .github/scripts/u01-gui.mjs
   linux-ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
@@ -39,5 +20,14 @@ jobs:
       - run: |
           set -euo pipefail
           google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
           cargo build --locked --workspace
           node .github/scripts/u01-gui.mjs

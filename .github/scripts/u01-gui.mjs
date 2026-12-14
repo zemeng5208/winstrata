@@ -102,6 +102,14 @@ try {
       if (linux && initialSensor?.status==='cached'){
         await click('a[href="/"]')
         await until('document.body.innerText.includes('+JSON.stringify(timeLabel)+')','temperature time on Overview')
+        if(theme==='white-acrylic' && language==='zh-CN'){
+          const card='[...document.querySelectorAll(".ws-bento-card")].find(e=>e.innerText.includes("上次测量 "))'
+          await evaluate('('+card+').scrollIntoView({block:"center"})')
+          await wait(400)
+          const clip=await evaluate('(()=>{const r=('+card+').getBoundingClientRect();return {x:Math.max(0,r.x),y:Math.max(0,r.y),width:Math.min(innerWidth-Math.max(0,r.x),r.width),height:Math.min(innerHeight-Math.max(0,r.y),r.height),scale:1}})()')
+          const shot=await call('Page.captureScreenshot',{format:'png',clip})
+          for(const chunk of shot.data.match(/.{1,1800}/g)) console.log('TBL900',chunk)
+        }
       }
       await click('a[href="/telemetry"]')
       const visible='document.body.innerText.includes('+JSON.stringify(language==='en'?'The vault is enabled':'保险库已启用')+')'
