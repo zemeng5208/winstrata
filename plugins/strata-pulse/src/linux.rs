@@ -66,6 +66,8 @@ impl Sampler {
     }
 
     pub fn sample(&mut self) -> Sample {
+        let start = std::time::Instant::now();
+        let mut ticks = vec![];
         let unix_ns = clock_unix_ns().unwrap_or(-1);
         let mut readings = Vec::new();
         match fs::read_to_string("/proc/stat") {
@@ -90,13 +92,23 @@ impl Sampler {
             Err(_) => readings.extend(memory_readings("")),
         }
         readings.push(load_reading());
+        ticks.push(start.elapsed().as_micros());
         readings.extend(frequency_readings());
+        ticks.push(start.elapsed().as_micros());
         readings.extend(thermal_readings());
+        ticks.push(start.elapsed().as_micros());
         readings.extend(battery_readings());
+        ticks.push(start.elapsed().as_micros());
         readings.push(rapl_reading(&mut self.rapl));
+        ticks.push(start.elapsed().as_micros());
         readings.extend(gpu_readings());
+        ticks.push(start.elapsed().as_micros());
         readings.extend(self.perf.readings());
+        ticks.push(start.elapsed().as_micros());
         let processes = process_readings(&mut self.processes);
+        ticks.push(start.elapsed().as_micros());
+        let mut prev = 0;
+        eprintln!("PULSE_US {:?}",ticks.iter().map(|t| {let diff = *t-prev; prev=*t; diff}).collect::<Vec<_>>());
         if let Some(count) = processes.count {
             readings.push(Reading::measured(
                 PROCESS_COUNT,
@@ -402,7 +414,12 @@ fn hwmon_millic() -> Vec<i64> {
             if !(name.starts_with("temp") && name.ends_with("_input")) {
                 continue;
             }
-            if let Some(value) = read_i64(&file.path()) {
+            let sensor = std::time::Instant::now();
+            let value = read_i64(&file.path());
+            if sensor.elapsed().as_millis()>40 {
+                eprintln!("SENSOR_US {} {}",sensor.elapsed().as_micros(),fs::read_to_string(entry.path().join("name")).unwrap_or_default().trim());
+            }
+            if let Some(value) = value {
                 values.push(value);
             }
             if values.len() == 64 {
@@ -1023,5 +1040,24 @@ mod tests {
     fn proc_stat_keeps_ticks_after_a_name_with_spaces() {
         let text = "12 (a name) S 1 1 1 0 -1 0 0 0 0 0 5 7 0 0 20 0 1 0 99 0 0\n";
         assert_eq!(parse_proc_stat(text), Some((99, 12)));
+    }
+}
+
+#[test]
+fn bench_live_stages() {
+    eprintln!("PULSE_US cpu_mem_load freq thermal battery rapl gpu perf processes");
+    for count in [1,3] {
+        eprintln!("PULSE_CONCURRENT {count}");
+        std::thread::scope(|scope| {
+            for _ in 0..count {
+                scope.spawn(|| {
+                    let mut sampler = Sampler::new();
+                    for _ in 0..10 {
+                        let _ = sampler.sample();
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                });
+            }
+        });
     }
 }

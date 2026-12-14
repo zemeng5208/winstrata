@@ -1,0 +1,21 @@
+name: Pulse sampling timing
+on:
+  push:
+    branches: [bench/u03-pulse-linux-timing]
+permissions: {}
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          git init --quiet
+          git fetch --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cargo test --locked -p winstrata-strata-pulse --bin winstrata-strata-pulse bench_live_stages -- --nocapture
+          cargo test --locked -p winstrata-strata-pulse --test observe -- --test-threads=3
