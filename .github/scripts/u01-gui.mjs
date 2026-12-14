@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 const linux=process.platform==='linux'
+if (linux) (await import('node:fs')).mkdirSync(process.env.RUNNER_TEMP+'/scratch',{mode:0o700})
 const app = spawn(linux?'target/debug/winstrata-desktop':'target/debug/winstrata-desktop.exe', [], {env: {
   XDG_STATE_HOME:process.env.RUNNER_TEMP+'/scratch',
   ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=19761 --remote-debugging-address=127.0.0.1'
@@ -45,6 +46,7 @@ try {
   await call('Runtime.enable',{})
   const until=async (expr,label)=>{
     for(let i=0;i<48;i++){if(await evaluate(expr)) return;await wait(150)}
+    console.log('Page state',await evaluate('({head:[...document.querySelectorAll("h1")].map(e=>e.innerText),rows:document.querySelectorAll("tbody tr").length,time:document.body.innerText.includes("Last read ")||document.body.innerText.includes("上次测量 ")})'))
     throw new Error('missing '+label)
   }
   async function click(selector) {
@@ -109,7 +111,7 @@ try {
       await until('!!('+button+')','refresh control')
       await evaluate('('+button+').click()')
       await until('!!('+button+')','refresh settled')
-      await until('location.pathname==="/telemetry" && document.querySelectorAll("tbody tr").length>=8','metric rows')
+      await until('Array.from(document.querySelectorAll("h1")).some(e=>/Pulse, Health|性能脉搏/.test(e.innerText)) && document.querySelectorAll("tbody tr").length>=8','metric rows')
       if(linux && initialSensor?.status==='cached'){
         const row='Array.from(document.querySelectorAll("tbody tr")).find(r=>r.innerText.includes('+JSON.stringify(initialSensor.source)+'))'
         await until('('+row+')?.innerText.includes('+JSON.stringify(timeLabel)+')','cached sensor time')

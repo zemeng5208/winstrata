@@ -483,18 +483,26 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
         if live_samples(&mut host) < 9 {
             return false;
         }
-        let summary = host.call("strata.pulse", "pulse.observe", "summary").unwrap();
+        let summary = host
+            .call("strata.pulse", "pulse.observe", "summary")
+            .unwrap();
         assert!(summary.len() <= 1024);
         retained = serde_json::from_str(&summary).unwrap();
         temperatures.iter().all(|id| {
-            retained.iter().any(|row| row[0] == *id && row[1] != "measured")
+            retained
+                .iter()
+                .any(|row| row[0] == *id && row[1] != "measured")
         })
     });
     // 第二轮扫描要跨过十秒的采集间隔。只在提交水位变化时读取历史。
     let sensor_frames = |rows: &[serde_json::Value]| {
         rows.iter()
             .filter(|row| {
-                row["readings"].as_array().unwrap().iter().any(|r| r["id"] == temperatures[1])
+                row["readings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["id"] == temperatures[1])
             })
             .cloned()
             .collect::<Vec<_>>()
@@ -529,7 +537,12 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
         }
     }
     let store = core.open_hybrid().unwrap();
-    for id in [temperatures[0], temperatures[1], "battery.capacity.percent", "battery.power.microwatts"] {
+    for id in [
+        temperatures[0],
+        temperatures[1],
+        "battery.capacity.percent",
+        "battery.power.microwatts",
+    ] {
         let mut expected = Vec::new();
         for row in &rows {
             let fields = row["readings"].as_array().unwrap();
@@ -548,8 +561,12 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
         }
         expected.sort_unstable();
         let series = Id::new(format!("pulse.{id}")).unwrap();
-        let actual: Vec<_> = store.metrics(&series, 0, i64::MAX).unwrap()
-            .into_iter().map(|p| (p.unix_ns, p.value)).collect();
+        let actual: Vec<_> = store
+            .metrics(&series, 0, i64::MAX)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.unix_ns, p.value))
+            .collect();
         assert_eq!(actual, expected, "{id}");
     }
 }

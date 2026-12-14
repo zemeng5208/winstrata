@@ -1099,7 +1099,11 @@ mod tests {
         assert_eq!(sensors.finish(), Some(actual()));
         assert!(sensors.finish().is_none());
         let due = sensors.last.unwrap() + SENSOR_INTERVAL;
-        assert!(sensors.poll(due - Duration::from_nanos(1), actual).is_empty());
+        assert!(
+            sensors
+                .poll(due - Duration::from_nanos(1), actual)
+                .is_empty()
+        );
         assert!(sensors.scan.is_none());
         assert!(sensors.poll(due, actual).is_empty());
         assert_eq!(sensors.finish(), Some(actual()));
