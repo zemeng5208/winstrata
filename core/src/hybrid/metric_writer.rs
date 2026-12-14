@@ -3,14 +3,34 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use super::{Batch, Hybrid, Index, Op, data_dirs, input, writer_lock};
-use crate::{plugin_workspace, vault};
+use super::{Batch, Hybrid, Index, JournalRevision, Op, Recovery, data_dirs, input, writer_lock};
+use crate::{platform::Anchor, plugin_workspace, vault};
+
+type DirectoryKey = (u64, u128);
+
+// 两批之间不持有目录句柄。Windows 下长期保留严格的叶目录句柄会阻碍控制文件替换。
+struct Cursor {
+    user: DirectoryKey,
+    dirs: [DirectoryKey; 6],
+    revision: Option<JournalRevision>,
+    segment_bytes: u32,
+    index: Index,
+    recovery: Recovery,
+}
+
+fn directory_keys(dirs: &[Anchor; 6]) -> io::Result<[DirectoryKey; 6]> {
+    let mut keys = [(0, 0); 6];
+    for (key, dir) in keys.iter_mut().zip(dirs) {
+        *key = dir.directory_key()?;
+    }
+    Ok(keys)
+}
 
 /// 单个插件采集会话的指标写入端。不会在两次提交之间持有写锁。
 /// 仅接受指标，不能用于查询、更新对象或维护分段。暂停时丢弃即可。
 pub struct PluginMetricWriter {
     state: PathBuf,
-    cached: Option<Hybrid>,
+    cached: Option<Cursor>,
 }
 
 impl PluginMetricWriter {
@@ -42,21 +62,35 @@ impl PluginMetricWriter {
         let user = plugin_workspace(&self.state)?;
         vault::check_generation(&user, None)?;
         let _writer = writer_lock(&user)?;
-        let mut store = match cached {
-            Some(mut store) => {
-                if !store.belongs_to(&user)? {
+        let user_key = user.directory_key()?;
+        let (mut store, keys) = match cached {
+            Some(cursor) => {
+                if cursor.user != user_key {
                     return Err(changed_directory());
                 }
-                for (current, pinned) in data_dirs(&user, false)?.iter().zip(&store.dirs) {
-                    if !pinned.same_directory(current)? {
-                        return Err(changed_directory());
-                    }
+                let dirs = data_dirs(&user, false)?;
+                if directory_keys(&dirs)? != cursor.dirs {
+                    return Err(changed_directory());
                 }
+                let mut store = Hybrid {
+                    user,
+                    dirs,
+                    revision: cursor.revision,
+                    segment_bytes: cursor.segment_bytes,
+                    index: cursor.index,
+                    recovery: cursor.recovery,
+                    seal: None,
+                    maintaining: false,
+                };
                 // 写锁内复核保险库代次。其他写者改动日志时沿用完整恢复。
                 store.refresh_locked()?;
-                store
+                (store, cursor.dirs)
             }
-            None => Hybrid::open_locked(&user, None, None)?,
+            None => {
+                let store = Hybrid::open_locked(&user, None, None)?;
+                let keys = directory_keys(&store.dirs)?;
+                (store, keys)
+            }
         };
         // 指标不依赖旧记录去重。保留提交序号、水位、分段尾和保留策略，
         // 避免常驻或复制全库查询索引。该私有实例不能交给普通读者。
@@ -71,7 +105,14 @@ impl PluginMetricWriter {
         let commit = store.commit_locked(batch)?;
         save()?;
         store.index.metrics.clear();
-        self.cached = Some(store);
+        self.cached = Some(Cursor {
+            user: user_key,
+            dirs: keys,
+            revision: store.revision,
+            segment_bytes: store.segment_bytes,
+            index: store.index,
+            recovery: store.recovery,
+        });
         Ok(commit)
     }
 }
