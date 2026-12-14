@@ -3,6 +3,7 @@
 //! 宿主用现有帧协议启动它。采样结果写在插件私有目录，测得的值同时写入混合存储。
 //! 不新增帧操作。禁用和停止会先结束采样线程，再以 0 退出。
 
+mod archive;
 mod platform;
 mod sample;
 mod session;
@@ -116,7 +117,14 @@ fn handle(
         "pause" => {
             if !session.pause() {
                 return (
-                    reply(manifest, false, "unavailable", "pause not confirmed", phase, pid),
+                    reply(
+                        manifest,
+                        false,
+                        "unavailable",
+                        "pause not confirmed",
+                        phase,
+                        pid,
+                    ),
                     None,
                 );
             }
@@ -165,6 +173,27 @@ fn handle(
                 .iter()
                 .any(|item| item.as_str() == capability)
             {
+                if capability == "pulse.observe"
+                    && let Some(command) = request
+                        .payload
+                        .as_deref()
+                        .and_then(|p| p.strip_prefix("archive-v1/"))
+                {
+                    return (
+                        match session.archive(command) {
+                            Some(text) => reply(manifest, true, "ok", &text, phase, pid),
+                            None => reply(
+                                manifest,
+                                false,
+                                "rejected",
+                                "archive unavailable",
+                                phase,
+                                pid,
+                            ),
+                        },
+                        None,
+                    );
+                }
                 let detail = if capability == "pulse.observe"
                     && request.payload.as_deref() == Some("summary")
                 {

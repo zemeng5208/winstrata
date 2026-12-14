@@ -26,6 +26,18 @@ enum Request {
         max_unix_ns: Option<i64>,
         limit: usize,
     },
+    Pulse {
+        series: String,
+        #[serde(default, deserialize_with = "nanos")]
+        min_unix_ns: Option<i64>,
+        #[serde(default, deserialize_with = "nanos")]
+        max_unix_ns: Option<i64>,
+        limit: usize,
+    },
+    PulsePage {
+        snapshot: String,
+        step: HistoryStep,
+    },
     Page {
         snapshot: String,
         step: HistoryStep,
@@ -77,6 +89,19 @@ fn nanos<'de, D: serde::Deserializer<'de>>(raw: D) -> Result<Option<i64>, D::Err
 }
 
 // 关联已由 Core 验证。这个页面不需要事件里的用户和进程标识。
+fn pulse_page(page: winstrata_core::PulseHistoryPage) -> Value {
+    // JavaScript 的 Number 不能逐位表示纳秒或大的计数器。
+    let points: Vec<_> = page
+        .points
+        .iter()
+        .map(|p| json!({"unix_ns":p.unix_ns.to_string(),"value":p.value.to_string()}))
+        .collect();
+    json!({
+        "series": page.series, "snapshot": page.snapshot, "commit": page.commit.to_string(),
+        "previous": page.previous, "next": page.next, "points": points
+    })
+}
+
 fn event_page(events: HistoryEvents) -> io::Result<Value> {
     let mut value = serde_json::to_value(events)?;
     if let Some(rows) = value.get_mut("events").and_then(Value::as_array_mut) {
@@ -107,7 +132,21 @@ impl Request {
                     && (1..=50).contains(limit)
                     && min_unix_ns.zip(*max_unix_ns).is_none_or(|(a, b)| a <= b);
             }
-            Self::Page { snapshot, step } | Self::Gaps { snapshot, step } if valid_step(step) => {
+            Self::Pulse {
+                series,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => {
+                return valid_id(series)
+                    && (1..=50).contains(limit)
+                    && min_unix_ns.zip(*max_unix_ns).is_none_or(|(a, b)| a <= b);
+            }
+            Self::Page { snapshot, step }
+            | Self::PulsePage { snapshot, step }
+            | Self::Gaps { snapshot, step }
+                if valid_step(step) =>
+            {
                 snapshot
             }
             Self::Detail { snapshot, id } if valid_id(id) => snapshot,
@@ -137,6 +176,15 @@ impl Request {
                     limit,
                 };
                 serde_json::to_value(core.open_history(query)?)?
+            }
+            Self::Pulse {
+                series,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => pulse_page(core.open_pulse_history(&series, min_unix_ns, max_unix_ns, limit)?),
+            Self::PulsePage { snapshot, step } => {
+                pulse_page(core.pulse_history_page(&snapshot, step)?)
             }
             Self::Page { snapshot, step } => {
                 serde_json::to_value(core.history_page(&snapshot, step)?)?

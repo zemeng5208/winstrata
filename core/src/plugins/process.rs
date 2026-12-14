@@ -1,4 +1,4 @@
-//! 每个插件一个子进程。监督线程只转发帧，不占用 Core 的共享工作者。
+//! 每个插件一个子进程。复用原生监督线程转发帧和按授权排空 Pulse 读数。
 
 use std::io::{BufReader, ErrorKind};
 use std::path::Path;
@@ -39,12 +39,19 @@ use std::time::{Duration, Instant};
 use winstrata_protocols::{PluginFrame, PluginVersion, read_plugin_frame, write_plugin_frame};
 
 use super::PluginError;
+use super::pulse::{Progress, PulseArchiveStatus, Sink};
 
 const EXCHANGE_WAIT: Duration = Duration::from_secs(3);
 
-struct Job {
-    body: String,
-    reply: std::sync::mpsc::Sender<std::io::Result<String>>,
+enum Job {
+    Frame {
+        body: String,
+        reply: std::sync::mpsc::Sender<std::io::Result<String>>,
+    },
+    Archive {
+        sink: Option<Box<Sink>>,
+        reply: std::sync::mpsc::SyncSender<std::io::Result<()>>,
+    },
 }
 
 pub(super) trait Reap: Send {
@@ -77,6 +84,7 @@ impl Reap for StdProc {
 pub(super) struct Live {
     proc: Box<dyn Reap>,
     jobs: std::sync::mpsc::Sender<Job>,
+    pub(super) progress: Option<Progress>,
     thread: Option<JoinHandle<()>>,
     pub(super) version: PluginVersion,
     pub(super) subscriptions: Vec<crate::bus::Subscription>,
@@ -119,6 +127,7 @@ impl Live {
             proc,
             jobs,
             thread: Some(thread),
+            progress: None,
             version,
             subscriptions: Vec::new(),
             sequence: 0,
@@ -136,7 +145,7 @@ impl Live {
             .map_err(|error| PluginError::new("invalid_input", error.to_string()))?;
         let (reply_tx, reply_rx) = std::sync::mpsc::channel();
         self.jobs
-            .send(Job {
+            .send(Job::Frame {
                 body,
                 reply: reply_tx,
             })
@@ -147,6 +156,43 @@ impl Live {
             Ok(Err(error)) => Err(Self::io_code(error)),
             Err(_) => Err(PluginError::new("unhealthy", "plugin timed out")),
         }
+    }
+
+    pub(super) fn archive(
+        &mut self,
+        sink: Option<Box<Sink>>,
+    ) -> Result<PulseArchiveStatus, PluginError> {
+        if self
+            .progress
+            .as_ref()
+            .and_then(|p| p.lock().ok())
+            .is_some_and(|s| s.active == sink.is_some())
+        {
+            return Ok(self
+                .progress
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone());
+        }
+        let next = sink.as_ref().map(|s| s.progress.clone());
+        let (reply, result) = std::sync::mpsc::sync_channel(0);
+        self.jobs
+            .send(Job::Archive { sink, reply })
+            .map_err(|_| PluginError::new("faulted", "plugin supervisor stopped"))?;
+        result
+            .recv_timeout(EXCHANGE_WAIT)
+            .map_err(|_| PluginError::new("unhealthy", "archive timed out"))?
+            .map_err(Self::io_code)?;
+        if next.is_some() {
+            self.progress = next;
+        }
+        Ok(self
+            .progress
+            .as_ref()
+            .map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_default())
     }
 
     pub(super) fn wait_exit(&mut self) -> Result<i32, PluginError> {
@@ -225,11 +271,52 @@ fn supervise(
     mut stdout: impl std::io::BufRead,
     incoming: std::sync::mpsc::Receiver<Job>,
 ) {
-    while let Ok(job) = incoming.recv() {
-        let result =
-            write_plugin_frame(&mut stdin, &job.body).and_then(|()| read_plugin_frame(&mut stdout));
-        if job.reply.send(result).is_err() {
-            break;
+    let mut send = |body: &str| {
+        write_plugin_frame(&mut stdin, body)?;
+        read_plugin_frame(&mut stdout)
+    };
+    let mut archive: Option<Box<Sink>> = None;
+    loop {
+        let job = if let Some(sink) = archive.as_mut()
+            && let Some(wait) = sink.wait()
+        {
+            if wait.is_zero() {
+                sink.tick(&mut send);
+            }
+            match incoming.recv_timeout(sink.wait().unwrap_or_default()) {
+                Ok(job) => job,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break,
+            }
+        } else {
+            let Ok(job) = incoming.recv() else { break };
+            job
+        };
+        match job {
+            Job::Archive { sink, reply } => {
+                let result = match sink {
+                    Some(mut writer) => writer.begin(&mut send).map(|()| archive = Some(writer)),
+                    None => {
+                        if let Some(writer) = archive.as_mut() {
+                            writer.end(&mut send).map(|()| archive = None)
+                        } else {
+                            Ok(())
+                        }
+                    }
+                };
+                if reply.send(result).is_err() {
+                    break;
+                }
+            }
+            Job::Frame { body, reply } => {
+                let result = match archive.as_mut() {
+                    Some(writer) => writer.exchange(&mut send, &body),
+                    None => send(&body),
+                };
+                if reply.send(result).is_err() {
+                    break;
+                }
+            }
         }
     }
 }

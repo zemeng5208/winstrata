@@ -10,13 +10,14 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{Batch, PluginMetricWriter, Point};
 use winstrata_protocols::Id;
 
+use crate::archive::Archive;
 use crate::platform::Sampler;
 use crate::sample::{
     CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
@@ -30,6 +31,7 @@ const MAX_WAIT: Duration = Duration::from_secs(2);
 const MAX_HISTORY_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
+    protected: OnceLock<Mutex<Archive>>,
     samples: AtomicU64,
     measured: AtomicU64,
     unsupported: AtomicU64,
@@ -117,12 +119,25 @@ pub struct Session {
 
 impl Session {
     pub fn start(state: &Path) -> io::Result<Self> {
+        let protected = OnceLock::new();
+        let mode = match PluginMetricWriter::new(state).protected() {
+            Ok(false) => "pending",
+            result => {
+                protected.get_or_init(Mutex::default);
+                if result.is_ok() {
+                    "live_only"
+                } else {
+                    "failed"
+                }
+            }
+        };
         let shared = Arc::new(Shared {
+            protected,
             samples: AtomicU64::new(0),
             measured: AtomicU64::new(0),
             unsupported: AtomicU64::new(0),
             readings: std::sync::Mutex::default(),
-            storage: std::sync::Mutex::new("pending"),
+            storage: Mutex::new(mode),
         });
         let (commands, receiver) = mpsc::channel();
         let worker = Arc::clone(&shared);
@@ -161,6 +176,10 @@ impl Session {
             .lock()
             .map(|readings| readings.summary())
             .unwrap_or_else(|_| "[]".into())
+    }
+
+    pub fn archive(&self, command: &str) -> Option<String> {
+        self.shared.protected.get()?.lock().ok()?.command(command)
     }
 
     pub fn storage(&self) -> &'static str {
@@ -272,7 +291,14 @@ fn accept_frame(
         .unsupported
         .store(count(Status::Unsupported), Ordering::Release);
     let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
-    pending.push(ordinal, sample);
+    if let Some(archive) = shared.protected.get() {
+        archive
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(&sample);
+    } else {
+        pending.push(ordinal, sample);
+    }
     if *had_error {
         *had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
     }
@@ -324,6 +350,7 @@ impl Pending {
                     if error.kind() == ErrorKind::PermissionDenied
                         && error.to_string() == "storage is locked" =>
                 {
+                    shared.protected.get_or_init(Mutex::default);
                     "live_only"
                 }
                 Err(_) => "failed",

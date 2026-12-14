@@ -26,7 +26,7 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "57139ed8f3a7d99a4c107ec5ad41439adaae950cd0c2ab218136e4d32d877e9f"
+      "sha256": "0f187cf5a89dcc9c3eb023334a05ffb236e50821590ae8c9b5dbeb5e98dd337d"
     },
     {
       "path": "compose/filter-page.tsx",
@@ -34,11 +34,11 @@
     },
     {
       "path": "compose/history-page.tsx",
-      "sha256": "98dcb1e6170e1d36e898e397cff27d8c5c07f9bd5f8fb8f895a0e93a49c653f8"
+      "sha256": "c534515c3074551c12ce03cd1e0b5cdcf0ab5c337e3abccfb0b7996fd8011720"
     },
     {
       "path": "compose/history-query.ts",
-      "sha256": "b62ad27f42072ca449c08c5d6dc346500280e06b7c482f2fdd0b18312e244e9c"
+      "sha256": "e44cc1278f047e19609a72e0b432dc721ce52bad23c2ff5a57d95980ee825fda"
     },
     {
       "path": "compose/ink-switch.js",
@@ -53,6 +53,10 @@
       "sha256": "96c24fdbcf2b0be8569a932c161fca8e98ee205b0a905e380945ccbbb59d2d91"
     },
     {
+      "path": "compose/pulse-series.ts",
+      "sha256": "412a6762d2c6bf8e686c1b42bec841220da4547fb7be57331c5906cc8f707e33"
+    },
+    {
       "path": "compose/script-page.tsx",
       "sha256": "db28709a5e07d7b71416bdd07afbb36794f1c2d9f10616d0d538a2c2121df7c2"
     },
@@ -62,7 +66,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "3bb74de3c55b1634c4f4e7ceba05a975a5ad2d7d624eed8bbcfc4fadae9e1640"
+      "sha256": "08644b2f9346e693e344f0cf93ec2da000b6824cb40e73134c03e211d66785d7"
     },
     {
       "path": "compose/slots.tsx",
@@ -78,7 +82,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "ccd441c8f4fe92ed616ea27984c15a3314e9128c5a724e544d69034c756945ac"
+      "sha256": "e8b58b2e589a8c69ac4d7e8a88f7f77e91419a8a23bf8a07906de378b4709019"
     },
     {
       "path": "compose/types.ts",

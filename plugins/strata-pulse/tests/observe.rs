@@ -570,3 +570,213 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
         assert_eq!(actual, expected, "{id}");
     }
 }
+
+fn protected_session(scratch: &Scratch) -> (Core, PluginHost, PathBuf) {
+    for dir in ["locator", "data", "scope"] {
+        fs::create_dir(scratch.0.join(dir)).unwrap();
+    }
+    let mut core = Core::open_at(&scratch.0.join("locator"), None).unwrap();
+    core.choose_location(&scratch.0.join("data"), Some("en"), false)
+        .unwrap();
+    core.opt_in(&["strata.pulse".into()]).unwrap();
+    let scope = winstrata_core::CollectionScope {
+        roots: vec![scratch.0.join("scope")],
+        ..Default::default()
+    };
+    core.set_collection_scope(scope.clone()).unwrap();
+    core.enable_encryption("protected test workspace", 0)
+        .unwrap();
+    core.build_baseline().unwrap();
+    let state = scratch
+        .0
+        .join("data")
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.attach_bus(EventBus::new(Limits::standard()).unwrap());
+    host.set_collection_scope(scope).unwrap();
+    host.enable("strata.pulse").unwrap();
+    (core, host, state)
+}
+
+fn totals(core: &mut Core) -> Vec<(i64, i64)> {
+    core.open_hybrid()
+        .unwrap()
+        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.unix_ns, p.value))
+        .collect()
+}
+
+#[test]
+fn protected_archive_is_explicit_bounded_and_readable_after_unlock() {
+    let scratch = Scratch::new();
+    let (mut core, mut host, state) = protected_session(&scratch);
+    let legacy = [
+        "history.jsonl",
+        "history.prev.jsonl",
+        "peaks.json",
+        "latest.json",
+        "samples",
+    ];
+    for name in legacy {
+        fs::write(state.join(name), b"preserve the old bytes").unwrap();
+    }
+    assert!(
+        host.call("strata.pulse", "pulse.observe", "archive-v1/begin")
+            .is_err()
+    );
+    wait_until(Duration::from_secs(8), || live_samples(&mut host) >= 2);
+    assert!(totals(&mut core).is_empty());
+    assert!(host.set_pulse_archive(true).unwrap().active);
+    wait_until(Duration::from_secs(8), || {
+        host.pulse_archive_status().unwrap().points > 0
+    });
+    let first = host.pulse_archive_status().unwrap();
+    assert!(first.frames > 0 && first.frames <= 8 && !first.failed);
+    assert!(
+        host.call("strata.pulse", "pulse.observe", "archive-v1/take/0")
+            .is_err()
+    );
+    host.pause("strata.pulse").unwrap();
+    let paused = totals(&mut core);
+    assert!(paused.len() >= 2);
+    assert!(paused.iter().all(|&(ns, value)| ns > 0 && value > 0));
+    assert!(host.set_pulse_archive(true).is_err());
+    host.resume("strata.pulse").unwrap();
+    let before = live_samples(&mut host);
+    wait_until(Duration::from_secs(8), || {
+        live_samples(&mut host) >= before + 2
+    });
+    let saved = host.set_pulse_archive(false).unwrap();
+    assert!(
+        !saved.active && !saved.failed && saved.first_unsaved_ns.is_none(),
+        "{saved:?}"
+    );
+    let expected = totals(&mut core);
+    assert!(expected.len() > paused.len());
+    assert!(saved.points >= expected.len() as u64);
+    let count = live_samples(&mut host);
+    wait_until(Duration::from_secs(8), || {
+        live_samples(&mut host) >= count + 9
+    });
+    assert_eq!(totals(&mut core), expected);
+    host.disable("strata.pulse").unwrap();
+    for name in legacy {
+        assert_eq!(
+            fs::read(state.join(name)).unwrap(),
+            b"preserve the old bytes"
+        );
+        assert!(!state.join(format!("{name}.tmp")).exists());
+    }
+    // 指标段中不应直接出现可读的序列标识。
+    let segments = scratch
+        .0
+        .join("data")
+        .join(core.current_user())
+        .join("data/metrics");
+    let mut files = 0;
+    for item in fs::read_dir(segments).unwrap() {
+        let bytes = fs::read(item.unwrap().path()).unwrap();
+        files += 1;
+        assert!(!bytes.windows(b"pulse.".len()).any(|text| text == b"pulse."));
+    }
+    assert!(files > 0);
+    drop(host);
+    drop(core);
+    let mut reopened = Core::open_at(&scratch.0.join("locator"), None).unwrap();
+    assert!(reopened.open_hybrid().is_err());
+    assert!(reopened.unlock("a different password").is_err());
+    reopened.unlock("protected test workspace").unwrap();
+    assert_eq!(totals(&mut reopened), expected);
+}
+
+#[test]
+fn sealed_stop_drains_without_a_poll_and_revocation_stops_archiving() {
+    let scratch = Scratch::new();
+    let (mut core, mut host, state) = protected_session(&scratch);
+    host.set_pulse_archive(true).unwrap();
+    let before = live_samples(&mut host);
+    wait_until(Duration::from_secs(8), || {
+        live_samples(&mut host) >= before + 2
+    });
+    host.stop("strata.pulse").unwrap();
+    assert!(totals(&mut core).len() >= 2);
+    host.start("strata.pulse").unwrap();
+    assert!(host.pulse_archive_status().is_none());
+    core.lock().unwrap();
+    assert!(host.set_pulse_archive(true).is_err());
+    drop(host);
+    core.unlock("protected test workspace").unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    host.start("strata.pulse").unwrap();
+    host.set_pulse_archive(true).unwrap();
+    host.revoke("strata.pulse", "storage.private").unwrap();
+    assert!(!host.pulse_archive_status().unwrap().active);
+    assert!(host.set_pulse_archive(true).is_err());
+    let initial = totals(&mut core);
+    let before = live_samples(&mut host);
+    wait_until(Duration::from_secs(8), || {
+        live_samples(&mut host) >= before + 9
+    });
+    assert_eq!(totals(&mut core), initial);
+    assert!(!state.join("history.jsonl").exists());
+}
+
+#[test]
+fn missing_vault_never_falls_back_and_the_first_gap_survives_reopen() {
+    let scratch = Scratch::new();
+    let (core, mut host, state) = protected_session(&scratch);
+    let user = scratch.0.join("data").join(core.current_user());
+    let vault = user.join("vault.wsv");
+    let offline = user.join("vault.offline");
+    host.set_pulse_archive(true).unwrap();
+    fs::rename(&vault, &offline).unwrap();
+    wait_until(Duration::from_secs(8), || {
+        host.pulse_archive_status().unwrap().failed
+    });
+    let first = host
+        .pulse_archive_status()
+        .unwrap()
+        .first_unsaved_ns
+        .unwrap();
+    assert!(!state.join("history.jsonl").exists());
+    assert!(!state.join("latest.json").exists());
+    fs::rename(&offline, &vault).unwrap();
+    wait_until(Duration::from_secs(8), || {
+        host.pulse_archive_status().unwrap().points > 0
+    });
+    let saved = host.set_pulse_archive(false).unwrap();
+    assert!(!saved.failed);
+    assert_eq!(saved.first_unsaved_ns, Some(first.clone()));
+    host.disable("strata.pulse").unwrap();
+    drop(host);
+    drop(core);
+    let mut reopened = Core::open_at(&scratch.0.join("locator"), None).unwrap();
+    reopened.unlock("protected test workspace").unwrap();
+    let events = reopened
+        .open_hybrid()
+        .unwrap()
+        .all_events_in_time(0, i64::MAX, 100)
+        .unwrap();
+    let lost: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e.source.provider.as_str() == "strata.pulse"
+                && matches!(
+                    e.record,
+                    winstrata_protocols::Record::Gap {
+                        reason: winstrata_protocols::GapReason::Lost,
+                        ..
+                    }
+                )
+        })
+        .collect();
+    assert_eq!(lost.len(), 1);
+    assert_eq!(lost[0].time.unix_ns.get().to_string(), first);
+    assert!(!totals(&mut reopened).is_empty());
+    assert!(!state.join("history.jsonl").exists());
+}
