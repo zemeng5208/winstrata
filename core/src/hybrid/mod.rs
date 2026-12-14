@@ -384,15 +384,15 @@ struct EventLoc {
 // 沿用同一张事件索引，区分无主体观测与明确记录的缺口。
 #[derive(Clone)]
 enum EventSubject {
-    Object(String),
+    Object(std::sync::Arc<ObjectRef>),
     Unassigned,
     Gap,
 }
 
 impl EventSubject {
-    fn id(&self) -> Option<&str> {
+    fn reference(&self) -> Option<&ObjectRef> {
         match self {
-            Self::Object(id) => Some(id),
+            Self::Object(reference) => Some(reference),
             Self::Unassigned | Self::Gap => None,
         }
     }
@@ -1133,7 +1133,7 @@ impl Hybrid {
         }
         for ((device, provider, epoch), sequences) in &self.index.events {
             for (sequence, loc) in sequences {
-                if loc.subject.id() == Some(key) {
+                if loc.subject.reference().is_some_and(|r| r.id.as_str() == key) {
                     hits.push(RecordRef::Event {
                         source: Source {
                             device: stored_id(device)?,
@@ -1526,12 +1526,12 @@ fn source_key(source: &Source) -> (String, String, String) {
     )
 }
 
-fn subject_of(event: &Event) -> EventSubject {
-    match &event.record {
+fn subject_of(event: Event) -> EventSubject {
+    match event.record {
         Record::Observation {
-            subject: Some(ObjectRef { id, .. }),
+            subject: Some(reference),
             ..
-        } => EventSubject::Object(id.as_str().to_owned()),
+        } => EventSubject::Object(std::sync::Arc::new(reference)),
         Record::Observation { subject: None, .. } => EventSubject::Unassigned,
         Record::Gap { .. } => EventSubject::Gap,
     }
@@ -1944,7 +1944,7 @@ impl Index {
                     sequence,
                     EventLoc {
                         time: event.time.unix_ns.get(),
-                        subject: subject_of(&event),
+                        subject: subject_of(event),
                         loc,
                     },
                 );
