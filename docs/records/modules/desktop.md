@@ -351,3 +351,12 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Current state](../ERRORS.md#err-104) · Handle lifetime corrected and retested on Windows
 - [Second run](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151352060504) failed the same test on a Net opt-in update with error 32. The session retained the strict workspace leaf handle between transactions. Removed all cached handles. Revalidate volume and directory identities with fresh anchors under each write lock. The exact OS call that returned 32 is unconfirmed. Added a directory rename and replacement regression on Windows as well as Linux. All 102 Linux Core tests and the Pulse suite passed.
 - The [Windows retest](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935576) on `65afeb9` passed the original desktop scenario, directory replacement and remaining workspace checks.
+
+<a id="err-107"></a>
+
+## ERR-107
+
+- Found 2026-12-14 02:37 UTC in plan 074. In [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49199460396), start live Pulse with a vault and stop from the desktop. The release marker was missing. A new Linux test reached the same missing file on pause with ordinary storage.
+- Cause and impact. The desktop dropped the monitor host, which forcibly finished a live Pulse process without its stop request. Uncommitted samples could be lost on an orderly pause or stop.
+- Fix and retest. During host teardown use the existing bounded stop exchange for live Pulse before process cleanup. Other plugins are unchanged. The Linux desktop test now verifies the release marker and additional history rows after both pause and stop. [Windows WebView2 retest](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) passed the marker check without plaintext history.
+- [Current state](../ERRORS.md#err-107) · Corrected and retested. Forced termination can still lose pending data.

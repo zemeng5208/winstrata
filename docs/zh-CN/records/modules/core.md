@@ -443,3 +443,4 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 原因和影响。Hybrid 拒绝写入后，Pulse 仍把读数写到独立的私有明文 JSON。原有私有文件可能已含历史。本次不自动删除或转换。
 - 修复与复测。仅在未加密工作区验证通过并持有同一写锁期间写入历史。拒绝时保留实时读数，释放待写数据。同一集成测试连续两次启停均未生成历史、峰值、最新值、计数和临时文件，Hybrid 提交数为零。普通工作区的暂停、退出和历史回读也通过。加密归档仍另行跟进。
 - [当前状态](../ERRORS.md#err-105) · Linux 已通过保险库回归测试
+- [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 显示提示和真实读数，停止后没有历史、峰值、最新值、计数及临时副本。

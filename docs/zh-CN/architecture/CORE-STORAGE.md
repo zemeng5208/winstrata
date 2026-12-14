@@ -43,7 +43,7 @@ PR 006 提供本地 Core 会话、运行设置及重新加载设置所需的存�
 - 抓包写入小端 PCAPNG。节头块魔数为 `0x0A0D0D0A`，接口块使用纳秒时间分辨率，增强包块的注释保存风险标签。没有标签的包在任何写入之前被拒绝。时间戳必须大于或等于 0。链路类型变化时更换分段。
 - 快照只保存路径和状态标识，不保存文件内容，也不根据这些路径写文件系统。完整快照没有基线，增量快照指向基线。`materialize_snapshot` 沿这条链合并路径。空路径、`..`、NUL、超过 4096 字节的路径、重复路径和超过 8192 项都会被拒绝。
 
-计划 024 引入 `Core::commit_plugin_metrics`。Pulse 现使用[可复用写入端](#plugin-metric-writer)。状态路径必须是 `<用户>/plugins/state/<id>`。测得的点写入以 `pulse.` 开头的序列。基线、失败和不支持的读数不是点。存在 `vault.wsv` 时调用返回 `storage is locked`，并且不写入。采集进程仍保留自己的私有历史。
+计划 024 引入 `Core::commit_plugin_metrics`。Pulse 现使用[可复用写入端](#plugin-metric-writer)。状态路径必须是 `<用户>/plugins/state/<id>`。测得的点写入以 `pulse.` 开头的序列。基线、失败和不支持的读数不是点。存在 `vault.wsv` 时调用返回 `storage is locked`，并且不写入。[074](../records/STATUS.md#pr-074) 仅在同一写锁下通过验证并提交指标后才允许限量更新 Pulse 兼容文件。该步骤失败不会回退已发布的事务。受保护工作区不再生成新的指标明文副本。
 
 `set_retention` 按 `DataClass` 保存天数。`None` 表示继续永久保留，`Some(0)` 会被拒绝。这个调用不删除数据。清理和配额执行属于计划 030。`capacity` 分别统计六个目录里普通文件的字节，抓包单独计数。`reserve` 使用既有的 `storage::capacity`。用 `u64::MAX` 调用会返回空间不足，测试没有为此写满物理磁盘。卷错误会暂停 Core 会话并停止实时模式。`InvalidInput` 和 `InvalidData` 不暂停会话。
 
