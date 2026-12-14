@@ -158,20 +158,41 @@ impl Live {
         }
     }
 
-    pub(super) fn archive(&mut self, sink: Option<Box<Sink>>) -> Result<PulseArchiveStatus, PluginError> {
-        if self.progress.as_ref().and_then(|p| p.lock().ok()).is_some_and(|s| s.active == sink.is_some()) {
-            return Ok(self.progress.as_ref().unwrap().lock().unwrap_or_else(|e| e.into_inner()).clone());
+    pub(super) fn archive(
+        &mut self,
+        sink: Option<Box<Sink>>,
+    ) -> Result<PulseArchiveStatus, PluginError> {
+        if self
+            .progress
+            .as_ref()
+            .and_then(|p| p.lock().ok())
+            .is_some_and(|s| s.active == sink.is_some())
+        {
+            return Ok(self
+                .progress
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone());
         }
         let next = sink.as_ref().map(|s| s.progress.clone());
         let (reply, result) = std::sync::mpsc::sync_channel(0);
-        self.jobs.send(Job::Archive { sink, reply })
+        self.jobs
+            .send(Job::Archive { sink, reply })
             .map_err(|_| PluginError::new("faulted", "plugin supervisor stopped"))?;
-        result.recv_timeout(EXCHANGE_WAIT).map_err(|_| PluginError::new("unhealthy", "archive timed out"))?
+        result
+            .recv_timeout(EXCHANGE_WAIT)
+            .map_err(|_| PluginError::new("unhealthy", "archive timed out"))?
             .map_err(Self::io_code)?;
         if next.is_some() {
             self.progress = next;
         }
-        Ok(self.progress.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).clone()).unwrap_or_default())
+        Ok(self
+            .progress
+            .as_ref()
+            .map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_default())
     }
 
     pub(super) fn wait_exit(&mut self) -> Result<i32, PluginError> {
@@ -275,10 +296,12 @@ fn supervise(
             Job::Archive { sink, reply } => {
                 let result = match sink {
                     Some(mut writer) => writer.begin(&mut send).map(|()| archive = Some(writer)),
-                    None => if let Some(writer) = archive.as_mut() {
-                        writer.end(&mut send).map(|()| archive = None)
-                    } else {
-                        Ok(())
+                    None => {
+                        if let Some(writer) = archive.as_mut() {
+                            writer.end(&mut send).map(|()| archive = None)
+                        } else {
+                            Ok(())
+                        }
                     }
                 };
                 if reply.send(result).is_err() {

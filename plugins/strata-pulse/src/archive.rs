@@ -20,7 +20,10 @@ impl Archive {
     pub(super) fn command(&mut self, command: &str) -> Option<String> {
         match command {
             "begin" if !self.enabled => {
-                *self = Self { enabled: true, ..Self::default() };
+                *self = Self {
+                    enabled: true,
+                    ..Self::default()
+                };
                 Some("ready-v1".into())
             }
             "end" => {
@@ -52,7 +55,9 @@ impl Archive {
             self.lost.get_or_insert(sample.unix_ns);
             return;
         }
-        let readings: Vec<_> = sample.readings.iter()
+        let readings: Vec<_> = sample
+            .readings
+            .iter()
             .filter(|r| r.status == Status::Measured)
             .filter_map(|r| r.value.map(|value| (r.id, value)))
             .collect();
@@ -95,7 +100,10 @@ mod tests {
         sample.unix_ns += 1;
         archive.push(&sample);
         assert!(archive.command("take/1").is_none());
-        assert_eq!(archive.command("take/0").unwrap(), r#"[1,123,[["cpu.temperature.millic",32100]]]"#);
+        assert_eq!(
+            archive.command("take/0").unwrap(),
+            r#"[1,123,[["cpu.temperature.millic",32100]]]"#
+        );
         assert!(archive.command("take/0").is_none());
         assert_eq!(archive.command("take/1").unwrap(), "[2,124,[]]");
         for _ in 0..QUEUE + 2 {

@@ -61,8 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           rustup component add rustfmt
-          rustfmt --edition 2024 --config skip_children=true core/src/hybrid/metric_writer.rs core/src/plugins/process.rs core/src/plugins/pulse.rs plugins/strata-pulse/src/archive.rs plugins/strata-pulse/src/main.rs plugins/strata-pulse/src/session.rs
+          rustfmt --edition 2024 --config skip_children=true plugins/strata-pulse/tests/observe.rs
           git diff --stat
           git diff --check
-          sha256sum core/src/hybrid/metric_writer.rs core/src/plugins/process.rs core/src/plugins/pulse.rs plugins/strata-pulse/src/archive.rs plugins/strata-pulse/src/main.rs plugins/strata-pulse/src/session.rs
-          git diff -- core/src/hybrid/metric_writer.rs core/src/plugins/process.rs core/src/plugins/pulse.rs plugins/strata-pulse/src/archive.rs plugins/strata-pulse/src/main.rs plugins/strata-pulse/src/session.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
+          sha256sum plugins/strata-pulse/tests/observe.rs
+          git diff -- plugins/strata-pulse/tests/observe.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'

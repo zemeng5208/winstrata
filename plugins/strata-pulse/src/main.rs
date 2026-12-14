@@ -117,7 +117,14 @@ fn handle(
         "pause" => {
             if !session.pause() {
                 return (
-                    reply(manifest, false, "unavailable", "pause not confirmed", phase, pid),
+                    reply(
+                        manifest,
+                        false,
+                        "unavailable",
+                        "pause not confirmed",
+                        phase,
+                        pid,
+                    ),
                     None,
                 );
             }
@@ -167,12 +174,25 @@ fn handle(
                 .any(|item| item.as_str() == capability)
             {
                 if capability == "pulse.observe"
-                    && let Some(command) = request.payload.as_deref().and_then(|p| p.strip_prefix("archive-v1/"))
+                    && let Some(command) = request
+                        .payload
+                        .as_deref()
+                        .and_then(|p| p.strip_prefix("archive-v1/"))
                 {
-                    return (match session.archive(command) {
-                        Some(text) => reply(manifest, true, "ok", &text, phase, pid),
-                        None => reply(manifest, false, "rejected", "archive unavailable", phase, pid),
-                    }, None);
+                    return (
+                        match session.archive(command) {
+                            Some(text) => reply(manifest, true, "ok", &text, phase, pid),
+                            None => reply(
+                                manifest,
+                                false,
+                                "rejected",
+                                "archive unavailable",
+                                phase,
+                                pid,
+                            ),
+                        },
+                        None,
+                    );
                 }
                 let detail = if capability == "pulse.observe"
                     && request.payload.as_deref() == Some("summary")

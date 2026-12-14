@@ -124,7 +124,11 @@ impl Session {
             Ok(false) => "pending",
             result => {
                 protected.get_or_init(Mutex::default);
-                if result.is_ok() { "live_only" } else { "failed" }
+                if result.is_ok() {
+                    "live_only"
+                } else {
+                    "failed"
+                }
             }
         };
         let shared = Arc::new(Shared {
@@ -288,7 +292,10 @@ fn accept_frame(
         .store(count(Status::Unsupported), Ordering::Release);
     let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
     if let Some(archive) = shared.protected.get() {
-        archive.lock().unwrap_or_else(|e| e.into_inner()).push(&sample);
+        archive
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(&sample);
     } else {
         pending.push(ordinal, sample);
     }

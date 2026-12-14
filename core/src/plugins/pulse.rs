@@ -8,10 +8,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use winstrata_protocols::{Counter, Event, EventTime, GapReason, Id, PluginFrame, Record, SignedNanos, Source, Version};
+use winstrata_protocols::{
+    Counter, Event, EventTime, GapReason, Id, PluginFrame, Record, SignedNanos, Source, Version,
+};
 
 use super::{PULSE_PLUGIN, PluginError, PluginHost};
-use crate::{Batch, CollectionScope, Hybrid, PluginMetricWriter, Point, crypto, onboarding, plugin_workspace, storage, vault};
+use crate::{
+    Batch, CollectionScope, Hybrid, PluginMetricWriter, Point, crypto, onboarding,
+    plugin_workspace, storage, vault,
+};
 
 const PERIOD: Duration = Duration::from_millis(1400);
 const BATCH: usize = 8;
@@ -60,11 +65,17 @@ impl PluginHost {
         let sink = if enabled {
             self.monitor_candidate(PULSE_PLUGIN)?;
             let live = &self.live[PULSE_PLUGIN];
-            if live.paused || !self.trust_storage.host_restricted || self.collection_scope.roots.is_empty() {
+            if live.paused
+                || !self.trust_storage.host_restricted
+                || self.collection_scope.roots.is_empty()
+            {
                 return Err(denied());
             }
             let mut seal = self.trust_storage.seal.clone().ok_or_else(denied)?;
-            if seal.user() != self.user || seal.workspace() != self.trust_storage.workspace || seal.is_locked() {
+            if seal.user() != self.user
+                || seal.workspace() != self.trust_storage.workspace
+                || seal.is_locked()
+            {
                 return Err(denied());
             }
             seal.refresh_idle = false;
@@ -87,7 +98,10 @@ impl PluginHost {
         } else {
             None
         };
-        self.live.get_mut(PULSE_PLUGIN).ok_or_else(denied)?.archive(sink)
+        self.live
+            .get_mut(PULSE_PLUGIN)
+            .ok_or_else(denied)?
+            .archive(sink)
     }
 
     /// 仅返回本次会话的写入进度，不返回已存历史或密钥。
@@ -98,7 +112,10 @@ impl PluginHost {
 }
 
 fn denied() -> PluginError {
-    PluginError::new("permission_denied", "protected Pulse session is unavailable")
+    PluginError::new(
+        "permission_denied",
+        "protected Pulse session is unavailable",
+    )
 }
 
 pub(super) struct Sink {
@@ -128,10 +145,15 @@ impl Sink {
         let config = storage::Config::load(&user, &self.seal.user())?;
         let mut record = onboarding::read_at(&user)?;
         record.scope.roots = config.settings.monitored_roots.clone();
-        if !record.complete || !record.opted_in.iter().any(|id| id == PULSE_PLUGIN)
-            || record.scope != self.scope || config.workspace_id() != self.seal.workspace()
+        if !record.complete
+            || !record.opted_in.iter().any(|id| id == PULSE_PLUGIN)
+            || record.scope != self.scope
+            || config.workspace_id() != self.seal.workspace()
         {
-            return Err(io::Error::new(ErrorKind::PermissionDenied, "Pulse scope changed"));
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "Pulse scope changed",
+            ));
         }
         Ok(user)
     }
@@ -152,7 +174,10 @@ impl Sink {
         if self.control(send, "begin")? != "ready-v1" {
             return Err(invalid());
         }
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = true;
+        self.progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active = true;
         self.resume();
         Ok(())
     }
@@ -162,7 +187,10 @@ impl Sink {
             return Err(invalid());
         }
         self.pause(send);
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = false;
+        self.progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active = false;
         Ok(())
     }
 
@@ -180,7 +208,8 @@ impl Sink {
     }
 
     pub(super) fn wait(&self) -> Option<Duration> {
-        self.next.map(|at| at.saturating_duration_since(Instant::now()))
+        self.next
+            .map(|at| at.saturating_duration_since(Instant::now()))
     }
 
     pub(super) fn tick(&mut self, send: &mut Transfer<'_>) {
@@ -190,7 +219,10 @@ impl Sink {
 
     fn mark_lost(&mut self, time: i64) {
         self.missing.get_or_insert(time);
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).first_unsaved_ns
+        self.progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .first_unsaved_ns
             .get_or_insert_with(|| time.to_string());
     }
     // 普通帧沿用既有请求、身份和超时。暂停先让采样器接收最后一次传感器实测。
@@ -198,7 +230,9 @@ impl Sink {
         let request = PluginFrame::from_json(body).map_err(|_| invalid())?;
         let stop = matches!(request.op.as_str(), "disable" | "stop");
         if stop && self.next.is_some() {
-            let pause = PluginFrame::request("pause").to_json().map_err(|_| invalid())?;
+            let pause = PluginFrame::request("pause")
+                .to_json()
+                .map_err(|_| invalid())?;
             let response = send(&pause)?;
             let reply = PluginFrame::from_json(&response).map_err(|_| invalid())?;
             if reply.pid != Some(self.pid) || reply.ok != Some(true) {
@@ -236,7 +270,8 @@ impl Sink {
                     self.mark_lost(value.parse().map_err(|_| invalid())?);
                     continue;
                 }
-                let (sequence, ns, values): Row = serde_json::from_str(&row).map_err(|_| invalid())?;
+                let (sequence, ns, values): Row =
+                    serde_json::from_str(&row).map_err(|_| invalid())?;
                 if self.received.checked_add(1) != Some(sequence) || ns < 0 {
                     return Err(invalid());
                 }
@@ -282,13 +317,20 @@ impl Sink {
             if let Some(ns) = first {
                 self.mark_lost(ns);
             }
-            self.progress.lock().unwrap_or_else(|e| e.into_inner()).failed = true;
+            self.progress
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .failed = true;
         }
         frames == BATCH
     }
 }
 
-fn append(series: &mut BTreeMap<String, Vec<Point>>, ns: i64, values: Vec<(String, i64)>) -> io::Result<()> {
+fn append(
+    series: &mut BTreeMap<String, Vec<Point>>,
+    ns: i64,
+    values: Vec<(String, i64)>,
+) -> io::Result<()> {
     let mut seen = 0u32;
     for (key, value) in values {
         let index = SERIES.iter().position(|&s| s == key).ok_or_else(invalid)?;
@@ -296,7 +338,10 @@ fn append(series: &mut BTreeMap<String, Vec<Point>>, ns: i64, values: Vec<(Strin
             return Err(invalid());
         }
         seen |= 1 << index;
-        series.entry(key).or_default().push(Point { unix_ns: ns, value });
+        series
+            .entry(key)
+            .or_default()
+            .push(Point { unix_ns: ns, value });
     }
     Ok(())
 }
@@ -316,8 +361,14 @@ fn gap_event(ns: i64) -> io::Result<Event> {
             epoch: id(&format!("archive-{:032x}", u128::from_be_bytes(nonce)))?,
         },
         sequence: Counter::new(1).map_err(|_| invalid())?,
-        time: EventTime { unix_ns: SignedNanos::new(ns), precision_ns: None },
-        record: Record::Gap { reason: GapReason::Lost, range: None },
+        time: EventTime {
+            unix_ns: SignedNanos::new(ns),
+            precision_ns: None,
+        },
+        record: Record::Gap {
+            reason: GapReason::Lost,
+            range: None,
+        },
     })
 }
 
@@ -340,7 +391,15 @@ mod tests {
         assert!(append(&mut map, 24, vec![("other.plugin".into(), 0)]).is_err());
         assert!(append(&mut map, 25, vec![("cached".into(), 0)]).is_err());
         assert!(SERIES.len() <= u32::BITS as usize);
-        let all = SERIES.iter().map(|name| (*name, i64::MIN)).collect::<Vec<_>>();
-        assert!(serde_json::to_string(&(u64::MAX, i64::MAX, all)).unwrap().len() <= 1024);
+        let all = SERIES
+            .iter()
+            .map(|name| (*name, i64::MIN))
+            .collect::<Vec<_>>();
+        assert!(
+            serde_json::to_string(&(u64::MAX, i64::MAX, all))
+                .unwrap()
+                .len()
+                <= 1024
+        );
     }
 }
