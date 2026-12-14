@@ -1,4 +1,4 @@
-// Windows benchmark, platform isolation standard reviewed at 40e042ea2e743472a56bcfd9c4b2ce6a5fc8ceda.
+// Windows benchmark, platform isolation standard reviewed at 65afeb9a82dd9a586860d44f4e8f380a7a5b811e.
 use std::{fs, path::PathBuf, process::Command, time::Duration};
 use winstrata_core::{CollectionScope, Core, EventBus, Limits, OFFICIAL};
 use winstrata_protocols::Id;
