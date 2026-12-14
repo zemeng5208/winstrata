@@ -425,3 +425,21 @@ Queue local contenders by the identity of the opened private lock file, with one
 - **Fix plan** · Retry only Windows errors 32 and 33, waiting at most 504 ms per operation. Verify the pinned directory and both file identities before repeating the same atomic rename. Check the onboarding record before mode commits, release the old handle before replacement, and apply pause or history only after recording succeeds. Preserve the encrypted writer and return storage errors to the caller.
 - **Retest result** · Four independent runs of 30 Net enable and disable cycles preserved all five other PIDs. A 100 ms reader allowed Net and history to proceed after release. A longer conflict returned error 32 and preserved live state, PID and history. After release the retry produced one history marker. Desktop plugin tests passed 8/8, Core onboarding 11/11 and Trust host 9/9.
 - **Current state** · Corrected and retested locally. See the [global record](../ERRORS.md#err-098) for client verification and owner closure.
+
+<a id="err-106"></a>
+
+## ERR-106
+
+- Found 2026-12-14 02:38 UTC on plan 073, [#79 Linux CI](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935195), `65afeb9`.
+- In the real Pulse integration test, pause after the first batch. After the reply the persisted count went from 6 to 7. The control thread acknowledged an atomic flag while the collector could still be sampling or flushing. A paused UI could therefore precede its final checkpoint.
+- The collector now acknowledges only after handling the last batch and dropping the writer. A 2.6 s timeout returns failure before the host deadline. Resume and stop wake the worker directly. Four consecutive local runs passed with the original stability checks and new assertions for count at acknowledgement and after settling.
+- [Current state](../ERRORS.md#err-106) · Corrected and locally retested.
+
+<a id="err-105"></a>
+
+## ERR-105
+
+- Discovered 2026-12-14 02:30 UTC in plan 074 on `097d2f6`, Linux x86_64. Enable encryption before the first commit, start Pulse and let nine live samples arrive. After disable, `protected_workspace_keeps_pulse_live_without_plaintext_history` failed with `unexpected private file history.jsonl`.
+- Cause and impact. Pulse respected the vault refusal in Hybrid but separately persisted plaintext readings in private JSON files. Old private files may already contain data. They are not deleted or converted automatically.
+- Fix and retest. Keep history writes inside the validated unencrypted transaction boundary. Refusal keeps live readings available and releases queued samples. The same integration test passed twice in one run with no new history, peak, latest, count or temporary files and zero Hybrid commits. The ordinary pause, release and history round-trip test also passed. Encrypted archival remains separate work.
+- [Current state](../ERRORS.md#err-105) · Protected workspace regression tested on Linux

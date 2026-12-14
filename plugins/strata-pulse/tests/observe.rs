@@ -264,9 +264,13 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     if std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1") {
         wait_until(Duration::from_secs(10), || samples(&state) >= 12);
     }
+    let before_pause = live_samples(&mut host);
     host.pause("strata.pulse").unwrap();
+    let at_ack = samples(&state);
+    assert!(at_ack >= before_pause, "pause must drain before acknowledging");
     assert_eq!(host.report("strata.pulse").unwrap().phase, "paused");
     let paused = settle(&state, Duration::from_millis(450));
+    assert_eq!(at_ack, paused);
     thread::sleep(Duration::from_millis(450));
     assert_eq!(samples(&state), paused);
 

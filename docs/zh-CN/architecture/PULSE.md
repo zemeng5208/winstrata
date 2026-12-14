@@ -34,7 +34,7 @@ Windows 用 `GetSystemTimes`、`GlobalMemoryStatusEx`、`CallNtPowerInformation`
 
 ## 历史
 
-[072](../records/STATUS.md#pr-072) 兼容阶段每批最多 8 个样本。从首个待写样本起按单调时钟计时，每次循环检查 2 秒期限。暂停及正常退出时提交尾部。强制退出可能丢失未提交部分。测得值按序列分组，组内按时间排序后交给现有无损编码器。JSON 与逐次峰值沿用采集顺序。性能页与实时计数无须等待文件更新。
+[072](../records/STATUS.md#pr-072) 兼容阶段每批最多 8 个样本。从首个待写样本起按单调时钟计时，每次循环检查 2 秒期限。暂停及正常退出时提交尾部。强制退出可能丢失未提交部分。测得值按序列分组，组内按时间排序后交给现有无损编码器。JSON 与逐次峰值沿用采集顺序。性能页与实时计数无须等待文件更新。 采集线程处理尾批、释放写入端之后才[确认暂停](../records/modules/core.md#err-106)，超过 2.6 秒返回失败。
 
 每批往私有状态目录的 `history.jsonl` 追加每个样本对应的 JSON 对象，并替换一次 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是已保留的采样次数。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
 

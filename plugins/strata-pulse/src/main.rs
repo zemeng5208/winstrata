@@ -114,7 +114,12 @@ fn handle(
     match request.op.as_str() {
         "ping" => (reply(manifest, true, "ok", phase, phase, pid), None),
         "pause" => {
-            session.pause();
+            if !session.pause() {
+                return (
+                    reply(manifest, false, "unavailable", "pause not confirmed", phase, pid),
+                    None,
+                );
+            }
             *phase = "paused".to_owned();
             (reply(manifest, true, "ok", phase, phase, pid), None)
         }
