@@ -433,7 +433,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-14 02:38 UTC 在计划 073、版本 `65afeb9` 的 [#79 Linux 检查](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935195) 发现。
 - 真实 Pulse 集成测试首批后暂停，响应后文件计数从 6 变成 7。控制线程设置标志后立即确认，采集线程可能仍在采样或写入。界面会先于最终检查点显示暂停。
 - 改为采集线程处理尾批并释放写入端后确认。等待超过 2.6 秒在宿主期限前返回失败。恢复和停止直接唤醒线程。保留原稳定性断言，新增收到确认时和稳定后的计数核验，本地连续四轮通过。
-- [当前状态](../ERRORS.md#err-106) · 已修正并在本地复测。
+- [当前状态](../ERRORS.md#err-106) · 已修正，[#79 合并后的 Linux 和 Windows 检查](https://github.com/zemeng5208/winstrata/actions/runs/49200710343)通过。
 
 <a id="err-105"></a>
 
@@ -452,4 +452,31 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-14 02:50 UTC 在 [#80 Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292) 版本 `6aa2abb` 发现。并行运行三项 Pulse 集成测试，受保护工作区测试在打开存储前的 Scratch::new 创建目录时出现错误 183。
 - 原因与影响。测试用进程号和系统时间命名，并行线程可能取得相同时间，导致一个测试无法启动。产品路径不受影响。
 - 改用原子序号及独占创建。跳过已有名称，不打开或清除已有目录。保留原断言，Linux 三项并发复测通过。复读 [AG-65](../../standards/PLATFORM_ISOLATION.md) 修订 `8c08301ca230e5a842c88aac44078f6b1c10e62e`。
-- [当前状态](../ERRORS.md#err-108) · 已修正测试目录分配并在本地复测。
+- [当前状态](../ERRORS.md#err-108) · 已修正测试目录分配。Linux 和 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902) 均通过。
+
+<a id="err-110"></a>
+
+## ERR-110
+
+- 2026-12-14 09:13 UTC，计划 074 合并后 `0170380` 的 [Ubuntu 24.04 检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999)。Pulse 集成测试阻止历史文件追加，首次报告失败时，`observe.rs:418` 的 `lost >= 8` 未成立，阻塞后续合并。
+- 测试假定一定先达到八帧。实际还会在两秒到期时提交较小批次。在主线隔离副本中，每次采样后额外等 180 毫秒可复现该断言。此延迟只用于复现。
+- 计划 075 保持原十秒上限。历史仍受阻时，等待 Core 已存的内存总量指标至少八个，再恢复写入。检查实时计数继续增长、缺口状态保留、恢复首行晚于受阻范围，此后逐行连续，末行、文件计数和指标总数一致。
+- [当前状态](../ERRORS.md#err-110) · 已修正测试。相同延迟下三项并发测试通过，正常速度四轮均通过。[#81](https://github.com/zemeng5208/winstrata/pull/81) 在等待八个已提交点期间另遇超时，已在 [ERR-112](#err-112) 单独复现采样延迟。两项检查均保留。
+
+<a id="err-111"></a>
+
+## ERR-111
+
+- 2026-12-14 09:13 UTC，计划 074 合并后 `0170380` 的[同一次 Linux 检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999)。在受保护工作区启动两次，每次等待九个实时样本，其中一次超过八秒，阻塞检查。日志未指明第几轮或当时计数，原因未明。该超时未提供明文写入证据。
+- 计划 075 增加调用位置、启动轮次和实际样本计数诊断。保留八秒、九个样本、两次启动、实时模式、无新增明文和无提交的所有断言。若重现，依据轮次和计数区分启动阻塞或采样停滞。
+- Linux 本地四轮及额外延迟试验均通过。2026-12-14 09:20 UTC，[#81](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526960446) 在首次启动只达到六个实时样本。[ERR-112](#err-112) 的两台慢机器均复现该计数。074 原始记录缺少分段计时。
+- [当前状态](../ERRORS.md#err-111) · [修正后](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 三台 Linux 主机各四轮，每轮两次启动都在原八秒内达到九帧。无新明文、无新提交。
+
+<a id="err-112"></a>
+
+## ERR-112
+
+- 2026-12-14 09:20 UTC 在 [#81 Ubuntu 24.04 检查](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526960446) 的 `129a5f16` 发现。并发执行 `cargo test --locked -p winstrata-strata-pulse --test observe -- --test-threads=3`，恢复、保护启动及阻止历史写入后等待提交分别在第 297、372、428 行超时。[Windows 通过](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526961125)。
+- 09:22 UTC [独立诊断分支](https://github.com/zemeng5208/winstrata/commit/11cfb7e49059686962a72cdcc641d73fb230c049) 确认 200 毫秒循环逐帧同步调用 `thermal_readings` 和 `hwmon_millic`，耗时集中在 NVMe 的 sysfs 读取。两台 AWS 机器上单采样器、三个并发采样器的温度读取中位数分别为 [293.27 和 1293.46 毫秒](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703672)、[293.65 和 1293.65 毫秒](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703696)，各取 10 和 30 次观察。两台均三项全败，[另一台](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703202) 通过。分段计时仅用于定位原因，不能代表整机产品性能。
+- 计划 075 沿用[低频传感器方案](../../roadmap/UPGRADE.md)。Linux 每次最多一轮在途扫描，单独保存带时间的实时缓存。按原期限验证实际点数、峰值、缺口、保护重启和释放。已复读 [AG-65](../../standards/PLATFORM_ISOLATION.md) 修订 `129a5f163f035379dbd1350e3153a7357cb47e1c`。
+- [当前状态](../ERRORS.md#err-112) · [原三项并发检查](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) 共 36 次全通过，包括[两项 NVMe 来源的 AWS 宿主](https://github.com/zemeng5208/winstrata/actions/runs/49259316433/job/151548966083)。[新增跨两轮扫描的测试](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370279) 比对实时摘要、私有历史和重开后的四条序列。三台机器各两轮四项均通过。同次运行中独立的界面失败见 [ERR-113](desktop.md#err-113) 和 [ERR-115](desktop.md#err-115)。

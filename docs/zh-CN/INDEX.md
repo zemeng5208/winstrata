@@ -64,6 +64,7 @@
 - [性能与端到端验收](roadmap/ACCEPTANCE.md)
 - [需求追踪](roadmap/REQUIREMENTS.md)
 - [进度、决策和交接](records/STATUS.md)
+- [增量升级交接 · 075](records/HANDOVER_075.md)
 - [待所有者确认、缺失项与错误汇总登记](records/OWNER_CONFIRMATIONS.md)
 - [未验收事项登记](records/OPEN_ITEMS.md)
 - [GUI 来源登记](records/GUI_SOURCES.md)

@@ -19,3 +19,12 @@
 - Fix plan: Add `net_seeded = collector_present("winstrata-strata-net")`, handle `strata.net` in the `builtins.iter().all(...)` predicate (`!report.enabled && report.phase == "disabled" && report.availability == "ready"`), and verify `builtin_retained` when seeded / `implementation_absent` when absent in `runtimes/tests/lifecycle.rs`.
 - Retest result: On head `fc75e7e80abd5602e222fc4a7738536ccd759b3b` (run `46265775559`), `Linux workspace checks` succeeded at `2026-11-29T13:08:28Z` ([job 141355286531](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355286531)), `Windows workspace checks` on `windows-2022` succeeded at `2026-11-29T13:09:38Z` ([job 141355286845](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355286845)), and `Workspace checks` succeeded at `2026-11-29T13:09:44Z` ([job 141355913792](https://github.com/zemeng5208/winstrata/actions/runs/46265775559/job/141355913792)); local Windows 11 (`10.0.26200`) `winstrata-runtime --test lifecycle` passed `5/5` and all 11 non-admin plugin crates passed.
 - Current state: resolved on branch `pr/031-strata-net` (verified on head `fc75e7e80abd5602e222fc4a7738536ccd759b3b`)
+
+<a id="err-109"></a>
+
+## ERR-109
+
+- Found 2026-12-14 02:54 UTC on plan 074 in [#80, first attempt](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151359174031), Windows Server 2022, `2a50999`.
+- During `cargo test --locked --workspace`, the network integration test expected an error and received a successful response at `plugins/strata-net/tests/net.rs:535`. Windows CI failed and held the merge.
+- Cause unknown. This change left the plugin and its tests untouched. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902) passed with the original assertion. On recurrence, capture the environment and timing, reproduce separately and check the expected behavior before deciding on a fix.
+- [Current state](../ERRORS.md#err-109) · Not reproduced on rerun. Continue tracking.

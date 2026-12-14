@@ -433,7 +433,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Found 2026-12-14 02:38 UTC on plan 073, [#79 Linux CI](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935195), `65afeb9`.
 - In the real Pulse integration test, pause after the first batch. After the reply the persisted count went from 6 to 7. The control thread acknowledged an atomic flag while the collector could still be sampling or flushing. A paused UI could therefore precede its final checkpoint.
 - The collector now acknowledges only after handling the last batch and dropping the writer. A 2.6 s timeout returns failure before the host deadline. Resume and stop wake the worker directly. Four consecutive local runs passed with the original stability checks and new assertions for count at acknowledgement and after settling.
-- [Current state](../ERRORS.md#err-106) · Corrected and locally retested.
+- [Current state](../ERRORS.md#err-106) · Corrected. [Linux and Windows checks on main after #79](https://github.com/zemeng5208/winstrata/actions/runs/49200710343) passed.
 
 <a id="err-105"></a>
 
@@ -452,4 +452,31 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Found 2026-12-14 02:50 UTC in [#80 on Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292), `6aa2abb`. Run three Pulse integration cases concurrently. The protected-workspace case failed in Scratch::new before opening storage with error 183.
 - Cause and impact. The tests used PID plus wall clock. Parallel threads could receive the same timestamp. One fixture could not start. Production paths were unaffected.
 - Use an atomic serial and exclusive directory creation. Skip existing names without opening or deleting them. Three concurrent Linux cases passed with unchanged assertions. Reviewed [AG-65](../../standards/PLATFORM_ISOLATION.md) at `8c08301ca230e5a842c88aac44078f6b1c10e62e`.
-- [Current state](../ERRORS.md#err-108) · Fixture fixed and tested locally.
+- [Current state](../ERRORS.md#err-108) · Fixture corrected and retested on Linux and [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902).
+
+<a id="err-110"></a>
+
+## ERR-110
+
+- Found 2026-12-14 09:13 UTC after plan 074 at `0170380` in [Ubuntu 24.04 CI](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999). With history append blocked, the first failure did not satisfy `lost >= 8` in `observe.rs:418`. Subsequent merges were held.
+- The test assumed the eight-frame threshold always fired first. A two-second deadline also permits a short batch. A separate main checkout with 180 ms added after each sample reproduced the assertion. This delay was confined to the experiment.
+- Plan 075 keeps the ten-second bound. Wait for at least eight committed memory-total points while history remains blocked. Verify continued sampling, a persistent gap, no replay of the blocked prefix, contiguous recovered rows and matching final ordinal, file count and metric count.
+- [Current state](../ERRORS.md#err-110) · Test corrected. All three concurrent cases passed with the same delay and in four normal runs. In [#81](https://github.com/zemeng5208/winstrata/pull/81) the revised wait itself timed out before reaching eight committed points. The lab reproduced that independent collection delay in [ERR-112](#err-112). Keep both checks.
+
+<a id="err-111"></a>
+
+## ERR-111
+
+- Found 2026-12-14 09:13 UTC after plan 074 at `0170380` in [the same Linux job](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/job/151522660999). Start the protected workspace twice and wait for nine live samples each time. An eight-second timeout blocked CI. The log lacked the restart number and current count. Cause unknown. The timeout provides no evidence of plaintext writes.
+- Plan 075 adds the caller, restart number and observed sample counts to diagnostics. Keep the eight-second deadline, nine readings, two starts, live-only mode, absence of new plaintext files and zero commits. On recurrence, check the restart and progress to distinguish startup delay from stalled sampling.
+- Four local Linux rounds and the added-delay experiment passed. On 2026-12-14 at 09:20 UTC [#81](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526960446) reached six samples on start one. Both slow runners reproduced this count in [ERR-112](#err-112). The original 074 trace has no per-stage timings.
+- [Current state](../ERRORS.md#err-111) · [After the fix](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) all three Linux hosts passed four rounds each. Both starts reached nine samples within the original eight seconds every round. No new plaintext or commits.
+
+<a id="err-112"></a>
+
+## ERR-112
+
+- Found 2026-12-14 at 09:20 UTC in [#81 Ubuntu 24.04 CI](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526960446), `129a5f16`. Run `cargo test --locked -p winstrata-strata-pulse --test observe -- --test-threads=3`. Resume, protected start and the blocked-history wait timed out at lines 297, 372 and 428. [Windows passed](https://github.com/zemeng5208/winstrata/actions/runs/49252833255/job/151526961125).
+- [Diagnostic branch](https://github.com/zemeng5208/winstrata/commit/11cfb7e49059686962a72cdcc641d73fb230c049), 09:22 UTC. The 200 ms loop synchronously called `thermal_readings` and `hwmon_millic` on each frame. NVMe sysfs reads dominated. Median thermal stage times for one and three samplers were [293.27 and 1293.46 ms](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703672) and [293.65 and 1293.65 ms](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703696) on two AWS runners (10 and 30 observations each). Both failed all three cases. A [third host](https://github.com/zemeng5208/winstrata/actions/runs/49253348021/job/151528703202) passed. These timings isolate a cause. They do not measure whole-product cost.
+- Plan 075 · Apply the [sensor cadence](../../roadmap/UPGRADE.md) on Linux with one outstanding scan and a separate time-stamped live cache. Verify the unchanged deadlines, actual point counts, peaks, gaps, protected restart and release. Read [AG-65](../../standards/PLATFORM_ISOLATION.md) at `129a5f163f035379dbd1350e3153a7357cb47e1c`.
+- [Current state](../ERRORS.md#err-112) · Passed [36 concurrent case executions](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) including [AWS with two NVMe sources](https://github.com/zemeng5208/winstrata/actions/runs/49259316433/job/151548966083). The [two-scan regression](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370279) compares the live summary, private history and all four series after reopening. All four cases passed twice on each of three runners. The same run had separate GUI failures in [ERR-113](desktop.md#err-113) and [ERR-115](desktop.md#err-115).

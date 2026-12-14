@@ -101,6 +101,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [074](STATUS.md#pr-074) blocks new private plaintext history for Pulse under vault protection. The U03 developer must still verify encrypted archival, handling of pre-existing files without data loss, error recovery after a restart, client Windows tests, paging and long runs before closing this item.
 
+[075](STATUS.md#pr-075) limits temporary event locations and removes a duplicate candidate index. It does not change the first 4,096 records returned by an existing search. The U03 developer must verify cursor continuity, ties, stale snapshots, vault and scope changes, memory and full desktop access over larger histories before closing pagination. [Handover](HANDOVER_075.md). See [ERR-112](modules/core.md#err-112) for sensor cadence. Keep the [OI-046](#oi-046) Windows hardware matrix. The U03 developer will check absent sensors, long pauses and day changes on the specified clients and Linux development hosts. Confirm resource release, no stale measurement and no duplicate history before owner acceptance.
+
 <a id="oi-001"></a>
 
 ## OI-001

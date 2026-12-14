@@ -62,6 +62,7 @@ fn samples(state: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+#[track_caller]
 fn wait_until(deadline: Duration, mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
@@ -365,9 +366,17 @@ fn protected_workspace_keeps_pulse_live_without_plaintext_history() {
         .join("plugins/state/strata.pulse");
     let mut host = core.open_plugins(collector()).unwrap();
     host.attach_bus(EventBus::new(Limits::standard()).unwrap());
-    for _ in 0..2 {
+    for start in 1..=2 {
         host.enable("strata.pulse").unwrap();
-        wait_until(Duration::from_secs(8), || live_samples(&mut host) >= 9);
+        let mut previous = None;
+        wait_until(Duration::from_secs(8), || {
+            let count = live_samples(&mut host);
+            if previous != Some(count) {
+                eprintln!("protected start {start}, live samples {count}");
+                previous = Some(count);
+            }
+            count >= 9
+        });
         let readings = host
             .call("strata.pulse", "pulse.observe", "summary")
             .unwrap();
@@ -413,20 +422,151 @@ fn a_failed_history_append_reports_a_gap_and_keeps_sampling() {
         host.call("strata.pulse", "pulse.observe", "storage")
             .unwrap()
     };
-    wait_until(Duration::from_secs(10), || mode(&mut host) == "failed");
-    let lost = live_samples(&mut host);
+    let series = Id::new("pulse.memory.total.bytes").unwrap();
+    // 两秒到期可能先提交不足八帧。以已提交的指标确定受阻的历史范围。
+    let mut lost = 0;
+    wait_until(Duration::from_secs(10), || {
+        if mode(&mut host) != "failed" || live_samples(&mut host) < 8 {
+            return false;
+        }
+        lost = core
+            .open_hybrid()
+            .unwrap()
+            .metrics(&series, 0, i64::MAX)
+            .unwrap()
+            .len() as u64;
+        lost >= 8
+    });
     assert!(lost >= 8);
+    let before_recovery = live_samples(&mut host);
+    assert!(before_recovery >= lost);
     fs::remove_dir(&blocked).unwrap();
-    wait_until(Duration::from_secs(10), || mode(&mut host) == "gap");
-    assert!(live_samples(&mut host) > lost);
+    wait_until(Duration::from_secs(10), || {
+        mode(&mut host) == "gap" && live_samples(&mut host) > before_recovery
+    });
+    assert!(live_samples(&mut host) > before_recovery);
     host.disable("strata.pulse").unwrap();
     let rows = history(&state);
     assert!(!rows.is_empty());
-    assert!(rows[0]["sample"].as_u64().unwrap() > 8);
+    let first = rows[0]["sample"].as_u64().unwrap();
+    assert!(first > lost);
+    for (offset, row) in rows.iter().enumerate() {
+        assert_eq!(row["sample"], first + offset as u64);
+    }
+    assert_eq!(rows.last().unwrap()["sample"], samples(&state));
     let points = core
         .open_hybrid()
         .unwrap()
-        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .metrics(&series, 0, i64::MAX)
         .unwrap();
     assert_eq!(points.len() as u64, samples(&state));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
+    let scratch = Scratch::new();
+    let locator = scratch.0.join("locator");
+    let data = scratch.0.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    let state = data
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.enable("strata.pulse").unwrap();
+    let temperatures = ["cpu.temperature.millic", "sensor.temperature.max.millic"];
+    let mut retained = Vec::<serde_json::Value>::new();
+    wait_until(Duration::from_secs(8), || {
+        if live_samples(&mut host) < 9 {
+            return false;
+        }
+        let summary = host
+            .call("strata.pulse", "pulse.observe", "summary")
+            .unwrap();
+        assert!(summary.len() <= 1024);
+        retained = serde_json::from_str(&summary).unwrap();
+        temperatures.iter().all(|id| {
+            retained
+                .iter()
+                .any(|row| row[0] == *id && row[1] != "measured")
+        })
+    });
+    // 第二轮扫描要跨过十秒的采集间隔。只在提交水位变化时读取历史。
+    let sensor_frames = |rows: &[serde_json::Value]| {
+        rows.iter()
+            .filter(|row| {
+                row["readings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["id"] == temperatures[1])
+            })
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let mut last = 0;
+    wait_until(Duration::from_secs(16), || {
+        let published = samples(&state);
+        if published == last {
+            return false;
+        }
+        last = published;
+        sensor_frames(&history(&state)).len() >= 2
+    });
+    host.disable("strata.pulse").unwrap();
+    let rows = history(&state);
+    let scans = sensor_frames(&rows);
+    assert_eq!(scans.len(), 2);
+    assert_eq!(rows.len() as u64, samples(&state));
+    assert!(rows.len() > scans.len());
+    for id in temperatures {
+        let first = reading(&scans[0], id);
+        let live = retained.iter().find(|r| r[0] == id).unwrap();
+        assert_eq!(live[4], first["source"]);
+        if first["status"] == "measured" {
+            assert_eq!(live[1], "cached");
+            assert_eq!(live[2], first["value"]);
+            assert_eq!(live[5], scans[0]["unix_ns"]);
+        } else {
+            assert_eq!(live[1], first["status"]);
+            assert!(live[2].is_null());
+            assert_eq!(live[5], first["reason"]);
+        }
+    }
+    let store = core.open_hybrid().unwrap();
+    for id in [
+        temperatures[0],
+        temperatures[1],
+        "battery.capacity.percent",
+        "battery.power.microwatts",
+    ] {
+        let mut expected = Vec::new();
+        for row in &rows {
+            let fields = row["readings"].as_array().unwrap();
+            let values: Vec<_> = fields.iter().filter(|r| r["id"] == id).collect();
+            let scanned = scans.iter().any(|s| s["sample"] == row["sample"]);
+            assert_eq!(values.len(), usize::from(scanned), "{id}");
+            if let Some(item) = values.first() {
+                assert_ne!(item["status"], "cached");
+                if item["status"] == "measured" {
+                    let time = row["unix_ns"].as_str().unwrap().parse::<i64>().unwrap();
+                    expected.push((time, item["value"].as_i64().unwrap()));
+                } else {
+                    assert!(item.get("value").is_none());
+                }
+            }
+        }
+        expected.sort_unstable();
+        let series = Id::new(format!("pulse.{id}")).unwrap();
+        let actual: Vec<_> = store
+            .metrics(&series, 0, i64::MAX)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.unix_ns, p.value))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+    }
 }

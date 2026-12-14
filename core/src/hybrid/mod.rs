@@ -18,7 +18,7 @@ mod writer;
 pub use metric_writer::PluginMetricWriter;
 pub(crate) use writer::writer_lock;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 #[cfg(test)]
@@ -354,7 +354,7 @@ impl Batch {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Location {
     segment: u32,
     offset: u64,
@@ -675,8 +675,7 @@ impl Hybrid {
             bytes = bytes.saturating_add(buf.bytes.len() as u64);
         }
         self.reserve(bytes)?;
-        let mut updated = self.index.clone();
-        updated.accept(&record, &stored_payloads, &payloads)?;
+        let mut updated = self.index.accepted(&record, &stored_payloads, &payloads)?;
         updated.tail = tails;
 
         let mut written = Vec::new();
@@ -924,17 +923,36 @@ impl Hybrid {
             return Err(input("event time range is reversed"));
         }
         let cap = limit.min(4096);
-        let mut matched = Vec::new();
-        for map in self.index.events.values() {
-            for (&seq, loc) in map {
-                if (start_ns..=end_ns).contains(&loc.time) {
-                    matched.push((loc.time, seq, loc.loc));
+        if cap == 0 {
+            return Ok(Vec::new());
+        }
+        // 堆中只保留最早的 cap 条位置。跨来源同时间同序号时沿用原来的来源顺序。
+        let mut earliest = BinaryHeap::new();
+        for (source_order, map) in self.index.events.values().enumerate() {
+            let mut consider = |(&seq, loc): (&u64, &EventLoc)| {
+                if !(start_ns..=end_ns).contains(&loc.time) {
+                    return;
                 }
+                let key = (loc.time, seq, source_order, loc.loc);
+                if earliest.len() < cap {
+                    earliest.push(key);
+                } else if let Some(mut last) = earliest.peek_mut()
+                    && key < *last
+                {
+                    *last = key;
+                }
+            };
+            // 从较早的一端开始以减少堆替换。时钟可能回拨，仍检查范围内外的每条记录。
+            if map.first_key_value().map(|(_, e)| e.time)
+                > map.last_key_value().map(|(_, e)| e.time)
+            {
+                map.iter().rev().for_each(&mut consider);
+            } else {
+                map.iter().for_each(&mut consider);
             }
         }
-        matched.sort_by_key(|(t, seq, _)| (*t, *seq));
-        let mut out = Vec::with_capacity(matched.len().min(cap));
-        for (_, _, loc) in matched.into_iter().take(cap) {
+        let mut out = Vec::with_capacity(earliest.len());
+        for (_, _, _, loc) in earliest.into_sorted_vec() {
             let payload = self.read_framed(EVENTS, loc)?;
             let text = std::str::from_utf8(&payload).map_err(|_| invalid("event is not UTF-8"))?;
             let ev = Event::from_json(text).map_err(|_| invalid("stored event is invalid"))?;
@@ -1828,12 +1846,13 @@ fn enforce_water(dirs: &[Anchor; 6], index: &Index) -> io::Result<u64> {
 }
 
 impl Index {
-    fn accept(
-        &mut self,
+    // 只复制一次。校验失败时丢弃候选索引，日志发布后再由调用方替换当前索引。
+    fn accepted(
+        &self,
         record: &CommitRec,
         stored: &[Vec<u8>],
         logical: &[Vec<u8>],
-    ) -> io::Result<()> {
+    ) -> io::Result<Self> {
         if record.seq != self.commit + 1
             || stored.len() != record.refs.len()
             || logical.len() != stored.len()
@@ -1879,8 +1898,7 @@ impl Index {
             updated.water.insert((category, segment), len);
         }
         updated.commit = record.seq;
-        *self = updated;
-        Ok(())
+        Ok(updated)
     }
 
     fn apply(&mut self, ref_: &RefRec, payload: &[u8]) -> io::Result<()> {

@@ -4,6 +4,28 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-075"></a>
+
+## 2026-12-14 · Plan 075 · Bound temporary history data
+
+**[#81 review](https://github.com/zemeng5208/winstrata/pull/81).** Checked `01703800`, `129a5f16`, diagnostic `11cfb7e4`, open items and errors. The owner delegated development, review and protected merge for the upgrade. Reread [AG-65](../standards/PLATFORM_ISOLATION.md) at `129a5f163f035379dbd1350e3153a7357cb47e1c`. Keep the original deadlines and assertions. See [ERR-110](modules/core.md#err-110), [ERR-111](modules/core.md#err-111) and [ERR-112](modules/core.md#err-112).
+
+[Linux sensor cadence](../architecture/PULSE.md#sensor-cadence) reuses the existing temperature and battery readers. The live view keeps the last temperature and frame time separately. Only new measurements reach history, series and peaks. No operation, privilege, dependency, service or storage format changed. Windows counters are unchanged. Overview and Telemetry reuse the [registered components](GUI_SOURCES.md). Retested [first setup and layout](modules/desktop.md#err-113) on real hosts. Revert the collection, desktop and GUI changes together, preserving history and vault protection. Synchronous Linux reads could block again after rollback.
+
+[Hosted concurrent checks](https://github.com/zemeng5208/winstrata/actions/runs/49259316433) passed 36 case executions. The extra real two-scan test covers all four sensor and battery fields, cache times, absence and reopened point counts and values. Passed [bridge checks](https://github.com/zemeng5208/winstrata/actions/runs/49260321875/job/151552370456), [both languages, three themes and first setup](https://github.com/zemeng5208/winstrata/actions/runs/49262263889/job/151558956489) and [Windows WebView2 before the last wrapping fix](https://github.com/zemeng5208/winstrata/actions/runs/49261926938/job/151557817581). Keep `codex/u03-hosted-checks` separate. Record the final candidate checks and Windows all-25 comparison separately.
+
+[#80](https://github.com/zemeng5208/winstrata/pull/80) merged at `01703800f80fd4ded99fec20d083cc61434099a9`. Verified both parents, candidate tree, open items, errors and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49251562506). The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) passed after an unexplained network test failure. See [ERR-109](modules/strata-net.md#err-109). Reread [AG-65](../standards/PLATFORM_ISOLATION.md) at `9335d20ebf8465ff04ffa1dbaa406a309a4bab05`.
+
+The [all-25 Windows trial](https://github.com/zemeng5208/winstrata/actions/runs/49200224256) compared 072 and revised Pulse on one runner. It predates the 075 query change. Revised Pulse recorded 0 MB of logical reads and 1.273 MB of logical writes per idle minute. Reopening after explicit disable matched all 27,657 points across four rounds. The [handover](HANDOVER_075.md) includes process totals and the increase in whole-VM writes.
+
+[Handover](HANDOVER_075.md) committed first at `a27106c`, followed by product changes at `65929cc`. [U03](OPEN_ITEMS.md#pr-067) · REQ-08/11/14/18 · E2E-08/10/15. Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `8c08301ca230e5a842c88aac44078f6b1c10e62e`. Keep the existing [Hybrid](../architecture/CORE-STORAGE.md#plugin-metric-writer) journal, validation, encryption, range and ordering contracts. Revert the query and candidate-index code and their tests together. No migration or new UI operation. Queries still scan the index. The per-call cap is unchanged.
+
+Linux x86_64 passed 104 Core library tests, real shared-index scope and vault integration and nine policy tests. Tests compare cross-source ties with an independent full sort before and after reopening. A late invalid payload after a valid object cannot publish the partial index. The [isolated history probe](https://github.com/zemeng5208/winstrata/tree/bench/u03-history-probe) used 10,043 events in descending time order, 20 appends and 15 queries of 64 rows. It checked every returned timestamp. Index copies 40 → 20, peak temporary candidate count 10,043 → 64. The first heap and partition implementations cost more on reversed input, so start at the earlier endpoint while inspecting every entry. The final single debug runs measured 100.241 → 55.224 ms for appends and 71.876 → 76.770 ms for queries. The smaller working set came with a small observed query slowdown in this debug run. Production latency remains unverified. Keep [writer measurements](https://github.com/zemeng5208/winstrata/tree/bench/u03-writer-probe) outside release branches.
+
+The first main run hit a [short-batch assertion](modules/core.md#err-110) and a [protected start timeout](modules/core.md#err-111) on Linux. The [same commit passed on rerun](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/attempts/2). Plan 075 verifies recovery against committed metrics and preserves the timeout.
+
+All nine Pulse unit tests passed locally, as did four rounds of three concurrent integration tests. An isolated main checkout reproduced the early assertion with 180 ms added per sample. Replacing only the test passed all three cases under the same delay. Workspace `cargo fmt --all --check` still reports differences in 84 files. After normalizing paths and line numbers the diff matches the 074 baseline exactly.
+
 <a id="pr-074"></a>
 
 ## 2026-12-14 · Plan 074 · Protect Pulse history and drain on desktop shutdown
