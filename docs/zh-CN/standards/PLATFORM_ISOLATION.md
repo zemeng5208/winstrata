@@ -35,6 +35,7 @@
 - [068](../records/STATUS.md#pr-068) · 构建前主动阅读修订 `05261b904f6d18eced5f25da8556c7766244fd27`。`core/src/startup_tree.rs` 复用既有 Windows 进程枚举和 Linux 开发环境计数，只读取桌面自身进程树。`apps/desktop/src/self_usage.rs` 未引入平台调用、依赖、后台服务、持久化文件或发行目标。
 - [069](../records/STATUS.md#pr-069) · 主动阅读 `b9d3a0c09c8c3657729142a31cdf3af2756c2be3`。复用既有插件内的 Rust 逻辑安排进程树保存并精确比较。Toolhelp、Linux 开发采集器、目标隔离、依赖和产物均不变。
 - [070](../records/STATUS.md#pr-070) · 主动阅读 `fdca0470462163665be30e8fc907e6cc29f185c3`。启动清单比较复用共享跟踪器和写入逻辑。未新增系统接口、权限、包或目标平台依赖。
+- [071](../records/STATUS.md#pr-071) · 主动阅读 `fdca0470462163665be30e8fc907e6cc29f185c3`。只更新共享服务摘要保存时机及回归测试。SCM、Linux procfs 采集和平台依赖不变。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

@@ -35,3 +35,12 @@ Authoritative error records for `plugins/strata-services`.
 - Fix plan: `wide` appends a NUL before `OpenServiceW`. The config buffer is allocated as `u64`. The probe test still captures once after `ChangeServiceConfigW` and still requires exactly one `service.start-type` for `WinStrata022Probe`. The assertion is not removed.
 - Retest result: Verified implemented in `plugins/strata-services/src/windows.rs` (`wide` appends `[0]`, `query_config` allocates `vec![0u64; ...]`, unit test `a_service_name_passed_to_the_manager_is_null_terminated`). On `windows-2022`, both `missing_image_probe_records_creation_start_type_and_deletion` and `service_control_manager_observes_a_driver_and_denies_a_restricted_token` passed on merged `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` ([run 46266963465 / job 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)) and on PR #43 head `5acae798b051abdf4119467f8a809b2cbc971d75` ([run 46274462593 / job 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)). That resolves `ERR-021` and closes [OI-043](../OPEN_ITEMS.md#oi-043) for Windows Server 2022 (`OI-001` Windows 10/11 client and `E2E-03`/`E2E-14` stay open).
 - Current state: resolved (verified on `windows-2022` `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` & PR #43 `5acae798b051abdf4119467f8a809b2cbc971d75`)
+
+<a id="err-103"></a>
+
+## ERR-103
+
+- 2026-12-13 20:42 UTC. [Plan 071](../STATUS.md#pr-071), Linux development VM, Rust 1.100.0. See [global register](../ERRORS.md#err-103).
+- Running `cargo test --locked -p winstrata-strata-services` failed at `src/lib.rs:871` in `live_capture_keeps_a_stable_identity_and_does_not_invent_rows`. Repeated outside the sandbox. This VM has no `/proc/modules` and no active service facts. Capture reported a source failure. The tracker correctly returned a gap.
+- The test incorrectly required zero records for every empty list. This rejected a valid failure signal. No production behavior changed for this issue. An empty successful read must still emit nothing. For a source failure require exactly one SourceFailure gap. For a denied request require the gap and permission event. None may invent a service or driver.
+- Retest passed 13 library tests, one checkpoint test and one real collector integration test, including pause and disable. Local test defect fixed and retested. Keep Windows client coverage under U02.

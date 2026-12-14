@@ -4,6 +4,14 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-071"></a>
+
+## 2026-12-13 · Plan 071 · Service and driver summaries
+
+[#76](https://github.com/zemeng5208/winstrata/pull/76) merged at `4d6f8c70f7ac9cc7c04b0501c6dfb96c5c73f698`. Checked parents, content and references. [Main CI](https://github.com/zemeng5208/winstrata/actions/runs/49162429852). Read [AG-65](../standards/PLATFORM_ISOLATION.md) at `fdca0470462163665be30e8fc907e6cc29f185c3` and its plan 070 addition at `d4c9b896831beebec5ee8ec3b9fd7619f6b1030e`. [U02](OPEN_ITEMS.md#pr-067), REQ-05–07 and 13, E2E-02/03/14. Rechecked the tracker, service and driver events, summary readers, release path, open work and error records. [Services](../architecture/SERVICES.md) always appends changes before deciding whether to rewrite the summary. Counters are live through the existing call. No new user action, permission, dependency or schema. Revert the session writer and corresponding tests together.
+
+Linux passed 13 library, one summary and one real integration case after [ERR-103](modules/strata-services.md#err-103), plus nine policy tests. Verified 300 identical snapshots did not update the file, failure flags changed it and deletion caused recreation. Missing module data produced a gap, distinct from an empty successful enumeration. No service or driver was installed or changed. The [paired Windows workload](https://github.com/zemeng5208/winstrata/actions/runs/49161617692) swaps three collector executables on the same host and verifies that sampling progresses. Record the measured results before accepting the performance comparison. Client coverage and long runs remain open.
+
 <a id="pr-070"></a>
 
 ## 2026-12-13 · Plan 070 · Startup inventory

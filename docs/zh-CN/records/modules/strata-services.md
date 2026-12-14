@@ -35,3 +35,12 @@
 - 修复计划: `wide` 在交给 `OpenServiceW` 之前补上 NUL。配置缓冲区按 `u64` 分配。探测测试在 `ChangeServiceConfigW` 之后仍然只采集一次，并且仍然要求 `WinStrata022Probe` 正好有一条 `service.start-type`。断言没有删掉。
 - 重测结果: 已核对 `plugins/strata-services/src/windows.rs` 修复落盘（`wide` 追加 `[0]`、`query_config` 按 `vec![0u64; ...]` 对齐，并含单元测试 `a_service_name_passed_to_the_manager_is_null_terminated`）。在 `windows-2022` 上，`missing_image_probe_records_creation_start_type_and_deletion` 与 `service_control_manager_observes_a_driver_and_denies_a_restricted_token` 均已在合并后主分支 `96503e3a5b870c658f7fcbf04610a6a2efabb7c4`（[运行 46266963465 / 作业 141358973597](https://github.com/zemeng5208/winstrata/actions/runs/46266963465/job/141358973597)）与 PR #43 头 `5acae798b051abdf4119467f8a809b2cbc971d75`（[运行 46274462593 / 作业 141382471227](https://github.com/zemeng5208/winstrata/actions/runs/46274462593/job/141382471227)）全部通过。本结果解决 `ERR-021` 并在 Windows Server 2022 上关闭 [OI-043](../OPEN_ITEMS.md#oi-043)（客户端 Windows 10/11 仍属 `OI-001`，`E2E-03` 与 `E2E-14` 保持开放）。
 - 当前状态: 已解决（已在 `windows-2022` `main` `96503e3a5b870c658f7fcbf04610a6a2efabb7c4` 及 PR #43 `5acae798b051abdf4119467f8a809b2cbc971d75` 实测通过）
+
+<a id="err-103"></a>
+
+## ERR-103
+
+- 2026-12-13 20:42 UTC。[计划 071](../STATUS.md#pr-071)，Linux 开发虚拟机，Rust 1.100.0。见[全局登记](../ERRORS.md#err-103)。
+- 执行 `cargo test --locked -p winstrata-strata-services` 在 `src/lib.rs:871` 的 `live_capture_keeps_a_stable_identity_and_does_not_invent_rows` 失败。沙箱外复现。虚拟机没有 `/proc/modules` 且没有活动服务条目，采集报告来源失败，跟踪器按约定输出缺口。
+- 测试错误地要求所有空列表都产生零条记录，导致正确的失败提示被误判。此问题未修改产品行为。读取成功且列表为空时依然必须无记录，来源失败时严格要求一个 SourceFailure 缺口，拒绝访问时严格要求缺口及权限事件。三者均不得编造服务或驱动。
+- 复测通过 13 个库测试、1 个快照测试与 1 个真实采集器集成测试，含暂停与禁用。本地测试缺陷已修正并复测。Windows 客户端覆盖保留在 U02。
