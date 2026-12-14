@@ -16,6 +16,8 @@ Linux passed 102 Core library tests, nine Pulse unit tests, the live pause/disab
 
 [ERR-104](modules/desktop.md#err-104) · The first Windows candidate encountered two sharing violations. Read AG-65 again at `097d2f64a30d8b428af3f3c67b62904170246af3`. The revised writer retains directory IDs without any open handles. Repeating the debug probe returned one open, no historical frames, 240 index copies, 120 locks, 2,273 µs in lock acquisition, 139 ms elapsed and 111 process read characters. All points verified. The earlier Windows probe measures the initial candidate only.
 
+[Windows paired trial](https://github.com/zemeng5208/winstrata/actions/runs/49198389990) compared 072 and the initial `e5c9069` implementation with all 25 running. Idle Pulse logical reads averaged 988,597 → 0 bytes per minute, writes 1,290,210 → 1,289,395 bytes, CPU 0.01654 → 0.01419 cores and RSS 12.039 → 11.691 MB. Each of four explicit disables saved a partial batch and verified all committed points. No GUI. These figures predate the handle and [pause](modules/core.md#err-106) corrections. Read AG-65 at `65afeb9a82dd9a586860d44f4e8f380a7a5b811e`.
+
 <a id="pr-072"></a>
 
 ## 2026-12-14 · Plan 072 · Bounded Pulse batches

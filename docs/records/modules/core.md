@@ -426,6 +426,15 @@ Queue local contenders by the identity of the opened private lock file, with one
 - **Retest result** · Four independent runs of 30 Net enable and disable cycles preserved all five other PIDs. A 100 ms reader allowed Net and history to proceed after release. A longer conflict returned error 32 and preserved live state, PID and history. After release the retry produced one history marker. Desktop plugin tests passed 8/8, Core onboarding 11/11 and Trust host 9/9.
 - **Current state** · Corrected and retested locally. See the [global record](../ERRORS.md#err-098) for client verification and owner closure.
 
+<a id="err-106"></a>
+
+## ERR-106
+
+- Found 2026-12-14 02:38 UTC on plan 073, [#79 Linux CI](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935195), `65afeb9`.
+- In the real Pulse integration test, pause after the first batch. After the reply the persisted count went from 6 to 7. The control thread acknowledged an atomic flag while the collector could still be sampling or flushing. A paused UI could therefore precede its final checkpoint.
+- The collector now acknowledges only after handling the last batch and dropping the writer. A 2.6 s timeout returns failure before the host deadline. Resume and stop wake the worker directly. Four consecutive local runs passed with the original stability checks and new assertions for count at acknowledgement and after settling.
+- [Current state](../ERRORS.md#err-106) · Corrected and locally retested.
+
 <a id="err-105"></a>
 
 ## ERR-105
