@@ -127,6 +127,7 @@ Verify an actual extension ecosystem, external local agents, authorization, publ
 | <a id="pr-073"></a>073 | U03 · Pulse writer reuse | 072 | Validate each transaction, handle other writers, release query data and verify every point after reopening. |
 | <a id="pr-074"></a>074 | U03 · Protect Pulse history and drain on desktop stop | 073 | Keep live readings under vault protection without new plaintext copies. Surface save errors and verify desktop pause, stop, reopening and the three themes. |
 | <a id="pr-075"></a>075 | U03 · Bound event selection and index copies | 074 | Keep the earliest requested events in stable order and publish only a fully validated candidate index. Include the handover. Recheck Pulse short batches and restart tests after the 074 merge. Isolate slow Linux sensor scans and verify time-stamped live cache and measured history. Repair first setup and clipped Overview details. |
+| <a id="pr-076"></a>076 | U03 · Browse saved history | 075 | Reuse Hybrid for both directions of object, event and gap paging in one authorized snapshot. Check 100,000 objects, 10,043 events, concurrent appends, revocation, reopen and all three desktop themes. Keep the stored format. |
 
 Address findings from real integrated validation and approved optimizations. Resolve earlier confirmed defects before their next merge. Ask for a roadmap amendment if a planned PR has no work. Installer and portable releases are outside this phase.
 

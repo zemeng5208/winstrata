@@ -6,6 +6,8 @@
 
 The [2026-12-12 Windows 11 report](../records/CLIENT_061.md) records the tested revisions, commands, outcomes and limits. The [requirements matrix](REQUIREMENTS.md) and [open items](../records/OPEN_ITEMS.md) track remaining work. The criteria below still apply in full.
 
+[076](../records/STATUS.md#pr-076) covers [Saved history](../architecture/FRONTEND.md#saved-history) on GitHub-hosted Windows Server 2022 WebView2 and the Ubuntu development host. [GUI runs](https://github.com/zemeng5208/winstrata/actions/runs/49310611594) used a real encrypted workspace with controlled records, ordinary navigation, unlock, filtering, paging, relationships, gaps, reopening and lock. Real Windows client applications, timelines, exports, migration and resource targets remain subject to [E2E-09](../records/OPEN_ITEMS.md#e2e-09), [E2E-10](#e2e-10) and [E2E-15](#e2e-15).
+
 | Scenario | New evidence from 061 | Outstanding coverage |
 |---|---|---|
 | [E2E-01](#e2e-01), [E2E-11](#e2e-11) | Empty profile, quick and custom setup, both languages, three themes, desktop controls, safe exit and reopen | Full persisted dashboard and reference performance runs |

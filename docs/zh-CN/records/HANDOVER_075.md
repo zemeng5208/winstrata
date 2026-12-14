@@ -4,11 +4,13 @@
 
 ## 从这里接手
 
-截至 2026-12-14 UTC，已核验主线为 [#80](https://github.com/zemeng5208/winstrata/pull/80) 合并提交 `01703800f80fd4ded99fec20d083cc61434099a9`，[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49251562506)复跑通过。接手时先核对远端主分支、后续 PR 最新提交及其检查。计划编号和 GitHub PR 编号不同。
+截至 2026-12-14 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81) 已合并至 `26ec73148a9184e23bfd86923882db8dbc6a504a`。两个父提交和树均与[候选 77bd9c12](https://github.com/zemeng5208/winstrata/actions/runs/49262904443) 一致。[门禁](https://github.com/zemeng5208/winstrata/actions/runs/49266488728)与[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49266688732)均通过。接手时重查主线及后续 PR。计划编号和 GitHub PR 编号不同。
+
+[计划 076](STATUS.md#pr-076) 使用 `pr/076-history-pages`，从上述主线继续。先核对分支、草稿和实际合并候选，再接续 U03。所有构建、实机界面与压力测试使用 GitHub 托管机。保留接手前的本地改动与运行目录。
 
 1. 先读取 [项目规则](../AGENTS.md)、[平台隔离规范](../standards/PLATFORM_ISOLATION.md)、[升级方案](../roadmap/UPGRADE.md) 和本页顶部三份登记。沿现有代码升级。所有官方功能都要能从现有导航进入，直接复用官方组件、主题和布局，验证操作、错误提示、恢复与重开。
 2. 计划 074 的 `2a50999` 修正了 Windows 测试目录重名。[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过。继续跟踪 [ERR-109](modules/strata-net.md#err-109)。保护开启时 Pulse 只提供实时读数。保留已有明文文件。回退时保留保护检查，或在受保护工作区停用 Pulse。
-3. 核对 [计划 075](../roadmap/PLAN.md#pr-075) 的最终状态。先提交交接文档 `a27106c`，再提交实现 `65929cc`。写入只复制一份候选索引。查询按时间、序号和来源顺序返回，仍最多 4,096 条。[本地试验](STATUS.md#pr-075)查 64 条时暂存位置从 10,043 降到 64，查询耗时从 71.876 增至 76.770 毫秒。需复核发行版延迟。
+3. 复查 [计划 075](../roadmap/PLAN.md#pr-075) 的最终状态。先提交交接文档 `a27106c`，再提交实现 `65929cc`。写入只复制一份候选索引。查询按时间、序号和来源顺序返回，仍最多 4,096 条。[本地试验](STATUS.md#pr-075)查 64 条时暂存位置从 10,043 降到 64，查询耗时从 71.876 增至 76.770 毫秒。见[发行版对照](#comparison-075)。
 4. 合并前核对完整候选树、父提交、阻塞项、Linux、Windows、汇总与合并策略检查。需要所有者决策的 PR 留在草稿。不得把测试分支合入产品，不直接推送主线。
 5. [#81](https://github.com/zemeng5208/winstrata/pull/81) 的 `129a5f16` 在 Linux 超时。根因、修正和复测见 [ERR-110 至 ERR-112](modules/core.md#err-110)。检查 [Linux 默认状态目录、总览裁切和探针](modules/desktop.md#err-113)。[低频扫描](../architecture/PULSE.md#sensor-cadence) 不跨暂停，不补写缓存。用 GitHub 托管机跑编译、并发、界面和 25 插件全开对照，保留本地运行目录。
 
@@ -36,11 +38,28 @@
 
 四轮均在尾批未写完时停用 Pulse。重开后核对 27,657 个测量点的时间和值，全部匹配，其中修订版 13,713 个。新版两轮停用 Pulse 分别耗时 39.354 和 38.550 毫秒。
 
+<a id="comparison-075"></a>
+
+## 计划 075 合并树复测
+
+[同机对照](https://github.com/zemeng5208/winstrata/actions/runs/49263059905/job/151561669713) · [发行版用例和采样程序](https://github.com/zemeng5208/winstrata/tree/9e25eb18f8412e50c4da45c9707c7562d3776976/.github/scripts)。Windows Server 2022 10.0.20348，EPYC 7763，4 个逻辑核，内存 17,174.36 MB，Microsoft Virtual Disk。按 074、075、075、074 顺序运行，每轮用新工作区，每阶段预热 5 秒后采集 60 秒。每秒核对 25/25 运行。含宿主、22 个插件进程和 22 个控制台宿主。Trace、Registry、Env 在宿主内运行。无 GUI，部分按需操作空闲。
+
+| 每窗口均值 | CPU 逻辑核 | 合计 RSS MB | 私有提交 MB | 进程逻辑读 / 写 MB | 虚拟机磁盘读 / 写 MB | 数据净增 MB |
+|---|---:|---:|---:|---:|---:|---:|
+| 空闲 074 | 0.459 | 355.41 | 178.13 | 150.525 / 2.276 | 0.053 / 7.719 | 1.252 |
+| 空闲 075 | 0.445 | 355.07 | 178.33 | 150.142 / 2.264 | 1.577 / 11.668 | 1.248 |
+| 历史 074 | 0.539 | 359.91 | 181.77 | 188.412 / 2.170 | 0.002 / 8.639 | 1.157 |
+| 历史 075 | 0.537 | 360.43 | 182.98 | 186.901 / 2.618 | 0.049 / 9.167 | 1.170 |
+
+每轮历史负载使用时间倒序的 10,043 条事件，查前 64 条共 300 次，追加 20 次。平均查询从 7.274 降至 6.768 毫秒。追加从 81.033 升至 82.258 毫秒，p95 按运行顺序为 136.525、161.065、175.683、169.113 毫秒。重开均值分别为 112.133 和 94.798 毫秒。重开后核实前 4,096 条顺序和全部追加值。四次主动停用后逐点核对时间、值与峰值，共 27,217 个 Pulse 测量点，其中 075 为 13,548 个。075 两轮停用 Pulse 耗时 39.853 和 55.616 毫秒。
+
+历史负载下进程逻辑写入增加 0.448 MB，其中 0.446 MB 来自进程监控插件。观察到进程树替换次数依次为 2、4、2、2。各轮 Pulse 逻辑写入约 1.22 MB。MB 按 10⁶ 字节。合计 RSS 可能重复计算共享页。进程计数包含管道。虚拟机计数包含系统活动和延后落盘。SSD 闪存物理写入量和磨损未知。短时全开数据与常规后台目标、Windows 客户端验收分列。另见 [Linux 对照前提](modules/core.md#err-117)与 [Windows 资源检查](modules/desktop.md#err-116)。
+
 ## 剩余工作与边界
 
 - 主线首轮 Linux 检查遇到[短批次断言失败](modules/core.md#err-110)和[受保护启动超时](modules/core.md#err-111)，[原提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/attempts/2)通过。075 依据已提交的指标数核对短批次恢复，并保留原有超时门槛。
 
 - 优先跟进 [ERR-104](modules/desktop.md#err-104) 至 [ERR-108](modules/core.md#err-108)，尤其是 Windows 控制文件共享、保护状态、暂停确认和正常退出。强制终止仍可能丢失最后一批。
-- U03 后续要消除检索只查看前 4,096 条的限制，验证分页、历史大库、多写入者重放、加密归档及旧文件保留。不得将单次筛选优化当作分页已交付。
+- 076 的[历史检索](../architecture/FRONTEND.md#saved-history)有双向对象页、事件页、缺口与关联。复查 [ERR-118](ERRORS.md#err-118) 至 [ERR-122](ERRORS.md#err-122) 和 [E2E-09](OPEN_ITEMS.md#e2e-09)。下一步在同一保护边界内处理 Pulse 加密归档、既有明文保留、强退、多写入者与客户端长测。
 - U01/U02 的按需插件覆盖、客户端、长测、退出成本和设备计数仍按[验收矩阵](../roadmap/UPGRADE.md#delivery)跟进。U04–U11 沿已批方案继续，保留实时二维网络图与独立三维历史图的分工。
 - 本地计数探针保存在 `bench/u03-writer-probe` 和 `bench/u03-history-probe`。Windows 采样在 `bench/u03-session`，WebView2 验证在 `bench/u03-vault-webview`。只用于复现。不要把探针、原始日志、密钥或构建缓存带入发行版。

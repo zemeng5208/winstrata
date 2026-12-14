@@ -4,11 +4,13 @@
 
 ## Resume here
 
-On 2026-12-14 UTC, [#80](https://github.com/zemeng5208/winstrata/pull/80) merged at `01703800f80fd4ded99fec20d083cc61434099a9` and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49251562506) passed on rerun. Check the remote main branch and later PR heads and checks when resuming. Plan numbers differ from GitHub PR numbers.
+[#81](https://github.com/zemeng5208/winstrata/pull/81) merged at `26ec73148a9184e23bfd86923882db8dbc6a504a` on 2026-12-14 UTC. Both parents and tree match [candidate 77bd9c12](https://github.com/zemeng5208/winstrata/actions/runs/49262904443). The [policy](https://github.com/zemeng5208/winstrata/actions/runs/49266488728) and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49266688732) passed. Check main and any later PRs when resuming. Plan IDs differ from GitHub numbers.
+
+[Plan 076](STATUS.md#pr-076) uses `pr/076-history-pages` from that main revision. Check the branch, draft and actual merge candidate before resuming U03. Use GitHub-hosted machines for builds, native GUI and load tests. Preserve pre-handoff local edits and runtime directories.
 
 1. Read the [project rules](../../AGENTS.md), [platform isolation standard](../standards/PLATFORM_ISOLATION.md), [upgrade](../roadmap/UPGRADE.md) and three registers above. Extend the existing implementation. Every official workflow needs an accessible navigation path, reuse of the official components, themes and layout, and tests of success, errors, recovery and reopening.
 2. Plan 074 at `2a50999` fixed the Windows test directory collision. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) passed. Monitor [ERR-109](modules/strata-net.md#err-109). With a vault, Pulse offers live readings only. Leave existing plaintext files intact. Keep the guard on rollback or disable Pulse in protected workspaces.
-3. Verify the final state of [plan 075](../roadmap/PLAN.md#pr-075). Handover `a27106c` preceded implementation `65929cc`. A write copies the candidate index once. Queries still return up to 4,096 rows ordered by time, sequence and source. In the [local trial](STATUS.md#pr-075), selecting 64 rows reduced retained positions from 10,043 to 64. Query time rose from 71.876 to 76.770 ms. Verify release latency.
+3. Review [plan 075](../roadmap/PLAN.md#pr-075). Handover `a27106c` preceded implementation `65929cc`. A write copies the candidate index once. Queries still return up to 4,096 rows ordered by time, sequence and source. In the [local trial](STATUS.md#pr-075), selecting 64 rows reduced retained positions from 10,043 to 64. Query time rose from 71.876 to 76.770 ms. See the [Release comparison](#comparison-075).
 4. Verify the exact candidate tree, parents, blockers, Linux, Windows, aggregate and merge-policy checks. Leave owner decisions in draft PRs. Keep test branches separate from production and use protected PR merges.
 5. [#81](https://github.com/zemeng5208/winstrata/pull/81) at `129a5f16` timed out on Linux. See [ERR-110 through ERR-112](modules/core.md#err-110) for cause, correction and retest. Check [fresh Linux state, Overview clipping and probe](modules/desktop.md#err-113). [Sensor scans](../architecture/PULSE.md#sensor-cadence) drain at pause and never replay cached values. Use hosted runners for builds, concurrency tests, GUI and all-25 comparisons. Preserve local runtime data.
 
@@ -36,11 +38,28 @@ The [revised paired trial](https://github.com/zemeng5208/winstrata/actions/runs/
 
 All four rounds disabled Pulse with pending readings. Reopening matched timestamps and values for all 27,657 measured points, including 13,713 on the revised build. Disabling the revised Pulse took 39.354 and 38.550 ms.
 
+<a id="comparison-075"></a>
+
+## Plan 075 on the merged tree
+
+[Same-host comparison](https://github.com/zemeng5208/winstrata/actions/runs/49263059905/job/151561669713) · [Release test and counters](https://github.com/zemeng5208/winstrata/tree/9e25eb18f8412e50c4da45c9707c7562d3776976/.github/scripts). Windows Server 2022 10.0.20348, EPYC 7763, 4 logical CPUs, 17,174.36 MB of memory and Microsoft Virtual Disk. Ran 074, 075, 075, 074 with a fresh workspace per round, 5 s warmup per phase and 60 s of measurements. Checked 25/25 running each second. Totals cover the host, 22 plugin processes and 22 console hosts. Trace, Registry and Env ran in the host. No GUI. Some on-demand operations remained idle.
+
+| Mean per window | CPU cores | RSS MB | Private commit MB | Process read / write MB | VM disk read / write MB | Data growth MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Idle 074 | 0.459 | 355.41 | 178.13 | 150.525 / 2.276 | 0.053 / 7.719 | 1.252 |
+| Idle 075 | 0.445 | 355.07 | 178.33 | 150.142 / 2.264 | 1.577 / 11.668 | 1.248 |
+| History 074 | 0.539 | 359.91 | 181.77 | 188.412 / 2.170 | 0.002 / 8.639 | 1.157 |
+| History 075 | 0.537 | 360.43 | 182.98 | 186.901 / 2.618 | 0.049 / 9.167 | 1.170 |
+
+Each history round used 10,043 events with descending timestamps, 300 queries returning the first 64 rows and 20 appends. Mean query time fell from 7.274 to 6.768 ms. Append time rose from 81.033 to 82.258 ms, with p95s of 136.525, 161.065, 175.683 and 169.113 ms in run order. Reopening took 112.133 and 94.798 ms on average respectively. Verified the ordered 4,096 rows and all appends on reopening. The four stop tests checked every time, value and peak across 27,217 Pulse points, including 13,548 on 075. The two Pulse stops on 075 took 39.853 and 55.616 ms.
+
+The process plugin accounts for 0.446 MB of the 0.448 MB increase in logical writes during history activity. Observed 2, 4, 2 and 2 tree replacements. Pulse wrote about 1.22 MB each time. MB means 10⁶ bytes. RSS can double count shared pages. Process counters include pipes. VM counters include system activity and delayed writes. Physical NAND writes and wear are unknown. Keep this short all-on run separate from the regular background and Windows client targets. [Linux eligibility](modules/core.md#err-117) and [Windows asset checks](modules/desktop.md#err-116) have separate records.
+
 ## Remaining work and boundaries
 
 - The first main run hit a [short-batch assertion](modules/core.md#err-110) and a [protected start timeout](modules/core.md#err-111) on Linux. The [same commit passed on rerun](https://github.com/zemeng5208/winstrata/actions/runs/49251562506/attempts/2). Plan 075 verifies recovery against committed metrics and preserves the timeout.
 
 - Check [ERR-104](modules/desktop.md#err-104) through [ERR-108](modules/core.md#err-108) for Windows control files, protection, pause confirmation and shutdown. Forced termination can still lose the pending tail.
-- U03 still needs search beyond the first 4,096 records, pagination, large histories, replay with other writers, encrypted archival and preservation of existing files. Bounded selection alone does not deliver pagination.
+- [Saved history](../architecture/FRONTEND.md#saved-history) in 076 pages objects, events and gaps with linked evidence. Recheck [ERR-118](ERRORS.md#err-118) through [ERR-122](ERRORS.md#err-122) and [E2E-09](OPEN_ITEMS.md#e2e-09). Continue encrypted Pulse archival within the existing vault boundary, preserve earlier plaintext, and check forced exits, mixed writers and long client runs.
 - Apply the [acceptance matrix](../roadmap/UPGRADE.md#delivery) to U01/U02 on-demand coverage, clients, long runs, shutdown cost and device counters. Follow the approved U04–U11 order, keeping live 2D network topology separate from the 3D history view.
 - Local measurement code lives on `bench/u03-writer-probe` and `bench/u03-history-probe`. Windows sampling uses `bench/u03-session` and WebView2 uses `bench/u03-vault-webview`. Use these only for reproduction. Exclude probes, raw logs, keys and build caches from releases.

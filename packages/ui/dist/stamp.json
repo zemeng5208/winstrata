@@ -26,11 +26,19 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "e6e804da913febf47bcc5b6a6a28a9c4ebb2799feb5c87ca7d76f3c7c8d98f5c"
+      "sha256": "57139ed8f3a7d99a4c107ec5ad41439adaae950cd0c2ab218136e4d32d877e9f"
     },
     {
       "path": "compose/filter-page.tsx",
       "sha256": "68ff569cd6264be3c53205e4c57974f47a968a1ce1d4d8c37603764fc27b6344"
+    },
+    {
+      "path": "compose/history-page.tsx",
+      "sha256": "98dcb1e6170e1d36e898e397cff27d8c5c07f9bd5f8fb8f895a0e93a49c653f8"
+    },
+    {
+      "path": "compose/history-query.ts",
+      "sha256": "b62ad27f42072ca449c08c5d6dc346500280e06b7c482f2fdd0b18312e244e9c"
     },
     {
       "path": "compose/ink-switch.js",
@@ -50,11 +58,11 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "1532b8d928f950c90e9fcef87c4e5eacd559779e4a17f7e4d91f455aae555075"
+      "sha256": "51ee60d1e991e2f2ae4c4ca5ad04bfd5b09f38db15ec93e277f64ad0b0801251"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "248475998d6f83bf4a36c1bea2e0a89abe9bdd33fe1d1c16ca09e6dcf4a6b06b"
+      "sha256": "3bb74de3c55b1634c4f4e7ceba05a975a5ad2d7d624eed8bbcfc4fadae9e1640"
     },
     {
       "path": "compose/slots.tsx",

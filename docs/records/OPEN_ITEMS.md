@@ -103,6 +103,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [075](STATUS.md#pr-075) limits temporary event locations and removes a duplicate candidate index. It does not change the first 4,096 records returned by an existing search. The U03 developer must verify cursor continuity, ties, stale snapshots, vault and scope changes, memory and full desktop access over larger histories before closing pagination. [Handover](HANDOVER_075.md). See [ERR-112](modules/core.md#err-112) for sensor cadence. Keep the [OI-046](#oi-046) Windows hardware matrix. The U03 developer will check absent sensors, long pauses and day changes on the specified clients and Linux development hosts. Confirm resource release, no stale measurement and no duplicate history before owner acceptance.
 
+[076](STATUS.md#pr-076) exercises the shared index, paging, controlled inputs of 100,000 objects and 10,043 events and interactive searches on both hosted platforms. The next U03 developer owns Windows 10/11 checks of mixed writers, sustained memory and in-place upgrade. Complete the real application evidence chain under [E2E-09](#e2e-09). Continue encrypted Pulse archival, existing file preservation and power-loss recovery under [E2E-10](#e2e-10). Before acceptance verify every acknowledged point, lock boundaries, absence of new plaintext and readability on rollback.
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -732,8 +734,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 - Related requirement: [E2E-09](../roadmap/ACCEPTANCE.md#e2e-09)
 - Source PR: plan 012
 - Current state: not done
-- Reason it is incomplete: search, timeline, and export flows are later plans
-- Responsible PR: 041
+- Reason it is incomplete: 076 verifies desktop search on controlled inputs. The real client scenario must still trace an application across sources, timeline, relations, exports and side-effect-free playback
+- Responsible PR: 041, 076 and U11 client acceptance
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with a real application across sources
 - Acceptance criteria: the scenario text

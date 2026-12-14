@@ -4,6 +4,7 @@
 //! 页面不能直接订阅或释放驱动。官方界面不能卸载。第三方界面替换不在本计划的验收里。
 
 mod bridge;
+mod history;
 mod observe;
 mod prefs;
 mod processes;
