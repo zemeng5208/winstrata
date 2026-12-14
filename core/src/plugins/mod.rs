@@ -478,7 +478,12 @@ impl Drop for PluginHost {
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             if let Some(live) = self.live.remove(&id) {
-                live.finish();
+                if id == PULSE_PLUGIN {
+                    // 桌面暂停、停止和关闭会释放宿主。给 Pulse 一次有时限的尾批提交机会。
+                    Self::stop_live(live, "stop");
+                } else {
+                    live.finish();
+                }
             }
             self.release_environment(&id);
         }
