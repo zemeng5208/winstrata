@@ -339,3 +339,14 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Fix plan: In `packages/ui/compose/shell.css`, size the root to the viewport and reserve the scrollbar gutter inside the content area. Reduce the header padding and spacing and hide the language shortcut at narrow widths.
 - Retest result: The root and backdrop reached the right edge at 1280 and 480 CSS pixels in all three themes. At 480 pixels the final title, theme and window controls fit on one line.
 - Current state: Both viewport widths retested. Owner closure pending
+
+<a id="err-104"></a>
+
+## ERR-104
+
+- Discovered 2026-12-14 02:30 UTC in [#79](https://github.com/zemeng5208/winstrata/pull/79), Windows Server 2022, head `097d2f6`.
+- Reproduce with the desktop integration test `live_network_can_join_five_monitors_after_saving_scope`. With five monitors running, select a test log in the cleanup preview. [First job](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151350553502) returned HTTP 400 and Windows sharing violation 32 for `storage-propose` before confirmation. The metric-session tests passed.
+- Impact and cause. The preview failed. The conflicting file and process are not identified. No evidence of a deletion or of a Pulse failure in this trace.
+- Plan and retest. Reproduce on the same revision with the original assertions. Check [ERR-098](core.md#err-098) and directory handle lifetimes. Do not retry deletion or bypass confirmation.
+- [Current state](../ERRORS.md#err-104) · Handle lifetime corrected, Windows retest required
+- [Second run](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151352060504) failed the same test on a Net opt-in update with error 32. The session retained the strict workspace leaf handle between transactions. Removed all cached handles. Revalidate volume and directory identities with fresh anchors under each write lock. The exact OS call that returned 32 is unconfirmed. Added a directory rename and replacement regression on Windows as well as Linux. All 102 Linux Core tests and the Pulse suite passed.

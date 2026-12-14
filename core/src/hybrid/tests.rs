@@ -1063,7 +1063,6 @@ fn metric_session_rechecks_vault_and_rejects_unrelated_operations() {
     assert_eq!(points.iter().map(|p| p.value).collect::<Vec<_>>(), [1, 4]);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn metric_session_rejects_a_replaced_metric_directory() {
     let temp = Temp::new();
