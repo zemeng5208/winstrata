@@ -1,0 +1,46 @@
+name: U03 isolated validation
+on:
+  push:
+    branches: [codex/u03-page-checks]
+permissions: {}
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Format only page implementation files
+        run: |
+          set -euo pipefail
+          rustup component add rustfmt
+          rustfmt --edition 2024 --config skip_children=true core/src/hybrid/query.rs core/src/index.rs core/src/index/history.rs
+          git diff --stat
+          git diff --check
+          sha256sum core/src/hybrid/query.rs core/src/index.rs core/src/index/history.rs
+          git diff -- core/src/hybrid/query.rs core/src/index.rs core/src/index/history.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Check the changed implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p winstrata-core --lib --test shared_index --test security_regressions
+          git diff --exit-code -- Cargo.lock pnpm-lock.yaml

@@ -1,0 +1,206 @@
+//! 共享检索的按需快照。游标只确定排序位置，不能替代当前工作区和范围授权。
+
+use std::io::{self, ErrorKind};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use winstrata_protocols::{Event, Id};
+
+use super::{ObjectProfile, RelationGraph, SearchQuery, SearchResult, SearchScope, SearchView};
+use crate::hybrid::{HistoryIndex, history_expired};
+use crate::{Core, crypto, vault};
+
+const IDLE: Duration = Duration::from_secs(300);
+
+pub(crate) struct HistorySession {
+    token: String,
+    workspace: String,
+    scope: SearchScope,
+    query: SearchQuery,
+    index: HistoryIndex,
+    last_read: Instant,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryStep {
+    First,
+    Last,
+    Previous(String),
+    Next(String),
+}
+
+impl HistoryStep {
+    fn edge(&self) -> (Option<&str>, bool) {
+        match self {
+            Self::First => (None, false),
+            Self::Last => (None, true),
+            Self::Previous(value) => (Some(value), true),
+            Self::Next(value) => (Some(value), false),
+        }
+    }
+
+    fn links<T: ToString>(&self, first: Option<T>, last: Option<T>, more: bool) -> (Option<String>, Option<String>) {
+        let (edge, backwards) = self.edge();
+        let (prev, next) = if backwards { (more, edge.is_some()) } else { (edge.is_some(), more) };
+        (first.filter(|_| prev).map(|v| v.to_string()), last.filter(|_| next).map(|v| v.to_string()))
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct HistoryPage {
+    pub snapshot: String,
+    pub commit: String,
+    pub previous: Option<String>,
+    pub next: Option<String>,
+    pub result: SearchResult,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HistoryEvents {
+    pub previous: Option<String>,
+    pub next: Option<String>,
+    pub events: Vec<Event>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HistoryDetail {
+    pub profile: ObjectProfile,
+    pub graph: RelationGraph,
+    pub history: HistoryEvents,
+}
+
+impl Core {
+    /// 同一工作区保留至多一次主动检索。新查询、显式释放、锁定、撤权或空闲到期后重开。
+    pub fn open_history(&mut self, query: SearchQuery) -> io::Result<HistoryPage> {
+        let start = Instant::now();
+        self.history = None;
+        query.range()?;
+        let scope = SearchScope::current(self)?;
+        let (_, config) = self.active(0)?;
+        let index = HistoryIndex::capture(self.open_hybrid()?)?;
+        let mut nonce = [0; 16];
+        crypto::random_bytes(&mut nonce)?;
+        let token = format!("{:032x}", u128::from_be_bytes(nonce));
+        self.history = Some(Box::new(HistorySession {
+            token: token.clone(),
+            workspace: config.workspace_id().to_owned(),
+            scope,
+            query,
+            index,
+            last_read: Instant::now(),
+        }));
+        self.read_page(&token, HistoryStep::First, start)
+    }
+
+    /// 翻页不重新打开和回放整个日志。第一页之后的普通追加只在刷新时可见。
+    pub fn history_page(&mut self, snapshot: &str, step: HistoryStep) -> io::Result<HistoryPage> {
+        self.read_page(snapshot, step, Instant::now())
+    }
+
+    fn read_page(&mut self, snapshot: &str, step: HistoryStep, start: Instant) -> io::Result<HistoryPage> {
+        self.read_history(snapshot, |view, query| {
+            let (edge, backwards) = step.edge();
+            if edge.is_some_and(|id| Id::new(id).is_err()) {
+                return Err(history_expired());
+            }
+            let (result, more) = view.search(query, edge, backwards, start)?;
+            let (previous, next) = step.links(
+                result.hits.first().map(|hit| &hit.id),
+                result.hits.last().map(|hit| &hit.id),
+                more,
+            );
+            Ok(HistoryPage {
+                snapshot: snapshot.to_owned(),
+                commit: view.hybrid.commits().to_string(),
+                previous,
+                next,
+                result,
+            })
+        })
+    }
+
+    /// 画像、关系与最后一页事件使用同一批已提交证据。
+    pub fn history_detail(&mut self, snapshot: &str, id: &str) -> io::Result<HistoryDetail> {
+        self.read_history(snapshot, |view, query| {
+            let profile = view.profile(id, Instant::now())?.ok_or_else(missing_object)?;
+            let graph = view.graph(id, 2, Instant::now())?;
+            let history = view.events(id, query, HistoryStep::Last)?;
+            Ok(HistoryDetail { profile, graph, history })
+        })
+    }
+
+    pub fn history_events(&mut self, snapshot: &str, id: &str, step: HistoryStep) -> io::Result<HistoryEvents> {
+        self.read_history(snapshot, |view, query| {
+            view.authorized(id)?.ok_or_else(missing_object)?;
+            view.events(id, query, step)
+        })
+    }
+
+    /// 旧页面的延迟释放不会关闭后续查询。
+    pub fn close_history(&mut self, snapshot: &str) -> bool {
+        if self.history.as_ref().is_some_and(|s| s.token == snapshot) {
+            self.history = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn expire_history(&mut self) {
+        if self.history.as_ref().is_some_and(|s| s.last_read.elapsed() >= IDLE
+            || self.seal.as_ref().is_some_and(vault::Seal::is_locked))
+        {
+            self.history = None;
+        }
+    }
+
+    fn read_history<T>(
+        &mut self,
+        snapshot: &str,
+        read: impl FnOnce(&SearchView<'_>, &SearchQuery) -> io::Result<T>,
+    ) -> io::Result<T> {
+        if self.seal.as_ref().is_some_and(vault::Seal::is_locked) {
+            self.history = None;
+            return Err(vault::locked_error());
+        }
+        self.expire_history();
+        if self.history.as_ref().is_none_or(|s| s.token != snapshot) {
+            return Err(history_expired());
+        }
+        let mut state = self.history.take().ok_or_else(history_expired)?;
+        let (user, config) = self.active(0)?;
+        if config.workspace_id() != state.workspace || state.scope != SearchScope::current(self)? {
+            return Err(history_expired());
+        }
+        let answer = state.index.read(user, self.seal.clone(), |hybrid| {
+            read(&SearchView { hybrid, scope: &state.scope }, &state.query)
+        })?;
+        if state.scope != SearchScope::current(self)? {
+            return Err(history_expired());
+        }
+        state.last_read = Instant::now();
+        self.history = Some(state);
+        Ok(answer)
+    }
+}
+
+fn missing_object() -> io::Error {
+    io::Error::new(ErrorKind::NotFound, "object not found")
+}
+
+impl SearchView<'_> {
+    fn events(&self, id: &str, query: &SearchQuery, step: HistoryStep) -> io::Result<HistoryEvents> {
+        let (start, end) = query.range()?;
+        let (edge, backwards) = step.edge();
+        let position = edge.map(serde_json::from_str).transpose().map_err(|_| history_expired())?;
+        let page = self.hybrid.event_window(start, end, query.page_size(), Some(id), position, backwards)?;
+        // 纳秒和序号以字符串内的精确整数传递，浏览器不解析游标。
+        let (previous, next) = step.links(
+            page.first.map(|key| serde_json::to_string(&key)).transpose()?,
+            page.last.map(|key| serde_json::to_string(&key)).transpose()?,
+            page.more,
+        );
+        Ok(HistoryEvents { previous, next, events: page.events })
+    }
+}
