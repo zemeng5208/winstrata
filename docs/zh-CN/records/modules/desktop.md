@@ -351,3 +351,12 @@
 - [当前状态](../ERRORS.md#err-104) · 已修正句柄生命周期并通过 Windows 复测
 - [第二轮](https://github.com/zemeng5208/winstrata/actions/runs/49198619546/job/151352060504) 同一用例在更新网络监控选择时也出现错误 32。原会话在两次提交间保留工作区叶目录的严格共享句柄。现已取消句柄缓存，逐批在写锁内打开新锚点并验证卷和目录身份。具体哪个系统调用返回 32 尚未确认。Windows 与 Linux 均加入目录改名替换回归测试。Linux Core 102 项和 Pulse 全组复测通过。
 - [Windows 复测](https://github.com/zemeng5208/winstrata/actions/runs/49199648230/job/151353935576) 在 `65afeb9` 通过原始桌面场景、目录替换与其余工作区检查。
+
+<a id="err-107"></a>
+
+## ERR-107
+
+- 2026-12-14 02:37 UTC 在计划 074 的 [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49199460396) 发现。保险库开启后启动 Pulse，桌面停止时没有释放标记。新增 Linux 测试在普通工作区暂停时复现。
+- 原因与影响。桌面释放监控宿主时直接强制结束运行中的 Pulse，未先请求停止。正常暂停或停止也可能丢失待提交尾批。
+- 修正与复测。释放宿主时，运行中的 Pulse 先走已有的限时停止流程，再清理进程。其他插件不变。Linux 桌面回归测试核验暂停和停止两次都写入释放标记和新增历史行。[Windows WebView2 复测](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 确认已释放且没有明文历史。
+- [当前状态](../ERRORS.md#err-107) · 已修正并复测。强制退出仍可能丢失未提交数据。

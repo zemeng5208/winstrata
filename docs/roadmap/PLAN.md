@@ -125,6 +125,7 @@ Verify an actual extension ecosystem, external local agents, authorization, publ
 | <a id="pr-071"></a>071 | U02 · Service summaries | 070 | Keep service and driver changes while suppressing unchanged summaries. Verify counts, real source gaps, pause, release and paired Windows measurements. |
 | <a id="pr-072"></a>072 | U03 · Multi-point Pulse batches | 071 | Keep live summaries. Test bounded waits, shutdown, exact historical points, peaks and Windows writes. |
 | <a id="pr-073"></a>073 | U03 · Pulse writer reuse | 072 | Validate each transaction, handle other writers, release query data and verify every point after reopening. |
+| <a id="pr-074"></a>074 | U03 · Protect Pulse history and drain on desktop stop | 073 | Keep live readings under vault protection without new plaintext copies. Surface save errors and verify desktop pause, stop, reopening and the three themes. |
 
 Address findings from real integrated validation and approved optimizations. Resolve earlier confirmed defects before their next merge. Ask for a roadmap amendment if a planned PR has no work. Installer and portable releases are outside this phase.
 

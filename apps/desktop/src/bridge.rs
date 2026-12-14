@@ -1487,7 +1487,13 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
             reading
         })
         .collect::<Vec<_>>();
-    json!({"enabled":true, "ok":true, "readings":readings})
+    // 旧版采集器对未知请求会返回计数摘要。只转发白名单内的保存状态。
+    let storage = host.call("strata.pulse", "pulse.observe", "storage").ok();
+    let mode = match storage.as_deref() {
+        Some(value @ ("pending" | "saved" | "live_only" | "failed" | "gap")) => value,
+        _ => "unknown",
+    };
+    json!({"enabled":true, "ok":true, "readings":readings, "history":mode})
 }
 
 fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {

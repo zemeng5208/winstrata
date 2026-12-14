@@ -434,3 +434,22 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 真实 Pulse 集成测试首批后暂停，响应后文件计数从 6 变成 7。控制线程设置标志后立即确认，采集线程可能仍在采样或写入。界面会先于最终检查点显示暂停。
 - 改为采集线程处理尾批并释放写入端后确认。等待超过 2.6 秒在宿主期限前返回失败。恢复和停止直接唤醒线程。保留原稳定性断言，新增收到确认时和稳定后的计数核验，本地连续四轮通过。
 - [当前状态](../ERRORS.md#err-106) · 已修正并在本地复测。
+
+<a id="err-105"></a>
+
+## ERR-105
+
+- 2026-12-14 02:30 UTC 在计划 074、版本 `097d2f6`、Linux x86_64 发现。首次提交前开启加密，启动 Pulse，等待至少 9 次采样。禁用后 `protected_workspace_keeps_pulse_live_without_plaintext_history` 报 `unexpected private file history.jsonl`。
+- 原因和影响。Hybrid 拒绝写入后，Pulse 仍把读数写到独立的私有明文 JSON。原有私有文件可能已含历史。本次不自动删除或转换。
+- 修复与复测。仅在未加密工作区验证通过并持有同一写锁期间写入历史。拒绝时保留实时读数，释放待写数据。同一集成测试连续两次启停均未生成历史、峰值、最新值、计数和临时文件，Hybrid 提交数为零。普通工作区的暂停、退出和历史回读也通过。加密归档仍另行跟进。
+- [当前状态](../ERRORS.md#err-105) · Linux 已通过保险库回归测试
+- [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 显示提示和真实读数，停止后没有历史、峰值、最新值、计数及临时副本。
+
+<a id="err-108"></a>
+
+## ERR-108
+
+- 2026-12-14 02:50 UTC 在 [#80 Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292) 版本 `6aa2abb` 发现。并行运行三项 Pulse 集成测试，受保护工作区测试在打开存储前的 Scratch::new 创建目录时出现错误 183。
+- 原因与影响。测试用进程号和系统时间命名，并行线程可能取得相同时间，导致一个测试无法启动。产品路径不受影响。
+- 改用原子序号及独占创建。跳过已有名称，不打开或清除已有目录。保留原断言，Linux 三项并发复测通过。复读 [AG-65](../../standards/PLATFORM_ISOLATION.md) 修订 `8c08301ca230e5a842c88aac44078f6b1c10e62e`。
+- [当前状态](../ERRORS.md#err-108) · 已修正测试目录分配并在本地复测。

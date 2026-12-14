@@ -43,6 +43,17 @@ impl PluginMetricWriter {
     }
 
     pub fn commit(&mut self, batch: Batch) -> io::Result<u64> {
+        self.commit_with_history(batch, || Ok(()))
+    }
+
+    /// 同一写锁内先提交指标，再同步更新未加密工作区的兼容文件。
+    /// 保险库存在或校验失败时不会调用回调。回调须有界，不能重入存储。
+    /// 回调失败不会撤销已发布的提交，调用方不得重试同一批。
+    pub fn commit_with_history(
+        &mut self,
+        batch: Batch,
+        save: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<u64> {
         // 仅在完整提交成功后放回。失败时下次从磁盘重新恢复，不重试结果不明的批次。
         let cached = self.cached.take();
         if batch.ops.iter().any(|op| !matches!(op, Op::Metric { .. })) {
@@ -92,6 +103,7 @@ impl PluginMetricWriter {
             ..Index::default()
         };
         let commit = store.commit_locked(batch)?;
+        save()?;
         store.index.metrics.clear();
         self.cached = Some(Cursor {
             user: user_key,

@@ -99,6 +99,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [073](STATUS.md#pr-073) covers isolated writer reuse, external revisions and errors. Keep mixed-writer replay costs, protected history, bounded queries, long runs, power loss and desktop client evidence open for the U03 developer under the same matrix.
 
+[074](STATUS.md#pr-074) blocks new private plaintext history for Pulse under vault protection. The U03 developer must still verify encrypted archival, handling of pre-existing files without data loss, error recovery after a restart, client Windows tests, paging and long runs before closing this item.
+
 <a id="oi-001"></a>
 
 ## OI-001

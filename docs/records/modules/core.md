@@ -434,3 +434,22 @@ Queue local contenders by the identity of the opened private lock file, with one
 - In the real Pulse integration test, pause after the first batch. After the reply the persisted count went from 6 to 7. The control thread acknowledged an atomic flag while the collector could still be sampling or flushing. A paused UI could therefore precede its final checkpoint.
 - The collector now acknowledges only after handling the last batch and dropping the writer. A 2.6 s timeout returns failure before the host deadline. Resume and stop wake the worker directly. Four consecutive local runs passed with the original stability checks and new assertions for count at acknowledgement and after settling.
 - [Current state](../ERRORS.md#err-106) · Corrected and locally retested.
+
+<a id="err-105"></a>
+
+## ERR-105
+
+- Discovered 2026-12-14 02:30 UTC in plan 074 on `097d2f6`, Linux x86_64. Enable encryption before the first commit, start Pulse and let nine live samples arrive. After disable, `protected_workspace_keeps_pulse_live_without_plaintext_history` failed with `unexpected private file history.jsonl`.
+- Cause and impact. Pulse respected the vault refusal in Hybrid but separately persisted plaintext readings in private JSON files. Old private files may already contain data. They are not deleted or converted automatically.
+- Fix and retest. Keep history writes inside the validated unencrypted transaction boundary. Refusal keeps live readings available and releases queued samples. The same integration test passed twice in one run with no new history, peak, latest, count or temporary files and zero Hybrid commits. The ordinary pause, release and history round-trip test also passed. Encrypted archival remains separate work.
+- [Current state](../ERRORS.md#err-105) · Protected workspace regression tested on Linux
+- [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) showed the notice and real readings. After stop, no history, peak, latest, count or temporary copies were present.
+
+<a id="err-108"></a>
+
+## ERR-108
+
+- Found 2026-12-14 02:50 UTC in [#80 on Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292), `6aa2abb`. Run three Pulse integration cases concurrently. The protected-workspace case failed in Scratch::new before opening storage with error 183.
+- Cause and impact. The tests used PID plus wall clock. Parallel threads could receive the same timestamp. One fixture could not start. Production paths were unaffected.
+- Use an atomic serial and exclusive directory creation. Skip existing names without opening or deleting them. Three concurrent Linux cases passed with unchanged assertions. Reviewed [AG-65](../../standards/PLATFORM_ISOLATION.md) at `8c08301ca230e5a842c88aac44078f6b1c10e62e`.
+- [Current state](../ERRORS.md#err-108) · Fixture fixed and tested locally.
