@@ -50,7 +50,7 @@ pub use hybrid::{
 };
 pub use index::{
     GraphNode, HistoryDetail, HistoryEvents, HistoryPage, HistoryStep, ObjectProfile, ProfileEvent,
-    Provenance, RelationEdge, RelationGraph, SearchHit, SearchQuery, SearchResult,
+    Provenance, PulseHistoryPage, RelationEdge, RelationGraph, SearchHit, SearchQuery, SearchResult,
 };
 pub use market::{
     CompositeComponents, InstalledMarketPackage, MarketPackage, MarketSource, MarketState,
