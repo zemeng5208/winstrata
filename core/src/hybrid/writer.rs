@@ -62,14 +62,14 @@ impl Drop for Turn {
 }
 
 pub(crate) fn writer_lock(user: &Anchor) -> io::Result<Writer> {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let started = Instant::now(); let deadline = Instant::now() + Duration::from_secs(2);
     let file = files::open_lock(user, WRITER_LOCK)?;
     let turn = Turn::join(crate::file_identity(&file)?.0);
     turn.wait(deadline)?;
     loop {
         match file.try_lock().map_err(io::Error::from) {
             Ok(()) => {
-                super::rekey::resume(user)?;
+                super::WAIT.fetch_add(started.elapsed().as_nanos() as u64, super::Order); super::LOCKS.fetch_add(1,super::Order); super::rekey::resume(user)?;
                 return Ok(Writer {
                     _file: file,
                     _turn: turn,

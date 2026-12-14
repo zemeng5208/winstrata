@@ -6,6 +6,7 @@
 
 mod compress;
 mod format;
+mod metric_writer;
 mod pcap;
 mod rekey;
 #[cfg(test)]
@@ -14,6 +15,7 @@ pub(crate) use rekey::STAGE as REKEY_STAGE;
 mod series;
 mod writer;
 
+pub use metric_writer::PluginMetricWriter;
 pub(crate) use writer::writer_lock;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -457,6 +459,12 @@ struct Buf {
     new_file: bool,
 }
 
+use std::sync::atomic::{AtomicU64 as Count, Ordering::Relaxed as Order};
+static OPENS: Count = Count::new(0);
+static REPLAY: Count = Count::new(0);
+static CLONE: Count = Count::new(0);
+static LOCKS: Count = Count::new(0);
+static WAIT: Count = Count::new(0);
 pub struct Hybrid {
     user: Anchor,
     revision: Option<JournalRevision>,
@@ -673,7 +681,7 @@ impl Hybrid {
             bytes = bytes.saturating_add(buf.bytes.len() as u64);
         }
         self.reserve(bytes)?;
-        let mut updated = self.index.clone();
+        CLONE.fetch_add(1,Order); let mut updated = self.index.clone();
         updated.accept(&record, &stored_payloads, &payloads)?;
         updated.tail = tails;
 
@@ -744,7 +752,7 @@ impl Hybrid {
             dropped_objects: objects,
         };
         let framed = commit_frame(&encode_commit(&record)?)?;
-        let mut updated = self.index.clone();
+        CLONE.fetch_add(1,Order); let mut updated = self.index.clone();
         updated.apply_drop(&record.drops, &record.dropped_objects)?;
         updated.commit = record.seq;
         append_journal(&self.dirs[INDEXES as usize], &framed)?;
@@ -1180,7 +1188,7 @@ impl Hybrid {
         if seal.as_ref().is_some_and(Seal::is_locked) {
             return Err(vault::locked_error());
         }
-        let dirs = data_dirs(user, true)?;
+        OPENS.fetch_add(1, Order); let dirs = data_dirs(user, true)?;
         let path = dirs[INDEXES as usize].io_path().join(JOURNAL);
         let (segment_bytes, recovery, index) = match open_existing(&path, true) {
             Ok(file) => recover(&dirs, file, requested, seal.as_ref(), Replay::Open)?,
@@ -1463,7 +1471,7 @@ pub(crate) fn journal_commit(user: &Anchor) -> io::Result<u64> {
     {
         return Err(invalid("hybrid journal header is not supported"));
     }
-    let (frames, _) = read_frames(&bytes, HEADER_LEN);
+    let (frames, _) = read_frames(&bytes, HEADER_LEN); REPLAY.fetch_add(frames.len() as u64, Order);
     let mut seq = 0u64;
     for (_, payload) in frames {
         match decode_commit(payload) {
@@ -1571,7 +1579,7 @@ fn recover(
     if requested.is_some_and(|value| value != segment_bytes) {
         return Err(input("segment size does not match the existing store"));
     }
-    let (frames, _) = read_frames(&bytes, HEADER_LEN);
+    let (frames, _) = read_frames(&bytes, HEADER_LEN); REPLAY.fetch_add(frames.len() as u64, Order);
     let mut decoded = Vec::new();
     for (_, payload) in &frames {
         match decode_commit(payload) {
@@ -1840,7 +1848,7 @@ impl Index {
         {
             return Err(invalid("commit sequence is not contiguous"));
         }
-        let mut updated = self.clone();
+        CLONE.fetch_add(1,Order); let mut updated = self.clone();
         for &(category, segment, len) in &record.waters {
             if category >= 6 {
                 return Err(invalid("commit names an unknown segment"));
