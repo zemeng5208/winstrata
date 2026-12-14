@@ -137,6 +137,10 @@ impl HistoryIndex {
 pub(crate) struct EventPosition(i64, u64, usize);
 
 impl EventPosition {
+    pub(crate) fn time(self) -> i64 {
+        self.0
+    }
+
     fn ordered(self, backwards: bool) -> Self {
         // 按位取反同时反转三个整数的顺序。i64::MIN 也能无溢出往返。
         if backwards {
@@ -163,6 +167,7 @@ pub(crate) struct EventWindow {
 #[derive(Clone, Copy)]
 pub(crate) struct IndexedEvent<'a> {
     pub subject: &'a str,
+    pub device: &'a str,
     pub provider: &'a str,
     pub position: EventPosition,
     loc: Location,
@@ -233,28 +238,45 @@ impl Hybrid {
         }
     }
 
-    pub(crate) fn observations(
-        &self,
-        start: i64,
-        end: i64,
-    ) -> impl Iterator<Item = IndexedEvent<'_>> {
-        self.index
-            .events
-            .iter()
-            .enumerate()
-            .flat_map(move |(rank, ((_, provider, _), events))| {
+    pub(crate) fn observations<'a>(
+        &'a self,
+        first: &'a str,
+        last: &'a str,
+    ) -> impl Iterator<Item = IndexedEvent<'a>> {
+        self.index.events.iter().enumerate().flat_map(
+            move |(rank, ((device, provider, _), events))| {
                 events.iter().filter_map(move |(&sequence, event)| {
-                    if !(start..=end).contains(&event.time) {
+                    let reference = event.subject.reference()?;
+                    let subject = reference.id.as_str();
+                    if !(first..=last).contains(&subject)
+                        || self.index.objects.get(subject)?.0 != reference.kind.as_str()
+                    {
                         return None;
                     }
                     Some(IndexedEvent {
-                        subject: event.subject.id()?,
+                        subject,
+                        device,
                         provider,
                         position: EventPosition(event.time, sequence, rank),
                         loc: event.loc,
                     })
                 })
-            })
+            },
+        )
+    }
+
+    // 原有对象键没有设备字段。若不同设备同时引用同类型同标识对象，不能猜测归属。
+    pub(crate) fn ambiguous_subject(&self, id: &str) -> bool {
+        let events = &self.index.events;
+        if events.first_key_value().map(|(k, _)| &k.0) == events.last_key_value().map(|(k, _)| &k.0)
+        {
+            return false;
+        }
+        let mut rows = self.observations(id, id);
+        let Some(first) = rows.next() else {
+            return false;
+        };
+        rows.any(|row| row.device != first.device)
     }
 
     // 跨来源同时间同序号沿用来源顺序。游标只在同一份索引内使用。
@@ -281,6 +303,15 @@ impl Hybrid {
         if cap == 0 {
             return Ok(window);
         }
+        let subject_kind = match filter {
+            EventFilter::Subject(id) => {
+                if self.ambiguous_subject(id) {
+                    return Ok(window);
+                }
+                self.index.objects.get(id).map(|(kind, _)| kind.as_str())
+            }
+            _ => None,
+        };
         let bound = bound.map(|p| p.ordered(backwards));
         let mut earliest = BinaryHeap::new();
         for (rank, ((_, provider, _), map)) in self.index.events.iter().enumerate() {
@@ -293,7 +324,9 @@ impl Hybrid {
             let mut consider = |(&seq, loc): (&u64, &super::EventLoc)| {
                 let included = match filter {
                     EventFilter::All => true,
-                    EventFilter::Subject(id) => loc.subject.id() == Some(id),
+                    EventFilter::Subject(id) => loc.subject.reference().is_some_and(|r| {
+                        r.id.as_str() == id && Some(r.kind.as_str()) == subject_kind
+                    }),
                     EventFilter::Gaps(_) => matches!(loc.subject, super::EventSubject::Gap),
                 };
                 if !included || !(start_ns..=end_ns).contains(&loc.time) {

@@ -105,5 +105,9 @@ fn setup_saved_history() {
             if n==67 {"trust.confirmed"} else {"trust.checked"}, "application","app.000",
             1_700_000_000_000_000_000+n as i64)).unwrap();
     }
+    batch.append_event(obs_event("strata.trust",1,"conflicting","application","app.004",1001)).unwrap();
+    let mut other=obs_event("strata.trust",1,"foreign","application","app.004",1101);
+    other.source.device=Id::new("second-host").unwrap();
+    batch.append_event(other).unwrap();
     store.commit(batch).unwrap();
 }

@@ -135,6 +135,7 @@ impl Request {
                     "profile": {
                         "id": profile.id, "kind": profile.kind, "label": profile.label,
                         "attributes": serde_json::to_string_pretty(&profile.attributes)?,
+                        "ambiguous_device": profile.ambiguous_device,
                         "provenance": profile.provenance, "missing_sources": profile.missing_sources,
                     },
                     "graph": detail.graph,

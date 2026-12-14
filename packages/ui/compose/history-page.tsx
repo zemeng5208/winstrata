@@ -272,7 +272,12 @@ function HistoryBrowser({ zh }: { zh: boolean }) {
               <PageActions edges={events ?? page} busy={busy} zh={zh} move={move} />
             )}
             {detail && <ObjectEvidence detail={detail} zh={zh} busy={busy} inspect={inspect} />}
-            {events ? (
+            {detail?.profile.ambiguous_device ? (
+              <Alert><AlertDescription>
+                {zh ? '多台设备使用了同一对象类型与标识，无法确定事件归属。此处只展示对象本身的证据。' :
+                  'Several devices refer to the same object type and ID. The device is uncertain, so only the object’s own evidence is shown.'}
+              </AlertDescription></Alert>
+            ) : events ? (
               <EventList page={events} zh={zh} gaps={!!gaps} />
             ) : (
               <ObjectList page={page} zh={zh} busy={busy} inspect={inspect} />
@@ -358,7 +363,8 @@ function ObjectList({ page, zh, busy, inspect }: Inspect & { page: ObjectPage })
                   <TableCell className='whitespace-normal break-all'>
                     <p className='ws-mono text-xs'>{item.sources.join(' · ')}</p>
                     <p className='text-xs text-muted-foreground mt-1'>
-                      {item.event_count} {zh ? '条事件' : 'events'} · {item.relation_count} {zh ? '条关联' : 'links'}
+                      {item.ambiguous_device ? (zh ? '事件归属不明' : 'Ambiguous device') :
+                        item.event_count + (zh ? ' 条事件' : ' events')} · {item.relation_count} {zh ? '条关联' : 'links'}
                     </p>
                   </TableCell>
                 </TableRow>

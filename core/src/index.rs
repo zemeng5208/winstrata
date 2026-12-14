@@ -62,6 +62,8 @@ pub struct SearchHit {
     pub provenance: Provenance,
     pub relation_count: usize,
     pub event_count: usize,
+    #[serde(default)]
+    pub ambiguous_device: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -103,6 +105,8 @@ pub struct ObjectProfile {
     pub provenance: Vec<Provenance>,
     pub relations: Vec<RelationEdge>,
     pub recent_events: Vec<ProfileEvent>,
+    #[serde(default)]
+    pub ambiguous_device: bool,
     pub missing_sources: Vec<String>,
     pub elapsed_us: u64,
 }
@@ -197,7 +201,15 @@ fn object_provenance(obj: &ObjectRecord) -> Provenance {
         .body
         .get("confidence")
         .and_then(Value::as_str)
-        .unwrap_or("observed")
+        .unwrap_or(
+            if obj.kind.as_str() == "baseline"
+                && obj.body.get("label").and_then(Value::as_str) == Some("reconstructed")
+            {
+                "reconstructed"
+            } else {
+                "unknown"
+            },
+        )
         .to_owned();
     let evidence = obj
         .body
@@ -342,6 +354,8 @@ struct SearchView<'a> {
 
 #[derive(Default)]
 struct Matches<'a> {
+    device: Option<&'a str>,
+    ambiguous_device: bool,
     count: usize,
     providers: BTreeSet<&'a str>,
     text: bool,
@@ -375,14 +389,25 @@ impl SearchView<'_> {
             let (Some(&first), Some(&last)) = (ids.first(), ids.last()) else {
                 break;
             };
-            let range = first.min(last)..=first.max(last);
             edge = Some(last);
             let mut matching = BTreeMap::<&str, Matches<'_>>::new();
-            for event in hybrid.observations(min_ns, max_ns) {
-                if !range.contains(&event.subject) {
+            for event in hybrid.observations(first.min(last), first.max(last)) {
+                let summary = matching.entry(event.subject).or_default();
+                // 时间和来源筛选不能把跨设备歧义变成看似唯一的归属。
+                if summary.ambiguous_device {
                     continue;
                 }
-                let summary = matching.entry(event.subject).or_default();
+                if summary.device.is_some_and(|first| first != event.device) {
+                    *summary = Matches {
+                        ambiguous_device: true,
+                        ..Matches::default()
+                    };
+                    continue;
+                }
+                summary.device = Some(event.device);
+                if !(min_ns..=max_ns).contains(&event.position.time()) {
+                    continue;
+                }
                 summary.count += 1;
                 summary.providers.insert(event.provider);
                 if !needle.is_empty() && !summary.text {
@@ -443,6 +468,7 @@ impl SearchView<'_> {
                     provenance: prov,
                     relation_count,
                     event_count: events.count,
+                    ambiguous_device: events.ambiguous_device,
                 });
             }
             if ids.len() < BLOCK {
@@ -523,10 +549,11 @@ impl SearchView<'_> {
         let mut provenance = vec![base_prov];
 
         let mut earliest = BTreeMap::<&str, IndexedEvent<'_>>::new();
-        for event in hybrid
-            .observations(i64::MIN, i64::MAX)
-            .filter(|e| e.subject == id)
-        {
+        let ambiguous_device = hybrid.ambiguous_subject(id);
+        for event in hybrid.observations(id, id) {
+            if ambiguous_device {
+                break;
+            }
             let entry = earliest.entry(event.provider).or_insert(event);
             if event.position < entry.position {
                 *entry = event;
@@ -569,6 +596,7 @@ impl SearchView<'_> {
             provenance,
             relations,
             recent_events,
+            ambiguous_device,
             missing_sources,
             elapsed_us: start.elapsed().as_micros().min(u64::MAX as u128) as u64,
         }))

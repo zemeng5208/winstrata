@@ -11,6 +11,7 @@ type Hit = Identity & {
   matched_fields: string[]
   provenance: Provenance
   event_count: number
+  ambiguous_device: boolean
   relation_count: number
 }
 export type ObjectPage = Edges & {
@@ -39,7 +40,7 @@ export type EventPage = Edges & {
   }[]
 }
 export type Detail = {
-  profile: Identity & { provenance: Provenance[]; attributes: string; missing_sources: string[] }
+  profile: Identity & { provenance: Provenance[]; attributes: string; missing_sources: string[]; ambiguous_device: boolean }
   graph: {
     nodes: Identity[]
     edges: { from: string; to: string; kind: string }[]

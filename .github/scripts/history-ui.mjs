@@ -128,6 +128,11 @@ try {
         }
       }
       await resize(1024)
+      await press('Workspace 04')
+      await until(has(zh?'无法确定事件归属':'The device is uncertain'),'multi-device disclosure')
+      assert(!await evaluate(has('conflicting')))
+      assert(!await evaluate(has('foreign')))
+      await press(back)
       await press(next)
       await until(has('Workspace 24'),'next key')
       await press(prev)
@@ -198,7 +203,7 @@ try {
       await layout('compact search',language,theme)
       await resize(1024)
       assert(!await evaluate(has('Aurora Studio')))
-      console.log('PASS',language,theme,'objects/events/gaps/links/precision/filters/clear/reopen/14 widths')
+      console.log('PASS',language,theme,'objects/events/gaps/links/precision/filters/ambiguous-device/clear/reopen/14 widths')
     }
   }
   await click('a[href="/settings"]')

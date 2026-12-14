@@ -465,6 +465,80 @@ fn pages_cross_the_legacy_limit_without_losing_ties_or_following_new_appends() {
 }
 
 #[test]
+fn history_keeps_object_kinds_and_source_devices_distinct_across_time_filters() {
+    use winstrata_core::HistoryStep::First;
+
+    let dir = TestDir::new();
+    let mut core = history_workspace(&dir);
+    let mut writer = core.open_hybrid().unwrap();
+    let mut batch = Batch::new();
+    batch
+        .put_object(obj("shared", "file", json!({"name":"local"})))
+        .unwrap();
+    batch
+        .put_object(obj("base", "baseline", json!({"label":"reconstructed"})))
+        .unwrap();
+    batch
+        .append_event(obs_event("files", 1, "visible", "file", "shared", 1))
+        .unwrap();
+    batch
+        .append_event(obs_event("other", 1, "other-kind", "process", "shared", 2))
+        .unwrap();
+    writer.commit(batch).unwrap();
+    let page = core.open_history(SearchQuery::default()).unwrap();
+    let local = core.history_detail(&page.snapshot, "shared").unwrap();
+    assert_eq!(local.profile.provenance[0].confidence, "unknown");
+    assert_eq!(local.history.events.len(), 1);
+    assert_eq!(local.profile.recent_events[0].event_type, "visible");
+    assert!(!local.profile.ambiguous_device);
+    assert_eq!(page.result.hits[0].provenance.confidence, "reconstructed");
+    assert_eq!(page.result.hits[1].event_count, 1);
+    assert!(
+        core.search_index(&SearchQuery {
+            text: "other-kind".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .hits
+        .is_empty()
+    );
+    let mut remote = obs_event("files", 2, "remote", "file", "shared", 3);
+    remote.source.device = Id::new("another-host").unwrap();
+    let mut batch = Batch::new();
+    batch.append_event(remote).unwrap();
+    writer.commit(batch).unwrap();
+    assert_eq!(
+        core.history_events(&page.snapshot, "shared", First)
+            .unwrap()
+            .events
+            .len(),
+        1
+    );
+    let fresh = core
+        .open_history(SearchQuery {
+            text: "local".into(),
+            max_unix_ns: Some(1),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(fresh.result.hits.len(), 1);
+    let hit = &fresh.result.hits[0];
+    assert!(hit.ambiguous_device);
+    assert_eq!(hit.event_count, 0);
+    assert_eq!(hit.sources, ["core.hybrid"]);
+    let detail = core.history_detail(&fresh.snapshot, "shared").unwrap();
+    assert!(detail.profile.ambiguous_device);
+    assert!(detail.profile.recent_events.is_empty());
+    assert!(detail.history.events.is_empty());
+    assert!(
+        core.history_events(&fresh.snapshot, "shared", First)
+            .unwrap()
+            .events
+            .is_empty()
+    );
+}
+
+#[test]
 fn retained_pages_detect_updates_cleanup_torn_commits_and_directory_replacement() {
     use std::io::Write;
     use winstrata_core::HistoryStep::First;
