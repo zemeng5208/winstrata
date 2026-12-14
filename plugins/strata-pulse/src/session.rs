@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Batch, Core, Point};
+use winstrata_core::{Batch, PluginMetricWriter, Point};
 use winstrata_protocols::Id;
 
 use crate::platform::Sampler;
@@ -157,6 +157,7 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
             return;
         }
         if paused {
+            pending.writer = None;
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
@@ -215,6 +216,7 @@ fn interruptible_wait(shared: &Shared, duration: Duration) {
 
 #[derive(Default)]
 struct Pending {
+    writer: Option<PluginMetricWriter>,
     first: Option<Instant>,
     samples: Vec<(u64, Sample)>,
 }
@@ -236,7 +238,10 @@ impl Pending {
         let Some((ordinal, _)) = self.samples.last() else {
             return Ok(());
         };
-        let store = store_metrics(state, &self.samples);
+        let writer = self
+            .writer
+            .get_or_insert_with(|| PluginMetricWriter::new(state));
+        let store = store_metrics(writer, &self.samples);
         let mut history = String::new();
         let mut latest = 0;
         for (index, sample) in &self.samples {
@@ -271,7 +276,7 @@ impl Pending {
     }
 }
 
-fn store_metrics(state: &Path, samples: &[(u64, Sample)]) -> &'static str {
+fn store_metrics(writer: &mut PluginMetricWriter, samples: &[(u64, Sample)]) -> &'static str {
     let mut series = BTreeMap::<&str, Vec<Point>>::new();
     for (_, sample) in samples {
         for reading in &sample.readings {
@@ -298,7 +303,7 @@ fn store_metrics(state: &Path, samples: &[(u64, Sample)]) -> &'static str {
             return "failed";
         }
     }
-    match Core::commit_plugin_metrics(state, batch) {
+    match writer.commit(batch) {
         Ok(_) => "committed",
         Err(error)
             if error.kind() == ErrorKind::PermissionDenied
@@ -385,6 +390,7 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winstrata_core::Core;
 
     #[test]
     fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
@@ -457,6 +463,7 @@ mod tests {
             })
             .collect();
         assert_eq!(values, [2, 3, 3]);
+        drop(pending);
         drop(store);
         drop(core);
         fs::remove_dir_all(root).unwrap();
