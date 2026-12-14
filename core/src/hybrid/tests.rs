@@ -1086,3 +1086,102 @@ fn metric_session_rejects_a_replaced_metric_directory() {
     assert_eq!(writer.commit(metric_batch(3)).unwrap(), 2);
     assert_eq!(Hybrid::open(&user).unwrap().commits(), 2);
 }
+
+#[test]
+fn limited_history_matches_stable_time_sequence_and_source_order() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let mut store = Hybrid::open(&user).unwrap();
+    let mut expected = Vec::new();
+    let mut batch = Batch::new();
+    // 逆序写入来源，多个来源可有相同时间和序号。
+    for series in ["zeta", "beta", "alpha"] {
+        for seq in 1..=37 {
+            let time = 8 - (seq % 9) as i64;
+            let mut event = observation(seq, "activity", None, time);
+            event.source.provider = id(series);
+            batch.append_event(event).unwrap();
+            if (2..=7).contains(&time) {
+                expected.push((time, seq, series.to_owned()));
+            }
+        }
+    }
+    expected.sort();
+    store.commit(batch).unwrap();
+    let reopened = Hybrid::open(&user).unwrap();
+    for current in [&store, &reopened] {
+        for limit in [0, 1, 2, 3, 8, 11, 64, 100, usize::MAX] {
+            let rows = current.all_events_in_time(2, 7, limit).unwrap();
+            let actual: Vec<_> = rows
+                .iter()
+                .map(|event| {
+                    (
+                        event.time.unix_ns.get(),
+                        event.sequence.get(),
+                        event.source.provider.as_str().to_owned(),
+                    )
+                })
+                .collect();
+            assert_eq!(actual, expected[..limit.min(expected.len())]);
+        }
+        assert!(current.all_events_in_time(7, 2, 0).is_err());
+        assert!(current.all_events_in_time(10, 13, 8).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn late_validation_failure_cannot_publish_part_of_a_candidate_index() {
+    let current = super::Index::default();
+    let first = super::encode_object(&object("first", "ok")).unwrap();
+    let bytes = vec![first, vec![255]];
+    let len = bytes[0].len() as u64;
+    let record = super::CommitRec {
+        seq: 1,
+        waters: vec![(STRUCTURED, 0, len + 1)],
+        refs: bytes
+            .iter()
+            .enumerate()
+            .map(|(n, b)| super::RefRec {
+                category: STRUCTURED,
+                segment: 0,
+                offset: if n == 0 { 0 } else { len },
+                len: b.len() as u32,
+                crc: super::crc32(b),
+            })
+            .collect(),
+        drops: Vec::new(),
+        dropped_objects: Vec::new(),
+    };
+    let err = current
+        .accepted(&record, &bytes, &bytes)
+        .err()
+        .expect("invalid second payload");
+    assert_eq!(err.to_string(), "structured record type is unknown");
+    assert!(current.objects.is_empty());
+    assert!(current.water.is_empty());
+    assert_eq!(current.commit, 0);
+}
+
+#[test]
+fn bounded_probe() {
+   let temp = Temp::new();
+   let mut store = Hybrid::open(&temp.user()).unwrap();
+   for start in (0..10043).step_by(1000) {
+       let mut batch=Batch::new();
+       for seq in start+1..=(start+1000).min(10043) {
+           batch.append_event(observation(seq,"test",Some("shared"),(10043-seq) as i64)).unwrap();
+       }
+       store.commit(batch).unwrap();
+   }
+   let now=Instant::now();
+   super::CLONES.store(0,super::Order);
+   for v in 0..20 {store.commit(metric_batch(v)).unwrap();}
+   let append=now.elapsed();
+   let now=Instant::now();
+   for _ in 0..15 {
+       let page=store.all_events_in_time(0,10043,64).unwrap();
+       assert_eq!(page.len(),64);
+       for (n,e) in page.into_iter().enumerate() { assert_eq!(e.time.unix_ns.get(),n as i64); }
+   }
+   println!("copies={} max_matches={} append_us={} query_us={}",super::CLONES.load(super::Order),super::HIGH.load(super::Order),append.as_micros(),now.elapsed().as_micros());
+}
