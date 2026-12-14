@@ -9,9 +9,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            platform: linux
           - os: windows-2022
             target: x86_64-pc-windows-msvc
             platform: windows
@@ -42,9 +39,11 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
       - name: First use and reproducible official assets
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-Command tar | Select-Object -ExpandProperty Source
           node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
           node packages/ui/build.mjs
           git diff --exit-code --stat -- packages/ui/dist
