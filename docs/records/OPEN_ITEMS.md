@@ -95,6 +95,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [071](STATUS.md#pr-071) covers Services. Keep the Windows 10/11 matrix, abnormal termination and long observation open.
 
+**U03 · [072](STATUS.md#pr-072).** The first increment covers short multi-point batches and recovery of committed values. The next U03 developer must verify writer reuse, paging, protection of private history, bounded failure handling, long windows, migration and readable old journals under the [acceptance matrix](../roadmap/UPGRADE.md#delivery).
+
 <a id="oi-001"></a>
 
 ## OI-001

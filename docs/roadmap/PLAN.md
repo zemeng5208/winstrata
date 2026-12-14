@@ -123,6 +123,7 @@ Verify an actual extension ecosystem, external local agents, authorization, publ
 | <a id="pr-069"></a>069 | U02 · Process tree checkpoints | 068 | Keep 200 ms sampling and all events, compare the compatibility tree exactly, verify live counts, pause, PID reuse, restart and Windows writes. |
 | <a id="pr-070"></a>070 | U02 · Startup inventory | 069 | Skip unchanged facts and summaries. Verify failed sources, active counters, restart attribution and preservation of newer inventories. |
 | <a id="pr-071"></a>071 | U02 · Service summaries | 070 | Keep service and driver changes while suppressing unchanged summaries. Verify counts, real source gaps, pause, release and paired Windows measurements. |
+| <a id="pr-072"></a>072 | U03 · Multi-point Pulse batches | 071 | Keep live summaries. Test bounded waits, shutdown, exact historical points, peaks and Windows writes. |
 
 Address findings from real integrated validation and approved optimizations. Resolve earlier confirmed defects before their next merge. Ask for a roadmap amendment if a planned PR has no work. Installer and portable releases are outside this phase.
 

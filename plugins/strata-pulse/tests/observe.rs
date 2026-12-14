@@ -9,7 +9,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
-use winstrata_core::{Core, EventBus, Limits};
+use winstrata_core::{Core, EventBus, Limits, PluginHost};
 use winstrata_protocols::Id;
 
 struct Scratch(PathBuf);
@@ -37,6 +37,20 @@ impl Drop for Scratch {
 
 fn collector() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_winstrata-strata-pulse"))
+}
+
+fn live_samples(host: &mut PluginHost) -> u64 {
+    let status = host
+        .call("strata.pulse", "pulse.observe", "status")
+        .unwrap();
+    status
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .strip_prefix("samples=")
+        .unwrap()
+        .parse()
+        .unwrap()
 }
 
 fn samples(state: &Path) -> u64 {
@@ -271,8 +285,14 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
 
     host.resume("strata.pulse").unwrap();
     wait_until(Duration::from_secs(3), || samples(&state) > paused);
-    let frozen = samples(&state);
+    let last_commit = samples(&state);
+    wait_until(Duration::from_secs(3), || {
+        live_samples(&mut host) > last_commit
+    });
+    let live = live_samples(&mut host);
     host.disable("strata.pulse").unwrap();
+    let frozen = samples(&state);
+    assert!(frozen >= live, "disable must drain a partial batch");
     #[cfg(windows)]
     // SAFETY: 仅等待上面持有的子进程句柄。释放标记和实际退出必须同时成立。
     assert_eq!(
@@ -284,4 +304,39 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
     thread::sleep(Duration::from_millis(300));
     assert_eq!(samples(&state), frozen);
+
+    let rows = history(&state);
+    assert_eq!(rows.len() as u64, frozen);
+    assert_eq!(rows.last(), Some(&latest(&state)));
+    let mut expected = std::collections::BTreeMap::<String, Vec<(i64, i64)>>::new();
+    let mut peaks = std::collections::BTreeMap::<String, i64>::new();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["sample"], (i + 1) as u64);
+        let time = row["unix_ns"].as_str().unwrap().parse::<i64>().unwrap();
+        for reading in row["readings"].as_array().unwrap() {
+            if reading["status"] != "measured" {
+                continue;
+            }
+            let value = reading["value"].as_i64().unwrap();
+            let name = format!("pulse.{}", reading["id"].as_str().unwrap());
+            expected
+                .entry(name.clone())
+                .or_default()
+                .push((time, value));
+            let peak = peaks.entry(name).or_insert(value);
+            *peak = (*peak).max(value);
+        }
+        assert_eq!(row["peaks"], serde_json::json!(peaks));
+    }
+    let reopened = core.open_hybrid().unwrap();
+    for (name, mut wanted) in expected {
+        wanted.sort_unstable();
+        let actual: Vec<_> = reopened
+            .metrics(&Id::new(name.clone()).unwrap(), 0, i64::MAX)
+            .unwrap()
+            .into_iter()
+            .map(|point| (point.unix_ns, point.value))
+            .collect();
+        assert_eq!(actual, wanted, "{name}");
+    }
 }
