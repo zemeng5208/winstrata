@@ -42,7 +42,7 @@ try {
   }
   await until("!!document.querySelector('a[href=\"/settings\"]')","Settings")
   console.log("WebView2",await evaluate('navigator.userAgent'),await evaluate('[innerWidth,innerHeight]'))
-  // Platform record 097d2f64a30d8b428af3f3c67b62904170246af3. Use a fresh runner account and data root.
+  // Platform record 65afeb9a82dd9a586860d44f4e8f380a7a5b811e. Use a fresh runner account and data root.
   const fs=await import('node:fs')
   const path=await import('node:path')
   const root=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'pulse-'))
