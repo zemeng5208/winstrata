@@ -340,3 +340,84 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
         assert_eq!(actual, wanted, "{name}");
     }
 }
+
+#[test]
+fn protected_workspace_keeps_pulse_live_without_plaintext_history() {
+    let scratch = Scratch::new();
+    let locator = scratch.0.join("locator");
+    let data = scratch.0.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    core.enable_encryption("pulse history test", 0).unwrap();
+    let state = data
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.attach_bus(EventBus::new(Limits::standard()).unwrap());
+    for _ in 0..2 {
+        host.enable("strata.pulse").unwrap();
+        wait_until(Duration::from_secs(8), || live_samples(&mut host) >= 9);
+        let readings = host
+            .call("strata.pulse", "pulse.observe", "summary")
+            .unwrap();
+        assert!(readings.contains("memory.total.bytes"));
+        let mode = host
+            .call("strata.pulse", "pulse.observe", "storage")
+            .unwrap();
+        host.disable("strata.pulse").unwrap();
+        for name in [
+            "history.jsonl",
+            "history.prev.jsonl",
+            "latest.json",
+            "peaks.json",
+            "samples",
+            "latest.json.tmp",
+            "peaks.json.tmp",
+            "samples.tmp",
+        ] {
+            assert!(!state.join(name).exists(), "unexpected private file {name}");
+        }
+        assert_eq!(mode, "live_only");
+        assert_eq!(core.open_hybrid().unwrap().commits(), 0);
+    }
+}
+
+#[test]
+fn a_failed_history_append_reports_a_gap_and_keeps_sampling() {
+    let scratch = Scratch::new();
+    let locator = scratch.0.join("locator");
+    let data = scratch.0.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    let state = data
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    let mut host = core.open_plugins(collector()).unwrap();
+    let blocked = state.join("history.jsonl");
+    fs::create_dir_all(&blocked).unwrap();
+    host.enable("strata.pulse").unwrap();
+    let mode = |host: &mut PluginHost| {
+        host.call("strata.pulse", "pulse.observe", "storage")
+            .unwrap()
+    };
+    wait_until(Duration::from_secs(10), || mode(&mut host) == "failed");
+    let lost = live_samples(&mut host);
+    assert!(lost >= 8);
+    fs::remove_dir(&blocked).unwrap();
+    wait_until(Duration::from_secs(10), || mode(&mut host) == "gap");
+    assert!(live_samples(&mut host) > lost);
+    host.disable("strata.pulse").unwrap();
+    let rows = history(&state);
+    assert!(!rows.is_empty());
+    assert!(rows[0]["sample"].as_u64().unwrap() > 8);
+    let points = core
+        .open_hybrid()
+        .unwrap()
+        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .unwrap();
+    assert_eq!(points.len() as u64, samples(&state));
+}

@@ -33,6 +33,7 @@ struct Shared {
     measured: AtomicU64,
     unsupported: AtomicU64,
     readings: std::sync::Mutex<Vec<crate::sample::Reading>>,
+    storage: std::sync::Mutex<&'static str>,
 }
 
 pub struct Session {
@@ -50,6 +51,7 @@ impl Session {
             measured: AtomicU64::new(0),
             unsupported: AtomicU64::new(0),
             readings: std::sync::Mutex::default(),
+            storage: std::sync::Mutex::new("pending"),
         });
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
@@ -108,6 +110,14 @@ impl Session {
             .unwrap_or_else(|| "[]".into())
     }
 
+    pub fn storage(&self) -> &'static str {
+        self.shared
+            .storage
+            .lock()
+            .map(|mode| *mode)
+            .unwrap_or("failed")
+    }
+
     pub fn status(&self) -> String {
         format!(
             "samples={} measured={} unsupported={}",
@@ -141,17 +151,14 @@ impl Drop for Session {
 
 fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
     let mut sampler = Sampler::new();
-    let mut peaks = load_peaks(&state);
+    let mut peaks = None;
     let mut pending = Pending::default();
     let mut had_error = state.join("sample-error.txt").exists();
     loop {
         let stop = shared.stop.load(Ordering::Acquire);
         let paused = shared.paused.load(Ordering::Acquire);
-        if (stop || paused || pending.due(Instant::now()))
-            && let Err(error) = pending.flush(&state, &mut peaks)
-        {
-            let _ = write_error(&state, &error);
-            return;
+        if stop || paused || pending.due(Instant::now()) {
+            pending.publish(&state, &mut peaks, &shared);
         }
         if stop {
             return;
@@ -183,11 +190,8 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
         }
         let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
         pending.push(ordinal, sample);
-        if pending.due(Instant::now())
-            && let Err(error) = pending.flush(&state, &mut peaks)
-        {
-            let _ = write_error(&state, &error);
-            return;
+        if pending.due(Instant::now()) {
+            pending.publish(&state, &mut peaks, &shared);
         }
         if had_error {
             had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
@@ -234,49 +238,93 @@ impl Pending {
                 .is_some_and(|t| now.duration_since(t) >= MAX_WAIT)
     }
 
-    fn flush(&mut self, state: &Path, peaks: &mut BTreeMap<String, i64>) -> io::Result<()> {
-        let Some((ordinal, _)) = self.samples.last() else {
+    fn publish(
+        &mut self,
+        state: &Path,
+        peaks: &mut Option<BTreeMap<String, i64>>,
+        shared: &Shared,
+    ) {
+        if self.samples.is_empty() {
+            return;
+        }
+        let result = self.flush(state, peaks);
+        if let Ok(mut mode) = shared.storage.lock() {
+            *mode = match result {
+                Ok(()) if matches!(*mode, "failed" | "gap") => "gap",
+                Ok(()) => "saved",
+                Err(error)
+                    if error.kind() == ErrorKind::PermissionDenied
+                        && error.to_string() == "storage is locked" =>
+                {
+                    "live_only"
+                }
+                Err(_) => "failed",
+            };
+        }
+    }
+
+    fn flush(&mut self, state: &Path, peaks: &mut Option<BTreeMap<String, i64>>) -> io::Result<()> {
+        let Some(&(ordinal, _)) = self.samples.last() else {
             return Ok(());
         };
         let writer = self
             .writer
             .get_or_insert_with(|| PluginMetricWriter::new(state));
-        let store = store_metrics(writer, &self.samples);
-        let mut history = String::new();
-        let mut latest = 0;
-        for (index, sample) in &self.samples {
-            // 逐帧更新峰值，早期历史不能带有后续帧的峰值。
-            update_peaks(peaks, &sample.readings);
-            let status = if sample
-                .readings
-                .iter()
-                .any(|r| r.status == Status::Measured && r.value.is_some())
-            {
-                store
-            } else {
-                "private_only"
-            };
-            latest = history.len();
-            history.push_str(&sample_document(sample, peaks, status, *index));
-            history.push('\n');
-        }
-        append_history(&state.join("history.jsonl"), history.as_bytes())?;
-        write_atomic(
-            state,
-            "latest.json",
-            &history.as_bytes()[latest..history.len() - 1],
-        )?;
-        let peaks_text = serde_json::to_vec(peaks)
-            .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
-        write_atomic(state, "peaks.json", &peaks_text)?;
-        write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
+        let samples = &self.samples;
+        let result = metric_batch(samples).and_then(|batch| {
+            writer.commit_with_history(batch, || {
+                let peaks = peaks.get_or_insert_with(|| load_peaks(state));
+                save_history(state, samples, peaks, ordinal)
+            })
+        });
+        // 保险库拒绝或写入失败后不积压、不转存，也不重复提交结果不明的指标。
         self.samples.clear();
         self.first = None;
-        Ok(())
+        if result.is_err() {
+            *peaks = None;
+        }
+        result.map(|_| ())
     }
 }
 
-fn store_metrics(writer: &mut PluginMetricWriter, samples: &[(u64, Sample)]) -> &'static str {
+fn save_history(
+    state: &Path,
+    samples: &[(u64, Sample)],
+    peaks: &mut BTreeMap<String, i64>,
+    ordinal: u64,
+) -> io::Result<()> {
+    let mut history = String::new();
+    let mut latest = 0;
+    for (index, sample) in samples {
+        // 逐帧更新峰值，早期历史不能带有后续帧的峰值。
+        update_peaks(peaks, &sample.readings);
+        let status = if sample
+            .readings
+            .iter()
+            .any(|r| r.status == Status::Measured && r.value.is_some())
+        {
+            "committed"
+        } else {
+            "private_only"
+        };
+        latest = history.len();
+        history.push_str(&sample_document(sample, peaks, status, *index));
+        history.push('\n');
+    }
+    append_history(&state.join("history.jsonl"), history.as_bytes())?;
+    write_atomic(
+        state,
+        "latest.json",
+        &history.as_bytes()[latest..history.len() - 1],
+    )?;
+    let peaks_text = serde_json::to_vec(peaks)
+        .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
+    write_atomic(state, "peaks.json", &peaks_text)?;
+    write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
+    Ok(())
+}
+
+fn metric_batch(samples: &[(u64, Sample)]) -> io::Result<Batch> {
     let mut series = BTreeMap::<&str, Vec<Point>>::new();
     for (_, sample) in samples {
         for reading in &sample.readings {
@@ -290,29 +338,14 @@ fn store_metrics(writer: &mut PluginMetricWriter, samples: &[(u64, Sample)]) -> 
             }
         }
     }
-    if series.is_empty() {
-        return "private_only";
-    }
     let mut batch = Batch::new();
     for (name, mut points) in series {
-        let Ok(id) = Id::new(format!("pulse.{name}")) else {
-            return "failed";
-        };
+        let id = Id::new(format!("pulse.{name}"))
+            .map_err(|_| io::Error::new(ErrorKind::InvalidData, "invalid metric ID"))?;
         points.sort_by_key(|point| point.unix_ns);
-        if batch.append_metrics(id, points).is_err() {
-            return "failed";
-        }
+        batch.append_metrics(id, points)?;
     }
-    match writer.commit(batch) {
-        Ok(_) => "committed",
-        Err(error)
-            if error.kind() == ErrorKind::PermissionDenied
-                && error.to_string() == "storage is locked" =>
-        {
-            "locked"
-        }
-        Err(_) => "failed",
-    }
+    Ok(batch)
 }
 
 fn load_peaks(state: &Path) -> BTreeMap<String, i64> {
@@ -413,7 +446,7 @@ mod tests {
         fs::create_dir_all(&state).unwrap();
         let original = core.open_hybrid().unwrap().commits();
         let mut pending = Pending::default();
-        let mut peaks = BTreeMap::new();
+        let mut peaks = None;
         let mut first = None;
         for (index, (time, value)) in [(100, 2), (90, 3), (100, 1)].into_iter().enumerate() {
             pending.push(

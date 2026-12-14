@@ -480,6 +480,7 @@ fn onboarding_activates_once_and_live_queries_are_read_only() {
     loop {
         let reply = query();
         assert_eq!(reply["ok"], true, "{reply}");
+        assert!(matches!(reply["history"].as_str(), Some("pending" | "saved")), "{reply}");
         let rows = reply["readings"].as_array().unwrap();
         if rows
             .iter()

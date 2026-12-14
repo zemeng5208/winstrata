@@ -164,6 +164,10 @@ fn handle(
                     && request.payload.as_deref() == Some("summary")
                 {
                     session.summary()
+                } else if capability == "pulse.observe"
+                    && request.payload.as_deref() == Some("storage")
+                {
+                    session.storage().to_owned()
                 } else {
                     session.status()
                 };

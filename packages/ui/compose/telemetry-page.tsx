@@ -148,6 +148,17 @@ export function TelemetryPage() {
   const health = healthQuery.result
   const budget = budgetQuery.result
   const readings = Array.isArray(pulse.result?.readings) ? pulse.result.readings as Reading[] : []
+  const history = pulse.running && !pulse.failed ? pulse.result?.history : undefined
+  const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown'
+  const historyText = history === 'live_only'
+    ? (zh ? '保险库已启用。Pulse 只显示实时读数，不保存新的性能历史。已有文件保持不变。' : 'The vault is enabled. Pulse shows live readings only. No new performance history is saved. Existing files are unchanged.')
+    : history === 'failed'
+      ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
+      : history === 'gap'
+        ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
+        : history === 'unknown'
+          ? (zh ? '无法确认是否保存了性能历史。请刷新或检查插件版本。' : 'History status is unavailable. Refresh or check the plugin version.')
+          : null
 
   const startup = state.startup
   const duration = (us: number | null) => us == null ? '—' : (us / 1000).toFixed(2) + ' ms'
@@ -160,6 +171,8 @@ export function TelemetryPage() {
           <div className='flex flex-wrap items-center gap-2'>
             <h1 className='text-lg font-bold tracking-tight'>{copy.telemetryTitle}</h1>
             <Badge variant={pulse.running ? 'default' : 'secondary'}>Pulse: {pulse.plugin?.phase ?? 'stopped'}</Badge>
+            {history === 'saved' ? <Badge variant='secondary'>{zh ? '最近一批已保存' : 'Last batch saved'}</Badge> : null}
+            {history === 'pending' ? <Badge variant='secondary'>{zh ? '等待首批读数' : 'Waiting for first batch'}</Badge> : null}
             <Badge variant={healthQuery.running ? 'default' : 'secondary'}>Health: {healthQuery.plugin?.phase ?? 'stopped'}</Badge>
             <Badge variant={budgetQuery.running ? 'default' : 'secondary'}>Budget: {budgetQuery.plugin?.phase ?? 'stopped'}</Badge>
           </div>
@@ -177,6 +190,13 @@ export function TelemetryPage() {
           </Button>
         </div>
       </div>
+
+      {historyText ? <Alert variant={saveProblem ? 'destructive' : 'default'} role={saveProblem ? 'alert' : 'status'}>
+        <AlertDescription>
+          {historyText}
+          {history === 'failed' ? <Link to='/settings' className='underline'>{zh ? '打开设置' : 'Open settings'}</Link> : null}
+        </AlertDescription>
+      </Alert> : null}
 
       {/* Animated Visual Telemetry Hero (True 3-Column Grid: Health Ring + Oscilloscope + Budget Bars) */}
       <div className='ws-grid-telem'>
