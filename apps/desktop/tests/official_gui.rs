@@ -621,7 +621,7 @@ fn saved_history_requires_the_local_session_and_drops_expired_pages() {
         for step in ["retention", "boot"] {
             core.skip_onboarding(step).unwrap();
         }
-        core.enable_encryption("read-only-076", 0).unwrap();
+        core.enable_onboarding_encryption("read-only-076", 0).unwrap();
         for step in ["mcp", "baseline"] {
             core.skip_onboarding(step).unwrap();
         }

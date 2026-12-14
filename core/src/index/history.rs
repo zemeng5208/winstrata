@@ -243,14 +243,9 @@ impl SearchView<'_> {
             .map(serde_json::from_str)
             .transpose()
             .map_err(|_| history_expired())?;
-        let page = self.hybrid.event_window(
-            start,
-            end,
-            query.page_size(),
-            filter,
-            position,
-            backwards,
-        )?;
+        let page =
+            self.hybrid
+                .event_window(start, end, query.page_size(), filter, position, backwards)?;
         // 纳秒和序号以字符串内的精确整数传递，浏览器不解析游标。
         let (previous, next) = step.links(
             page.first

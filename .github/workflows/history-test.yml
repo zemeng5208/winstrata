@@ -45,24 +45,3 @@ jobs:
           cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
           cargo test --locked -p winstrata-desktop --test official_gui saved_history_requires_the_local_session_and_drops_expired_pages -- --exact --nocapture
           git diff --exit-code -- Cargo.lock pnpm-lock.yaml
-  format:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Format only page implementation files
-        run: |
-          set -euo pipefail
-          rustup component add rustfmt
-          rustfmt --edition 2024 --config skip_children=true core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs
-          git diff --stat
-          git diff --check
-          sha256sum core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs
-          git diff -- core/src/index.rs core/src/index/history.rs core/src/hybrid/query.rs core/tests/shared_index.rs apps/desktop/src/history.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'

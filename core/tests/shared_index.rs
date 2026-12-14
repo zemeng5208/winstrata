@@ -481,19 +481,24 @@ fn gaps_exclude_subjectless_observations_and_use_the_same_snapshot() {
                     *subject = None;
                 }
             } else {
-                event.record = Record::Gap { reason: GapReason::Lost, range: None };
+                event.record = Record::Gap {
+                    reason: GapReason::Lost,
+                    range: None,
+                };
             }
             batch.append_event(event).unwrap();
         }
     }
     writer.commit(batch).unwrap();
-    let page = core.open_history(SearchQuery {
-        min_unix_ns: Some(2),
-        max_unix_ns: Some(4),
-        sources: vec!["sensor-b".into()],
-        limit: 1,
-        ..Default::default()
-    }).unwrap();
+    let page = core
+        .open_history(SearchQuery {
+            min_unix_ns: Some(2),
+            max_unix_ns: Some(4),
+            sources: vec!["sensor-b".into()],
+            limit: 1,
+            ..Default::default()
+        })
+        .unwrap();
     let token = &page.snapshot;
     let gaps = core.history_gaps(token, First).unwrap();
     assert_eq!(gaps.events.len(), 1);

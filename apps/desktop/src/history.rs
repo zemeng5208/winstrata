@@ -26,11 +26,26 @@ enum Request {
         max_unix_ns: Option<i64>,
         limit: usize,
     },
-    Page { snapshot: String, step: HistoryStep },
-    Detail { snapshot: String, id: String },
-    Events { snapshot: String, id: String, step: HistoryStep },
-    Gaps { snapshot: String, step: HistoryStep },
-    Close { snapshot: String },
+    Page {
+        snapshot: String,
+        step: HistoryStep,
+    },
+    Detail {
+        snapshot: String,
+        id: String,
+    },
+    Events {
+        snapshot: String,
+        id: String,
+        step: HistoryStep,
+    },
+    Gaps {
+        snapshot: String,
+        step: HistoryStep,
+    },
+    Close {
+        snapshot: String,
+    },
 }
 
 fn valid_text(text: &str, max: usize) -> bool {
@@ -64,14 +79,23 @@ fn nanos<'de, D: serde::Deserializer<'de>>(raw: D) -> Result<Option<i64>, D::Err
 impl Request {
     fn valid(&self) -> bool {
         let snapshot = match self {
-            Self::Open { text, kind, source, min_unix_ns, max_unix_ns, limit } => {
+            Self::Open {
+                text,
+                kind,
+                source,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => {
                 return valid_text(text, 128)
                     && kind.as_deref().is_none_or(valid_id)
                     && source.as_deref().is_none_or(valid_id)
                     && (1..=50).contains(limit)
                     && min_unix_ns.zip(*max_unix_ns).is_none_or(|(a, b)| a <= b);
             }
-            Self::Page { snapshot, step } | Self::Gaps { snapshot, step } if valid_step(step) => snapshot,
+            Self::Page { snapshot, step } | Self::Gaps { snapshot, step } if valid_step(step) => {
+                snapshot
+            }
             Self::Detail { snapshot, id } if valid_id(id) => snapshot,
             Self::Events { snapshot, id, step } if valid_id(id) && valid_step(step) => snapshot,
             Self::Close { snapshot } => snapshot,
@@ -82,7 +106,14 @@ impl Request {
 
     fn run(self, core: &mut Core) -> io::Result<Value> {
         let reply = match self {
-            Self::Open { text, kind, source, min_unix_ns, max_unix_ns, limit } => {
+            Self::Open {
+                text,
+                kind,
+                source,
+                min_unix_ns,
+                max_unix_ns,
+                limit,
+            } => {
                 let query = SearchQuery {
                     text,
                     kinds: kind.into_iter().collect(),
@@ -93,7 +124,9 @@ impl Request {
                 };
                 serde_json::to_value(core.open_history(query)?)?
             }
-            Self::Page { snapshot, step } => serde_json::to_value(core.history_page(&snapshot, step)?)?,
+            Self::Page { snapshot, step } => {
+                serde_json::to_value(core.history_page(&snapshot, step)?)?
+            }
             Self::Detail { snapshot, id } => {
                 let detail = core.history_detail(&snapshot, &id)?;
                 let profile = detail.profile;
@@ -111,7 +144,9 @@ impl Request {
             Self::Events { snapshot, id, step } => {
                 serde_json::to_value(core.history_events(&snapshot, &id, step)?)?
             }
-            Self::Gaps { snapshot, step } => serde_json::to_value(core.history_gaps(&snapshot, step)?)?,
+            Self::Gaps { snapshot, step } => {
+                serde_json::to_value(core.history_gaps(&snapshot, step)?)?
+            }
             Self::Close { snapshot } => json!({"closed": core.close_history(&snapshot)}),
         };
         Ok(reply)
