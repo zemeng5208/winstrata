@@ -16,16 +16,18 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "winstrata-pulse-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("winstrata-pulse-{}-{serial}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("cannot create Pulse test directory: {e}"),
+            }
+        }
     }
 }
 
@@ -267,7 +269,10 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     let before_pause = live_samples(&mut host);
     host.pause("strata.pulse").unwrap();
     let at_ack = samples(&state);
-    assert!(at_ack >= before_pause, "pause must drain before acknowledging");
+    assert!(
+        at_ack >= before_pause,
+        "pause must drain before acknowledging"
+    );
     assert_eq!(host.report("strata.pulse").unwrap().phase, "paused");
     let paused = settle(&state, Duration::from_millis(450));
     assert_eq!(at_ack, paused);

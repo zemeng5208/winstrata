@@ -444,3 +444,12 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 修复与复测。仅在未加密工作区验证通过并持有同一写锁期间写入历史。拒绝时保留实时读数，释放待写数据。同一集成测试连续两次启停均未生成历史、峰值、最新值、计数和临时文件，Hybrid 提交数为零。普通工作区的暂停、退出和历史回读也通过。加密归档仍另行跟进。
 - [当前状态](../ERRORS.md#err-105) · Linux 已通过保险库回归测试
 - [Windows Server 2022 WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49200226752) 显示提示和真实读数，停止后没有历史、峰值、最新值、计数及临时副本。
+
+<a id="err-108"></a>
+
+## ERR-108
+
+- 2026-12-14 02:50 UTC 在 [#80 Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49200782481/job/151357598292) 版本 `6aa2abb` 发现。并行运行三项 Pulse 集成测试，受保护工作区测试在打开存储前的 Scratch::new 创建目录时出现错误 183。
+- 原因与影响。测试用进程号和系统时间命名，并行线程可能取得相同时间，导致一个测试无法启动。产品路径不受影响。
+- 改用原子序号及独占创建。跳过已有名称，不打开或清除已有目录。保留原断言，Linux 三项并发复测通过。复读 [AG-65](../../standards/PLATFORM_ISOLATION.md) 修订 `8c08301ca230e5a842c88aac44078f6b1c10e62e`。
+- [当前状态](../ERRORS.md#err-108) · 已修正测试目录分配并在本地复测。

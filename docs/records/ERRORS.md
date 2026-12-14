@@ -85,6 +85,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-105 | Tested on Linux and Windows Server 2022 | [Core and Pulse](modules/core.md#err-105)<a id="err-105"></a> |
 | ERR-106 | Pause race corrected and retested locally | [Pulse](modules/core.md#err-106)<a id="err-106"></a> |
 | ERR-107 | Desktop shutdown corrected and retested | [Desktop](modules/desktop.md#err-107)<a id="err-107"></a> |
+| ERR-108 | Test directory allocation fixed and retested locally | [Pulse](modules/core.md#err-108)<a id="err-108"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
