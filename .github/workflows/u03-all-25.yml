@@ -1,0 +1,74 @@
+name: U03 Windows all-25 history comparison
+on:
+  push:
+    branches: [codex/u03-windows-validation]
+permissions: {}
+jobs:
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify both release trees and attach only the external test
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=2 "https://github.com/$GITHUB_REPOSITORY.git" 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e 01703800f80fd4ded99fec20d083cc61434099a9
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^1)" = "01703800f80fd4ded99fec20d083cc61434099a9"
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^2)" = "d9f851db15142914d4af39be5236ee97a8eb6ea2"
+          test "$(git rev-parse 77bd9c127dd7ab4c3be22f2c1b14225fdf80932e^{tree})" = "$(git rev-parse d9f851db15142914d4af39be5236ee97a8eb6ea2^{tree})"
+          for variant in old new; do
+            ref=01703800f80fd4ded99fec20d083cc61434099a9
+            if [[ "$variant" == new ]]; then ref=77bd9c127dd7ab4c3be22f2c1b14225fdf80932e; fi
+            git init --quiet "$RUNNER_TEMP/$variant"
+            git -C "$RUNNER_TEMP/$variant" fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$ref"
+            git -C "$RUNNER_TEMP/$variant" checkout --quiet --detach "$ref"
+            test "$(git -C "$RUNNER_TEMP/$variant" rev-parse HEAD)" = "$ref"
+            git -C "$RUNNER_TEMP/$variant" show -s --format='%H %T %P'
+            test ! -e "$RUNNER_TEMP/$variant/core/tests/all_live.rs"
+            cp .github/scripts/all_live.rs "$RUNNER_TEMP/$variant/core/tests/all_live.rs"
+          done
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build both complete release workspaces
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($variant in @('old','new')) {
+            Push-Location "$env:RUNNER_TEMP/$variant"
+            cargo build --locked --workspace --release
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            cargo test --locked -p winstrata-core --test all_live --release --no-run
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            git diff --exit-code
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Pop-Location
+          }
+      - name: Run old new new old on the same host
+        shell: pwsh
+        run: |
+          $env:PERF_SCRIPT = "$PWD/.github/scripts/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          foreach ($round in @('old1','new1','new2','old2')) {
+            $env:PERF_OUT = "$env:RUNNER_TEMP/$round"
+            $env:ROUND = $round
+            New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+            $variant = $round.Substring(0,3)
+            Push-Location "$env:RUNNER_TEMP/$variant"
+            $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+            "ROUND_BEGIN $round"
+            cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            "ROUND_END $round"
+            Pop-Location
+          }
