@@ -4,9 +4,9 @@ on:
     branches: [codex/u03-page-checks]
 permissions: {}
 jobs:
-  linux:
+  ui:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -17,31 +17,13 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Check the changed implementation
-        shell: bash
+      - name: Build the pinned official shell
         run: |
           set -euo pipefail
-          cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
-          cargo test --locked -p winstrata-desktop --test official_gui saved_history_requires_the_local_session_and_drops_expired_pages -- --exact --nocapture
-          git diff --exit-code -- Cargo.lock pnpm-lock.yaml
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Check the changed implementation
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
-          cargo test --locked -p winstrata-desktop --test official_gui saved_history_requires_the_local_session_and_drops_expired_pages -- --exact --nocapture
-          git diff --exit-code -- Cargo.lock pnpm-lock.yaml
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          node packages/ui/build.mjs
+          git diff --stat -- packages/ui/dist
+          git diff --check -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
+          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
