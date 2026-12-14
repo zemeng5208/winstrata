@@ -1,0 +1,317 @@
+//! 按提交位置读取共享索引。跨页只保留已验过的索引和目录身份，不持有密钥或句柄。
+
+use std::collections::BinaryHeap;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
+use std::ops::Bound::{Excluded, Unbounded};
+
+use winstrata_protocols::Event;
+
+use super::{
+    DirectoryKey, EVENTS, HEADER_LEN, Hybrid, INDEXES, Index, JOURNAL, JournalRevision, Location,
+    ObjectRecord, STRUCTURED, data_dirs, decode_commit, decode_object, directory_keys, format,
+    input, invalid, open_existing, read_frames, writer_lock,
+};
+use crate::platform::Anchor;
+use crate::vault::{self, Seal};
+
+pub(crate) fn expired() -> io::Error {
+    io::Error::new(ErrorKind::InvalidInput, "history snapshot expired")
+}
+
+pub(crate) struct HistoryIndex {
+    user: DirectoryKey,
+    dirs: [DirectoryKey; 6],
+    generation: Option<[u8; 12]>,
+    checked: JournalRevision,
+    checked_commit: u64,
+    segment_bytes: u32,
+    index: Index,
+}
+
+impl HistoryIndex {
+    pub(crate) fn capture(store: Hybrid) -> io::Result<Self> {
+        store.user_gate()?;
+        Ok(Self {
+            user: store.user.directory_key()?,
+            dirs: directory_keys(&store.dirs)?,
+            generation: store.seal.as_ref().map(Seal::generation),
+            checked: store.revision.ok_or_else(expired)?,
+            checked_commit: store.index.commit,
+            segment_bytes: store.segment_bytes,
+            // 直接迁移已恢复的三张表。分页不保留时序、抓包等无关索引。
+            index: Index {
+                commit: store.index.commit,
+                objects: store.index.objects,
+                events: store.index.events,
+                relations: store.index.relations,
+                ..Index::default()
+            },
+        })
+    }
+
+    pub(crate) fn read<T>(
+        &mut self,
+        user: Anchor,
+        seal: Option<Seal>,
+        read: impl FnOnce(&Hybrid) -> io::Result<T>,
+    ) -> io::Result<T> {
+        if self.user != user.directory_key()?
+            || self.generation != seal.as_ref().map(Seal::generation)
+        {
+            return Err(expired());
+        }
+        let dirs = data_dirs(&user, false)?;
+        if self.dirs != directory_keys(&dirs)? {
+            return Err(expired());
+        }
+        let store = Hybrid {
+            user,
+            dirs,
+            revision: None,
+            segment_bytes: self.segment_bytes,
+            index: std::mem::take(&mut self.index),
+            recovery: Default::default(),
+            seal,
+            maintaining: false,
+        };
+        // 只在检查日志时取写锁。查询期间允许继续采集，返回前复核清理与锁定。
+        self.check(&store)?;
+        let result = read(&store)?;
+        self.check(&store)?;
+        self.index = store.index;
+        Ok(result)
+    }
+
+    fn check(&mut self, store: &Hybrid) -> io::Result<()> {
+        let _writer = writer_lock(&store.user)?;
+        vault::check_generation(&store.user, store.seal.as_ref())?;
+        store.user_gate()?;
+        let mut journal =
+            open_existing(&store.dirs[INDEXES as usize].io_path().join(JOURNAL), false)?;
+        let revision = JournalRevision::read(&journal)?;
+        if revision == self.checked {
+            return Ok(());
+        }
+        // 只验证上次检查之后的提交头和引用。普通追加留到刷新后再看。
+        // 日志换代、截断、回收分段或积压超过一帧上限时要求重开，不拼接两次查询。
+        let delta = revision
+            .bytes
+            .checked_sub(self.checked.bytes)
+            .ok_or_else(expired)?;
+        if revision.file != self.checked.file || delta > (format::MAX_COMMIT + HEADER_LEN) as u64 {
+            return Err(expired());
+        }
+        journal.seek(SeekFrom::Start(self.checked.bytes))?;
+        let mut bytes = vec![0; delta as usize];
+        journal.read_exact(&mut bytes)?;
+        let (frames, end) = read_frames(&bytes, 0);
+        if end != bytes.len() {
+            return Err(expired());
+        }
+        for (_, payload) in frames {
+            let record = decode_commit(payload)?;
+            if self.checked_commit.checked_add(1) != Some(record.seq)
+                || !record.drops.is_empty()
+                || !record.dropped_objects.is_empty()
+            {
+                return Err(expired());
+            }
+            self.checked_commit = record.seq;
+        }
+        self.checked = revision;
+        Ok(())
+    }
+}
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub(crate) struct EventPosition(i64, u64, usize);
+
+impl EventPosition {
+    fn ordered(self, backwards: bool) -> Self {
+        // 按位取反同时反转三个整数的顺序。i64::MIN 也能无溢出往返。
+        if backwards {
+            Self(!self.0, !self.1, !self.2)
+        } else {
+            self
+        }
+    }
+}
+
+pub(crate) struct EventWindow {
+    pub events: Vec<Event>,
+    pub first: Option<EventPosition>,
+    pub last: Option<EventPosition>,
+    pub more: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct IndexedEvent<'a> {
+    pub subject: &'a str,
+    pub provider: &'a str,
+    pub position: EventPosition,
+    loc: Location,
+}
+
+pub(crate) struct QueryReader<'a> {
+    store: &'a Hybrid,
+    objects: Option<(u32, File)>,
+    events: Option<(u32, File)>,
+}
+
+impl QueryReader<'_> {
+    pub(super) fn event_at(&mut self, loc: Location) -> io::Result<Event> {
+        let payload = self.store.read_framed_with(EVENTS, loc, &mut self.events)?;
+        let text = std::str::from_utf8(&payload).map_err(|_| invalid("event is not UTF-8"))?;
+        Event::from_json(text).map_err(|_| invalid("stored event is invalid"))
+    }
+
+    pub(crate) fn observation(&mut self, event: IndexedEvent<'_>) -> io::Result<Event> {
+        self.event_at(event.loc)
+    }
+
+    pub(crate) fn object(&mut self, id: &str) -> io::Result<Option<ObjectRecord>> {
+        let Some((kind, loc)) = self.store.index.objects.get(id) else {
+            return Ok(None);
+        };
+        let payload = self
+            .store
+            .read_framed_with(STRUCTURED, *loc, &mut self.objects)?;
+        let object = decode_object(&payload)?;
+        if object.id.as_str() != id || object.kind.as_str() != kind {
+            return Err(invalid("object record does not match the index"));
+        }
+        Ok(Some(object))
+    }
+}
+
+impl Hybrid {
+    pub(crate) fn query_reader(&self) -> QueryReader<'_> {
+        QueryReader {
+            store: self,
+            objects: None,
+            events: None,
+        }
+    }
+
+    pub(crate) fn object_ids(
+        &self,
+        bound: Option<&str>,
+        backwards: bool,
+        limit: usize,
+    ) -> Vec<&str> {
+        let edge = bound.map_or(Unbounded, Excluded);
+        let objects = &self.index.objects;
+        if backwards {
+            objects
+                .range::<str, _>((Unbounded, edge))
+                .rev()
+                .take(limit)
+                .map(|(id, _)| id.as_str())
+                .collect()
+        } else {
+            objects
+                .range::<str, _>((edge, Unbounded))
+                .take(limit)
+                .map(|(id, _)| id.as_str())
+                .collect()
+        }
+    }
+
+    pub(crate) fn observations(
+        &self,
+        start: i64,
+        end: i64,
+    ) -> impl Iterator<Item = IndexedEvent<'_>> {
+        self.index
+            .events
+            .iter()
+            .enumerate()
+            .flat_map(move |(rank, ((_, provider, _), events))| {
+                events.iter().filter_map(move |(&sequence, event)| {
+                    if !(start..=end).contains(&event.time) {
+                        return None;
+                    }
+                    Some(IndexedEvent {
+                        subject: event.subject.as_deref()?,
+                        provider,
+                        position: EventPosition(event.time, sequence, rank),
+                        loc: event.loc,
+                    })
+                })
+            })
+    }
+
+    // 跨来源同时间同序号沿用来源顺序。游标只在同一份索引内使用。
+    pub(crate) fn event_window(
+        &self,
+        start_ns: i64,
+        end_ns: i64,
+        limit: usize,
+        subject: Option<&str>,
+        bound: Option<EventPosition>,
+        backwards: bool,
+    ) -> io::Result<EventWindow> {
+        self.user_gate()?;
+        if start_ns > end_ns {
+            return Err(input("event time range is reversed"));
+        }
+        let cap = limit.min(4096);
+        let mut window = EventWindow {
+            events: Vec::new(),
+            first: None,
+            last: None,
+            more: false,
+        };
+        if cap == 0 {
+            return Ok(window);
+        }
+        let bound = bound.map(|p| p.ordered(backwards));
+        let mut earliest = BinaryHeap::new();
+        for (rank, map) in self.index.events.values().enumerate() {
+            let mut consider = |(&seq, loc): (&u64, &super::EventLoc)| {
+                if !(start_ns..=end_ns).contains(&loc.time)
+                    || subject.is_some_and(|id| loc.subject.as_deref() != Some(id))
+                {
+                    return;
+                }
+                let pos = EventPosition(loc.time, seq, rank).ordered(backwards);
+                if bound.is_some_and(|edge| pos <= edge) {
+                    return;
+                }
+                let key = (pos, loc.loc);
+                if earliest.len() < cap {
+                    earliest.push(key);
+                } else {
+                    window.more = true;
+                    if let Some(mut last) = earliest.peek_mut()
+                        && key < *last
+                    {
+                        *last = key;
+                    }
+                }
+            };
+            let reversed = map.first_key_value().map(|(_, e)| e.time)
+                > map.last_key_value().map(|(_, e)| e.time);
+            if reversed != backwards {
+                map.iter().rev().for_each(&mut consider);
+            } else {
+                map.iter().for_each(&mut consider);
+            }
+        }
+        let mut ordered = earliest.into_sorted_vec();
+        if backwards {
+            ordered.reverse();
+        }
+        window.first = ordered.first().map(|(p, _)| p.ordered(backwards));
+        window.last = ordered.last().map(|(p, _)| p.ordered(backwards));
+        let mut reader = self.query_reader();
+        window.events = ordered
+            .into_iter()
+            .map(|(_, loc)| reader.event_at(loc))
+            .collect::<io::Result<_>>()?;
+        Ok(window)
+    }
+}

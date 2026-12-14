@@ -1,0 +1,43 @@
+name: U03 isolated validation
+on:
+  push:
+    branches: [codex/u03-large-library]
+permissions: {}
+jobs:
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath .github/scripts/all_live.rs -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Read and verify the whole scoped history with 25 enabled plugins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$PWD/.github/scripts/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          git diff --exit-code
