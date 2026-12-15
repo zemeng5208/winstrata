@@ -173,7 +173,11 @@ function useCommandRunner() {
       setBusy(true)
       try {
         const result = await postCommand(body)
-        setNotice(commandMessage(result.error, copy))
+        setNotice(
+          result.data?.code === 'control_busy'
+            ? copy.pluginFileBusy
+            : commandMessage(result.error, copy),
+        )
         await refresh()
         return result
       } finally {
@@ -1918,6 +1922,10 @@ export function PluginsPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const { notice, run, busy } = useCommandRunner()
+  const feedback = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (notice && !busy) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [busy, notice])
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const [search, setSearch] = useState('')
@@ -1972,7 +1980,6 @@ export function PluginsPage() {
         <h1 className='text-2xl font-semibold'>{copy.plugins}</h1>
         <p className='text-sm text-muted-foreground'>{copy.pluginsSwitch}</p>
         {state.protection?.locked ? <Link to='/settings' className='text-sm underline'>{copy.unlockFirst}</Link> : null}
-        {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
@@ -2145,6 +2152,13 @@ export function PluginsPage() {
           )}
         </CardContent>
       </Card>
+
+      {notice ? (
+        <Alert ref={feedback} variant='destructive'>
+          <ShieldAlert className='size-4' />
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
 
       <Alert>
         <ShieldAlert className='size-4' />

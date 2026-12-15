@@ -804,6 +804,13 @@ fn sharing_conflicts_leave_intent_and_history_consistent() {
     assert!(plugin(&bridge, "strata.net")["pid"].is_u64());
     assert_eq!(plugin(&bridge, "strata.filter")["pid"], pid);
     let locked = hold();
+    let net_pid = plugin(&bridge, "strata.net")["pid"].as_u64().unwrap();
+    let remove = json!({"command":"opt-in","changed":"strata.net","ids":["strata.filter"]});
+    let busy = exchange(&bridge, remove.clone(), 400);
+    assert_eq!(busy["code"], "control_busy");
+    assert!(busy["error"].as_str().unwrap().contains("os error 32"));
+    assert_eq!(plugin(&bridge, "strata.net")["pid"], net_pid);
+    assert_eq!(plugin(&bridge, "strata.filter")["pid"], pid);
     let history = json!({"command":"enter-history"});
     let failure = exchange(&bridge, history.clone(), 400);
     assert!(
@@ -829,6 +836,10 @@ fn sharing_conflicts_leave_intent_and_history_consistent() {
         1
     );
     assert!(plugin(&bridge, "strata.filter")["pid"].is_null());
+    assert!(plugin(&bridge, "strata.net")["pid"].is_null());
+    exchange(&bridge, remove, 200);
+    assert_eq!(plugin(&bridge, "strata.net")["enabled"], false);
+    assert_eq!(exchange(&bridge, Value::Null, 200)["run"], "history");
 }
 
 #[test]

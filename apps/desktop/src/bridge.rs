@@ -944,6 +944,12 @@ fn command_response(
                 Ok(FollowUp::None) => {}
                 Err(error) if name == "opt-in" && error.kind() == ErrorKind::PermissionDenied
                     && error.raw_os_error().is_none() => return denied(stream),
+                #[cfg(windows)]
+                Err(error) if name == "opt-in" && control_busy(&error) => {
+                    // 保留原始错误，桌面按稳定的代码提示重试，无需解析系统语言。
+                    let body = json!({"error": error.to_string(), "code": "control_busy"});
+                    return write_status(stream, 400, "application/json", &serde_json::to_vec(&body)?);
+                }
                 Ok(FollowUp::ReleaseDrivers) => {
                     let endpoint = guard.endpoint.take();
                     guard.drivers = match endpoint.as_ref() {
@@ -1879,6 +1885,15 @@ fn plugin_kv_query(
         "raw": detail,
         "fields": fields,
     }))
+}
+
+#[cfg(windows)]
+fn control_busy(error: &io::Error) -> bool {
+    use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+    matches!(
+        error.raw_os_error().map(|code| code as u32),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    )
 }
 
 fn error_status(stream: &TcpStream, error: &std::io::Error) -> io::Result<()> {
