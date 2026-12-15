@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
+          python -X utf8 - <<'PY'
           from pathlib import Path
           p=Path("core/src/files.rs")
           s=p.read_text().replace('pub(crate) fn retry_control<T>(', '#[track_caller]\npub(crate) fn retry_control<T>(')
@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
+          python -X utf8 - <<'PY'
           from pathlib import Path
           p=Path("core/src/files.rs")
           s=p.read_text().replace('pub(crate) fn retry_control<T>(', '#[track_caller]\npub(crate) fn retry_control<T>(')
