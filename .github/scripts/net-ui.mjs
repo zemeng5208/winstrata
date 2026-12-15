@@ -49,6 +49,7 @@ try {
     for(let i=0;i<48;i++){if(await evaluate(expr)) return;await wait(150)}
     console.log('Page state',await evaluate('({head:[...document.querySelectorAll("h1")].map(e=>e.innerText),rows:document.querySelectorAll("tbody tr").length,time:document.body.innerText.includes("Last read ")||document.body.innerText.includes("上次测量 ")})'))
     console.log('Visible actions',await evaluate('Array.from(document.querySelectorAll("main button,main a")).filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.slice(0,60)).slice(0,40)'))
+    console.log('Alerts',await evaluate('Array.from(document.querySelectorAll("main [role=alert]")).map(e=>[e.dataset.slot,e.classList.contains("text-destructive"),e.innerText.slice(0,140)])'))
     console.log('Monitor status', await evaluate('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.enabled||s.onboarding.optedIn.includes(p.id)).map(p=>[p.id,p.phase,p.enabled,!!p.pid]))'))
     throw new Error('missing '+label)
   }
@@ -134,7 +135,7 @@ try {
       assert.equal(ready,'held')
       await evaluate(checkbox+'.scrollIntoView({block:"center"})')
       await evaluate(checkbox+'.click()')
-      const alert='document.querySelector("main [role=alert][data-variant=destructive]")'
+      const alert='document.querySelector("main [role=alert][data-slot=alert].text-destructive")'
       await until('!!'+alert+' && !'+checkbox+'.disabled','exclusive file guidance')
       const details=await evaluate('(()=>{const a='+alert+',r=a.getBoundingClientRect();return [a.innerText,r.top,r.bottom,innerHeight]})()')
       assert(details[0].includes(language==='en'?'try the switch again':'核对当前选择'),JSON.stringify(details))
@@ -181,7 +182,7 @@ try {
         await resize(width)
         await layout('Net',language,theme)
         if((width===1340 && n===0)||(width===480 && n===4)||(width===1590 && n===0)){
-          await evaluate('('+(!linux?'document.querySelector("main [role=alert][data-variant=destructive]")':checkbox)+').scrollIntoView({block:"end"})')
+          await evaluate('('+(!linux?'document.querySelector("main [role=alert][data-slot=alert].text-destructive")':checkbox)+').scrollIntoView({block:"end"})')
           await wait(100)
           await screenshot("net"+width)
         }
@@ -189,7 +190,7 @@ try {
       await evaluate(checkbox+'.scrollIntoView({block:"center"})')
       await click(target)
       await until(checkbox+'.dataset.state==="unchecked"','net off')
-      assert(!await evaluate('document.querySelector("main [role=alert][data-variant=destructive]")!==null'))
+      assert(!await evaluate('document.querySelector("main [role=alert][data-slot=alert].text-destructive")!==null'))
       const off=await state()
       assert(!off.onboarding.optedIn.includes('strata.net'))
       assert.equal(off.plugins.find(p=>p.id==='strata.net').phase,'disabled')
