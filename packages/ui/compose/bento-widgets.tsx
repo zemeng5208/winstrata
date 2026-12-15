@@ -11,7 +11,8 @@ import {
 import { formatBytes, implemented, normalizeDashboard, pluginChecked, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
-import { type Reading, temperatureReading, usePluginQuery } from './telemetry-page'
+import { type Reading, measuredNumber, temperatureReading, useCpuTrend, usePluginQuery } from './telemetry-page'
+import { SparkAreaSvg } from './data-viz'
 
 type DiskVolume = {
   mount?: string
@@ -24,17 +25,8 @@ const PULSE_QUERY = { command: 'pulse-query' }
 const DISK_QUERY = { command: 'disk-query', capability: 'disk.observe' }
 const NET_QUERY = { command: 'net-query', capability: 'net.observe' }
 
-// Persist live sparkline series across SPA route switches so returning to Overview keeps trend continuity
-let persistedCpuHistory: number[] = []
+// 保留总览页的网络序列。CPU 由总览和遥测页共用同一条实时曲线。
 let persistedNetHistory: number[] = []
-
-function measuredNumber(readings: Reading[], id: string): number | null {
-  const found = readings.find((r) => r?.id === id)
-  if (!found || found.status !== 'measured' || typeof found.value !== 'number' || !Number.isFinite(found.value)) {
-    return null
-  }
-  return found.value
-}
 
 function shortUserLabel(raw: string, zh: boolean): string {
   if (!raw) return zh ? '本机用户' : 'Local User'
@@ -88,97 +80,6 @@ function movingAverage(points: number[], windowSize = 4): number[] {
     for (let i = start; i <= idx; i += 1) sum += points[i]
     return Number((sum / (idx - start + 1)).toFixed(2))
   })
-}
-
-export function SparkAreaSvg({
-  points,
-  secondaryPoints,
-  color = '#0ea5e9',
-  secondaryColor = '#8b5cf6',
-  gradId,
-  height = 46,
-  minSpan = 6,
-  live = false,
-}: {
-  points: number[]
-  secondaryPoints?: number[]
-  color?: string
-  secondaryColor?: string
-  gradId: string
-  height?: number
-  minSpan?: number
-  live?: boolean
-}) {
-  const safe = points.length >= 2 ? points : points.length === 1 ? [points[0], points[0]] : [0, 0]
-  const secSafe =
-    secondaryPoints && secondaryPoints.length >= 2
-      ? secondaryPoints
-      : secondaryPoints && secondaryPoints.length === 1
-        ? [secondaryPoints[0], secondaryPoints[0]]
-        : null
-  const allValues = secSafe ? [...safe, ...secSafe] : safe
-  const rawMin = Math.min(...allValues)
-  const rawMax = Math.max(...allValues)
-  const span = Math.max(rawMax - rawMin, minSpan)
-  const domainMin = Math.max(0, rawMin - span * 0.22)
-  const domainMax = domainMin + span * 1.44
-
-  const w = 260
-  const h = height
-  const padTop = 6
-  const padBottom = 5
-  const usableH = Math.max(8, h - padTop - padBottom)
-  const buildCoords = (arr: number[]) => {
-    const step = w / Math.max(1, arr.length - 1)
-    return arr.map((v, idx) => {
-      const ratio = Math.max(0, Math.min(1, (v - domainMin) / Math.max(0.001, domainMax - domainMin)))
-      const x = Number((idx * step).toFixed(1))
-      const y = Number((h - padBottom - ratio * usableH).toFixed(1))
-      return [x, y] as const
-    })
-  }
-  const coords = buildCoords(safe)
-  const line = coords.map(([x, y]) => `${x},${y}`).join(' ')
-  const area = `0,${h} ${line} ${w},${h}`
-  const last = coords[coords.length - 1]
-  const secLine = secSafe
-    ? buildCoords(secSafe)
-        .map(([x, y]) => `${x},${y}`)
-        .join(' ')
-    : null
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className='w-full block' style={{ height }}>
-      <defs>
-        <linearGradient id={gradId} x1='0' y1='0' x2='0' y2='1'>
-          <stop offset='0%' stopColor={color} stopOpacity='0.36' />
-          <stop offset='100%' stopColor={color} stopOpacity='0.03' />
-        </linearGradient>
-      </defs>
-      <line x1='0' y1={h * 0.35} x2={w} y2={h * 0.35} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
-      <line x1='0' y1={h * 0.7} x2={w} y2={h * 0.7} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
-      <polygon points={area} fill={`url(#${gradId})`} />
-      {secLine ? (
-        <polyline
-          points={secLine}
-          fill='none'
-          stroke={secondaryColor}
-          strokeWidth='1.5'
-          strokeDasharray='4 3'
-          strokeLinejoin='round'
-          strokeLinecap='round'
-          opacity='0.82'
-        />
-      ) : null}
-      <polyline points={line} fill='none' stroke={color} strokeWidth='2.1' strokeLinejoin='round' strokeLinecap='round' />
-      {live && last ? (
-        <>
-          <circle cx={last[0]} cy={last[1]} r='5.5' fill={color} opacity='0.24' />
-          <circle cx={last[0]} cy={last[1]} r='2.8' fill={color} stroke='#ffffff' strokeWidth='1.1' />
-        </>
-      ) : null}
-    </svg>
-  )
 }
 
 export function ThermometerBarGroup({
@@ -257,8 +158,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
   const net = usePluginQuery('strata.net', NET_QUERY)
 
   const readings = Array.isArray(pulse.result?.readings) ? (pulse.result.readings as Reading[]) : []
-  const cpuPpm = measuredNumber(readings, 'cpu.usage.ppm')
-  const cpuPct = cpuPpm !== null ? Number((cpuPpm / 10000).toFixed(1)) : null
+  const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
   const memUsed = measuredNumber(readings, 'memory.used.bytes')
   const memTotal = measuredNumber(readings, 'memory.total.bytes')
   const memPct = memUsed !== null && memTotal && memTotal > 0 ? Number(((memUsed / memTotal) * 100).toFixed(1)) : null
@@ -274,16 +174,6 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
   const cpuTempC = cpuTemp?.celsius ?? null
   const maxTempC = maxTemp?.celsius ?? null
   const cachedAt = maxTemp?.cachedAt ?? cpuTemp?.cachedAt
-
-  const cpuHistoryRef = useRef<number[]>(persistedCpuHistory)
-  const [cpuHistory, setCpuHistory] = useState<number[]>(persistedCpuHistory)
-  useEffect(() => {
-    if (cpuPct === null) return
-    const next = [...cpuHistoryRef.current, cpuPct].slice(-24)
-    cpuHistoryRef.current = next
-    persistedCpuHistory = next
-    setCpuHistory(next)
-  }, [cpuPct, pulse.result])
 
   const netHistoryRef = useRef<number[]>(persistedNetHistory)
   const [netHistory, setNetHistory] = useState<number[]>(persistedNetHistory)

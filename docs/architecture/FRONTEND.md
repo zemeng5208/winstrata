@@ -113,6 +113,12 @@ Open Saved history from the sidebar or command menu. When the sidebar is hidden 
 
 Reuse the [registered shell and controls](../records/GUI_SOURCES.md). Authenticated `POST /command` accepts just `command: "history-v1"` and `request`. Actions are `open`, `page`, `detail`, `events`, `gaps` and `close`. Limit text to 128 UTF-8 bytes, type and source to 256 each and page size to 1–50. Time bounds are decimal nanosecond strings. Preserve exact timestamps and sequences and return opaque page edges unchanged. Show only safe failure codes and recovery steps. Clear results on lock, scope change or expiry.
 
+### [077](../records/STATUS.md#pr-077) · Performance history
+
+Enter from Telemetry & Budget or Saved history. Reuse the same cards, buttons, select, time filters, pagination and unlock recovery. Choose from 21 metrics. The default is used memory. Search opens the most recent page, with 24 readings per page in increasing time order. Peak covers the visible page. Keep the clock and nine fractional digits together and retain exact raw nanoseconds and integer values. Telemetry shares its chart with Overview. Up to 24 display updates feed the live CPU trend. Historical peaks use stored measurements only.
+
+`history-v1` adds `pulse` for a metric, time range and page size, and `pulse_page` for snapshot, direction and boundary. Transfer nanoseconds, values and commit numbers as decimal strings. New queries replace old snapshots. Refresh includes new commits. Keep `pulse-query` read only. The separate `pulse-archive-v1` accepts only the current `pid` and boolean `enabled`. Request [per-session encrypted saving](PULSE.md) for a selected, running official instance in an unlocked workspace. Show pending state, measurement count, commit, first unconfirmed time, recovered gaps and retry guidance when saving stops.
+
 ### [068](../records/STATUS.md#pr-068) · Settings → Self-monitoring
 
 Open Settings and select Self-monitoring, or search for the page with Ctrl+K. Select CPU cores, summed RSS or logical write rate to rank processes. Refresh twice at least 100 ms apart and no more than 20 s apart for rates. Automatic updates follow the dashboard interval. Pause updates freezes the display without pausing plugins. Refresh retries a failed read. Unlock in Settings if prompted. Leaving or hiding the page stops polling.

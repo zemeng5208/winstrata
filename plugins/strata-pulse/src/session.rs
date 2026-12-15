@@ -10,13 +10,14 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{Batch, PluginMetricWriter, Point};
 use winstrata_protocols::Id;
 
+use crate::archive::Archive;
 use crate::platform::Sampler;
 use crate::sample::{
     CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
@@ -30,6 +31,7 @@ const MAX_WAIT: Duration = Duration::from_secs(2);
 const MAX_HISTORY_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
+    protected: OnceLock<Mutex<Archive>>,
     samples: AtomicU64,
     measured: AtomicU64,
     unsupported: AtomicU64,
@@ -103,6 +105,7 @@ impl LiveReadings {
 }
 
 enum Command {
+    Begin(mpsc::SyncSender<Option<String>>),
     Pause(mpsc::SyncSender<()>),
     Resume,
     Stop,
@@ -117,12 +120,25 @@ pub struct Session {
 
 impl Session {
     pub fn start(state: &Path) -> io::Result<Self> {
+        let protected = OnceLock::new();
+        let mode = match PluginMetricWriter::new(state).protected() {
+            Ok(false) => "pending",
+            result => {
+                protected.get_or_init(Mutex::default);
+                if result.is_ok() {
+                    "live_only"
+                } else {
+                    "failed"
+                }
+            }
+        };
         let shared = Arc::new(Shared {
+            protected,
             samples: AtomicU64::new(0),
             measured: AtomicU64::new(0),
             unsupported: AtomicU64::new(0),
             readings: std::sync::Mutex::default(),
-            storage: std::sync::Mutex::new("pending"),
+            storage: Mutex::new(mode),
         });
         let (commands, receiver) = mpsc::channel();
         let worker = Arc::clone(&shared);
@@ -161,6 +177,17 @@ impl Session {
             .lock()
             .map(|readings| readings.summary())
             .unwrap_or_else(|_| "[]".into())
+    }
+
+    pub fn archive(&self, command: &str) -> Option<String> {
+        let protected = self.shared.protected.get()?;
+        if command == "begin" {
+            // 只在两帧之间确认新授权。已在组装的实时帧先完成，不能挤占首个归档批次。
+            let (ack, received) = mpsc::sync_channel(0);
+            self.commands.send(Command::Begin(ack)).ok()?;
+            return received.recv_timeout(Duration::from_millis(2600)).ok()?;
+        }
+        protected.lock().ok()?.command(command)
     }
 
     pub fn storage(&self) -> &'static str {
@@ -208,17 +235,41 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
     let mut pending = Pending::default();
     let mut had_error = state.join("sample-error.txt").exists();
     let mut command = None;
+    let mut due = Instant::now();
     loop {
         let draining = matches!(command, Some(Command::Stop | Command::Pause(_)));
+        let started = Instant::now();
         #[cfg(target_os = "linux")]
         if draining && let Some(sample) = sampler.finish_scan() {
-            accept_frame(sample, &shared, &mut pending, &state, &mut had_error);
+            accept_frame(
+                sample,
+                started,
+                &shared,
+                &mut pending,
+                &state,
+                &mut had_error,
+            );
         }
-        if draining || pending.due(Instant::now()) {
+        if draining || pending.due(started) {
             pending.publish(&state, &mut peaks, &shared);
         }
         match command.take() {
             Some(Command::Stop) => return,
+            Some(Command::Begin(ack)) => {
+                if let Some(lock) = shared.protected.get() {
+                    let mut archive = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    let reply = archive.command("begin");
+                    #[cfg(target_os = "linux")]
+                    if reply.is_some() {
+                        archive.skip_pending_scan = sampler.sensor_scan_pending();
+                    }
+                    if let Err(mpsc::SendError(Some(_))) = ack.send(reply) {
+                        *archive = Archive::default();
+                    }
+                }
+                command = wait_command(&receiver, due.saturating_duration_since(Instant::now()));
+                continue;
+            }
             Some(Command::Pause(ack)) => {
                 pending.writer = None;
                 // 超时请求不能让仍显示运行中的采集器永久挂起。
@@ -229,8 +280,14 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
             }
             Some(Command::Resume) | None => {}
         }
+        let started = if shared.protected.get().is_some() {
+            Instant::now()
+        } else {
+            started
+        };
         accept_frame(
             sampler.sample(),
+            started,
             &shared,
             &mut pending,
             &state,
@@ -239,12 +296,14 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
         if pending.due(Instant::now()) {
             pending.publish(&state, &mut peaks, &shared);
         }
-        command = wait_command(&receiver);
+        due = Instant::now() + SAMPLE_INTERVAL;
+        command = wait_command(&receiver, SAMPLE_INTERVAL);
     }
 }
 
 fn accept_frame(
     sample: Sample,
+    started: Instant,
     shared: &Shared,
     pending: &mut Pending,
     state: &Path,
@@ -272,14 +331,21 @@ fn accept_frame(
         .unsupported
         .store(count(Status::Unsupported), Ordering::Release);
     let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
-    pending.push(ordinal, sample);
+    if let Some(archive) = shared.protected.get() {
+        archive
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(&sample, started);
+    } else {
+        pending.push(ordinal, sample);
+    }
     if *had_error {
         *had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
     }
 }
 
-fn wait_command(receiver: &mpsc::Receiver<Command>) -> Option<Command> {
-    match receiver.recv_timeout(SAMPLE_INTERVAL) {
+fn wait_command(receiver: &mpsc::Receiver<Command>, delay: Duration) -> Option<Command> {
+    match receiver.recv_timeout(delay) {
         Ok(command) => Some(command),
         Err(mpsc::RecvTimeoutError::Timeout) => None,
         Err(mpsc::RecvTimeoutError::Disconnected) => Some(Command::Stop),
@@ -324,6 +390,7 @@ impl Pending {
                     if error.kind() == ErrorKind::PermissionDenied
                         && error.to_string() == "storage is locked" =>
                 {
+                    shared.protected.get_or_init(Mutex::default);
                     "live_only"
                 }
                 Err(_) => "failed",

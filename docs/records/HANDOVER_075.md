@@ -4,12 +4,23 @@
 
 ## Resume here
 
-[#81](https://github.com/zemeng5208/winstrata/pull/81) merged at `26ec73148a9184e23bfd86923882db8dbc6a504a` on 2026-12-14 UTC. Both parents and tree match [candidate 77bd9c12](https://github.com/zemeng5208/winstrata/actions/runs/49262904443). The [policy](https://github.com/zemeng5208/winstrata/actions/runs/49266488728) and [main checks](https://github.com/zemeng5208/winstrata/actions/runs/49266688732) passed. Check main and any later PRs when resuming. Plan IDs differ from GitHub numbers.
+As of 2026-12-14 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81) and [#82](https://github.com/zemeng5208/winstrata/pull/82) merged in order. Verified main `4b9fd6750e3af96c331408d0af80c1b5a754e715` against candidate `d7a989b0` including its tree and both parents. Both targets, the aggregate, merge policy and postmerge checks passed. [Measurements](STATUS.md#pr-076) include both all-25 runs.
 
-[Plan 076](STATUS.md#pr-076) uses `pr/076-history-pages` from that main revision. Check the branch, draft and actual merge candidate before resuming U03. Use GitHub-hosted machines for builds, native GUI and load tests. Preserve pre-handoff local edits and runtime directories.
+[Plan 077](../roadmap/PLAN.md#pr-077) uses `pr/077-pulse-vault`. Recheck remote status and the actual candidate. Continue U03 with encrypted saving, previous files, lock, recovery and ordinary GUI entry. Use GitHub-hosted testing. Preserve the initial local changes and runtime directory.
+
+### Implementation checklist at the 2026-12-15 code review
+
+Report each verified step as a share of its own checklist. Track acceptance separately in the [acceptance matrix](../roadmap/ACCEPTANCE.md) and [open items](OPEN_ITEMS.md).
+
+- 077 completed 8/10 (80%). Steps 1–7 cover bounded transfer, encrypted commits, failure and reopen, series paging, desktop authorization, GUI verification on both hosts and a short Windows run with 25 plugins active. Step 8 covers bilingual records, review and defect retests. See [evidence and limits](STATUS.md#pr-077).
+- Step 9 covers regression, isolation, measurements and required checks on the actual candidate for current main. Step 10 covers a normal merge followed by validation of the tree, both parents and postmerge checks. Reverify a changed candidate.
+- Of the six listed U03 plans 072–077, five have merged (83.3%). [Short alternating writes and forced exits](modules/core.md#err-129) were retested. Verify sustained mixed writers, power loss, migration and Windows clients separately.
+- Three of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (27.3%). They cover U01 self-monitoring, U02 write reductions and U03 history. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
+
+### Resume procedure
 
 1. Read the [project rules](../../AGENTS.md), [platform isolation standard](../standards/PLATFORM_ISOLATION.md), [upgrade](../roadmap/UPGRADE.md) and three registers above. Extend the existing implementation. Every official workflow needs an accessible navigation path, reuse of the official components, themes and layout, and tests of success, errors, recovery and reopening.
-2. Plan 074 at `2a50999` fixed the Windows test directory collision. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) passed. Monitor [ERR-109](modules/strata-net.md#err-109). With a vault, Pulse offers live readings only. Leave existing plaintext files intact. Keep the guard on rollback or disable Pulse in protected workspaces.
+2. Plan 074 at `2a50999` fixed the Windows test directory collision. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639) passed. Monitor [ERR-109](modules/strata-net.md#err-109). Live display remains the vault default. 077 lets users opt into encrypted saving per session. Leave existing plaintext files intact. Keep the guard on rollback or disable Pulse in protected workspaces.
 3. Review [plan 075](../roadmap/PLAN.md#pr-075). Handover `a27106c` preceded implementation `65929cc`. A write copies the candidate index once. Queries still return up to 4,096 rows ordered by time, sequence and source. In the [local trial](STATUS.md#pr-075), selecting 64 rows reduced retained positions from 10,043 to 64. Query time rose from 71.876 to 76.770 ms. See the [Release comparison](#comparison-075).
 4. Verify the exact candidate tree, parents, blockers, Linux, Windows, aggregate and merge-policy checks. Leave owner decisions in draft PRs. Keep test branches separate from production and use protected PR merges.
 5. [#81](https://github.com/zemeng5208/winstrata/pull/81) at `129a5f16` timed out on Linux. See [ERR-110 through ERR-112](modules/core.md#err-110) for cause, correction and retest. Check [fresh Linux state, Overview clipping and probe](modules/desktop.md#err-113). [Sensor scans](../architecture/PULSE.md#sensor-cadence) drain at pause and never replay cached values. Use hosted runners for builds, concurrency tests, GUI and all-25 comparisons. Preserve local runtime data.

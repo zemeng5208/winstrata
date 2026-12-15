@@ -4,6 +4,13 @@ export const blank: Filters = { text: '', kind: '', source: '', from: '', throug
 export type Step = 'first' | 'last' | { previous: string } | { next: string }
 export type Edges = { previous: string | null; next: string | null }
 
+export type PulsePage = Edges & {
+  snapshot: string
+  commit: string
+  series: string
+  points: { unix_ns: string; value: string }[]
+}
+
 type Provenance = { source: string; confidence: string; evidence: string }
 type Identity = { id: string; label: string; kind: string }
 type Hit = Identity & {

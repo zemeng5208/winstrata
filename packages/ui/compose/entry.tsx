@@ -34,6 +34,11 @@ const historyRoute = createRoute({
   path: '/history',
   component: HistoryPage,
 })
+const pulseHistoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history/pulse',
+  component: () => <HistoryPage pulse />,
+})
 const pluginsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/plugins',
@@ -98,6 +103,7 @@ const routeTree = rootRoute.addChildren([
   overviewRoute,
   analyticsRoute,
   historyRoute,
+  pulseHistoryRoute,
   pluginsRoute,
   activityRoute,
   telemetryRoute,

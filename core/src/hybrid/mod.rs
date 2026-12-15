@@ -6,6 +6,7 @@
 
 mod compress;
 mod format;
+mod metric_refresh;
 mod metric_writer;
 mod pcap;
 mod query;
@@ -16,6 +17,7 @@ pub(crate) use rekey::STAGE as REKEY_STAGE;
 mod series;
 mod writer;
 
+pub(crate) use metric_refresh::MetricJournal;
 pub use metric_writer::PluginMetricWriter;
 pub(crate) use query::{EventFilter, HistoryIndex, IndexedEvent, expired as history_expired};
 pub(crate) use writer::writer_lock;
@@ -61,7 +63,7 @@ const DIRS: [&str; 6] = [
 const JOURNAL: &str = "journal.wsj";
 pub(crate) const WRITER_LOCK: &str = "hybrid.lock";
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct JournalRevision {
     file: (u64, u128),
     bytes: u64,
@@ -606,9 +608,14 @@ impl Hybrid {
     fn refresh_locked(&mut self) -> io::Result<()> {
         vault::check_generation(&self.user, self.seal.as_ref())?;
         let path = self.dirs[INDEXES as usize].io_path().join(JOURNAL);
-        let journal = open_existing(&path, true)?;
+        let mut journal = open_existing(&path, true)?;
         let revision = JournalRevision::read(&journal)?;
-        if self.revision.as_ref() != Some(&revision) {
+        if self.revision != Some(revision) {
+            if self.refresh_metrics(&mut journal, revision).unwrap_or(false) {
+                return Ok(());
+            }
+            // 增量校验不发布部分结果。按原路径从日志头恢复，包括异常尾部的回滚。
+            journal.rewind()?;
             let (_, recovery, index) = recover(
                 &self.dirs,
                 journal,
@@ -725,6 +732,9 @@ impl Hybrid {
         self.index = updated;
         self.recovery.commits = self.index.commit;
         if let Some(revision) = &mut self.revision {
+            if let Some(seal) = &self.seal {
+                seal.recent_metrics.publish(*revision, &record, &framed, &self.dirs);
+            }
             revision.bytes += framed.len() as u64;
         }
         Ok(self.index.commit)
@@ -778,6 +788,9 @@ impl Hybrid {
         updated.apply_drop(&record.drops, &record.dropped_objects)?;
         updated.commit = record.seq;
         append_journal(&self.dirs[INDEXES as usize], &framed)?;
+        if let Some(seal) = &self.seal {
+            seal.recent_metrics.clear();
+        }
         self.revision = None;
         self.index = updated;
         for &(category, segment) in segments {
@@ -1602,7 +1615,7 @@ fn recover(
     let mut end = decoded.len();
     while end > 0 {
         let drops = drop_set(&decoded[..end]);
-        match replay_prefix(dirs, &decoded[..end], &drops, seal, access) {
+        match replay_prefix(dirs, &decoded[..end], &drops, seal, access, Index::default()) {
             Ok(next) => {
                 index = next;
                 applied = end;
@@ -1630,11 +1643,14 @@ fn recover(
     };
     let truncated = (bytes.len() - accepted_end) as u64;
     if bytes.len() != accepted_end {
+        if let Some(seal) = seal {
+            seal.recent_metrics.clear();
+        }
         journal.set_len(accepted_end as u64)?;
         journal.sync_all()?;
     }
     index.refresh_tails(dirs)?;
-    let removed = enforce_water(dirs, &index)?;
+    let removed = reconcile_water(dirs, &index, WaterCheck::Repair)?;
     Ok((
         segment_bytes,
         Recovery {
@@ -1659,8 +1675,8 @@ fn replay_prefix(
     drops: &BTreeSet<(u8, u32)>,
     seal: Option<&Seal>,
     access: Replay,
+    mut index: Index,
 ) -> io::Result<Index> {
-    let mut index = Index::default();
     // 写锁内回放。每类仅保留当前分段的句柄，在重试、截断、轮换前全部释放。
     let mut segments: [Option<ReplaySegment>; 6] = std::array::from_fn(|_| None);
     for record in commits {
@@ -1807,8 +1823,14 @@ fn read_file_range(dir: &Anchor, segment: u32, offset: u64, len: u32) -> io::Res
     Ok(buf)
 }
 
-fn enforce_water(dirs: &[Anchor; 6], index: &Index) -> io::Result<u64> {
+enum WaterCheck {
+    Verify,
+    Repair,
+}
+
+fn reconcile_water(dirs: &[Anchor; 6], index: &Index, mode: WaterCheck) -> io::Result<u64> {
     let mut removed = 0u64;
+    let mut verified = 0usize;
     for (category, dir) in dirs.iter().enumerate() {
         let category = category as u8;
         for entry in fs::read_dir(dir.io_path())? {
@@ -1824,8 +1846,16 @@ fn enforce_water(dirs: &[Anchor; 6], index: &Index) -> io::Result<u64> {
                 return Err(invalid("unexpected file in hybrid storage"));
             };
             let path = entry.path();
-            let len = fs::symlink_metadata(&path)?.len();
+            let metadata = fs::symlink_metadata(&path)?;
+            let len = metadata.len();
             let water = index.water.get(&(category, segment)).copied().unwrap_or(0);
+            if matches!(mode, WaterCheck::Verify) {
+                if !metadata.is_file() || water == 0 || len != water {
+                    return Err(invalid("segment does not match its committed length"));
+                }
+                verified += 1;
+                continue;
+            }
             if water == 0 {
                 fs::remove_file(&path)?;
                 removed += len;
@@ -1838,7 +1868,14 @@ fn enforce_water(dirs: &[Anchor; 6], index: &Index) -> io::Result<u64> {
                 return Err(invalid("segment is shorter than its committed length"));
             }
         }
-        sync_dir(dir)?;
+        if matches!(mode, WaterCheck::Repair) {
+            sync_dir(dir)?;
+        }
+    }
+    if matches!(mode, WaterCheck::Verify)
+        && verified != index.water.values().filter(|&&len| len > 0).count()
+    {
+        return Err(invalid("missing committed segment"));
     }
     Ok(removed)
 }

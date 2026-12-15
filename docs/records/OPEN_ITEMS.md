@@ -105,6 +105,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [076](STATUS.md#pr-076) exercises the shared index, paging, controlled inputs of 100,000 objects and 10,043 events and interactive searches on both hosted platforms. The next U03 developer owns Windows 10/11 checks of mixed writers, sustained memory and in-place upgrade. Complete the real application evidence chain under [E2E-09](#e2e-09). Continue encrypted Pulse archival, existing file preservation and power-loss recovery under [E2E-10](#e2e-10). Before acceptance verify every acknowledged point, lock boundaries, absence of new plaintext and readability on rollback.
 
+[077](STATUS.md#pr-077) exercises per-session encrypted saving, byte-for-byte preservation of old private files, stopping, encrypted paging and reopen on hosted machines. The next U03 developer owns [E2E-08](#e2e-08) and [E2E-10](#e2e-10). Verified [short alternating writes](modules/core.md#err-129) and [seven process termination points on both targets](https://github.com/zemeng5208/winstrata/actions/runs/49528848404). The short run leaves Windows 10/11 clients, physical sensors, sustained mixed writers, exit during a persistent outage, power loss, forced exits on uninstrumented clients, key rotation and in-place upgrade and rollback open. Use an isolated client copy to compare acknowledged content and counts, duplicates, gaps, locks, revocation, old bytes and plaintext exposure. Complete [sustained measurements](../roadmap/UPGRADE.md) before requesting acceptance.
+
 <a id="oi-001"></a>
 
 ## OI-001

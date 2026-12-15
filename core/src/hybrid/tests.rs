@@ -995,6 +995,181 @@ fn metric_batch(value: i64) -> Batch {
     batch
 }
 
+fn sealed_metric_core(temp: &Temp) -> Core {
+    let locator = temp.0.join("locator");
+    let root = temp.0.join("source");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&root).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&root).unwrap();
+    let (user, _) = core.ready_dir().unwrap();
+    drop(Hybrid::create(&user, 256).unwrap());
+    core.enable_encryption("sealed-test-077", 0).unwrap();
+    core
+}
+
+fn try_metric_refresh(store: &mut Hybrid) -> std::io::Result<bool> {
+    let _lock = super::writer_lock(&store.user)?;
+    crate::vault::check_generation(&store.user, store.seal.as_ref())?;
+    let path = store.category_path(INDEXES).join(super::JOURNAL);
+    let mut file = crate::files::open_existing(&path, true)?;
+    let revision = super::JournalRevision::read(&file)?;
+    store.refresh_metrics(&mut file, revision)
+}
+
+fn metric_values(store: &Hybrid) -> Vec<i64> {
+    store
+        .metrics(&id("pulse.session"), 0, i64::MAX)
+        .unwrap()
+        .into_iter()
+        .map(|point| point.value)
+        .collect()
+}
+
+#[test]
+fn sealed_metric_refresh_keeps_full_indexes_across_rollovers_and_lock() {
+    let temp = Temp::new();
+    let mut core = sealed_metric_core(&temp);
+    let mut store = core.open_hybrid().unwrap();
+    let mut first = metric_batch(1);
+    first.put_object(object("shared", "kept")).unwrap();
+    store.commit(first).unwrap();
+    let state = temp
+        .0
+        .join("source")
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    let key = store.user.directory_key().unwrap();
+    let seal = store.seal.clone().unwrap();
+    for value in 2..=9 {
+        assert_eq!(
+            writer.commit_sealed(metric_batch(value), key, &seal).unwrap(),
+            value as u64
+        );
+    }
+    assert!(try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commits(), 9);
+    assert!(store.index.tail[METRICS as usize].segment > 1);
+    assert_eq!(metric_values(&store), (1..=9).collect::<Vec<_>>());
+    assert_eq!(
+        store.get_object(&id("shared")).unwrap().unwrap().body["token"],
+        "kept"
+    );
+    store.commit(metric_batch(10)).unwrap();
+    core.lock().unwrap();
+    writer.commit_sealed(metric_batch(10), key, &seal).unwrap();
+    store.commit(metric_batch(11)).unwrap();
+    assert!(seal.is_locked());
+    assert!(store.metrics(&id("pulse.session"), 0, 110).is_err());
+    core.unlock("sealed-test-077").unwrap();
+    let reopened = core.open_hybrid().unwrap();
+    assert_eq!(reopened.commits(), 12);
+    assert_eq!(metric_values(&store), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11]);
+    assert_eq!(metric_values(&reopened), metric_values(&store));
+    assert!(reopened.get_object(&id("shared")).unwrap().is_some());
+}
+
+#[test]
+fn sealed_metric_refresh_falls_back_on_missing_receipts_and_non_metric_writes() {
+    let temp = Temp::new();
+    let mut core = sealed_metric_core(&temp);
+    let mut store = core.open_hybrid().unwrap();
+    let mut other = core.open_hybrid().unwrap();
+    for value in 1..=17 {
+        other.commit(metric_batch(value)).unwrap();
+    }
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commit(metric_batch(18)).unwrap(), 18);
+    let mut mixed = metric_batch(19);
+    mixed.put_object(object("outside", "verified")).unwrap();
+    other.commit(mixed).unwrap();
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commit(metric_batch(20)).unwrap(), 20);
+    assert!(store.get_object(&id("outside")).unwrap().is_some());
+
+    let other_locator = temp.0.join("other-locator");
+    fs::create_dir(&other_locator).unwrap();
+    let mut foreign = Core::open_at(&other_locator, Some(&temp.0.join("source"))).unwrap();
+    foreign.unlock("sealed-test-077").unwrap();
+    foreign.open_hybrid().unwrap().commit(metric_batch(21)).unwrap();
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commit(metric_batch(22)).unwrap(), 22);
+    assert_eq!(metric_values(&store), (1..=22).collect::<Vec<_>>());
+
+    other.commit(metric_batch(23)).unwrap();
+    core.unlock("sealed-test-077").unwrap();
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commit(metric_batch(24)).unwrap(), 24);
+    let last = store.index.tail[METRICS as usize].segment;
+    store.drop_segments(&[(METRICS, last)]).unwrap();
+    assert!(!try_metric_refresh(&mut other).unwrap());
+    assert_eq!(other.commit(metric_batch(25)).unwrap(), 26);
+    assert_eq!(metric_values(&other), metric_values(&core.open_hybrid().unwrap()));
+    assert!(!metric_values(&other).contains(&24));
+}
+
+#[test]
+fn damaged_metric_suffix_never_publishes_a_partial_index() {
+    let temp = Temp::new();
+    let mut core = sealed_metric_core(&temp);
+    let mut store = core.open_hybrid().unwrap();
+    store.commit(metric_batch(1)).unwrap();
+    let mut other = core.open_hybrid().unwrap();
+    other.commit(metric_batch(2)).unwrap();
+    other.commit(metric_batch(3)).unwrap();
+    let tail = &other.index.tail[METRICS as usize];
+    let file = super::segment_path(&other.dirs[METRICS as usize], tail.segment);
+    let mut bytes = fs::read(&file).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&file, bytes).unwrap();
+    assert!(try_metric_refresh(&mut store).is_err());
+    assert_eq!(store.commits(), 1);
+    assert_eq!(metric_values(&store), [1]);
+    assert_eq!(store.commit(metric_batch(4)).unwrap(), 3);
+    assert_eq!(store.recovery().rolled_back_commits, 1);
+    assert_eq!(metric_values(&store), [1, 2, 4]);
+    assert_eq!(metric_values(&core.open_hybrid().unwrap()), [1, 2, 4]);
+}
+
+#[test]
+fn torn_metric_journal_and_uncommitted_tail_use_full_recovery() {
+    let temp = Temp::new();
+    let mut core = sealed_metric_core(&temp);
+    let mut store = core.open_hybrid().unwrap();
+    let mut other = core.open_hybrid().unwrap();
+    other.commit(metric_batch(1)).unwrap();
+    let journal = store.category_path(INDEXES).join(super::JOURNAL);
+    let saved = fs::read(&journal).unwrap();
+    let mut changed = saved.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    fs::write(&journal, changed).unwrap();
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commits(), 0);
+    fs::write(&journal, saved).unwrap();
+    let mut file = fs::OpenOptions::new().append(true).open(journal).unwrap();
+    file.write_all(b"TORN").unwrap();
+    file.sync_all().unwrap();
+    drop(file);
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commit(metric_batch(2)).unwrap(), 2);
+    assert_eq!(store.recovery().truncated_bytes, 4);
+
+    other.commit(metric_batch(3)).unwrap();
+    let tail = &other.index.tail[METRICS as usize];
+    let segment = super::segment_path(&other.dirs[METRICS as usize], tail.segment);
+    let mut file = fs::OpenOptions::new().append(true).open(segment).unwrap();
+    file.write_all(b"INCOMPLETE").unwrap();
+    file.sync_all().unwrap();
+    drop(file);
+    assert!(try_metric_refresh(&mut store).is_err());
+    assert_eq!(metric_values(&store), [1, 2]);
+    assert_eq!(store.commit(metric_batch(4)).unwrap(), 4);
+    assert_eq!(store.recovery().truncated_bytes, 10);
+    assert_eq!(metric_values(&core.open_hybrid().unwrap()), [1, 2, 3, 4]);
+}
+
 #[test]
 fn metric_session_tracks_foreign_commits_and_segment_rollover() {
     let temp = Temp::new();
