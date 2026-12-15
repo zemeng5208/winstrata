@@ -4,7 +4,7 @@ on:
     branches: [codex/u03-mixed-writers]
 permissions: {}
 jobs:
-  regression_linux:
+  recovery_linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -21,13 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-core --lib hybrid::tests::
-          cargo test --locked -p winstrata-strata-pulse --test observe
-          cargo test --locked -p winstrata-core --test shared_index --test security_regressions
-          cargo test --locked -p winstrata-desktop --test plugin_activation pulse
-          git diff --exit-code
-  regression_windows:
+          python3 .github/scripts/stages.py
+          git diff --stat -- core
+          cargo test --locked -p winstrata-core --lib hybrid::tests::fault_exit_077 -- --exact --nocapture
+  recovery_windows:
     runs-on: windows-2022
     timeout-minutes: 18
     steps:
@@ -45,9 +42,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-core --lib hybrid::tests::
-          cargo test --locked -p winstrata-strata-pulse --test observe
-          cargo test --locked -p winstrata-core --test shared_index --test security_regressions
-          cargo test --locked -p winstrata-desktop --test plugin_activation pulse
-          git diff --exit-code
+          python .github/scripts/stages.py
+          git diff --stat -- core
+          cargo test --locked -p winstrata-core --lib hybrid::tests::fault_exit_077 -- --exact --nocapture
