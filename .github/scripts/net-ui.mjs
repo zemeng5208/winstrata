@@ -49,6 +49,7 @@ try {
     for(let i=0;i<48;i++){if(await evaluate(expr)) return;await wait(150)}
     console.log('Page state',await evaluate('({head:[...document.querySelectorAll("h1")].map(e=>e.innerText),rows:document.querySelectorAll("tbody tr").length,time:document.body.innerText.includes("Last read ")||document.body.innerText.includes("上次测量 ")})'))
     console.log('Visible actions',await evaluate('Array.from(document.querySelectorAll("main button,main a")).filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.slice(0,60)).slice(0,40)'))
+    console.log('Monitor status', await evaluate('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.enabled||s.onboarding.optedIn.includes(p.id)).map(p=>[p.id,p.phase,p.enabled,!!p.pid]))'))
     throw new Error('missing '+label)
   }
   async function click(selector) {
@@ -93,6 +94,22 @@ try {
   const ids=['strata.pulse','strata.health','strata.budget','strata.filter','strata.script']
   const monitors=s=>ids.map(id=>s.plugins.find(p=>p.id===id))
   const pids=s=>monitors(s).map(p=>p.pid)
+  await click('a[href="/plugins"]')
+  for(const id of ids){
+    const name=(await state()).plugins.find(p=>p.id===id).name
+    const tile='Array.from(document.querySelectorAll(".ws-plugin-tile")).find(e=>e.innerText.includes('+JSON.stringify(name)+'))'
+    await until('!!('+tile+')',id+' in the market')
+    await evaluate('('+tile+').click()')
+    const box='main [role="checkbox"][aria-label="'+name+'"]'
+    const q='document.querySelector('+JSON.stringify(box)+')'
+    await until('!!'+q+' && !'+q+'.disabled',id+' checkbox')
+    await click(box)
+    await until(q+'.dataset.state==="checked"',id+' selected')
+    const now=await state()
+    assert(now.onboarding.optedIn.includes(id),id)
+    assert.equal(now.plugins.find(p=>p.id===id).enabled,true,id)
+    console.log('PASS enabled via the market',id)
+  }
   await click('a[href="/service"]')
   await press('Live')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===5)','five live monitors')

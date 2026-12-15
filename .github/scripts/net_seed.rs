@@ -18,7 +18,7 @@ fn setup_saved_history() {
     fs::create_dir(&scope).unwrap();
     let mut core=Core::open_at(&locator,None).unwrap();
     core.choose_location(&folder,Some("en"),false).unwrap();
-    core.opt_in(&["strata.pulse","strata.health","strata.budget","strata.filter","strata.script"].map(String::from)).unwrap();
+    core.opt_in(&[]).unwrap();
     core.set_collection_scope(CollectionScope{
         roots:vec![scope],
         interfaces:vec![String::from(if cfg!(windows) {"Loopback Pseudo-Interface 1"} else {"lo"})],
