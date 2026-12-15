@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "2b61e5a87f8d434b34fc567d99cd084e58f589948787fa7da255d04f6714abc3"
+      "sha256": "58c152ab5da12241a00fc59bb5ee864fb5ccc44a2708364fbb568ff426416b29"
     },
     {
       "path": "compose/copy.ts",
@@ -18,7 +18,7 @@
     },
     {
       "path": "compose/data-viz.tsx",
-      "sha256": "52a96da120469426ff19306ecfbe08b69193b9c6e2f4905919aa3ee1b493b91a"
+      "sha256": "c1db1705c031fbea61baa357552088ca9d126235bb49bc4598de135f7969c069"
     },
     {
       "path": "compose/disks-page.tsx",
@@ -34,7 +34,7 @@
     },
     {
       "path": "compose/history-page.tsx",
-      "sha256": "c534515c3074551c12ce03cd1e0b5cdcf0ab5c337e3abccfb0b7996fd8011720"
+      "sha256": "d991a6c57c05d9c748c693456e20228f59ff7377583c4f17b75823944b5dca4d"
     },
     {
       "path": "compose/history-query.ts",
@@ -82,7 +82,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "e8b58b2e589a8c69ac4d7e8a88f7f77e91419a8a23bf8a07906de378b4709019"
+      "sha256": "45f81d2966ce82e4f6d6436ea1a7d714771ce341f1ac1bd1cdd39d3268f10970"
     },
     {
       "path": "compose/types.ts",

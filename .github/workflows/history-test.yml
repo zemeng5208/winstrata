@@ -4,9 +4,9 @@ on:
     branches: [codex/u03-vault-checks]
 permissions: {}
 jobs:
-  ui:
+  linux-ui:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -16,14 +16,57 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Build the pinned official shell
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
         run: |
           set -euo pipefail
-          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          git show -s --format='%H %T %P'
+          cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp .github/scripts/history_seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
           node packages/ui/build.mjs
-          git diff --stat -- packages/ui/dist
-          git diff --check -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
-          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'
+          git diff --exit-code -- packages/ui/dist
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  webview:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp .github/scripts/history_seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
