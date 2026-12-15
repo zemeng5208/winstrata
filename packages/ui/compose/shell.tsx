@@ -2158,8 +2158,7 @@ export function PluginsPage() {
       </Card>
 
       {notice ? (
-        <Alert ref={feedback} variant='destructive'>
-          <ShieldAlert className='size-4' />
+        <Alert ref={feedback} variant='destructive' className='shrink-0'>
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
       ) : null}

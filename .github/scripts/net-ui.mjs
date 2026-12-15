@@ -181,6 +181,10 @@ try {
       for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
         await resize(width)
         await layout('Net',language,theme)
+        if(!linux){
+          const bounds=await evaluate('(()=>{const el=document.querySelector("main [role=alert][data-slot=alert].text-destructive"),msg=el.querySelector("[data-slot=alert-description]"),icon=el.querySelector("svg"),text=document.createRange();text.selectNodeContents(msg);const box=el.getBoundingClientRect(),edge=icon?.getBoundingClientRect()?.right??box.left;return Array.from(text.getClientRects()).every(r=>r.left>=edge+2 && r.right<=box.right && r.top>=box.top && r.bottom<=box.bottom) && msg.scrollWidth<=msg.clientWidth+1})()')
+          assert(bounds,language+' '+theme+' '+width+' guidance overlaps its icon or frame')
+        }
         if((width===1340 && n===0)||(width===480 && n===4)||(width===1590 && n===0)){
           await evaluate('('+(!linux?'document.querySelector("main [role=alert][data-slot=alert].text-destructive")':checkbox)+').scrollIntoView({block:"end"})')
           await wait(100)
