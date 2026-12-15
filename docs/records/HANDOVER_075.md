@@ -14,7 +14,7 @@ Report each verified step as a share of its own checklist. Track acceptance sepa
 
 - 077 completed 8/10 (80%). Steps 1–7 cover bounded transfer, encrypted commits, failure and reopen, series paging, desktop authorization, GUI verification on both hosts and a short Windows run with 25 plugins active. Step 8 covers bilingual records, review and defect retests. See [evidence and limits](STATUS.md#pr-077).
 - Step 9 covers regression, isolation, measurements and required checks on the actual candidate for current main. Step 10 covers a normal merge followed by validation of the tree, both parents and postmerge checks. Reverify a changed candidate.
-- Of the six listed U03 plans 072–077, five have merged (83.3%). Verify sustained mixed writers, forced exits, migration and Windows clients separately.
+- Of the six listed U03 plans 072–077, five have merged (83.3%). [Short alternating writes and forced exits](modules/core.md#err-129) were retested. Verify sustained mixed writers, power loss, migration and Windows clients separately.
 - Three of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (27.3%). They cover U01 self-monitoring, U02 write reductions and U03 history. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 
 ### Resume procedure

@@ -61,6 +61,7 @@ impl Drop for SealInner {
 #[derive(Clone)]
 pub(crate) struct Seal {
     inner: Arc<Mutex<SealInner>>,
+    pub(crate) recent_metrics: Arc<crate::hybrid::MetricJournal>,
     pub(crate) refresh_idle: bool,
 }
 
@@ -77,6 +78,7 @@ impl Seal {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .generation = generation;
+        self.recent_metrics.clear();
     }
     pub(crate) fn lock(&self) {
         let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
@@ -135,6 +137,7 @@ impl Seal {
         let mut guard = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         wipe(&mut guard.dek);
         guard.dek = dek;
+        self.recent_metrics.clear();
         guard.locked = false;
         guard.last_activity = Instant::now();
     }
@@ -490,6 +493,7 @@ fn install(
 ) -> Seal {
     Seal {
         refresh_idle: true,
+        recent_metrics: Arc::default(),
         inner: Arc::new(Mutex::new(SealInner {
             dek,
             generation,

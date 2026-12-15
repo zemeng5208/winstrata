@@ -106,6 +106,8 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-126 | Bounded suspension, retry and recovery verified on both hosts | [Core](modules/core.md#err-126)<a id="err-126"></a> |
 | ERR-127 | Draining before scope change and deselection verified on both hosts | [Desktop](modules/desktop.md#err-127)<a id="err-127"></a> |
 | ERR-128 | Original stop assertion passed plus twelve additional runs per target | [Core](modules/core.md#err-128)<a id="err-128"></a> |
+| ERR-129 | Large-vault writer fix passed the original no-loss test | [Core](modules/core.md#err-129)<a id="err-129"></a> |
+| ERR-130 | Separate test locators, both hosts passed | [Core](modules/core.md#err-130)<a id="err-130"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

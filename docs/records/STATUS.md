@@ -10,7 +10,7 @@ STATUS.md is the progress and decision record. It is not the open-item register 
 
 Reviewed main `4b9fd6750e3af96c331408d0af80c1b5a754e715`, the handover, errors, open items, relevant architecture, interfaces, test standards and AG-65 revision `b44e97a5a47dec607960abe317da074742950cfb`. The owner's delegation under AG-24 covers development, review and normal protected merges for this incremental upgrade. Append 077 to the ordered plan and its exact-list test. Keep all checks. Builds and tests run on GitHub-hosted machines.
 
-2026-12-15 · Reread the standards, records and open items. Follow the [implementation checklist](HANDOVER_075.md). See below for merges and main checks for 075 and 076. AG-65 remained at `b44e97a5a47dec607960abe317da074742950cfb`. The Linux reserve exposes only whether a scan is pending. Windows retains the original sampler sources. No added dependency, service, permission, storage format or installation content.
+2026-12-15 · Reread the standards, records and open items. Follow the [implementation checklist](HANDOVER_075.md). See below for merges and main checks for 075 and 076. The initial review read AG-65 at `b44e97a5a47dec607960abe317da074742950cfb`. The Linux reserve exposes only whether a scan is pending. Windows retains the original sampler sources. No added dependency, service, permission, storage format or installation content.
 
 - [Consent and recovery](https://github.com/zemeng5208/winstrata/actions/runs/49321611240) · Explicit opt-in, byte-preserved old files, failure, stopping, unlock, revocation and fresh selection. No replay of uncertain commits or private plaintext fallback. Only Core holds the key.
 - [Encrypted paging](https://github.com/zemeng5208/winstrata/actions/runs/49322423136) · 4,227 controlled points with unordered batches, equal times and 64-bit extremes. Appends leave an open view stable. Reuse the span index and bounded selection. Show exact values and a page peak. [Desktop commands](https://github.com/zemeng5208/winstrata/actions/runs/49323012703) check process and lock boundaries.
@@ -28,6 +28,23 @@ Reviewed main `4b9fd6750e3af96c331408d0af80c1b5a754e715`, the handover, errors, 
 All quantities except cores are decimal MB. Summed process RSS can count shared pages repeatedly. Logical process I/O includes pipes. Whole-VM disk counters include system activity, caching and delayed writes. They cannot identify one plugin’s writes or SSD NAND wear. Client budget acceptance remains open.
 
 Compared 10,043 encrypted fixture points in both directions, including duplicate timestamps and integers beyond JavaScript’s safe range. Opening took 16.705 ms and both traversals together took 1.415 s. Over 100 page moves each way, backward median / P95 were 6.108 / 11.805 ms and forward were 6.021 / 10.706 ms. Stopping took 14.678 ms. The receipt covered 621 frames and 6,831 actual points. Reopened locked, unlocked and compared complete and paged reads across 21 series. No unconfirmed times or new private plaintext files. Track [clients, endurance and unexpected exits](OPEN_ITEMS.md#e2e-10).
+
+### 2026-12-15 · Concurrent encrypted writers and recovery
+
+The [first candidate](https://github.com/zemeng5208/winstrata/actions/runs/49466861526) and [GUI, isolation and paging checks](https://github.com/zemeng5208/winstrata/actions/runs/49466983400) passed. An [additional concurrent case](https://github.com/zemeng5208/winstrata/actions/runs/49467236824/job/152278569611) exposed [ERR-129](modules/core.md#err-129). Kept #83 in draft and reread AG-65 at `4d727addc883a6285b43a51a64e947a89474f87a`. The [storage contract](../architecture/CORE-STORAGE.md#plugin-metric-writer) permits incremental replay only for byte-matched contiguous metric appends in one vault session. Other sessions, uncovered and invalid commits require full recovery.
+
+The [same-script retest](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484896871) and failing run used Windows Server 2022 Release, 4 logical cores, 17,174.36 MB RAM and two Microsoft Virtual Disks. CPUs differed, EPYC 7763 then Xeon Platinum 8370C. Report each machine and its background activity separately. Each 60-second phase tracked 45 processes and confirmed 25 simultaneously running plugins 66 times. Seed 100,000 encrypted objects and 10,043 points, then add a second writer with 20 commits 2.6 seconds apart in phase two. Same units as above. On-demand workloads need separate coverage.
+
+| Phase | Mean cores | P95 cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM read | VM write | Net directory growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Original solo | 0.433 | 0.547 | 387.495 | 388.526 | 210.417 | 150.634 | 1.278 | 2.106 | 8.315 | 0.211 |
+| Original mixed (loss) | 1.312 | 1.625 | 395.961 | 419.693 | 218.872 | 712.113 | 1.173 | 0.033 | 5.108 | 0.131 |
+| Fixed solo | 0.460 | 0.578 | 389.054 | 390.185 | 210.248 | 151.547 | 6.583 | 332.112 | 123.766 | 0.751 |
+| Fixed mixed | 0.482 | 0.547 | 390.682 | 394.170 | 212.601 | 167.042 | 2.276 | 3.430 | 10.270 | 0.199 |
+
+Taking the mean of the middle two of 20 sorted durations, median latency fell from 1,207.983 to 43.180 ms. P95 was 2,342.133 and 51.003 ms, worst 5,389.749 and 991.797 ms. The first retest append was outside the 16-frame window. Mixed CPU totals were 78.719 and 28.906 core seconds. Retest drain took 12.316 ms, with 620 frames and 6,820 actual points and no unconfirmed time. Verified all measured points, the 20 commits, seed points and last object after locked reopen and unlock. Process logical writes and whole-VM disk counters cannot quantify SSD media writes or wear.
+
+After fixing the [test locator](modules/core.md#err-130), [targeted regression](https://github.com/zemeng5208/winstrata/actions/runs/49528424051) passed 40 cases on Linux and 38 on Windows. [Disposable instrumented builds](https://github.com/zemeng5208/winstrata/actions/runs/49528848404) killed a test child at seven boundaries. Both hosts recovered the first two commits after partial, complete and synced segment writes and a partial journal write. Both recovered all three commits after the complete journal write, sync and acknowledgment. Appending and reopening again produced no duplicates. Observing the unsynced complete journal here only describes this process exit. Track power loss, sustained concurrency, clients and upgrade rollback in [open items](OPEN_ITEMS.md#e2e-10).
 
 <a id="pr-076"></a>
 

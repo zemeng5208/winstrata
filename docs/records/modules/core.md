@@ -528,3 +528,18 @@ Queue local contenders by the identity of the opened private lock file, with one
 - 2026-12-15 04:46 UTC · [077](../STATUS.md#pr-077). [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272799070) failed the original assertion on at least two memory totals after enabling and stopping. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272798566) passed. With the [ERR-125](../ERRORS.md#err-125) time check, the control thread could acknowledge the start of saving while an earlier live frame was still in flight. The live count then included that excluded frame.
 - [Correction](../ERRORS.md#err-128) · Acknowledge on the sampler between frames and retain the next sampling deadline. Exclude any already started Linux sensor scan from the new archive. Keep the existing assertions and timeouts.
 - [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Linux passed 13 unit and eight observation tests. Windows passed ten and seven respectively. Each host also passed four waves of three concurrent repeats of the original stop test.
+
+<a id="err-129"></a>
+
+## ERR-129
+
+- 2026-12-15 05:04 UTC · [077](../STATUS.md#pr-077) at 4d727add. [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49467236824/job/152278569611) · Release, four logical cores, 17,174.36 MB RAM, 25 plugins running. Seed 100,000 encrypted objects and 10,043 points. After a 60-second solo phase, issue 20 commits from another open writer 2.6 seconds apart during a second 60-second phase. Both phases checked all 25 plugins 66 times. The other writer took 1,207,982.5 µs at the median (the script logged the upper middle value 1,208,731) and 5,389,749 µs at worst. Pulse reported a first unconfirmed time of 1797311030972803400 ns. No-loss assertion failed.
+- [Diagnosis](../ERRORS.md#err-129) · Both writers take the workspace lock and replay all prior commits on each foreign append. Logical reads rose from 150.634 to 712.113 MB. This can exhaust the bounded handoff. Exact contributions of lock waits and queue saturation were not measured separately. Kept timing, queue, recovery, revocation and no-loss checks.
+- [Fix and retest](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484896871) · Check up to 16 synced metric-only frames in the same vault session. Reuse replay and watermark checks before publishing the index. Unknown writes still use full recovery. Original script on a85590b4 measured 43,180 µs at the median and verified 6,820 actual points and 20 alternating commits on reopen without loss. See [ERR-130](#err-130) for the separate fixture error in this run. [Forced exits on both targets](https://github.com/zemeng5208/winstrata/actions/runs/49528848404) passed. Fixed, repeat on the actual candidate.
+
+<a id="err-130"></a>
+
+## ERR-130
+
+- 2026-12-15 11:20 UTC · [077](../STATUS.md#pr-077) regression fixture on a85590b4. [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897589) and [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897546) returned `WouldBlock` at hybrid/tests.rs:1092 before the foreign writer could open. Two Core instances used the same locator. The session lock correctly rejected the second open.
+- [Correction](../ERRORS.md#err-130) · Give the second instance a separate locator and point it at the same workspace, as in the existing Core replacement test. Retain the session lock, vault unlock and all data assertions. [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49528424051) passed 40 targeted tests on Linux and 38 on Windows, including rejection of altered journal bytes of equal length.
