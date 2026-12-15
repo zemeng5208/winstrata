@@ -49,3 +49,50 @@ jobs:
           $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
           cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
           git diff --exit-code
+  regression_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-core --lib hybrid::tests::
+          cargo test --locked -p winstrata-strata-pulse --test observe
+          cargo test --locked -p winstrata-core --test shared_index --test security_regressions
+          cargo test --locked -p winstrata-desktop --test plugin_activation pulse
+          git diff --exit-code
+  regression_windows:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-core --lib hybrid::tests::
+          cargo test --locked -p winstrata-strata-pulse --test observe
+          cargo test --locked -p winstrata-core --test shared_index --test security_regressions
+          cargo test --locked -p winstrata-desktop --test plugin_activation pulse
+          git diff --exit-code
