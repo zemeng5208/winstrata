@@ -258,6 +258,14 @@ fn apply_monitor_command(
                 .map_err(|error| io::Error::new(ErrorKind::PermissionDenied, error.code()))?;
         }
     }
+    // 先关闭原范围的队列，再写新授权。采集器失联时也不能阻止撤权。
+    if let Some(active) = monitor.as_mut()
+        && active.host.pulse_archive_status().is_some_and(|s| s.active)
+        && session::changes_pulse_access(&before, command)?
+        && active.host.set_pulse_archive(false).is_err()
+    {
+        let _ = active.host.stop("strata.pulse");
+    }
     let follow = session::apply(core, command)?;
     let record = core.onboarding()?;
     if !record.complete || core.protection()?.locked {
@@ -1514,7 +1522,8 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
     let archive = host.pulse_archive_status();
     let history = match &archive {
         Some(status) if status.active && status.failed => "failed",
-        Some(status) if status.active && status.first_unsaved_ns.is_some() => "gap",
+        Some(status) if !status.active && status.failed => "halted",
+        Some(status) if status.active && status.first_unsaved_ns.is_some() && status.commit.is_some() => "gap",
         Some(status) if status.active && status.points > 0 => "saved",
         Some(status) if status.active => "pending",
         _ => mode,

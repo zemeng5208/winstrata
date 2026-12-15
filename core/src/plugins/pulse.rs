@@ -20,6 +20,7 @@ use crate::{
 
 const PERIOD: Duration = Duration::from_millis(1400);
 const BATCH: usize = 8;
+const MAX_FAILURES: u8 = 3;
 
 pub(crate) const SERIES: &[&str] = &[
     "cpu.usage.ppm",
@@ -92,8 +93,9 @@ impl PluginHost {
                 next: None,
                 received: 0,
                 missing: None,
+                failures: 0,
+                halted: false,
             };
-            sink.check()?;
             Some(Box::new(sink))
         } else {
             None
@@ -130,6 +132,8 @@ pub(super) struct Sink {
     next: Option<Instant>,
     received: u64,
     missing: Option<i64>,
+    failures: u8,
+    halted: bool,
 }
 
 type Row = (u64, i64, Vec<(String, i64)>);
@@ -170,28 +174,52 @@ impl Sink {
         reply.detail.ok_or_else(invalid)
     }
 
-    pub(super) fn begin(&mut self, send: &mut Transfer<'_>) -> io::Result<()> {
+    pub(super) fn begin(
+        &mut self,
+        send: &mut Transfer<'_>,
+        previous: Option<&Self>,
+    ) -> io::Result<()> {
+        self.check()?;
         if self.control(send, "begin")? != "ready-v1" {
             return Err(invalid());
         }
-        self.progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .active = true;
+        // 只有同一授权范围内的人工恢复才继承未落盘的缺口，不回放旧批次。
+        if let Some(old) = previous
+            && old.halted
+            && old.pid == self.pid
+            && old.user == self.user
+            && old.scope == self.scope
+            && old.generation == self.generation
+            && let Some(time) = old.missing
+        {
+            self.mark_lost(time);
+        }
+        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = true;
         self.resume();
         Ok(())
     }
 
     pub(super) fn end(&mut self, send: &mut Transfer<'_>) -> io::Result<()> {
+        if self.halted {
+            return Ok(());
+        }
         if self.control(send, "end")? != "ended-v1" {
             return Err(invalid());
         }
         self.pause(send);
-        self.progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .active = false;
+        self.halt();
         Ok(())
+    }
+
+    fn halt(&mut self) {
+        self.next = None;
+        self.halted = true;
+        self.writer = PluginMetricWriter::new(&self.state);
+        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = false;
+    }
+
+    pub(super) fn has_pending_gap(&self) -> bool {
+        self.missing.is_some()
     }
 
     pub(super) fn pause(&mut self, send: &mut Transfer<'_>) {
@@ -215,6 +243,11 @@ impl Sink {
     pub(super) fn tick(&mut self, send: &mut Transfer<'_>) {
         self.resume();
         self.drain(send);
+        if self.failures >= MAX_FAILURES {
+            // 存储持续不可用时停止自动写入。即使子进程失联也不继续轮询。
+            let _ = self.control(send, "end");
+            self.halt();
+        }
     }
 
     fn mark_lost(&mut self, time: i64) {
@@ -227,6 +260,9 @@ impl Sink {
     }
     // 普通帧沿用既有请求、身份和超时。暂停先让采样器接收最后一次传感器实测。
     pub(super) fn exchange(&mut self, send: &mut Transfer<'_>, body: &str) -> io::Result<String> {
+        if self.halted {
+            return send(body);
+        }
         let request = PluginFrame::from_json(body).map_err(|_| invalid())?;
         let stop = matches!(request.op.as_str(), "disable" | "stop");
         if stop && self.next.is_some() {
@@ -267,7 +303,11 @@ impl Sink {
                     break;
                 }
                 if let Some(value) = row.strip_prefix("gap/") {
-                    self.mark_lost(value.parse().map_err(|_| invalid())?);
+                    let ns = value.parse().map_err(|_| invalid())?;
+                    if ns < 0 {
+                        return Err(invalid());
+                    }
+                    self.mark_lost(ns);
                     continue;
                 }
                 let (sequence, ns, values): Row =
@@ -305,6 +345,7 @@ impl Sink {
                 return Ok(());
             };
             self.missing = None;
+            self.failures = 0;
             let mut status = self.progress.lock().unwrap_or_else(|e| e.into_inner());
             status.frames += frames as u64;
             status.points += points;
@@ -313,6 +354,7 @@ impl Sink {
             Ok(())
         })();
         if result.is_err() {
+            self.failures = self.failures.saturating_add(1);
             // 已经接收的帧不重复提交。下一批保留最早缺失时间，磁盘错误不产生明文旁路。
             if let Some(ns) = first {
                 self.mark_lost(ns);

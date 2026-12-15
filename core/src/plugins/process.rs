@@ -162,19 +162,11 @@ impl Live {
         &mut self,
         sink: Option<Box<Sink>>,
     ) -> Result<PulseArchiveStatus, PluginError> {
-        if self
-            .progress
-            .as_ref()
-            .and_then(|p| p.lock().ok())
-            .is_some_and(|s| s.active == sink.is_some())
-        {
-            return Ok(self
-                .progress
-                .as_ref()
-                .unwrap()
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone());
+        if let Some(progress) = &self.progress {
+            let status = progress.lock().unwrap_or_else(|e| e.into_inner());
+            if status.active == sink.is_some() {
+                return Ok(status.clone());
+            }
         }
         let next = sink.as_ref().map(|s| s.progress.clone());
         let (reply, result) = std::sync::mpsc::sync_channel(0);
@@ -295,10 +287,16 @@ fn supervise(
         match job {
             Job::Archive { sink, reply } => {
                 let result = match sink {
-                    Some(mut writer) => writer.begin(&mut send).map(|()| archive = Some(writer)),
+                    Some(mut writer) => writer
+                        .begin(&mut send, archive.as_deref())
+                        .map(|()| archive = Some(writer)),
                     None => {
                         if let Some(writer) = archive.as_mut() {
-                            writer.end(&mut send).map(|()| archive = None)
+                            let result = writer.end(&mut send);
+                            if result.is_ok() && !writer.has_pending_gap() {
+                                archive = None;
+                            }
+                            result
                         } else {
                             Ok(())
                         }

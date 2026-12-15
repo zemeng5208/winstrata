@@ -2,6 +2,7 @@
 //! 不接收路径或密钥，不拷贝进程明细和实时摘要中的缓存。
 
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use crate::sample::{Sample, Status};
 
@@ -9,7 +10,7 @@ const QUEUE: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Archive {
-    enabled: bool,
+    since: Option<Instant>,
     sent: u64,
     last: u64,
     lost: Option<i64>,
@@ -19,15 +20,15 @@ pub(super) struct Archive {
 impl Archive {
     pub(super) fn command(&mut self, command: &str) -> Option<String> {
         match command {
-            "begin" if !self.enabled => {
+            "begin" if self.since.is_none() => {
                 *self = Self {
-                    enabled: true,
+                    since: Some(Instant::now()),
                     ..Self::default()
                 };
                 Some("ready-v1".into())
             }
             "end" => {
-                self.enabled = false;
+                self.since = None;
                 Some("ended-v1".into())
             }
             _ => {
@@ -47,8 +48,9 @@ impl Archive {
         }
     }
 
-    pub(super) fn push(&mut self, sample: &Sample) {
-        if !self.enabled {
+    pub(super) fn push(&mut self, sample: &Sample, started: Instant) {
+        // 已开始组装的帧即使晚于授权返回也不补录。系统校时不能改变授权边界。
+        if self.since.is_none_or(|accepted| started < accepted) {
             return;
         }
         if self.rows.len() >= QUEUE {
@@ -92,13 +94,15 @@ mod tests {
             ],
             processes: Processes::failed(),
         };
-        archive.push(&sample);
+        archive.push(&sample, Instant::now());
         assert_eq!(archive.command("begin").as_deref(), Some("ready-v1"));
+        let accepted = archive.since.unwrap();
+        archive.push(&sample, accepted - std::time::Duration::from_millis(1));
         assert_eq!(archive.command("take/0").as_deref(), Some("empty"));
-        archive.push(&sample);
+        archive.push(&sample, accepted);
         sample.readings[1] = Reading::unsupported(CPU_TEMPERATURE, "millic", "test", "interval");
         sample.unix_ns += 1;
-        archive.push(&sample);
+        archive.push(&sample, Instant::now());
         assert!(archive.command("take/1").is_none());
         assert_eq!(
             archive.command("take/0").unwrap(),
@@ -107,13 +111,13 @@ mod tests {
         assert!(archive.command("take/0").is_none());
         assert_eq!(archive.command("take/1").unwrap(), "[2,124,[]]");
         for _ in 0..QUEUE + 2 {
-            archive.push(&sample);
+            archive.push(&sample, Instant::now());
         }
         assert_eq!(archive.rows.len(), QUEUE);
         assert_eq!(archive.command("take/2").as_deref(), Some("gap/124"));
         assert_eq!(archive.command("end").as_deref(), Some("ended-v1"));
         assert_eq!(archive.command("take/2").unwrap(), "[3,124,[]]");
-        archive.push(&sample);
+        archive.push(&sample, Instant::now());
         assert_eq!(archive.rows.len(), QUEUE - 1);
     }
 }

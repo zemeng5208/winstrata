@@ -780,3 +780,43 @@ fn missing_vault_never_falls_back_and_the_first_gap_survives_reopen() {
     assert!(!totals(&mut reopened).is_empty());
     assert!(!state.join("history.jsonl").exists());
 }
+
+#[test]
+fn sustained_loss_stops_automatic_writes_until_the_user_retries() {
+    let scratch = Scratch::new();
+    let (mut core, mut host, state) = protected_session(&scratch);
+    let user = scratch.0.join("data").join(core.current_user());
+    let vault = user.join("vault.wsv");
+    let offline = user.join("vault.offline");
+    host.set_pulse_archive(true).unwrap();
+    fs::rename(&vault, &offline).unwrap();
+    wait_until(Duration::from_secs(8), || {
+        !host.pulse_archive_status().unwrap().active
+    });
+    let stopped = host.pulse_archive_status().unwrap();
+    assert!(stopped.failed && stopped.first_unsaved_ns.is_some());
+    fs::rename(&offline, &vault).unwrap();
+    let before = live_samples(&mut host);
+    wait_until(Duration::from_secs(8), || {
+        live_samples(&mut host) >= before + 9
+    });
+    assert!(totals(&mut core).is_empty());
+    assert!(!state.join("history.jsonl").exists());
+    let retry = host.set_pulse_archive(true).unwrap();
+    assert!(retry.active);
+    assert_eq!(retry.first_unsaved_ns, stopped.first_unsaved_ns);
+    wait_until(Duration::from_secs(8), || {
+        host.pulse_archive_status().unwrap().points > 0
+    });
+    let saved = host.set_pulse_archive(false).unwrap();
+    assert!(!saved.failed && !saved.active);
+    assert!(!totals(&mut core).is_empty());
+    let gaps = core.open_hybrid().unwrap()
+        .all_events_in_time(0, i64::MAX, 100).unwrap()
+        .into_iter()
+        .filter(|e| e.source.provider.as_str() == "strata.pulse")
+        .collect::<Vec<_>>();
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(Some(gaps[0].time.unix_ns.get().to_string()), stopped.first_unsaved_ns);
+    host.disable("strata.pulse").unwrap();
+}

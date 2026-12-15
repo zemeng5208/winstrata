@@ -271,16 +271,18 @@ export function TelemetryPage() {
   const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
   const measured = pulseMetrics.filter(([id]) => measuredNumber(readings, id) !== null).length
   const history = pulse.running && !pulse.failed ? pulse.result?.history : undefined
-  const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown'
+  const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown' || history === 'halted'
   const historyText = history === 'live_only'
     ? (zh ? '保险库已启用。Pulse 只显示实时读数，不保存新的性能历史。已有文件保持不变。' : 'The vault is enabled. Pulse shows live readings only. No new performance history is saved. Existing files are unchanged.')
-    : history === 'failed'
-      ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
-      : history === 'gap'
-        ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
-        : history === 'unknown'
-          ? (zh ? '无法确认是否保存了性能历史。请刷新或检查插件版本。' : 'History status is unavailable. Refresh or check the plugin version.')
-          : null
+    : history === 'halted'
+      ? (zh ? '加密保存已停止，部分读数可能未保存。检查存储位置和可用空间后，点击“本次开始保存”重试。' : 'Encrypted saving stopped. Some readings may be missing. Check the storage location and free space, then select Save for this session to retry.')
+      : history === 'failed'
+        ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
+        : history === 'gap'
+          ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
+          : history === 'unknown'
+            ? (zh ? '无法确认是否保存了性能历史。请刷新或检查插件版本。' : 'History status is unavailable. Refresh or check the plugin version.')
+            : null
 
   const startup = state.startup
   const startupScale = (kib?: number | null) => Math.min(100, (kib ?? 0) * 1024 / 350_000_000 * 100) + '%'
@@ -317,7 +319,7 @@ export function TelemetryPage() {
       {historyText ? <Alert variant={saveProblem ? 'destructive' : 'default'} role={saveProblem ? 'alert' : 'status'}>
         <AlertDescription>
           {historyText}
-          {history === 'failed' ? <Link to='/settings' className='underline'>{zh ? '打开设置' : 'Open settings'}</Link> : null}
+          {history === 'failed' || history === 'halted' ? <Link to='/settings' className='underline'>{zh ? '打开设置' : 'Open settings'}</Link> : null}
         </AlertDescription>
       </Alert> : null}
 

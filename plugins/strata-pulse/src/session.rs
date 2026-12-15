@@ -229,11 +229,12 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
     let mut command = None;
     loop {
         let draining = matches!(command, Some(Command::Stop | Command::Pause(_)));
+        let started = Instant::now();
         #[cfg(target_os = "linux")]
         if draining && let Some(sample) = sampler.finish_scan() {
-            accept_frame(sample, &shared, &mut pending, &state, &mut had_error);
+            accept_frame(sample, started, &shared, &mut pending, &state, &mut had_error);
         }
-        if draining || pending.due(Instant::now()) {
+        if draining || pending.due(started) {
             pending.publish(&state, &mut peaks, &shared);
         }
         match command.take() {
@@ -248,8 +249,14 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
             }
             Some(Command::Resume) | None => {}
         }
+        let started = if shared.protected.get().is_some() {
+            Instant::now()
+        } else {
+            started
+        };
         accept_frame(
             sampler.sample(),
+            started,
             &shared,
             &mut pending,
             &state,
@@ -264,6 +271,7 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
 
 fn accept_frame(
     sample: Sample,
+    started: Instant,
     shared: &Shared,
     pending: &mut Pending,
     state: &Path,
@@ -295,7 +303,7 @@ fn accept_frame(
         archive
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .push(&sample);
+            .push(&sample, started);
     } else {
         pending.push(ordinal, sample);
     }
