@@ -1170,6 +1170,74 @@ fn torn_metric_journal_and_uncommitted_tail_use_full_recovery() {
     assert_eq!(metric_values(&core.open_hybrid().unwrap()), [1, 2, 3, 4]);
 }
 
+#[cfg(windows)]
+#[test]
+fn plugin_commit_allows_net_opt_out_before_history_save_returns() {
+    let temp = Temp::new();
+    let locator = temp.0.join("locator");
+    let root = temp.0.join("source");
+    let scope = temp.0.join("scope");
+    for dir in [&locator, &root, &scope] {
+        fs::create_dir(dir).unwrap();
+    }
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.choose_location(&root, Some("en"), false).unwrap();
+    let ids = [
+        "strata.pulse",
+        "strata.health",
+        "strata.budget",
+        "strata.filter",
+        "strata.script",
+        "strata.net",
+    ]
+    .map(String::from);
+    core.opt_in(&ids).unwrap();
+    core.set_collection_scope(crate::CollectionScope {
+        roots: vec![scope],
+        ..Default::default()
+    })
+    .unwrap();
+    core.build_baseline().unwrap();
+    let state = root
+        .join(core.current_user())
+        .join("plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+
+    // 精确停在指标已发布、兼容文件尚未保存的时点。开关必须在写者释放句柄前成功。
+    let (started, ready) = std::sync::mpsc::channel();
+    let (release, finish) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        super::PluginMetricWriter::new(&state).commit_with_history(metric_batch(1), || {
+            started.send(()).unwrap();
+            finish.recv().unwrap();
+            Ok(())
+        })
+    });
+    ready.recv().unwrap();
+    let remaining = &ids[..5];
+    let changed = core.opt_in(remaining);
+    release.send(()).unwrap();
+    writer.join().unwrap().unwrap();
+    assert_eq!(changed.unwrap().opted_in, remaining);
+    drop(core);
+    let mut reopened = Core::open_at(&locator, None).unwrap();
+    assert_eq!(reopened.onboarding().unwrap().opted_in, remaining);
+    assert_eq!(metric_values(&reopened.open_hybrid().unwrap()), [1]);
+}
+
+#[cfg(windows)]
+#[test]
+fn plugin_workspace_rejects_inherited_directory_permissions() {
+    let temp = Temp::new();
+    let _private = temp.user();
+    let workspace = temp.0.join("user/inherited");
+    let state = workspace.join("plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let error = crate::plugin_workspace(&state).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(!workspace.join("data").exists());
+}
+
 #[test]
 fn metric_session_tracks_foreign_commits_and_segment_rollover() {
     let temp = Temp::new();

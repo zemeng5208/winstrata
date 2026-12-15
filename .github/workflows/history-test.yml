@@ -4,7 +4,7 @@ on:
     branches: [codex/u03-windows-control]
 permissions: {}
 jobs:
-  handles_windows:
+  pins_windows:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -22,17 +22,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -X utf8 - <<'PY'
-          from pathlib import Path
-          p=Path("core/src/files.rs")
-          s=p.read_text().replace('pub(crate) fn retry_control<T>(', '#[track_caller]\npub(crate) fn retry_control<T>(')
-          s=s.replace('std::thread::sleep(std::time::Duration::from_millis(delay));','eprintln!("ERR131 retry {} {} {}",std::panic::Location::caller(),delay,error);\n                std::thread::sleep(std::time::Duration::from_millis(delay));')
-          s=s.replace('replace_file(&temp.path, &dest)\n','replace_file(&temp.path, &dest).inspect_err(|e|eprintln!("ERR131 publish {} {}",name,e))\n')
-          p.write_text(s)
-          PY
+          cargo test --locked -p winstrata-core --lib hybrid::tests::plugin_ -- --nocapture
+          cargo test --locked -p winstrata-core --lib hybrid::tests::
           cat .github/scripts/handle_probe.rs >> core/src/hybrid/tests.rs
           cargo test --locked -p winstrata-core --lib hybrid::tests::probe_windows_control_handles -- --exact --nocapture
-  toggle_windows:
+  activation_windows:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -50,17 +44,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -X utf8 - <<'PY'
-          from pathlib import Path
-          p=Path("core/src/files.rs")
-          s=p.read_text().replace('pub(crate) fn retry_control<T>(', '#[track_caller]\npub(crate) fn retry_control<T>(')
-          s=s.replace('std::thread::sleep(std::time::Duration::from_millis(delay));','eprintln!("ERR131 retry {} {} {}",std::panic::Location::caller(),delay,error);\n                std::thread::sleep(std::time::Duration::from_millis(delay));')
-          s=s.replace('replace_file(&temp.path, &dest)\n','replace_file(&temp.path, &dest).inspect_err(|e|eprintln!("ERR131 publish {} {}",name,e))\n')
-          p.write_text(s)
-          PY
           cargo build --locked --workspace
           for trial in 1 2 3 4; do
             echo "ERR131 trial $trial"
             cargo test --locked -p winstrata-desktop --test plugin_activation live_network_can_join_five_monitors_after_saving_scope -- --exact --nocapture
           done
           cargo test --locked -p winstrata-desktop --test plugin_activation sharing_conflicts_leave_intent_and_history_consistent -- --exact --nocapture
+  preservation_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p winstrata-core --lib hybrid::tests::
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --test plugin_activation
