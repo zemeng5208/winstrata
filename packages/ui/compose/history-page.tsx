@@ -341,6 +341,21 @@ function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
   )
 }
 
+function HistoryTime({ ns, zh, precision }: { ns: string; zh: boolean; precision?: string }) {
+  const local = eventTime(ns, zh ? 'zh-CN' : 'en')
+  const split = local.lastIndexOf(' ')
+  return (
+    <>
+      <p className='ws-num break-normal max-md:text-xs'>
+        {local.slice(0, split + 1)}<span className='whitespace-nowrap'>{local.slice(split + 1)}</span>
+      </p>
+      <p className='text-xs text-muted-foreground break-normal'>{ns} ns
+        {precision && ' · ' + (zh ? '精度 ' : 'Precision ') + precision + ' ns'}
+      </p>
+    </>
+  )
+}
+
 function PulseList({ page, zh, busy, move }: {
   page: PulsePage; zh: boolean; busy: boolean; move: (step: Step) => void
 }) {
@@ -381,8 +396,7 @@ function PulseList({ page, zh, busy, move }: {
                 {points.map(({ unix_ns, value }, index) => (
                   <TableRow key={unix_ns + '-' + index}>
                     <TableCell className='whitespace-normal break-all'>
-                      <p className='ws-num'>{eventTime(unix_ns, zh ? 'zh-CN' : 'en')}</p>
-                      <p className='text-xs text-muted-foreground'>{unix_ns} ns</p>
+                      <HistoryTime ns={unix_ns} zh={zh} />
                     </TableCell>
                     <TableCell className='whitespace-normal break-all'>
                       <p className='ws-num'>{pulseValue(name, value)}</p>
@@ -589,10 +603,7 @@ function EventList({ page, zh, gaps }: { page: EventPage; zh: boolean; gaps: boo
               {page.events.map(({ source, time, sequence, record }) => (
                 <TableRow key={JSON.stringify([source.device, source.provider, source.epoch, sequence])}>
                   <TableCell className='whitespace-normal break-all'>
-                    <p className='ws-num'>{eventTime(time.unix_ns, zh ? 'zh-CN' : 'en')}</p>
-                    <p className='text-xs text-muted-foreground'>{time.unix_ns} ns
-                      {time.precision_ns && ' · ' + (zh ? '精度 ' : 'Precision ') + time.precision_ns + ' ns'}
-                    </p>
+                    <HistoryTime ns={time.unix_ns} zh={zh} precision={time.precision_ns} />
                     <p className='mt-1'>{source.provider}</p>
                     <p className='ws-mono text-xs text-muted-foreground'>{source.device} · {source.epoch} · #{sequence}</p>
                   </TableCell>

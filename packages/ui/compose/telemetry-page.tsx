@@ -20,7 +20,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
-import { StructuredDataView } from './data-viz'
+import { SparkAreaSvg, StructuredDataView } from './data-viz'
 import { pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
 import { cardSurface, useHost } from './shell'
@@ -197,6 +197,37 @@ export type Reading = {
   observedAtMs?: number
 }
 
+export function measuredNumber(readings: Reading[], id: string): number | null {
+  const found = readings.find((r) => r?.id === id)
+  if (!found || found.status !== 'measured' || typeof found.value !== 'number' || !Number.isFinite(found.value)) {
+    return null
+  }
+  return found.value
+}
+
+// 仅保留同一个 Pulse 实例最近 24 次界面刷新的 CPU 读数。曲线不参与保存和峰值统计。
+let visibleCpu: { pid: number; points: number[] } | undefined
+
+export function useCpuTrend(pulse: ReturnType<typeof usePluginQuery>, readings: Reading[]) {
+  const pid = pulse.running ? pulse.plugin?.pid : null
+  const ppm = measuredNumber(readings, 'cpu.usage.ppm')
+  const cpuPct = ppm !== null ? Number((ppm / 10000).toFixed(1)) : null
+  const [trend, setTrend] = useState(visibleCpu)
+  useEffect(() => {
+    if (pid == null || pulse.failed || (pulse.result && cpuPct === null)) {
+      visibleCpu = undefined
+    } else if (cpuPct !== null) {
+      const prior = visibleCpu?.pid === pid ? visibleCpu.points : []
+      visibleCpu = { pid, points: [...prior, cpuPct].slice(-24) }
+    } else {
+      return
+    }
+    setTrend(visibleCpu)
+  }, [cpuPct, pid, pulse.failed, pulse.result])
+  const cpuHistory = cpuPct !== null && trend && trend.pid === pid ? trend.points : []
+  return { cpuPct, cpuHistory }
+}
+
 export function temperatureReading(item: Reading | undefined, zh: boolean) {
   if (item?.unit !== 'millic' || typeof item.value !== 'number' || !Number.isFinite(item.value)) return null
   const celsius = item.value / 1000
@@ -237,6 +268,8 @@ export function TelemetryPage() {
   const health = healthQuery.result
   const budget = budgetQuery.result
   const readings = Array.isArray(pulse.result?.readings) ? pulse.result.readings as Reading[] : []
+  const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
+  const measured = pulseMetrics.filter(([id]) => measuredNumber(readings, id) !== null).length
   const history = pulse.running && !pulse.failed ? pulse.result?.history : undefined
   const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown'
   const historyText = history === 'live_only'
@@ -250,6 +283,7 @@ export function TelemetryPage() {
           : null
 
   const startup = state.startup
+  const startupScale = (kib?: number | null) => Math.min(100, (kib ?? 0) * 1024 / 350_000_000 * 100) + '%'
   const duration = (us: number | null) => us == null ? '—' : (us / 1000).toFixed(2) + ' ms'
   const memory = (kib: number | null) => kib == null ? '—' : formatBytes(kib * 1024)
 
@@ -288,20 +322,19 @@ export function TelemetryPage() {
       </Alert> : null}
 
       <PulseArchive key={pulse.running ? pulse.plugin?.pid : 'idle'} pulse={pulse} zh={zh} />
-      {/* Animated Visual Telemetry Hero (True 3-Column Grid: Health Ring + Oscilloscope + Budget Bars) */}
       <div className='ws-grid-telem'>
         <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>
           <CardHeader className='pb-0 w-full flex flex-col items-center'>
-            <CardTitle className='text-sm whitespace-nowrap'>{zh ? '健康评分环' : 'Health Ring'}</CardTitle>
+            <CardTitle className='text-sm'>{zh ? '本次实测' : 'Measured now'}</CardTitle>
           </CardHeader>
           <CardContent className='flex flex-col items-center gap-2'>
             <div className='ws-pulse-ring'>
               <div className='text-center'>
-                <div className='ws-num text-2xl font-extrabold text-emerald-500'>
-                  {pulse.running ? 'OK' : '—'}
+                <div className='ws-num text-2xl font-extrabold'>
+                  {readings.length ? measured + ' / ' + pulseMetrics.length : '—'}
                 </div>
-                <div className='text-[10px] text-muted-foreground whitespace-nowrap'>
-                  {pulse.running ? (zh ? '采集正常' : 'Healthy') : copy.unobserved}
+                <div className='text-[10px] text-muted-foreground'>
+                  {zh ? '实时指标' : 'Live metrics'}
                 </div>
               </div>
             </div>
@@ -310,50 +343,29 @@ export function TelemetryPage() {
 
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader className='pb-1'>
-            <div className='flex items-center justify-between gap-2'>
-              <CardTitle className='text-sm'>{zh ? '实时遥测示波器' : 'Live Telemetry Oscilloscope'}</CardTitle>
-              <span className='ws-badge-green'>{pulse.running ? (zh ? '采样活跃' : 'Streaming') : (zh ? '待机' : 'Idle')}</span>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <CardTitle className='text-sm'>{zh ? '实时 CPU 使用率' : 'Live CPU usage'}</CardTitle>
+              <Badge variant='secondary' className='ws-num'>{cpuPct === null ? '—' : cpuPct.toFixed(1) + '%'}</Badge>
             </div>
             <CardDescription className='text-xs'>
-              {pulse.running ? (zh ? 'StrataPulse 硬件与热区连续遥测通道' : 'StrataPulse live hardware telemetry stream') : copy.telemetryIdleHint}
+              {pulse.running ? (zh ? '最近 24 次界面刷新，按刷新顺序显示。' : 'Up to 24 readings in display refresh order.') : copy.telemetryIdleHint}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <svg viewBox='0 0 400 84' className='w-full h-24 block'>
-              <defs>
-                <linearGradient id='ws-telem-grad' x1='0%' y1='0%' x2='100%' y2='0%'>
-                  <stop offset='0%' stopColor='#10b981' />
-                  <stop offset='50%' stopColor='#0ea5e9' />
-                  <stop offset='100%' stopColor='#6366f1' />
-                </linearGradient>
-                <linearGradient id='ws-telem-fill' x1='0%' y1='0%' x2='0%' y2='100%'>
-                  <stop offset='0%' stopColor='#0ea5e9' stopOpacity='0.28' />
-                  <stop offset='100%' stopColor='#0ea5e9' stopOpacity='0.02' />
-                </linearGradient>
-              </defs>
-              <line x1='0' y1='26' x2='400' y2='26' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
-              <line x1='0' y1='56' x2='400' y2='56' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
-              <path
-                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42 L400,84 L0,84 Z'
-                fill='url(#ws-telem-fill)'
-                opacity={pulse.running ? 0.9 : 0.35}
-              />
-              <path
-                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42'
-                fill='none'
-                stroke='url(#ws-telem-grad)'
-                strokeWidth='2.5'
-                strokeLinecap='round'
-                opacity={pulse.running ? 1 : 0.45}
-              />
-            </svg>
+            {cpuHistory.length >= 2 ? (
+              <SparkAreaSvg points={cpuHistory} gradId='ws-telem-cpu' height={84} live />
+            ) : (
+              <p role='status' className='text-xs text-muted-foreground'>
+                {cpuPct !== null ? (zh ? '等待下一次刷新' : 'Waiting for the next refresh') : copy.unobserved}
+              </p>
+            )}
           </CardContent>
         </Card>
 
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader className='pb-1'>
-            <CardTitle className='text-sm'>{zh ? '资源预算条' : 'Resource Budgets'}</CardTitle>
-            <CardDescription>{zh ? '宿主 RSS / CPU / 丢包边界' : 'Host RSS / CPU / Loss guard'}</CardDescription>
+            <CardTitle className='text-sm'>{zh ? '启动时内存' : 'Memory at startup'}</CardTitle>
+            <CardDescription>{zh ? '按 350 MB 标尺显示' : 'Shown on a 350 MB scale'}</CardDescription>
           </CardHeader>
           <CardContent className='flex flex-col gap-2.5 text-xs'>
             <div className='flex flex-col gap-1'>
@@ -365,7 +377,7 @@ export function TelemetryPage() {
                 <div
                   className='ws-anim-bar-fill'
                   style={{
-                    width: `${startup?.rssKiB ? Math.min(100, Math.round((startup.rssKiB / (350 * 1024)) * 100)) : 8}%`,
+                    width: startupScale(startup?.rssKiB),
                     background: 'linear-gradient(90deg,#10b981,#0ea5e9)',
                   }}
                 />
@@ -380,7 +392,7 @@ export function TelemetryPage() {
                 <div
                   className='ws-anim-bar-fill'
                   style={{
-                    width: `${startup?.treeRssKiB ? Math.min(100, Math.round((startup.treeRssKiB / (350 * 1024)) * 100)) : 12}%`,
+                    width: startupScale(startup?.treeRssKiB),
                     background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)',
                   }}
                 />
