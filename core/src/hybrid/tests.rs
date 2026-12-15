@@ -1089,7 +1089,9 @@ fn sealed_metric_refresh_falls_back_on_missing_receipts_and_non_metric_writes() 
     assert_eq!(store.commit(metric_batch(20)).unwrap(), 20);
     assert!(store.get_object(&id("outside")).unwrap().is_some());
 
-    let mut foreign = Core::open_at(&temp.0.join("locator"), None).unwrap();
+    let other_locator = temp.0.join("other-locator");
+    fs::create_dir(&other_locator).unwrap();
+    let mut foreign = Core::open_at(&other_locator, Some(&temp.0.join("source"))).unwrap();
     foreign.unlock("sealed-test-077").unwrap();
     foreign.open_hybrid().unwrap().commit(metric_batch(21)).unwrap();
     assert!(!try_metric_refresh(&mut store).unwrap());
@@ -1139,6 +1141,13 @@ fn torn_metric_journal_and_uncommitted_tail_use_full_recovery() {
     let mut other = core.open_hybrid().unwrap();
     other.commit(metric_batch(1)).unwrap();
     let journal = store.category_path(INDEXES).join(super::JOURNAL);
+    let saved = fs::read(&journal).unwrap();
+    let mut changed = saved.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    fs::write(&journal, changed).unwrap();
+    assert!(!try_metric_refresh(&mut store).unwrap());
+    assert_eq!(store.commits(), 0);
+    fs::write(&journal, saved).unwrap();
     let mut file = fs::OpenOptions::new().append(true).open(journal).unwrap();
     file.write_all(b"TORN").unwrap();
     file.sync_all().unwrap();
