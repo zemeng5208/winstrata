@@ -4,8 +4,8 @@ on:
     branches: [codex/u03-windows-control]
 permissions: {}
 jobs:
-  windows_recovery_windows:
-    runs-on: windows-2022
+  market_linux:
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
@@ -16,23 +16,25 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Use native tar for the pinned frontend build
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          Get-Command tar | Select-Object -ExpandProperty Source
-          node packages/ui/build.mjs
+      - run: bash .github/scripts/install-ci-toolchain.sh
       - name: Run isolated regression checks
         shell: bash
         run: |
           set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
           test ! -e core/tests/history_seed.rs
           cp .github/scripts/net_seed.rs core/tests/history_seed.rs
           cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/market-ui.mjs"
           node --check "$RUNNER_TEMP/market-ui.mjs"
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-desktop --test plugin_activation sharing_conflicts_leave_intent_and_history_consistent -- --exact --nocapture
           node "$RUNNER_TEMP/market-ui.mjs"
