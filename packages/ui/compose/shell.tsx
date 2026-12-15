@@ -1991,8 +1991,8 @@ export function PluginsPage() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder={copy.pluginsSearch}
             />
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList>
+            <Tabs value={tab} onValueChange={setTab} className='min-w-0 max-w-full'>
+              <TabsList className='h-auto max-w-full flex-wrap'>
                 <TabsTrigger value='all'>{copy.pluginsFilterAll}</TabsTrigger>
                 <TabsTrigger value='implemented'>{copy.pluginsFilterImplemented}</TabsTrigger>
                 <TabsTrigger value='planned'>{copy.pluginsFilterPlanned}</TabsTrigger>
@@ -2024,7 +2024,11 @@ export function PluginsPage() {
                         title={plugin.phase}
                       />
                       <span className='text-xl leading-none'>{iconForPlugin(plugin.id)}</span>
-                      <span className='text-xs font-semibold leading-tight line-clamp-2'>{plugin.name}</span>
+                      <span className='max-w-full text-xs font-semibold leading-tight wrap-anywhere'>
+                        {plugin.name.startsWith('Strata')
+                          ? <>Strata<wbr />{plugin.name.slice(6)}</>
+                          : plugin.name}
+                      </span>
                       <span className='ws-mono text-[10px] text-muted-foreground'>
                         {plugin.plan ? `PR ${plugin.plan}` : plugin.id}
                       </span>

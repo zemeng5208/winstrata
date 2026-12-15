@@ -117,7 +117,7 @@ try {
   const before=pids(initial)
   assert(before.every(p=>p>0))
   const layout=async (phase,language,theme)=>{
-    const report=await evaluate('(()=>{const main=document.querySelector("main");let overflow=Array.from(main.querySelectorAll("section,div.glass,button,table,th,td,p,pre,input,summary")).filter(e=>e.getBoundingClientRect().width && (e.clientWidth+2<e.scrollWidth||e.getBoundingClientRect().right>main.getBoundingClientRect().right+2||e.getBoundingClientRect().left<main.getBoundingClientRect().left-2)).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,6);return {width:innerWidth,doc:document.documentElement.scrollWidth,area:main.clientWidth,content:main.scrollWidth,overflow,theme:document.documentElement.dataset.theme,language:document.documentElement.lang}})()')
+    const report=await evaluate('(()=>{const main=document.querySelector("main");let overflow=Array.from(main.querySelectorAll("section,div.glass,button,table,th,td,p,pre,input,summary")).filter(e=>e.getBoundingClientRect().width && (e.clientWidth+2<e.scrollWidth||e.getBoundingClientRect().right>main.getBoundingClientRect().right+2||e.getBoundingClientRect().left<main.getBoundingClientRect().left-2)).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth,e.innerText.slice(0,42)]).slice(0,6);return {width:innerWidth,doc:document.documentElement.scrollWidth,area:main.clientWidth,content:main.scrollWidth,overflow,theme:document.documentElement.dataset.theme,language:document.documentElement.lang}})()')
     assert.equal(report.theme,theme)
     assert.equal(report.language,language)
     assert(report.width>=report.doc && report.content<=report.area+2 && !report.overflow.length,phase+' '+JSON.stringify(report))
@@ -180,7 +180,7 @@ try {
       for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
         await resize(width)
         await layout('Net',language,theme)
-        if((width===1340 && n===0)||(width===480 && n===4)){
+        if((width===1340 && n===0)||(width===480 && n===4)||(width===1590 && n===0)){
           await evaluate('('+(!linux?'document.querySelector("main [role=alert][data-variant=destructive]")':checkbox)+').scrollIntoView({block:"end"})')
           await wait(100)
           await screenshot("net"+width)
