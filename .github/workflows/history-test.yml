@@ -4,9 +4,9 @@ on:
     branches: [codex/u03-windows-control]
 permissions: {}
 jobs:
-  market_windows:
+  control:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -16,38 +16,34 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Stage the isolated measurement tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/control.rs "$RUNNER_TEMP/all_live.rs"
+          cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
-      - name: Run isolated regression checks
-        shell: bash
+      - name: Build the full locked release
+        shell: pwsh
         run: |
-          set -euo pipefail
-          test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
-          cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/market-ui.mjs"
-          node --check "$RUNNER_TEMP/market-ui.mjs"
-          cargo build --locked --workspace
-          node "$RUNNER_TEMP/market-ui.mjs"
-  market_linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Save settings under actual metric writes with 25 running plugins
+        shell: pwsh
         run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Run isolated regression checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
-          cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/market-ui.mjs"
-          node --check "$RUNNER_TEMP/market-ui.mjs"
-          cargo build --locked --workspace
-          node "$RUNNER_TEMP/market-ui.mjs"
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
