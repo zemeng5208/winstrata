@@ -30,11 +30,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a8125a12273c8c150f76cb1a740b6e4329f90a36
-          git checkout --quiet --detach a8125a12273c8c150f76cb1a740b6e4329f90a36
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          git checkout --quiet --detach 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
           test "$(git rev-parse HEAD^1)" = "4b9fd6750e3af96c331408d0af80c1b5a754e715"
-          test "$(git rev-parse HEAD^2)" = "4d727addc883a6285b43a51a64e947a89474f87a"
-          test "$(git rev-parse HEAD^{tree})" = "a35060e309aa5b009bea6e6f06f1c29215fd3dc2"
+          test "$(git rev-parse HEAD^2)" = "04717871d5fd2eaeecccb63d8488884d6d23cdeb"
+          test "$(git rev-parse HEAD^{tree})" = "9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb"
           git show -s --format='%H %T %P'
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-ci-toolchain.sh
@@ -110,11 +110,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a8125a12273c8c150f76cb1a740b6e4329f90a36
-          git checkout --quiet --detach a8125a12273c8c150f76cb1a740b6e4329f90a36
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          git checkout --quiet --detach 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
           test "$(git rev-parse HEAD^1)" = "4b9fd6750e3af96c331408d0af80c1b5a754e715"
-          test "$(git rev-parse HEAD^2)" = "4d727addc883a6285b43a51a64e947a89474f87a"
-          test "$(git rev-parse HEAD^{tree})" = "a35060e309aa5b009bea6e6f06f1c29215fd3dc2"
+          test "$(git rev-parse HEAD^2)" = "04717871d5fd2eaeecccb63d8488884d6d23cdeb"
+          test "$(git rev-parse HEAD^{tree})" = "9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -160,11 +160,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a8125a12273c8c150f76cb1a740b6e4329f90a36
-          git checkout --quiet --detach a8125a12273c8c150f76cb1a740b6e4329f90a36
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          git checkout --quiet --detach 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
           test "$(git rev-parse HEAD^1)" = "4b9fd6750e3af96c331408d0af80c1b5a754e715"
-          test "$(git rev-parse HEAD^2)" = "4d727addc883a6285b43a51a64e947a89474f87a"
-          test "$(git rev-parse HEAD^{tree})" = "a35060e309aa5b009bea6e6f06f1c29215fd3dc2"
+          test "$(git rev-parse HEAD^2)" = "04717871d5fd2eaeecccb63d8488884d6d23cdeb"
+          test "$(git rev-parse HEAD^{tree})" = "9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -200,11 +200,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/all_live.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a8125a12273c8c150f76cb1a740b6e4329f90a36
-          git checkout --quiet --detach a8125a12273c8c150f76cb1a740b6e4329f90a36
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          git checkout --quiet --detach 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
           test "$(git rev-parse HEAD^1)" = "4b9fd6750e3af96c331408d0af80c1b5a754e715"
-          test "$(git rev-parse HEAD^2)" = "4d727addc883a6285b43a51a64e947a89474f87a"
-          test "$(git rev-parse HEAD^{tree})" = "a35060e309aa5b009bea6e6f06f1c29215fd3dc2"
+          test "$(git rev-parse HEAD^2)" = "04717871d5fd2eaeecccb63d8488884d6d23cdeb"
+          test "$(git rev-parse HEAD^{tree})" = "9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb"
           git show -s --format='%H %T %P'
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
@@ -218,6 +218,56 @@ jobs:
           Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
           cargo test --locked --release -p winstrata-core --test all_live --no-run
       - name: Read and verify the whole scoped history with 25 enabled plugins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          git diff --exit-code
+  mixed:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/mixed.rs "$RUNNER_TEMP/all_live.rs"
+          cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          git checkout --quiet --detach 9a837dbad57616f8ef8e6e6789c9f00c537c74ed
+          test "$(git rev-parse HEAD^1)" = "4b9fd6750e3af96c331408d0af80c1b5a754e715"
+          test "$(git rev-parse HEAD^2)" = "04717871d5fd2eaeecccb63d8488884d6d23cdeb"
+          test "$(git rev-parse HEAD^{tree})" = "9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Verify alternating encrypted writers with 100k objects and all 25 plugins
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

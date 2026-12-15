@@ -103,7 +103,7 @@ impl PluginMetricWriter {
                     seal,
                     maintaining: false,
                 };
-                // 写锁内复核保险库代次。其他写者改动日志时沿用完整恢复。
+                // 写锁内复核保险库代次。仅同一会话可核对的连续指标追加允许增量回放。
                 store.refresh_locked()?;
                 (store, cursor.dirs)
             }

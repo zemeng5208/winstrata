@@ -528,3 +528,18 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-15 04:46 UTC · [077](../STATUS.md#pr-077)。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272799070) 开启后停机的原断言失败，保存的内存总量读数不足两条。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272798566) 通过。加入 [ERR-125](../ERRORS.md#err-125) 的时间判断后，控制线程仍可能在先前的实时帧完成前就确认保存。实时计数随后包含这条按授权边界排除的帧。
 - [修正](../ERRORS.md#err-128) · 由采样线程在帧间确认，保留原定的下次采样时间。已在途的 Linux 传感器扫描不进入新归档。保留原断言和超时。
 - [复测](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Linux 通过 13 个单元测试和 8 个观察测试，Windows 分别通过 10 个和 7 个。两端原停机测试额外各跑四轮，每轮三路并发，全部通过。
+
+<a id="err-129"></a>
+
+## ERR-129
+
+- 2026-12-15 05:04 UTC · [077](../STATUS.md#pr-077) 的 4d727add。[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49467236824/job/152278569611) Release，4 个逻辑核、17,174.36 MB 内存、25 插件全开。预置 10 万个加密对象和 10,043 个点。先单独归档 60 秒，再在另一个 60 秒窗口内由第二个已打开的写者每 2.6 秒发起一次提交，共 20 次。两组各检查全开状态 66 次。第二写者耗时中位数 1,207,982.5 微秒（脚本记录上中位数 1,208,731），最慢 5,389,749 微秒。Pulse 首次未确认时间为 1797311030972803400 纳秒，无丢点断言失败。
+- [诊断](../ERRORS.md#err-129) · 两个写者每次遇到另一方的追加都在工作区写锁内重放所有历史提交。进程逻辑读从 150.634 增至 712.113 MB，可能耗尽有限转交队列。锁等待和队满各自影响尚未单独量化。保留原超时、队列、恢复、撤权和无丢点检查。
+- [修复与复测](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484896871) · 同一保险库会话核对至多 16 个已同步的纯指标日志帧，复用回放与水位检查，验证成功后再更新索引。未知写入仍从头恢复。a85590b4 使用原脚本，第二写者中位数 43,180 微秒，重开核对 6,820 个实测点和 20 笔交替提交，无丢点。该运行中的测试目录错误另见 [ERR-130](#err-130)。[两端强退复测](https://github.com/zemeng5208/winstrata/actions/runs/49528848404)通过。已修复，实际候选须再测。
+
+<a id="err-130"></a>
+
+## ERR-130
+
+- 2026-12-15 11:20 UTC · [077](../STATUS.md#pr-077) 的 a85590b4 回归测试。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897589) 与 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897546) 在 hybrid/tests.rs:1092 返回 `WouldBlock`，独立写者未能启动。两个 Core 使用同一启动目录，会话锁按设计拒绝第二次打开。
+- [修正](../ERRORS.md#err-130) · 复用 Core 现有的替换测试方案，为第二个实例建立独立启动目录，指向同一工作区。保留会话锁、保险库解锁和所有数据断言。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49528424051)已通过，Linux 40 项，Windows 38 项，另核对同长度日志内容被替换时拒绝增量回放。
