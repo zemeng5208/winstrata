@@ -126,6 +126,26 @@ pub fn view(
     View { fields, plugins: observed.plugins, markers }
 }
 
+// 在写入新意向前识别有效撤选和实际范围变化。仍由 Core 校验并持久化配置。
+pub(crate) fn changes_pulse_access(before: &Onboarding, command: &Value) -> io::Result<bool> {
+    match command["command"].as_str() {
+        Some("opt-in") => {
+            let ids = string_list(command, "ids")?;
+            Ok(ids.iter().all(|id| {
+                id != "strata.pulse"
+                    && id != "strata.rescue"
+                    && winstrata_core::OFFICIAL.iter().any(|plugin| plugin.id == id)
+            }))
+        }
+        Some("set-scope") => {
+            let scope = scope_from(command)?;
+            scope.validate()?;
+            Ok(scope != before.scope)
+        }
+        _ => Ok(false),
+    }
+}
+
 pub fn apply(core: &mut Core, command: &Value) -> io::Result<FollowUp> {
     let name = command
         .get("command")

@@ -35,6 +35,11 @@ impl PluginMetricWriter {
         }
     }
 
+    /// 采集器在受保护工作区启动时直接进入内存模式。每次未加密提交仍须在锁内复核。
+    pub fn protected(&self) -> io::Result<bool> {
+        vault::exists(&plugin_workspace(&self.state)?)
+    }
+
     pub fn commit(&mut self, batch: Batch) -> io::Result<u64> {
         self.commit_with_history(batch, || Ok(()))
     }
@@ -47,15 +52,38 @@ impl PluginMetricWriter {
         batch: Batch,
         save: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<u64> {
+        self.write(batch, None, save)
+    }
+
+    // 仅 Core 内已授权的监督线程可以取得 Seal。禁止把密钥交给插件或回调。
+    pub(crate) fn commit_sealed(
+        &mut self,
+        batch: Batch,
+        key: DirectoryKey,
+        seal: &vault::Seal,
+    ) -> io::Result<u64> {
+        self.write(batch, Some((key, seal)), || Ok(()))
+    }
+
+    fn write(
+        &mut self,
+        batch: Batch,
+        protection: Option<(DirectoryKey, &vault::Seal)>,
+        save: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<u64> {
         // 仅在完整提交成功后放回。失败时下次从磁盘重新恢复，不重试结果不明的批次。
         let cached = self.cached.take();
         if batch.ops.iter().any(|op| !matches!(op, Op::Metric { .. })) {
             return Err(input("plugin metric writer accepts only metrics"));
         }
         let user = plugin_workspace(&self.state)?;
-        vault::check_generation(&user, None)?;
-        let _writer = writer_lock(&user)?;
         let user_key = user.directory_key()?;
+        if protection.is_some_and(|(expected, _)| expected != user_key) {
+            return Err(changed_directory());
+        }
+        let seal = protection.map(|(_, seal)| seal.clone());
+        vault::check_generation(&user, seal.as_ref())?;
+        let _writer = writer_lock(&user)?;
         let (mut store, keys) = match cached {
             Some(cursor) => {
                 if cursor.user != user_key {
@@ -72,7 +100,7 @@ impl PluginMetricWriter {
                     segment_bytes: cursor.segment_bytes,
                     index: cursor.index,
                     recovery: cursor.recovery,
-                    seal: None,
+                    seal,
                     maintaining: false,
                 };
                 // 写锁内复核保险库代次。其他写者改动日志时沿用完整恢复。
@@ -80,7 +108,7 @@ impl PluginMetricWriter {
                 (store, cursor.dirs)
             }
             None => {
-                let store = Hybrid::open_locked(&user, None, None)?;
+                let store = Hybrid::open_locked(&user, None, seal)?;
                 let keys = directory_keys(&store.dirs)?;
                 (store, keys)
             }

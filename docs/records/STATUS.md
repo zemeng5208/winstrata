@@ -4,9 +4,45 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-077"></a>
+
+## 2026-12-14 · Plan 077 · Encrypted Pulse history
+
+Reviewed main `4b9fd6750e3af96c331408d0af80c1b5a754e715`, the handover, errors, open items, relevant architecture, interfaces, test standards and AG-65 revision `b44e97a5a47dec607960abe317da074742950cfb`. The owner's delegation under AG-24 covers development, review and normal protected merges for this incremental upgrade. Append 077 to the ordered plan and its exact-list test. Keep all checks. Builds and tests run on GitHub-hosted machines.
+
+2026-12-15 · Reread the standards, records and open items. Follow the [implementation checklist](HANDOVER_075.md). See below for merges and main checks for 075 and 076. AG-65 remained at `b44e97a5a47dec607960abe317da074742950cfb`. The Linux reserve exposes only whether a scan is pending. Windows retains the original sampler sources. No added dependency, service, permission, storage format or installation content.
+
+- [Consent and recovery](https://github.com/zemeng5208/winstrata/actions/runs/49321611240) · Explicit opt-in, byte-preserved old files, failure, stopping, unlock, revocation and fresh selection. No replay of uncertain commits or private plaintext fallback. Only Core holds the key.
+- [Encrypted paging](https://github.com/zemeng5208/winstrata/actions/runs/49322423136) · 4,227 controlled points with unordered batches, equal times and 64-bit extremes. Appends leave an open view stable. Reuse the span index and bounded selection. Show exact values and a page peak. [Desktop commands](https://github.com/zemeng5208/winstrata/actions/runs/49323012703) check process and lock boundaries.
+- [First GUI run](https://github.com/zemeng5208/winstrata/actions/runs/49324488844) and [two-host retest](https://github.com/zemeng5208/winstrata/actions/runs/49464784528) · Settings unlock → plugin market → Pulse → live monitoring → Telemetry & Budget → Save for this session → View performance history → Search and refresh → stop saving, stop monitoring and lock. Also enter from Saved history. Verify three themes, both languages, keyboard use, 14 widths, exact timestamps and interruption recovery. Reuse [registered sources](GUI_SOURCES.md). The [UI build](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272798988) passed eight tests. Verified generated files by SHA-256.
+- [Review retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Reviewed the 59 paths, exclusion of local runtime state, native checks, GUI, encryption, permissions, lock, deselection, failure and recovery. The sampler now acknowledges consent between frames. Both platforms passed the original stop assertion and twelve additional concurrent stops each. See [ERR-123 through 128](ERRORS.md#err-123) and [E2E-15](OPEN_ITEMS.md#e2e-15). Verify the candidate and merged main separately. Record candidate results on the PR.
+- [Short Windows Release measurement](https://github.com/zemeng5208/winstrata/actions/runs/49464103175) · Pre-review build `b0dda0a3`, Server 2022 Datacenter 10.0.20348, AMD EPYC 7763, four logical cores, 17,174.36 MB RAM and two Microsoft Virtual Disks. Five seconds of warm-up then 60 measured seconds per phase. Checked all 25 running once per second, 66 checks per phase. Followed the host, 22 plugin processes and 22 console hosts. Sample counts grew for Process, Startup, Services and Pulse in every phase. On-demand operations need separate tests. No GUI.
+
+| Phase | Mean cores | P95 cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM read | VM write | Net directory growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Live only | 0.471 | 0.547 | 360.246 | 361.243 | 179.240 | 150.121 | 1.610 | 9.540 | 10.147 | 0.205 |
+| Encrypted saving | 0.449 | 0.547 | 360.849 | 361.488 | 179.429 | 150.706 | 2.403 | 0.488 | 8.178 | 0.315 |
+| Saving and paging | 0.477 | 0.578 | 361.094 | 361.501 | 179.620 | 151.980 | 1.251 | 0.000 | 4.829 | 0.166 |
+| Live after stopping | 0.428 | 0.516 | 361.395 | 362.058 | 180.130 | 151.497 | 0.957 | 0.000 | 3.101 | 0.070 |
+
+All quantities except cores are decimal MB. Summed process RSS can count shared pages repeatedly. Logical process I/O includes pipes. Whole-VM disk counters include system activity, caching and delayed writes. They cannot identify one plugin’s writes or SSD NAND wear. Client budget acceptance remains open.
+
+Compared 10,043 encrypted fixture points in both directions, including duplicate timestamps and integers beyond JavaScript’s safe range. Opening took 16.705 ms and both traversals together took 1.415 s. Over 100 page moves each way, backward median / P95 were 6.108 / 11.805 ms and forward were 6.021 / 10.706 ms. Stopping took 14.678 ms. The receipt covered 621 frames and 6,831 actual points. Reopened locked, unlocked and compared complete and paged reads across 21 series. No unconfirmed times or new private plaintext files. Track [clients, endurance and unexpected exits](OPEN_ITEMS.md#e2e-10).
+
 <a id="pr-076"></a>
 
 ## 2026-12-14 · Plan 076 · Browsing saved history
+
+[PR #82](https://github.com/zemeng5208/winstrata/pull/82) merged as `4b9fd6750e3af96c331408d0af80c1b5a754e715`. Verified tree `19a55a8fae661cd24ac8af32a54b7ffaaa0490ae` and both parents (`26ec7314`, `b44e97a5`) against [candidate d7a989b0](https://github.com/zemeng5208/winstrata/actions/runs/49316504922). [Policy](https://github.com/zemeng5208/winstrata/actions/runs/49319675005) ran after the delegated [commit confirmation](https://github.com/zemeng5208/winstrata/pull/82#issuecomment-7703848371). [Candidate GUI and isolation](https://github.com/zemeng5208/winstrata/actions/runs/49316738449) repeated the two-host workflows below and checked dependencies, imports and Release manifests. Windows contained 32 files (24,327,490 bytes) and Linux 33 (35,563,090 bytes). [Postmerge main](https://github.com/zemeng5208/winstrata/actions/runs/49319860260) and the candidate each passed 357 Linux and 384 Windows Rust tests with none ignored. Each Windows Server 2022 runner had 4 logical CPUs, 17,174.36 MB and two virtual disks. Tracked 45 processes per 60 s Release phase. Verified all 25 plugins running each second, 66 and 65 checks on the first host and 66 per phase on the second. On-demand actions need separate coverage.
+
+| Runner | Phase | Mean cores | Mean RSS MB | Process logical read / write MB | VM disk read / write MB | Net growth MB |
+|---|---|---:|---:|---:|---:|---:|
+| [EPYC 9V45](https://github.com/zemeng5208/winstrata/actions/runs/49316738449/job/151748710806) | idle | 0.341 | 361.08 | 157.645 / 3.412 | 17.405 / 65.788 | 1.423 |
+| [EPYC 9V45](https://github.com/zemeng5208/winstrata/actions/runs/49316738449/job/151748710806) | history | 0.461 | 365.15 | 201.586 / 3.260 | 33.324 / 949.837 | 1.227 |
+| [Xeon 8370C](https://github.com/zemeng5208/winstrata/actions/runs/49318073786/job/151753429756) | idle | 0.443 | 361.03 | 152.899 / 3.290 | 0.000 / 24.015 | 1.332 |
+| [Xeon 8370C](https://github.com/zemeng5208/winstrata/actions/runs/49318073786/job/151753429756) | history | 0.556 | 365.30 | 196.840 / 2.699 | 0.369 / 8.757 | 1.220 |
+
+Each run verified 100,000 objects and 10,043 observations in 6.402 and 7.701 s including refresh. Opening took 487.670 and 646.836 ms. Further object pages took 5.372 and 7.645 ms p95, event pages 4.861 and 8.030 ms p95. Reopen checks covered 6,884 and 6,961 measured points. The high VM write count on the first runner did not recur. The second peaked at 0.987 MB in one second during browsing. VM counters include system activity and delayed writes. Attribution of the spike is unknown. Decimal MB cannot establish physical SSD wear.
 
 Rechecked main `26ec73148a9184e23bfd86923882db8dbc6a504a`, open items, errors, applicable standards and [AG-65](../standards/PLATFORM_ISOLATION.md) revision `d9f851db15142914d4af39be5236ee97a8eb6ea2`. The owner's explicit upgrade delegation covers development, review and normal protected PR merges under AG-24. The existing checks and ordering remain mandatory. Builds, GUI runs and resource measurements use GitHub-hosted machines.
 

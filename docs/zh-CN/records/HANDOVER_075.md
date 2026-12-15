@@ -4,12 +4,23 @@
 
 ## 从这里接手
 
-截至 2026-12-14 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81) 已合并至 `26ec73148a9184e23bfd86923882db8dbc6a504a`。两个父提交和树均与[候选 77bd9c12](https://github.com/zemeng5208/winstrata/actions/runs/49262904443) 一致。[门禁](https://github.com/zemeng5208/winstrata/actions/runs/49266488728)与[主线检查](https://github.com/zemeng5208/winstrata/actions/runs/49266688732)均通过。接手时重查主线及后续 PR。计划编号和 GitHub PR 编号不同。
+截至 2026-12-14 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81) 和 [#82](https://github.com/zemeng5208/winstrata/pull/82) 已按顺序合并。已核对主线 `4b9fd6750e3af96c331408d0af80c1b5a754e715` 与候选 `d7a989b0` 的文件树及两个父提交。两平台、汇总、合并策略及合并后复测通过。[实测记录](STATUS.md#pr-076)保留两次 25 插件全开测量。
 
-[计划 076](STATUS.md#pr-076) 使用 `pr/076-history-pages`，从上述主线继续。先核对分支、草稿和实际合并候选，再接续 U03。所有构建、实机界面与压力测试使用 GitHub 托管机。保留接手前的本地改动与运行目录。
+[计划 077](../roadmap/PLAN.md#pr-077) 使用 `pr/077-pulse-vault`。先查当前远端与实际候选。U03 继续验证加密保存、旧文件、锁定、恢复和正常界面入口。使用 GitHub 托管机测试。保留原有本地改动和运行目录。
+
+### 实施清单 · 2026-12-15 编码自审时
+
+每完成一个可核对步骤就更新进度。下列比例只表示相应清单的完成数。验收以[验收矩阵](../roadmap/ACCEPTANCE.md)与[未验收项](OPEN_ITEMS.md)为准。
+
+- 077 已完成 8/10（80%）。① 有界转交，② 加密提交，③ 写入故障与重开，④ 指标分页，⑤ 桌面授权，⑥ 双平台 GUI，⑦ Windows 25 插件全开短测，⑧ 双语记录、自审与缺陷复测。详见[证据与限制](STATUS.md#pr-077)。
+- 077 剩余 ⑨ 最新主线实际合并候选的回归、隔离、性能和保护检查，⑩ 正常合并后核对主线文件树、父提交和全部复测。候选更新时重新验证。
+- U03 已列出的 072–077 中，072–076 已合并，5/6（83.3%）。长时多写者、异常退出、旧版迁移和 Windows 客户端实测仍需独立核对。
+- [升级清单](../roadmap/UPGRADE.md)中有主线增量的工作包为 U01 自身监测、U02 减写、U03 历史，共 3/11（27.3%）。完整验收 0/11。继续按前置关系推进 U04 共享采集、U05 保存策略与应用档案、U06 留存与恢复、U07 按需运行、U08 网络视图、U09 提供方与插件、U10 历史回放、U11 完整回归与交付。
+
+### 操作顺序
 
 1. 先读取 [项目规则](../AGENTS.md)、[平台隔离规范](../standards/PLATFORM_ISOLATION.md)、[升级方案](../roadmap/UPGRADE.md) 和本页顶部三份登记。沿现有代码升级。所有官方功能都要能从现有导航进入，直接复用官方组件、主题和布局，验证操作、错误提示、恢复与重开。
-2. 计划 074 的 `2a50999` 修正了 Windows 测试目录重名。[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过。继续跟踪 [ERR-109](modules/strata-net.md#err-109)。保护开启时 Pulse 只提供实时读数。保留已有明文文件。回退时保留保护检查，或在受保护工作区停用 Pulse。
+2. 计划 074 的 `2a50999` 修正了 Windows 测试目录重名。[同提交复测](https://github.com/zemeng5208/winstrata/actions/runs/49201271639)通过。继续跟踪 [ERR-109](modules/strata-net.md#err-109)。保护开启时默认仅实时。077 支持从桌面按次开启加密保存。保留已有明文文件。回退时保留保护检查，或在受保护工作区停用 Pulse。
 3. 复查 [计划 075](../roadmap/PLAN.md#pr-075) 的最终状态。先提交交接文档 `a27106c`，再提交实现 `65929cc`。写入只复制一份候选索引。查询按时间、序号和来源顺序返回，仍最多 4,096 条。[本地试验](STATUS.md#pr-075)查 64 条时暂存位置从 10,043 降到 64，查询耗时从 71.876 增至 76.770 毫秒。见[发行版对照](#comparison-075)。
 4. 合并前核对完整候选树、父提交、阻塞项、Linux、Windows、汇总与合并策略检查。需要所有者决策的 PR 留在草稿。不得把测试分支合入产品，不直接推送主线。
 5. [#81](https://github.com/zemeng5208/winstrata/pull/81) 的 `129a5f16` 在 Linux 超时。根因、修正和复测见 [ERR-110 至 ERR-112](modules/core.md#err-110)。检查 [Linux 默认状态目录、总览裁切和探针](modules/desktop.md#err-113)。[低频扫描](../architecture/PULSE.md#sensor-cadence) 不跨暂停，不补写缓存。用 GitHub 托管机跑编译、并发、界面和 25 插件全开对照，保留本地运行目录。

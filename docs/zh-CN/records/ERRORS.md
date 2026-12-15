@@ -100,6 +100,12 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-120 | 两端各 14 种宽度下时间输入均完整可见 | [桌面](modules/desktop.md#err-120)<a id="err-120"></a> |
 | ERR-121 | 窄窗口导航在两端复测通过 | [桌面](modules/desktop.md#err-121)<a id="err-121"></a> |
 | ERR-122 | 原生和界面复测均已阻止跨类型和设备歧义关联 | [核心](modules/core.md#err-122)<a id="err-122"></a> |
+| ERR-123 | 两端复测时间小数均完整显示 | [桌面](modules/desktop.md#err-123)<a id="err-123"></a> |
+| ERR-124 | 两端实测曲线在待机和读取故障时清空，恢复后重绘 | [桌面](modules/desktop.md#err-124)<a id="err-124"></a> |
+| ERR-125 | 两端验证了保存授权边界 | [核心](modules/core.md#err-125)<a id="err-125"></a> |
+| ERR-126 | 两端验证有限重试、停写和手动恢复 | [核心](modules/core.md#err-126)<a id="err-126"></a> |
+| ERR-127 | 两端复测变更授权前均已排空尾批 | [桌面](modules/desktop.md#err-127)<a id="err-127"></a> |
+| ERR-128 | 原停机断言通过，两端各追加 12 次复测 | [核心](modules/core.md#err-128)<a id="err-128"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

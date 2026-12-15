@@ -11,6 +11,97 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { formatBytes } from './api'
 
+export function SparkAreaSvg({
+  points,
+  secondaryPoints,
+  color = '#0ea5e9',
+  secondaryColor = '#8b5cf6',
+  gradId,
+  height = 46,
+  minSpan = 6,
+  live = false,
+}: {
+  points: number[]
+  secondaryPoints?: number[]
+  color?: string
+  secondaryColor?: string
+  gradId: string
+  height?: number
+  minSpan?: number
+  live?: boolean
+}) {
+  const safe = points.length >= 2 ? points : points.length === 1 ? [points[0], points[0]] : [0, 0]
+  const secSafe =
+    secondaryPoints && secondaryPoints.length >= 2
+      ? secondaryPoints
+      : secondaryPoints && secondaryPoints.length === 1
+        ? [secondaryPoints[0], secondaryPoints[0]]
+        : null
+  const allValues = secSafe ? [...safe, ...secSafe] : safe
+  const rawMin = Math.min(...allValues)
+  const rawMax = Math.max(...allValues)
+  const span = Math.max(rawMax - rawMin, minSpan)
+  const domainMin = Math.max(0, rawMin - span * 0.22)
+  const domainMax = domainMin + span * 1.44
+
+  const w = 260
+  const h = height
+  const padTop = 6
+  const padBottom = 5
+  const usableH = Math.max(8, h - padTop - padBottom)
+  const buildCoords = (arr: number[]) => {
+    const step = w / Math.max(1, arr.length - 1)
+    return arr.map((v, idx) => {
+      const ratio = Math.max(0, Math.min(1, (v - domainMin) / Math.max(0.001, domainMax - domainMin)))
+      const x = Number((idx * step).toFixed(1))
+      const y = Number((h - padBottom - ratio * usableH).toFixed(1))
+      return [x, y] as const
+    })
+  }
+  const coords = buildCoords(safe)
+  const line = coords.map(([x, y]) => `${x},${y}`).join(' ')
+  const area = `0,${h} ${line} ${w},${h}`
+  const last = coords[coords.length - 1]
+  const secLine = secSafe
+    ? buildCoords(secSafe)
+        .map(([x, y]) => `${x},${y}`)
+        .join(' ')
+    : null
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className='w-full block' style={{ height }}>
+      <defs>
+        <linearGradient id={gradId} x1='0' y1='0' x2='0' y2='1'>
+          <stop offset='0%' stopColor={color} stopOpacity='0.36' />
+          <stop offset='100%' stopColor={color} stopOpacity='0.03' />
+        </linearGradient>
+      </defs>
+      <line x1='0' y1={h * 0.35} x2={w} y2={h * 0.35} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
+      <line x1='0' y1={h * 0.7} x2={w} y2={h * 0.7} stroke='currentColor' strokeOpacity='0.09' strokeDasharray='3 4' />
+      <polygon points={area} fill={`url(#${gradId})`} />
+      {secLine ? (
+        <polyline
+          points={secLine}
+          fill='none'
+          stroke={secondaryColor}
+          strokeWidth='1.5'
+          strokeDasharray='4 3'
+          strokeLinejoin='round'
+          strokeLinecap='round'
+          opacity='0.82'
+        />
+      ) : null}
+      <polyline points={line} fill='none' stroke={color} strokeWidth='2.1' strokeLinejoin='round' strokeLinecap='round' />
+      {live && last ? (
+        <>
+          <circle cx={last[0]} cy={last[1]} r='5.5' fill={color} opacity='0.24' />
+          <circle cx={last[0]} cy={last[1]} r='2.8' fill={color} stroke='#ffffff' strokeWidth='1.1' />
+        </>
+      ) : null}
+    </svg>
+  )
+}
+
 type MetricValObj = { s?: string; v?: number | string | null; e?: number | string | null }
 
 function isMetricVal(val: unknown): val is MetricValObj {

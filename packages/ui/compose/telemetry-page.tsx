@@ -20,7 +20,9 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
-import { StructuredDataView } from './data-viz'
+import { SparkAreaSvg, StructuredDataView } from './data-viz'
+import { pulseMetrics } from './pulse-series'
+import { eventTime } from './history-query'
 import { cardSurface, useHost } from './shell'
 import type { PluginQueryResult } from './types'
 
@@ -109,16 +111,81 @@ export function usePluginQuery(id: string, automatic?: Query) {
 }
 
 const pulseQuery = { command: 'pulse-query' }
-const pulseMetrics = [
-  ['cpu.usage.ppm', 'CPU usage', 'CPU 使用率'],
-  ['memory.used.bytes', 'Memory used', '已用内存'],
-  ['memory.total.bytes', 'Total memory', '内存总量'],
-  ['gpu.usage.ppm', 'GPU usage', 'GPU 使用率'],
-  ['gpu.vram.used.bytes', 'Video memory used', '已用显存'],
-  ['gpu.vram.total.bytes', 'Total video memory', '显存总量'],
-  ['cpu.temperature.millic', 'CPU temperature', 'CPU 温度'],
-  ['sensor.temperature.max.millic', 'Highest sensor temperature', '传感器最高温度'],
-]
+
+type Archive = {
+  active: boolean; failed: boolean; frames: number; points: number
+  commit: string | null; firstUnsavedNs: string | null
+}
+
+function PulseArchive({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; zh: boolean }) {
+  const state = useHost()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+  const status = pulse.result?.archive as Archive | null | undefined
+  const active = !!status?.active
+  const pid = pulse.plugin?.pid
+  const selected = state.onboarding.optedIn.includes('strata.pulse')
+  const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
+  const link = <Button type='button' variant='outline' size='sm' asChild>
+    <Link to='/history/pulse'>{zh ? '查看性能历史' : 'View performance history'}</Link>
+  </Button>
+  async function change() {
+    if (saving || !pid || !pulse.running) return
+    setSaving(true)
+    setError(false)
+    const enabled = !active
+    const { ok, data } = await postCommand<{ ok: boolean; archive?: Archive }>({
+      command: 'pulse-archive-v1', pid, enabled,
+    })
+    setError(!ok || !data?.ok || data.archive?.active !== enabled)
+    setSaving(false)
+    pulse.query(pulseQuery)
+  }
+
+  if (!state.protection?.encrypted) return <div className='flex flex-wrap gap-2'>{link}</div>
+  return (
+    <Card className={card.className} data-kind={card.kind}>
+      <CardContent className='flex flex-col gap-2'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h2 className='font-semibold'>{zh ? '加密保存性能读数' : 'Encrypted performance history'}</h2>
+            {active && <Badge>{zh ? '本次会话已开启' : 'On for this session'}</Badge>}
+          </div>
+          <div className='flex flex-wrap gap-2'>
+            {state.protection.locked ? (
+              <Button size='sm' asChild><Link to='/settings'>{zh ? '前往解锁' : 'Unlock in Settings'}</Link></Button>
+            ) : !selected ? (
+              <Button size='sm' asChild><Link to='/plugins'>{zh ? '启用 Pulse' : 'Enable Pulse'}</Link></Button>
+            ) : !pulse.running ? (
+              <Button size='sm' asChild><Link to='/service'>{zh ? '前往实时监控' : 'Start or resume monitoring'}</Link></Button>
+            ) : (
+              <Button type='button' size='sm' disabled={saving || pulse.busy || !pid || pulse.failed || !pulse.result}
+                onClick={() => void change()}>
+                {saving ? (zh ? '正在更新…' : 'Updating…') : active
+                  ? (zh ? '停止保存' : 'Stop saving') : (zh ? '本次开始保存' : 'Save for this session')}
+              </Button>
+            )}
+            {link}
+          </div>
+        </div>
+        <p className='text-xs text-muted-foreground'>
+          {zh ? '只保存开启后的实测值，不含进程明细和缓存温度。暂停监控、锁定或退出后需重新开启。旧明文文件保持原样。'
+            : 'Save new measurements only. Process details and cached temperatures stay out. Turn saving on again after pausing monitoring, locking or exiting. Existing plaintext files stay unchanged.'}
+        </p>
+        {status?.commit && <p className='text-sm ws-num' role='status'>
+          {zh ? '已保存' : 'Saved'} {status.frames} {zh ? '帧' : 'frames'} · {status.points} {zh ? '个实测点' : 'measurements'} · {zh ? '提交' : 'Commit'} {status.commit}
+        </p>}
+        {status?.firstUnsavedNs && <p role='alert' className='text-sm break-all'>
+          {zh ? '首次未能确认保存的时间' : 'First unconfirmed save'} {eventTime(status.firstUnsavedNs, zh ? 'zh-CN' : 'en')}{' '}
+          <Link className='underline' to='/history'>{zh ? '查看采集缺口' : 'Review collection gaps'}</Link>
+        </p>}
+        {error && <Alert variant='destructive'><AlertDescription role='alert'>
+          {zh ? '无法确认保存状态。请刷新读数，检查保险库、插件版本和权限后再试。' : 'Unable to confirm saving. Refresh readings and check vault access, plugin version and permissions before retrying.'}
+        </AlertDescription></Alert>}
+      </CardContent>
+    </Card>
+  )
+}
 
 export type Reading = {
   id: string
@@ -128,6 +195,37 @@ export type Reading = {
   value?: number
   reason?: string
   observedAtMs?: number
+}
+
+export function measuredNumber(readings: Reading[], id: string): number | null {
+  const found = readings.find((r) => r?.id === id)
+  if (!found || found.status !== 'measured' || typeof found.value !== 'number' || !Number.isFinite(found.value)) {
+    return null
+  }
+  return found.value
+}
+
+// 仅保留同一个 Pulse 实例最近 24 次界面刷新的 CPU 读数。曲线不参与保存和峰值统计。
+let visibleCpu: { pid: number; points: number[] } | undefined
+
+export function useCpuTrend(pulse: ReturnType<typeof usePluginQuery>, readings: Reading[]) {
+  const pid = pulse.running ? pulse.plugin?.pid : null
+  const ppm = measuredNumber(readings, 'cpu.usage.ppm')
+  const cpuPct = ppm !== null ? Number((ppm / 10000).toFixed(1)) : null
+  const [trend, setTrend] = useState(visibleCpu)
+  useEffect(() => {
+    if (pid == null || pulse.failed || (pulse.result && cpuPct === null)) {
+      visibleCpu = undefined
+    } else if (cpuPct !== null) {
+      const prior = visibleCpu?.pid === pid ? visibleCpu.points : []
+      visibleCpu = { pid, points: [...prior, cpuPct].slice(-24) }
+    } else {
+      return
+    }
+    setTrend(visibleCpu)
+  }, [cpuPct, pid, pulse.failed, pulse.result])
+  const cpuHistory = cpuPct !== null && trend && trend.pid === pid ? trend.points : []
+  return { cpuPct, cpuHistory }
 }
 
 export function temperatureReading(item: Reading | undefined, zh: boolean) {
@@ -170,19 +268,24 @@ export function TelemetryPage() {
   const health = healthQuery.result
   const budget = budgetQuery.result
   const readings = Array.isArray(pulse.result?.readings) ? pulse.result.readings as Reading[] : []
+  const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
+  const measured = pulseMetrics.filter(([id]) => measuredNumber(readings, id) !== null).length
   const history = pulse.running && !pulse.failed ? pulse.result?.history : undefined
-  const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown'
+  const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown' || history === 'halted'
   const historyText = history === 'live_only'
     ? (zh ? '保险库已启用。Pulse 只显示实时读数，不保存新的性能历史。已有文件保持不变。' : 'The vault is enabled. Pulse shows live readings only. No new performance history is saved. Existing files are unchanged.')
-    : history === 'failed'
-      ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
-      : history === 'gap'
-        ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
-        : history === 'unknown'
-          ? (zh ? '无法确认是否保存了性能历史。请刷新或检查插件版本。' : 'History status is unavailable. Refresh or check the plugin version.')
-          : null
+    : history === 'halted'
+      ? (zh ? '加密保存已停止，部分读数可能未保存。检查存储位置和可用空间后，点击“本次开始保存”重试。' : 'Encrypted saving stopped. Some readings may be missing. Check the storage location and free space, then select Save for this session to retry.')
+      : history === 'failed'
+        ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
+        : history === 'gap'
+          ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
+          : history === 'unknown'
+            ? (zh ? '无法确认是否保存了性能历史。请刷新或检查插件版本。' : 'History status is unavailable. Refresh or check the plugin version.')
+            : null
 
   const startup = state.startup
+  const startupScale = (kib?: number | null) => Math.min(100, (kib ?? 0) * 1024 / 350_000_000 * 100) + '%'
   const duration = (us: number | null) => us == null ? '—' : (us / 1000).toFixed(2) + ' ms'
   const memory = (kib: number | null) => kib == null ? '—' : formatBytes(kib * 1024)
 
@@ -216,24 +319,24 @@ export function TelemetryPage() {
       {historyText ? <Alert variant={saveProblem ? 'destructive' : 'default'} role={saveProblem ? 'alert' : 'status'}>
         <AlertDescription>
           {historyText}
-          {history === 'failed' ? <Link to='/settings' className='underline'>{zh ? '打开设置' : 'Open settings'}</Link> : null}
+          {history === 'failed' || history === 'halted' ? <Link to='/settings' className='underline'>{zh ? '打开设置' : 'Open settings'}</Link> : null}
         </AlertDescription>
       </Alert> : null}
 
-      {/* Animated Visual Telemetry Hero (True 3-Column Grid: Health Ring + Oscilloscope + Budget Bars) */}
+      <PulseArchive key={pulse.running ? pulse.plugin?.pid : 'idle'} pulse={pulse} zh={zh} />
       <div className='ws-grid-telem'>
         <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>
           <CardHeader className='pb-0 w-full flex flex-col items-center'>
-            <CardTitle className='text-sm whitespace-nowrap'>{zh ? '健康评分环' : 'Health Ring'}</CardTitle>
+            <CardTitle className='text-sm'>{zh ? '本次实测' : 'Measured now'}</CardTitle>
           </CardHeader>
           <CardContent className='flex flex-col items-center gap-2'>
             <div className='ws-pulse-ring'>
               <div className='text-center'>
-                <div className='ws-num text-2xl font-extrabold text-emerald-500'>
-                  {pulse.running ? 'OK' : '—'}
+                <div className='ws-num text-2xl font-extrabold'>
+                  {readings.length ? measured + ' / ' + pulseMetrics.length : '—'}
                 </div>
-                <div className='text-[10px] text-muted-foreground whitespace-nowrap'>
-                  {pulse.running ? (zh ? '采集正常' : 'Healthy') : copy.unobserved}
+                <div className='text-[10px] text-muted-foreground'>
+                  {zh ? '实时指标' : 'Live metrics'}
                 </div>
               </div>
             </div>
@@ -242,50 +345,29 @@ export function TelemetryPage() {
 
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader className='pb-1'>
-            <div className='flex items-center justify-between gap-2'>
-              <CardTitle className='text-sm'>{zh ? '实时遥测示波器' : 'Live Telemetry Oscilloscope'}</CardTitle>
-              <span className='ws-badge-green'>{pulse.running ? (zh ? '采样活跃' : 'Streaming') : (zh ? '待机' : 'Idle')}</span>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <CardTitle className='text-sm'>{zh ? '实时 CPU 使用率' : 'Live CPU usage'}</CardTitle>
+              <Badge variant='secondary' className='ws-num'>{cpuPct === null ? '—' : cpuPct.toFixed(1) + '%'}</Badge>
             </div>
             <CardDescription className='text-xs'>
-              {pulse.running ? (zh ? 'StrataPulse 硬件与热区连续遥测通道' : 'StrataPulse live hardware telemetry stream') : copy.telemetryIdleHint}
+              {pulse.running ? (zh ? '最近 24 次界面刷新，按刷新顺序显示。' : 'Up to 24 readings in display refresh order.') : copy.telemetryIdleHint}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <svg viewBox='0 0 400 84' className='w-full h-24 block'>
-              <defs>
-                <linearGradient id='ws-telem-grad' x1='0%' y1='0%' x2='100%' y2='0%'>
-                  <stop offset='0%' stopColor='#10b981' />
-                  <stop offset='50%' stopColor='#0ea5e9' />
-                  <stop offset='100%' stopColor='#6366f1' />
-                </linearGradient>
-                <linearGradient id='ws-telem-fill' x1='0%' y1='0%' x2='0%' y2='100%'>
-                  <stop offset='0%' stopColor='#0ea5e9' stopOpacity='0.28' />
-                  <stop offset='100%' stopColor='#0ea5e9' stopOpacity='0.02' />
-                </linearGradient>
-              </defs>
-              <line x1='0' y1='26' x2='400' y2='26' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
-              <line x1='0' y1='56' x2='400' y2='56' stroke='currentColor' strokeOpacity='0.08' strokeDasharray='4 4' />
-              <path
-                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42 L400,84 L0,84 Z'
-                fill='url(#ws-telem-fill)'
-                opacity={pulse.running ? 0.9 : 0.35}
-              />
-              <path
-                d='M0,54 Q30,24 60,44 T120,34 T180,50 T240,26 T300,46 T360,30 T400,42'
-                fill='none'
-                stroke='url(#ws-telem-grad)'
-                strokeWidth='2.5'
-                strokeLinecap='round'
-                opacity={pulse.running ? 1 : 0.45}
-              />
-            </svg>
+            {cpuHistory.length >= 2 ? (
+              <SparkAreaSvg points={cpuHistory} gradId='ws-telem-cpu' height={84} live />
+            ) : (
+              <p role='status' className='text-xs text-muted-foreground'>
+                {cpuPct !== null ? (zh ? '等待下一次刷新' : 'Waiting for the next refresh') : copy.unobserved}
+              </p>
+            )}
           </CardContent>
         </Card>
 
         <Card className='glass ws-card-glass py-4 gap-2' data-kind={cardKind}>
           <CardHeader className='pb-1'>
-            <CardTitle className='text-sm'>{zh ? '资源预算条' : 'Resource Budgets'}</CardTitle>
-            <CardDescription>{zh ? '宿主 RSS / CPU / 丢包边界' : 'Host RSS / CPU / Loss guard'}</CardDescription>
+            <CardTitle className='text-sm'>{zh ? '启动时内存' : 'Memory at startup'}</CardTitle>
+            <CardDescription>{zh ? '按 350 MB 标尺显示' : 'Shown on a 350 MB scale'}</CardDescription>
           </CardHeader>
           <CardContent className='flex flex-col gap-2.5 text-xs'>
             <div className='flex flex-col gap-1'>
@@ -297,7 +379,7 @@ export function TelemetryPage() {
                 <div
                   className='ws-anim-bar-fill'
                   style={{
-                    width: `${startup?.rssKiB ? Math.min(100, Math.round((startup.rssKiB / (350 * 1024)) * 100)) : 8}%`,
+                    width: startupScale(startup?.rssKiB),
                     background: 'linear-gradient(90deg,#10b981,#0ea5e9)',
                   }}
                 />
@@ -312,7 +394,7 @@ export function TelemetryPage() {
                 <div
                   className='ws-anim-bar-fill'
                   style={{
-                    width: `${startup?.treeRssKiB ? Math.min(100, Math.round((startup.treeRssKiB / (350 * 1024)) * 100)) : 12}%`,
+                    width: startupScale(startup?.treeRssKiB),
                     background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)',
                   }}
                 />
