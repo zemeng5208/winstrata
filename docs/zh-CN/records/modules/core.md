@@ -537,6 +537,16 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [诊断](../ERRORS.md#err-129) · 两个写者每次遇到另一方的追加都在工作区写锁内重放所有历史提交。进程逻辑读从 150.634 增至 712.113 MB，可能耗尽有限转交队列。锁等待和队满各自影响尚未单独量化。保留原超时、队列、恢复、撤权和无丢点检查。
 - [修复与复测](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484896871) · 同一保险库会话核对至多 16 个已同步的纯指标日志帧，复用回放与水位检查，验证成功后再更新索引。未知写入仍从头恢复。a85590b4 使用原脚本，第二写者中位数 43,180 微秒，重开核对 6,820 个实测点和 20 笔交替提交，无丢点。该运行中的测试目录错误另见 [ERR-130](#err-130)。[两端强退复测](https://github.com/zemeng5208/winstrata/actions/runs/49528848404)通过。已修复，实际候选须再测。
 
+<a id="err-131"></a>
+
+## ERR-131
+
+- 2026-12-15 12:06:54 UTC · [077](../STATUS.md#pr-077) [#83](https://github.com/zemeng5208/winstrata/pull/83) 合并后主线 `4f144e30`，Windows Server 2022 x64。[首次检查](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152511084541)在 `plugin_activation.rs:139` 失败。[全局记录](../ERRORS.md#err-131) · [#84](https://github.com/zemeng5208/winstrata/issues/84)。
+- 保持 Pulse、Health、Budget、Filter、Script 运行，执行脚本、确认清理、保存环回接口范围后，运行 `live_network_can_join_five_monitors_after_saving_scope` 的 30 轮开关。第 18 轮停用 Net 返回 HTTP 400、系统错误 32，无法确认选择已保存。与 [ERR-098](#err-098) 症状相同，首次日志未标明失败操作与句柄。
+- [同提交复跑](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152610882127)通过 397 项，Linux 371 项。仍阻断合并。按 AG-65 复读 `04717871d5fd2eaeecccb63d8488884d6d23cdeb`。对照目录固定、文件占用和真实插件提交，复验冲突恢复与持续占用时原状态保留。保留全部断言和等待上限。
+- [修复前对照](https://github.com/zemeng5208/winstrata/actions/runs/49565495916/job/152616449177) · 保持 `PluginMetricWriter::commit_with_history` 在持锁保存回调中，`MoveFileExW` 发布 `onboarding.json` 连续失败并在 515.890 毫秒返回错误 32。插件把用户工作区当作普通叶目录打开，固定期间拒绝同目录替换。严格叶目录同样失败，私有用户目录或其后代固定成功。原主线日志没有记录当时的句柄归属。
+- [078](../STATUS.md#pr-078) · Windows 复用 `storage::data_dir`，核对私有目录权限和身份，允许共享写入并继续拒绝删除。沿用原来的预检、目标和临时文件身份复核，以及 504 毫秒重试上限。[相同探测](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509048)在写者释放前 13.855 毫秒内完成，严格叶目录和直接文件占用仍返回错误 32。新测试覆盖重开后的选择、指标及继承权限拒绝。Windows 混合存储 21 项，[四轮各 30 次开关及共享冲突](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509708)均通过，其他五个实例 PID 保持不变。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509502)通过混合存储 20 项和桌面激活 11 项。保留候选与主线复测。
+
 <a id="err-130"></a>
 
 ## ERR-130

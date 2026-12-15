@@ -4,9 +4,41 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-078"></a>
+
+## 2026-12-15 · Plan 078 · Concurrent Windows monitor selection and writes
+
+Apply the owner's delegation for development, review and normal protected merges under AG-24. Repair the [077 postmerge failure](modules/core.md#err-131) separately on `4f144e30`. Preserve U04 prerequisites. Reread the handover, all open items, errors, standards, architecture, interfaces, acceptance and AG-65 at `04717871d5fd2eaeecccb63d8488884d6d23cdeb`. Append 078 to the plan and the exact order test. No change to gate logic or mandatory rules.
+
+The [diagnostic script](ERRORS.md#err-132) and [contention controls](modules/core.md#err-131) ran on isolated GitHub hosts. Reuse [Core directory access](../architecture/CORE-STORAGE.md#plugin-metric-writer), atomic publication and bounded retries. Keep Linux collection, disk format, plugin protocol, dependencies and permissions unchanged. Use the existing Plugin Market and Service & Modes pages and [registered sources](GUI_SOURCES.md).
+
+[GUI and asset retest](https://github.com/zemeng5208/winstrata/actions/runs/49570465928) · Windows Server 2022 WebView2 131 and Linux Chrome. Plugin Market → enable Pulse, Health, Budget, Filter and Script individually → Service & Modes → Live → enable Net in the market → deselect → reopen → Stop. Each Windows combination held `onboarding.json` during opt-out. Checked the retained choice, six PIDs and visible recovery text, then released the file and retried. The other five PIDs never changed. Each target covered English and Chinese, three themes and 14 widths from 480 to 1590 px. Checked reload, selection, bounds and long labels. Compared wide and narrow screenshots against the previous market and the shell's unavailable-workspace alert. Eight first-use tests passed. Verified SHA-256 for all eight GUI files. See [ERR-116](modules/desktop.md#err-116), [ERR-133 to 136](modules/desktop.md#err-133) and the [GUI contract](../architecture/FRONTEND.md). Windows clients and complete installation and rollback remain in [E2E-06](OPEN_ITEMS.md#e2e-06).
+
+[All-plugin measurement](https://github.com/zemeng5208/winstrata/actions/runs/49567557599/job/152623850745) · Repair build `b570991c`, Windows Server 2022, EPYC 9V45, 4 logical cores, 17,174.36 MB RAM and two virtual disks. Release, 5 s warmup and about 60 s per phase. Checked all 25 plugins running once per second, 66 checks per phase across 45 related processes. Process, Startup, Services and Pulse sample counters increased. Repeated the same selection 240 times at 200 ms intervals, reading and verifying each save. Rescue is separate from batch selection. Median save 11.257 ms, P95 14.971 ms, worst 92.975 ms. Reopened Core and verified the selection and 641 measured memory points. GUI and on-demand tasks are separate checks.
+
+Units are logical cores and decimal MB. Summed RSS can double count shared pages. Process logical I/O includes pipes. VM disk I/O includes unrelated services and delayed writes. In second 51 of the regular run, the VM wrote 12.667 MB and the processes reported 0.010 MB of logical writes. The difference between phases cannot establish optimization gains or physical SSD wear.
+
+| Phase | Seconds | CPU s | Mean cores | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Directory growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Regular | 60.016 | 20.719 | 0.345 | 0.413 | 0.453 | 362.331 | 363.573 | 180.601 | 158.170 | 4.594 | 12.972 | 54.998 | 1.511 |
+| Repeated saves | 60.000 | 22.125 | 0.369 | 0.453 | 0.484 | 362.782 | 363.626 | 181.169 | 158.704 | 3.570 | 1.036 | 24.740 | 1.305 |
+
 <a id="pr-077"></a>
 
 ## 2026-12-14 · Plan 077 · Encrypted Pulse history
+
+[#83](https://github.com/zemeng5208/winstrata/pull/83) merged as `4f144e30e582c4f6370ce47e740407e50796967c`. Its tree `9ccce3ebfaa12f052d5622eb2c581e7130cd9bbb` and parents `4b9fd675`, `04717871` match [candidate](https://github.com/zemeng5208/winstrata/actions/runs/49529568902) `9a837dbad57616f8ef8e6e6789c9f00c537c74ed`. Reread AG-65 at `04717871d5fd2eaeecccb63d8488884d6d23cdeb`. Reviewed 63 paths. [Head confirmation](https://github.com/zemeng5208/winstrata/pull/83#issuecomment-7734224026) and [policy](https://github.com/zemeng5208/winstrata/actions/runs/49535488162) passed. Linux passed 371 tests, Windows 397 and the aggregate passed. [Candidate supplements](https://github.com/zemeng5208/winstrata/actions/runs/49529665131) verified both GUIs, release isolation, paging and alternating writes with all plugins running. Reopened and confirmed 7,007 and 6,985 measured points respectively. The [first Windows postmerge run](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152511084541) failed on Net opt-out. A [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152610882127) passed. Hold merges under [ERR-131](modules/core.md#err-131).
+
+[Six postmerge supplements](https://github.com/zemeng5208/winstrata/actions/runs/49535725539) passed. Rechecked both GUIs, dependencies, imports and manifests. Windows Server 2022 Release, two hosts with 4 logical cores and 17,174.36 MB each. Xeon Platinum 8573C for rows 1–4 and EPYC 9V74 for rows 5–6. Each 60-second phase tracked 45 processes and checked all 25 plugins running 66 times at one-second intervals including warmup. Exercise on-demand operations separately. Verified 10,043 exact values in each direction in 975.535 ms, reopening 6,897 measured points. The 100,000-object run alternated 20 other commits and reopened 7,029 measured points. Neither drain left an unconfirmed time. Units are logical cores and decimal MB. Summed RSS can count shared pages more than once. Logical process I/O includes pipes. VM disk I/O includes other processes, the OS and delayed writes. Physical SSD wear is unknown.
+
+| Phase | Mean cores | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Directory growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Live | 0.419 | 0.516 | 0.578 | 360.738 | 361.972 | 179.734 | 154.654 | 1.616 | 0.116 | 5.649 | 0.193 |
+| Encrypted | 0.418 | 0.508 | 0.578 | 361.111 | 361.697 | 179.781 | 155.665 | 1.749 | 0.254 | 5.841 | 0.163 |
+| Paging | 0.430 | 0.500 | 1.609 | 362.076 | 362.598 | 181.131 | 157.012 | 1.804 | 8.347 | 12.485 | 0.255 |
+| After drain | 0.416 | 0.516 | 0.547 | 362.150 | 362.590 | 180.741 | 154.291 | 2.594 | 20.732 | 308.548 | 0.248 |
+| Large solo | 0.356 | 0.438 | 0.453 | 388.862 | 390.103 | 211.622 | 156.508 | 1.393 | 0.106 | 6.750 | 0.263 |
+| Large mixed | 0.376 | 0.438 | 1.172 | 389.800 | 391.930 | 213.593 | 170.681 | 2.215 | 0.356 | 6.570 | 0.189 |
 
 Reviewed main `4b9fd6750e3af96c331408d0af80c1b5a754e715`, the handover, errors, open items, relevant architecture, interfaces, test standards and AG-65 revision `b44e97a5a47dec607960abe317da074742950cfb`. The owner's delegation under AG-24 covers development, review and normal protected merges for this incremental upgrade. Append 077 to the ordered plan and its exact-list test. Keep all checks. Builds and tests run on GitHub-hosted machines.
 

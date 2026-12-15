@@ -128,6 +128,7 @@ export type Copy = {
   advancedSetup: string
   browse: string
   pluginsSwitch: string
+  pluginFileBusy: string
   pluginUnavailable: string
   pluginNeeded: string
   pluginSession: string
@@ -491,6 +492,7 @@ const en: Copy = {
   advancedSetup: 'Custom setup',
   browse: 'Browse…',
   pluginsSwitch: 'Switch a plugin on or off here. While live, changes take effect immediately. Otherwise selected plugins start the next time you choose Live.',
+  pluginFileBusy: 'The settings file is in use. Wait for it to become available, check the current selection, then try the switch again.',
   pluginUnavailable: 'No live control on this page',
   pluginNeeded: 'Permissions needed',
   pluginSession: 'Rules apply to this monitoring session.',
@@ -854,6 +856,7 @@ const zh: Copy = {
   advancedSetup: '自定义设置',
   browse: '选择文件夹',
   pluginsSwitch: '勾选即可启用，取消勾选即可停用。实时监控期间立即生效，停止时会在下次监控时生效。',
+  pluginFileBusy: '设置文件正被占用。请等文件解除占用，核对当前选择后再试一次。',
   pluginUnavailable: '此页暂无实时开关',
   pluginNeeded: '缺少权限',
   pluginSession: '规则在本次监控期间生效。',

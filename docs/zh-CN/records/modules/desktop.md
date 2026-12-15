@@ -390,6 +390,7 @@
 
 - 2026-12-14 10:23 UTC，[075](../STATUS.md#pr-075) 的 Windows Server 2022 补充核验中，[Git Bash 步骤](https://github.com/zemeng5208/winstrata/actions/runs/49264288069/job/151565885514)通过首用测试 6 项后，`node packages/ui/build.mjs` 选到将 Windows 盘符解释为远端主机的 tar。在解开锁定版本的 React 压缩包时失败，未能比较生成物。产品和主线工作流未受影响。
 - [当前状态](../ERRORS.md#err-116) · 在同一合并候选上使用原生 PowerShell 和 `C:\Windows\System32\tar.exe` [复测通过](https://github.com/zemeng5208/winstrata/actions/runs/49264774177/job/151567537758)。包含首用 6 项、界面生成物一致性、锁定依赖的发行版编译、依赖树、文件清单与 PE 导入库。Windows 资源重建继续使用原生环境。
+- 2026-12-15 14:52:28 UTC · [078](../STATUS.md#pr-078) 的[补测脚本](https://github.com/zemeng5208/winstrata/actions/runs/49568309453/job/152626548175) 又在 Git Bash 下构建，复现相同盘符错误。[改用原生 PowerShell](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627670695) 后构建与实际冲突测试通过。后续界面探测另记 [ERR-135](#err-135)。
 
 <a id="err-119"></a>
 
@@ -437,3 +438,34 @@
 - 2026-12-15 04:39 UTC · [077](../STATUS.md#pr-077)。在两端下一批归档之前撤选 Pulse 或修改范围。复查 f7b140ed 的 `apply_monitor_command`，原流程先持久化新范围。写者随后按新授权拒绝尾批，导致此前已采集的读数未保存。
 - [修正](../ERRORS.md#err-127) · 在原授权内停止接收并排空，再写新意向。相同范围不打断保存。复测撤选、重新选择、修改范围和中断控制。
 - [复测](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · 两端相同范围未打断保存。修改范围和撤选前均提交新读数，重选后仅实时。撤权时子进程传输中断的故障注入继续跟踪 [E2E-15](../OPEN_ITEMS.md#e2e-15)。
+
+<a id="err-133"></a>
+
+## ERR-133
+
+- 2026-12-15 14:45:37 UTC · [078](../STATUS.md#pr-078) 的[首轮桌面验证](https://github.com/zemeng5208/winstrata/actions/runs/49566685914)，Linux Chrome 和 Windows WebView2 均未等到五个监测实例。测试直接调用 Core 保存意向，遗漏了桌面激活流程。未能开始界面开关验证。
+- [修正与复测](../ERRORS.md#err-133) · 测试从空选择进入插件市场，逐个勾选 Pulse、Health、Budget、Filter 和 Script，检查实际启用状态后再开启实时。[两端](https://github.com/zemeng5208/winstrata/actions/runs/49567173522)各完成六轮 Net 开关，另外五个进程号保持不变。无产品授权变更。
+
+<a id="err-134"></a>
+
+## ERR-134
+
+- 2026-12-15 14:54:59 UTC · [078](../STATUS.md#pr-078) [Linux Chrome](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627669599) 黑色亚克力、英语、1590 像素宽。插件市场实测一张卡片仅有 116 像素，内容占 121 像素。长名称缺少合适的断行位置。
+- [处理](../ERRORS.md#err-134) · 沿用原方块网格，在 Strata 后提供换行机会，名称可按宽度折行。筛选器沿用共享标签页并允许换行。按两种语言、三种主题和 14 档宽度复测。
+- [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287606)、[Windows](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) 各 84 组无越界。早期 Linux 主机缺少中文字形，复用 [075](#err-115) 的临时 Noto CJK 字体后重测，另核对 480 像素中文截图。
+
+<a id="err-135"></a>
+
+## ERR-135
+
+- 2026-12-15 14:56:25 UTC · [078](../STATUS.md#pr-078) [Windows WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627670695) 占用引导文件后，脚本未找到重试提示。此前接口断言通过。共享 Alert 没有脚本查找的 `data-variant` 属性，因而不能判断界面是否正确。
+- [修正](../ERRORS.md#err-135) · 通过组件实际角色、`data-slot` 和错误样式定位。保留正文、可见区域、进程、状态和重试断言。
+- [重测](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492)六组全部找到真实提示。人工复看时另发现 [ERR-136](#err-136)。
+
+<a id="err-136"></a>
+
+## ERR-136
+
+- 2026-12-15 15:01:31 UTC · [078](../STATUS.md#pr-078) Windows Server 2022 WebView2 131。占用 `onboarding.json` 并在插件市场停用 Net，[截图](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492)中 480 像素中文和 1340 像素英文提示均有图标遮住首字。只核对外边界和文本内容无法发现列内重叠。
+- [修正](../ERRORS.md#err-136) · 复用外壳在工作区不可用时的纯文字 Alert 和 AlertDescription，移除装饰图标。逐行检查文字与提示框、图标边界并复看截图。
+- [重测](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) · 中英文、三主题、14 种宽度逐行通过。复看窄窗和宽窗截图，首字清晰，解除占用后可直接重试，提示随成功消失。

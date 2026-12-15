@@ -470,12 +470,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
   }
-  .line-clamp-2 {
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
   .no-scrollbar {
     &::-webkit-scrollbar {
       display: none;
@@ -1439,6 +1433,9 @@
   .break-normal {
     overflow-wrap: normal;
     word-break: normal;
+  }
+  .wrap-anywhere {
+    overflow-wrap: anywhere;
   }
   .break-all {
     word-break: break-all;

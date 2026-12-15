@@ -173,7 +173,11 @@ function useCommandRunner() {
       setBusy(true)
       try {
         const result = await postCommand(body)
-        setNotice(commandMessage(result.error, copy))
+        setNotice(
+          result.data?.code === 'control_busy'
+            ? copy.pluginFileBusy
+            : commandMessage(result.error, copy),
+        )
         await refresh()
         return result
       } finally {
@@ -1918,6 +1922,10 @@ export function PluginsPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const { notice, run, busy } = useCommandRunner()
+  const feedback = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (notice && !busy) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [busy, notice])
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const [search, setSearch] = useState('')
@@ -1972,7 +1980,6 @@ export function PluginsPage() {
         <h1 className='text-2xl font-semibold'>{copy.plugins}</h1>
         <p className='text-sm text-muted-foreground'>{copy.pluginsSwitch}</p>
         {state.protection?.locked ? <Link to='/settings' className='text-sm underline'>{copy.unlockFirst}</Link> : null}
-        {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
@@ -1984,8 +1991,8 @@ export function PluginsPage() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder={copy.pluginsSearch}
             />
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList>
+            <Tabs value={tab} onValueChange={setTab} className='min-w-0 max-w-full'>
+              <TabsList className='h-auto max-w-full flex-wrap'>
                 <TabsTrigger value='all'>{copy.pluginsFilterAll}</TabsTrigger>
                 <TabsTrigger value='implemented'>{copy.pluginsFilterImplemented}</TabsTrigger>
                 <TabsTrigger value='planned'>{copy.pluginsFilterPlanned}</TabsTrigger>
@@ -2017,7 +2024,11 @@ export function PluginsPage() {
                         title={plugin.phase}
                       />
                       <span className='text-xl leading-none'>{iconForPlugin(plugin.id)}</span>
-                      <span className='text-xs font-semibold leading-tight line-clamp-2'>{plugin.name}</span>
+                      <span className='max-w-full text-xs font-semibold leading-tight wrap-anywhere'>
+                        {plugin.name.startsWith('Strata')
+                          ? <>Strata<wbr />{plugin.name.slice(6)}</>
+                          : plugin.name}
+                      </span>
                       <span className='ws-mono text-[10px] text-muted-foreground'>
                         {plugin.plan ? `PR ${plugin.plan}` : plugin.id}
                       </span>
@@ -2145,6 +2156,12 @@ export function PluginsPage() {
           )}
         </CardContent>
       </Card>
+
+      {notice ? (
+        <Alert ref={feedback} variant='destructive' className='shrink-0'>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
 
       <Alert>
         <ShieldAlert className='size-4' />
