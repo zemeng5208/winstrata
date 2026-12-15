@@ -811,12 +811,18 @@ fn sustained_loss_stops_automatic_writes_until_the_user_retries() {
     let saved = host.set_pulse_archive(false).unwrap();
     assert!(!saved.failed && !saved.active);
     assert!(!totals(&mut core).is_empty());
-    let gaps = core.open_hybrid().unwrap()
-        .all_events_in_time(0, i64::MAX, 100).unwrap()
+    let gaps = core
+        .open_hybrid()
+        .unwrap()
+        .all_events_in_time(0, i64::MAX, 100)
+        .unwrap()
         .into_iter()
         .filter(|e| e.source.provider.as_str() == "strata.pulse")
         .collect::<Vec<_>>();
     assert_eq!(gaps.len(), 1);
-    assert_eq!(Some(gaps[0].time.unix_ns.get().to_string()), stopped.first_unsaved_ns);
+    assert_eq!(
+        Some(gaps[0].time.unix_ns.get().to_string()),
+        stopped.first_unsaved_ns
+    );
     host.disable("strata.pulse").unwrap();
 }

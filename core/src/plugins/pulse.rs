@@ -194,7 +194,10 @@ impl Sink {
         {
             self.mark_lost(time);
         }
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = true;
+        self.progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active = true;
         self.resume();
         Ok(())
     }
@@ -215,7 +218,10 @@ impl Sink {
         self.next = None;
         self.halted = true;
         self.writer = PluginMetricWriter::new(&self.state);
-        self.progress.lock().unwrap_or_else(|e| e.into_inner()).active = false;
+        self.progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active = false;
     }
 
     pub(super) fn has_pending_gap(&self) -> bool {

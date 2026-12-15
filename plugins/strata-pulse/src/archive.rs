@@ -4,6 +4,8 @@
 use std::collections::VecDeque;
 use std::time::Instant;
 
+#[cfg(target_os = "linux")]
+use crate::sample::{BATTERY_CAPACITY, BATTERY_POWER, CPU_TEMPERATURE, SENSOR_TEMPERATURE};
 use crate::sample::{Sample, Status};
 
 const QUEUE: usize = 16;
@@ -11,6 +13,8 @@ const QUEUE: usize = 16;
 #[derive(Default)]
 pub(super) struct Archive {
     since: Option<Instant>,
+    #[cfg(target_os = "linux")]
+    pub(super) skip_pending_scan: bool,
     sent: u64,
     last: u64,
     lost: Option<i64>,
@@ -53,6 +57,13 @@ impl Archive {
         if self.since.is_none_or(|accepted| started < accepted) {
             return;
         }
+        // 首个已在途的低频扫描仍送实时界面。该扫描的四项结果不跨授权进入历史。
+        #[cfg(target_os = "linux")]
+        let skip_scan = self.skip_pending_scan;
+        #[cfg(target_os = "linux")]
+        if skip_scan && sample.readings.iter().any(|r| is_sensor(r.id)) {
+            self.skip_pending_scan = false;
+        }
         if self.rows.len() >= QUEUE {
             self.lost.get_or_insert(sample.unix_ns);
             return;
@@ -61,7 +72,13 @@ impl Archive {
             .readings
             .iter()
             .filter(|r| r.status == Status::Measured)
-            .filter_map(|r| r.value.map(|value| (r.id, value)))
+            .filter_map(|r| {
+                #[cfg(target_os = "linux")]
+                if skip_scan && is_sensor(r.id) {
+                    return None;
+                }
+                r.value.map(|value| (r.id, value))
+            })
             .collect();
         let Some(next) = self.last.checked_add(1) else {
             self.lost.get_or_insert(sample.unix_ns);
@@ -78,10 +95,37 @@ impl Archive {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn is_sensor(id: &str) -> bool {
+    matches!(id, CPU_TEMPERATURE | SENSOR_TEMPERATURE | BATTERY_CAPACITY | BATTERY_POWER)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sample::{CPU_TEMPERATURE, CPU_USAGE, Processes, Reading};
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn in_flight_sensor_scan_stays_live_while_new_cpu_points_are_saved() {
+        let mut archive = Archive::default();
+        archive.command("begin").unwrap();
+        archive.skip_pending_scan = true;
+        let mut frame = Sample {
+            unix_ns: 70,
+            readings: vec![Reading::measured(CPU_USAGE, 100, "ppm", "test")],
+            processes: Processes::failed(),
+        };
+        archive.push(&frame, Instant::now());
+        frame.readings.push(Reading::measured(CPU_TEMPERATURE, 34000, "millic", "test"));
+        frame.readings.push(Reading::measured(BATTERY_POWER, 600, "microwatts", "test"));
+        archive.push(&frame, Instant::now());
+        archive.push(&frame, Instant::now());
+        assert_eq!(archive.command("take/0").unwrap(), r#"[1,70,[["cpu.usage.ppm",100]]]"#);
+        assert_eq!(archive.command("take/1").unwrap(), r#"[2,70,[["cpu.usage.ppm",100]]]"#);
+        let next = archive.command("take/2").unwrap();
+        assert!(next.contains(CPU_TEMPERATURE) && next.contains(BATTERY_POWER));
+    }
 
     #[test]
     fn only_new_measurements_cross_the_bounded_session() {

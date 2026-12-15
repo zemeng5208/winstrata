@@ -82,7 +82,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "45f81d2966ce82e4f6d6436ea1a7d714771ce341f1ac1bd1cdd39d3268f10970"
+      "sha256": "fb2c27071aeafa992dabea91197281c0c2b5bc205aedb37a6cd881c3383dfeec"
     },
     {
       "path": "compose/types.ts",

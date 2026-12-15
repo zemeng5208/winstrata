@@ -152,6 +152,10 @@ impl Sampler {
         self.frame(sensors)
     }
 
+    pub fn sensor_scan_pending(&self) -> bool {
+        self.sensors.scan.is_some()
+    }
+
     // 暂停或停止时只收回已经开始的扫描，完成最后一帧后再确认，不跨暂停投递。
     pub fn finish_scan(&mut self) -> Option<Sample> {
         let sensors = self.sensors.finish()?;

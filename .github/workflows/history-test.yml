@@ -24,6 +24,15 @@ jobs:
           cargo build --locked --workspace
           cargo test --locked -p winstrata-core --lib plugins::pulse::tests:: -- --nocapture
           cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          for wave in 1 2 3 4; do
+            pids=()
+            for slot in 1 2 3; do
+              cargo test --locked -p winstrata-strata-pulse --test observe sealed_stop_drains_without_a_poll_and_revocation_stops_archiving -- --exact --nocapture &
+              pids+=("$!")
+            done
+            for child in "${pids[@]}"; do wait "$child"; done
+            echo "PASS simultaneous authorized stops wave $wave"
+          done
           cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
           cargo test --locked -p winstrata-desktop --test plugin_activation pulse -- --nocapture
           cargo test --locked -p winstrata-desktop --test official_gui saved_history -- --nocapture
@@ -49,6 +58,15 @@ jobs:
           cargo build --locked --workspace
           cargo test --locked -p winstrata-core --lib plugins::pulse::tests:: -- --nocapture
           cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          for wave in 1 2 3 4; do
+            pids=()
+            for slot in 1 2 3; do
+              cargo test --locked -p winstrata-strata-pulse --test observe sealed_stop_drains_without_a_poll_and_revocation_stops_archiving -- --exact --nocapture &
+              pids+=("$!")
+            done
+            for child in "${pids[@]}"; do wait "$child"; done
+            echo "PASS simultaneous authorized stops wave $wave"
+          done
           cargo test --locked -p winstrata-core --test shared_index --test security_regressions -- --nocapture
           cargo test --locked -p winstrata-desktop --test plugin_activation pulse -- --nocapture
           cargo test --locked -p winstrata-desktop --test official_gui saved_history -- --nocapture
@@ -74,26 +92,3 @@ jobs:
           git diff --check
           sha256sum core/src/plugins/pulse.rs core/src/plugins/process.rs plugins/strata-pulse/src/archive.rs plugins/strata-pulse/src/session.rs plugins/strata-pulse/tests/observe.rs
           git diff -- core/src/plugins/pulse.rs core/src/plugins/process.rs plugins/strata-pulse/src/archive.rs plugins/strata-pulse/src/session.rs plugins/strata-pulse/tests/observe.rs | gzip -n | base64 -w 2000 | sed 's/^/U03_FMT /'
-  ui:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Build the pinned official shell
-        run: |
-          set -euo pipefail
-          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
-          node packages/ui/build.mjs
-          git diff --stat -- packages/ui/dist
-          git diff --check -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          printf '%s\n' 'packages/ui/dist/* binary' > "$RUNNER_TEMP/dist-attrs"
-          git -c core.attributesFile="$RUNNER_TEMP/dist-attrs" diff --binary -- packages/ui/dist | gzip -n | base64 -w 2000 | sed 's/^/U03_DIST /'

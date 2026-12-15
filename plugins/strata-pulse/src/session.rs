@@ -105,6 +105,7 @@ impl LiveReadings {
 }
 
 enum Command {
+    Begin(mpsc::SyncSender<Option<String>>),
     Pause(mpsc::SyncSender<()>),
     Resume,
     Stop,
@@ -179,7 +180,14 @@ impl Session {
     }
 
     pub fn archive(&self, command: &str) -> Option<String> {
-        self.shared.protected.get()?.lock().ok()?.command(command)
+        let protected = self.shared.protected.get()?;
+        if command == "begin" {
+            // 只在两帧之间确认新授权。已在组装的实时帧先完成，不能挤占首个归档批次。
+            let (ack, received) = mpsc::sync_channel(0);
+            self.commands.send(Command::Begin(ack)).ok()?;
+            return received.recv_timeout(Duration::from_millis(2600)).ok()?;
+        }
+        protected.lock().ok()?.command(command)
     }
 
     pub fn storage(&self) -> &'static str {
@@ -227,18 +235,41 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
     let mut pending = Pending::default();
     let mut had_error = state.join("sample-error.txt").exists();
     let mut command = None;
+    let mut due = Instant::now();
     loop {
         let draining = matches!(command, Some(Command::Stop | Command::Pause(_)));
         let started = Instant::now();
         #[cfg(target_os = "linux")]
         if draining && let Some(sample) = sampler.finish_scan() {
-            accept_frame(sample, started, &shared, &mut pending, &state, &mut had_error);
+            accept_frame(
+                sample,
+                started,
+                &shared,
+                &mut pending,
+                &state,
+                &mut had_error,
+            );
         }
         if draining || pending.due(started) {
             pending.publish(&state, &mut peaks, &shared);
         }
         match command.take() {
             Some(Command::Stop) => return,
+            Some(Command::Begin(ack)) => {
+                if let Some(lock) = shared.protected.get() {
+                    let mut archive = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    let reply = archive.command("begin");
+                    #[cfg(target_os = "linux")]
+                    if reply.is_some() {
+                        archive.skip_pending_scan = sampler.sensor_scan_pending();
+                    }
+                    if let Err(mpsc::SendError(Some(_))) = ack.send(reply) {
+                        *archive = Archive::default();
+                    }
+                }
+                command = wait_command(&receiver, due.saturating_duration_since(Instant::now()));
+                continue;
+            }
             Some(Command::Pause(ack)) => {
                 pending.writer = None;
                 // 超时请求不能让仍显示运行中的采集器永久挂起。
@@ -265,7 +296,8 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
         if pending.due(Instant::now()) {
             pending.publish(&state, &mut peaks, &shared);
         }
-        command = wait_command(&receiver);
+        due = Instant::now() + SAMPLE_INTERVAL;
+        command = wait_command(&receiver, SAMPLE_INTERVAL);
     }
 }
 
@@ -312,8 +344,8 @@ fn accept_frame(
     }
 }
 
-fn wait_command(receiver: &mpsc::Receiver<Command>) -> Option<Command> {
-    match receiver.recv_timeout(SAMPLE_INTERVAL) {
+fn wait_command(receiver: &mpsc::Receiver<Command>, delay: Duration) -> Option<Command> {
+    match receiver.recv_timeout(delay) {
         Ok(command) => Some(command),
         Err(mpsc::RecvTimeoutError::Timeout) => None,
         Err(mpsc::RecvTimeoutError::Disconnected) => Some(Command::Stop),
