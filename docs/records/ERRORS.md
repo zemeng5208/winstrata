@@ -100,6 +100,12 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-120 | Both time inputs fit at 14 widths on each host | [Desktop](modules/desktop.md#err-120)<a id="err-120"></a> |
 | ERR-121 | Compact window menu retested on both hosts | [Desktop](modules/desktop.md#err-121)<a id="err-121"></a> |
 | ERR-122 | Cross-kind and ambiguous device joins prevented in native and GUI retests | [Core](modules/core.md#err-122)<a id="err-122"></a> |
+| ERR-123 | Fractional seconds stayed intact on both hosts | [Desktop](modules/desktop.md#err-123)<a id="err-123"></a> |
+| ERR-124 | Live charts clear when idle or unavailable and resume after recovery | [Desktop](modules/desktop.md#err-124)<a id="err-124"></a> |
+| ERR-125 | Consent boundary verified on both hosts | [Core](modules/core.md#err-125)<a id="err-125"></a> |
+| ERR-126 | Bounded suspension, retry and recovery verified on both hosts | [Core](modules/core.md#err-126)<a id="err-126"></a> |
+| ERR-127 | Draining before scope change and deselection verified on both hosts | [Desktop](modules/desktop.md#err-127)<a id="err-127"></a> |
+| ERR-128 | Original stop assertion passed plus twelve additional runs per target | [Core](modules/core.md#err-128)<a id="err-128"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

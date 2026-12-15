@@ -97,7 +97,10 @@ impl Archive {
 
 #[cfg(target_os = "linux")]
 fn is_sensor(id: &str) -> bool {
-    matches!(id, CPU_TEMPERATURE | SENSOR_TEMPERATURE | BATTERY_CAPACITY | BATTERY_POWER)
+    matches!(
+        id,
+        CPU_TEMPERATURE | SENSOR_TEMPERATURE | BATTERY_CAPACITY | BATTERY_POWER
+    )
 }
 
 #[cfg(test)]
@@ -117,12 +120,22 @@ mod tests {
             processes: Processes::failed(),
         };
         archive.push(&frame, Instant::now());
-        frame.readings.push(Reading::measured(CPU_TEMPERATURE, 34000, "millic", "test"));
-        frame.readings.push(Reading::measured(BATTERY_POWER, 600, "microwatts", "test"));
+        frame
+            .readings
+            .push(Reading::measured(CPU_TEMPERATURE, 34000, "millic", "test"));
+        frame
+            .readings
+            .push(Reading::measured(BATTERY_POWER, 600, "microwatts", "test"));
         archive.push(&frame, Instant::now());
         archive.push(&frame, Instant::now());
-        assert_eq!(archive.command("take/0").unwrap(), r#"[1,70,[["cpu.usage.ppm",100]]]"#);
-        assert_eq!(archive.command("take/1").unwrap(), r#"[2,70,[["cpu.usage.ppm",100]]]"#);
+        assert_eq!(
+            archive.command("take/0").unwrap(),
+            r#"[1,70,[["cpu.usage.ppm",100]]]"#
+        );
+        assert_eq!(
+            archive.command("take/1").unwrap(),
+            r#"[2,70,[["cpu.usage.ppm",100]]]"#
+        );
         let next = archive.command("take/2").unwrap();
         assert!(next.contains(CPU_TEMPERATURE) && next.contains(BATTERY_POWER));
     }

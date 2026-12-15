@@ -413,3 +413,27 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-14 14:32 UTC · [076](../STATUS.md#pr-076) review of `packages/ui/compose/shell.css` and `shell.tsx`. Below 561 px both the sidebar and header search were hidden. The navigation button still toggled an invisible sidebar. The collapsed grid could leave the visible pane in a narrow column. Keyboard navigation alone was insufficient.
 - [Correction](../ERRORS.md#err-121) · Use the original command dialog from the navigation button when the sidebar is hidden. Keep one content column in both sidebar states. Test Settings → Saved history at 480 px using visible controls.
 - [Retested](https://github.com/zemeng5208/winstrata/actions/runs/49310611594) on both hosts. After collapsing the sidebar at 1,024 px, Settings → navigation menu → Saved history opened a clean view at 480 px in both languages and all themes.
+
+<a id="err-123"></a>
+
+## ERR-123
+
+- 2026-12-15 04:30 UTC · [077](../STATUS.md#pr-077). In [Chrome on Linux](https://github.com/zemeng5208/winstrata/actions/runs/49324488844/job/151776491311) use White Acrylic in Chinese, open performance history, search and resize to 640 px. The final digit of a nine-digit fraction wrapped alone. The width test missed this because the text fitted within its cell. The stored value and displayed digits were intact.
+- [Correction](../ERRORS.md#err-123) · Replace inherited character wrapping for both tables with a shared local time display. Keep the clock and fraction together. Recheck line boxes, raw values and overflow on both hosts.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49464784528) · Checked the clock and fraction as one line in all 24 rows for every combination of 14 widths, 3 themes and 2 languages in Chrome and WebView2. The exact source times matched.
+
+<a id="err-124"></a>
+
+## ERR-124
+
+- 2026-12-15 04:34 UTC · [077](../STATUS.md#pr-077). Review the [hosted Telemetry capture](https://github.com/zemeng5208/winstrata/actions/runs/49324488844) and `telemetry-page.tsx` at 8f5a3792. On both hosts the same fixed waveform appeared even when idle. A running process alone produced “Healthy”. Missing startup RSS showed a nonzero bar. Users could mistake a decoration for a measurement.
+- [Correction](../ERRORS.md#err-124) · Reuse the Overview CPU trend, count measured indicators, identify the startup memory scale and leave missing bars empty. Check live, stopped and unavailable states.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49464784528) · Both hosts drew a trend after at least two real updates, cleared it on a deliberately failed display request, repopulated it on recovery and removed it on stop. No console errors or warnings.
+
+<a id="err-127"></a>
+
+## ERR-127
+
+- 2026-12-15 04:39 UTC · [077](../STATUS.md#pr-077). On either host, deselect Pulse or change scope before the next archive tick. At f7b140ed `apply_monitor_command` persisted the new scope first. The writer correctly rejected the now unauthorized batch, leaving previously collected points unsaved.
+- [Correction](../ERRORS.md#err-127) · Stop accepting and drain under the old grant before updating the selection. Preserve unchanged scopes. Check deselection, fresh selection, scope editing and interrupted control.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Both targets preserved the same scope, committed new totals before changing scope and before deselection, and returned to live-only on reselection. Child transport loss during revocation remains a fault-injection case under [E2E-15](../OPEN_ITEMS.md#e2e-15).

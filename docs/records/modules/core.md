@@ -504,3 +504,27 @@ Queue local contenders by the identity of the opened private lock file, with one
 - 2026-12-14 14:30 UTC · [076](../STATUS.md#pr-076) compared the event join at `26ec7314` with the [protocol](../../architecture/PROTOCOLS.md). Commit a file and process event with the same subject ID, then another device's file event outside the time range. The old index kept only the subject ID, so one object could acquire unrelated evidence. The default confidence also treated a reconstructed baseline as observed.
 - [Correction](../ERRORS.md#err-122) · Retain the decoded object reference in the in-memory event index. Match type and ID. Report ambiguous device attribution even if the requested interval hides one device. Suppress the ambiguous join. Keep the evidence in storage. Mark reconstructed baselines and missing confidence explicitly.
 - [Native retest](https://github.com/zemeng5208/winstrata/actions/runs/49311319579) verified competing types and devices, precise time filtering and confidence. [Encrypted GUI runs](https://github.com/zemeng5208/winstrata/actions/runs/49311620621) verified the warning without either unrelated event on Windows Server 2022 WebView2 and Ubuntu 24.04 Chrome across both languages and all three themes.
+
+<a id="err-125"></a>
+
+## ERR-125
+
+- 2026-12-15 04:39 UTC · [077](../STATUS.md#pr-077). Both targets, review of `accept_frame` at f7b140ed. Begin saving between starting a frame and adding it to the queue. The producer tested only the current switch and could include a frame started before permission.
+- [Correction](../ERRORS.md#err-125) · Compare the monotonic frame start with the current session start before queuing. Include a deterministic case with delayed delivery and the same wall time.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · After [ERR-128](../ERRORS.md#err-128), both targets excluded older frames. Linux kept the first pending sensor result out while accepting new CPU points.
+
+<a id="err-126"></a>
+
+## ERR-126
+
+- 2026-12-15 04:40 UTC · [077](../STATUS.md#pr-077), both targets. Review of `Sink::tick` at f7b140ed. Keep the vault unavailable across several intervals. Every interval scheduled another attempt, contrary to [the storage failure requirement](../../roadmap/UPGRADE.md).
+- [Correction](../ERRORS.md#err-126) · Stop automatic saving after three consecutive failed batches. Keep live display, show the interruption and let the user restart. Retain the earliest pending gap for the same process, user, vault generation and scope.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Both targets stayed live after sustained failure. Restoring the file alone left history empty. A fresh request resumed saving with one gap at the original time. Transient loss recovered automatically.
+
+<a id="err-128"></a>
+
+## ERR-128
+
+- 2026-12-15 04:46 UTC · [077](../STATUS.md#pr-077). [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272799070) failed the original assertion on at least two memory totals after enabling and stopping. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49465496757/job/152272798566) passed. With the [ERR-125](../ERRORS.md#err-125) time check, the control thread could acknowledge the start of saving while an earlier live frame was still in flight. The live count then included that excluded frame.
+- [Correction](../ERRORS.md#err-128) · Acknowledge on the sampler between frames and retain the next sampling deadline. Exclude any already started Linux sensor scan from the new archive. Keep the existing assertions and timeouts.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Linux passed 13 unit and eight observation tests. Windows passed ten and seven respectively. Each host also passed four waves of three concurrent repeats of the original stop test.
