@@ -4,11 +4,13 @@
 
 ## Resume here
 
-As of 2026-12-15 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#82](https://github.com/zemeng5208/winstrata/pull/82) and [#83](https://github.com/zemeng5208/winstrata/pull/83) merged in order. Main `4f144e30e582c4f6370ce47e740407e50796967c` has the same tree and both parents as candidate `9a837dba`. [Measurements](STATUS.md#pr-077) cover all 25 plugins, paging, alternating writes and GUI checks. The first Windows Net opt-out test on main failed. A rerun at the same commit passed.
+As of 2026-12-16 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#82](https://github.com/zemeng5208/winstrata/pull/82) and [#83](https://github.com/zemeng5208/winstrata/pull/83) merged in order. Main `4f144e30e582c4f6370ce47e740407e50796967c` has the same tree and both parents as candidate `9a837dba`. [Measurements](STATUS.md#pr-077) cover all 25 plugins, paging, alternating writes and GUI checks. The first Windows Net opt-out test on main failed. A rerun at the same commit passed.
 
 Prioritize [ERR-131](modules/core.md#err-131) on `pr/078-control-publication`. Keep [issue #84](https://github.com/zemeng5208/winstrata/issues/84) blocking until the actual candidate passes retesting. Reread AG-65 revision `04717871d5fd2eaeecccb63d8488884d6d23cdeb`. Preserve original local work and runtime directories. Use GitHub-hosted builds and tests.
 
-### Implementation checklist · 2026-12-15
+The Linux auto-lock test failed on the first candidate of [draft #85](https://github.com/zemeng5208/winstrata/pull/85). See [ERR-137](modules/core.md#err-137). Reread AG-65 at `914247bb8afdc1077c5e293bba1d3691fa63dcc3`. Both Core suites passed after correction. Repeat all candidate and main checks.
+
+### Implementation checklist · 2026-12-16
 
 Report each verified step as a share of its own checklist. Track acceptance separately in the [acceptance matrix](../roadmap/ACCEPTANCE.md) and [open items](OPEN_ITEMS.md).
 

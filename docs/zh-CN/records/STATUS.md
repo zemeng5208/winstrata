@@ -8,6 +8,8 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 ## 2026-12-15 · 计划 078 · Windows 监测选择与并发写入
 
+2026-12-16 UTC · [#85](https://github.com/zemeng5208/winstrata/pull/85) 的首个候选 `3e6f2133` 通过 [10 项补充验证](https://github.com/zemeng5208/winstrata/actions/runs/49680905517)，包括两端隔离、界面、25 插件全开保存与分页、交替加密写入和重开。[常规检查](https://github.com/zemeng5208/winstrata/actions/runs/49680608209)中 Windows 399 项通过，Linux 在首次读取时触发 [ERR-137](modules/core.md#err-137)。复读 AG-65 版本 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`，仅修正共享 Core 测试并加强过期后写入检查。两端 Core 复测通过。保留 [#84](https://github.com/zemeng5208/winstrata/issues/84) 阻断，待新候选完整复验。
+
 按 AG-24 执行此次升级的开发、审查及正常受保护合并授权。在 `4f144e30` 上单独处理 [077 复测缺陷](modules/core.md#err-131)，保留 U04 前置关系。复读交接、全部未验收项、错误、工程规范、架构、接口、验收与 AG-65 版本 `04717871d5fd2eaeecccb63d8488884d6d23cdeb`。追加 078 和精确顺序测试。无门禁逻辑和强制规则变更。
 
 [诊断脚本](ERRORS.md#err-132) 和 [故障对照](modules/core.md#err-131) 均使用独立 GitHub 托管机。修复复用 [Core 的目录访问](../architecture/CORE-STORAGE.md#plugin-metric-writer)，保留原有原子发布和有界重试。未调整 Linux 采集、磁盘格式、插件协议、依赖或权限。桌面沿用插件市场、服务与模式及其[既有来源](GUI_SOURCES.md)。
