@@ -5,6 +5,8 @@
 //! 宿主用现有帧协议启动它。采样结果写在插件私有目录，不新增帧操作。
 //! 禁用和停止会先结束采样线程，再以 0 退出。采集过程不改启动项，也不改计划任务。
 
+#[path = "../../sampler_control.rs"]
+mod sampler_control;
 mod session;
 
 use std::env;
@@ -113,22 +115,23 @@ fn handle(
     let pid = std::process::id();
     match request.op.as_str() {
         "ping" => (reply(manifest, true, "ok", phase, phase, pid), None),
-        "pause" => {
-            session.pause();
-            *phase = "paused".to_owned();
-            (reply(manifest, true, "ok", phase, phase, pid), None)
-        }
-        "resume" => {
-            session.resume();
-            *phase = "running".to_owned();
+        "pause" | "resume" => {
+            let paused = request.op == "pause";
+            if !session.control.set_paused(paused) {
+                return (
+                    reply(manifest, false, "unavailable", "state change not confirmed", phase, pid),
+                    None,
+                );
+            }
+            *phase = if paused { "paused" } else { "running" }.to_owned();
             (reply(manifest, true, "ok", phase, phase, pid), None)
         }
         "stop" | "disable" => {
-            session.request_stop();
+            session.control.stop();
             (reply(manifest, true, "ok", phase, phase, pid), Some(0))
         }
         "fault" => {
-            session.request_stop();
+            session.control.stop();
             (reply(manifest, true, "ok", "faulted", phase, pid), Some(7))
         }
         "emit" => {

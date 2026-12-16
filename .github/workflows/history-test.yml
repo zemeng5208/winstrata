@@ -22,7 +22,11 @@ jobs:
         run: |
           set -euo pipefail
           export RUSTFLAGS="-Dwarnings"
-          for plugin in services startup; do
+          for pass in 1 2 3 4; do
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          done
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --bins
+          for plugin in process services startup; do
           export PROBE_PLUGIN="$plugin"
           python -X utf8 - <<'PY'
           from pathlib import Path
@@ -58,7 +62,11 @@ jobs:
         run: |
           set -euo pipefail
           export RUSTFLAGS="-Dwarnings"
-          for plugin in services startup; do
+          for pass in 1 2 3 4; do
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          done
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --bins
+          for plugin in process services startup; do
           export PROBE_PLUGIN="$plugin"
           python -X utf8 - <<'PY'
           from pathlib import Path

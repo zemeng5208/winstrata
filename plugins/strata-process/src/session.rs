@@ -9,12 +9,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{PROCESS_EXITED, PROCESS_STARTED, ProcessTracker};
 use winstrata_kernel::capture;
+use crate::sampler_control::{self, Control, Worker};
 use winstrata_protocols::{Event, Record};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
@@ -22,13 +23,12 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
-    stop: AtomicBool,
-    paused: AtomicBool,
     samples: AtomicU64,
     events: AtomicU64,
 }
 
 pub struct Session {
+    pub control: Control,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     state: PathBuf,
@@ -37,34 +37,22 @@ pub struct Session {
 impl Session {
     pub fn start(state: &Path) -> io::Result<Self> {
         let shared = Arc::new(Shared {
-            stop: AtomicBool::new(false),
-            paused: AtomicBool::new(false),
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
         });
+        let (control, commands) = sampler_control::channel();
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
             .name("ws-process".to_owned())
-            .spawn(move || sample_loop(worker, directory))
+            .spawn(move || sample_loop(worker, directory, commands))
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
+            control,
             shared,
             thread: Some(thread),
             state: state.to_path_buf(),
         })
-    }
-
-    pub fn pause(&self) {
-        self.shared.paused.store(true, Ordering::Release);
-    }
-
-    pub fn resume(&self) {
-        self.shared.paused.store(false, Ordering::Release);
-    }
-
-    pub fn request_stop(&self) {
-        self.shared.stop.store(true, Ordering::Release);
     }
 
     pub fn status(&self) -> String {
@@ -77,7 +65,7 @@ impl Session {
 
     /// 停止采样并等待线程结束后才写释放标记。进程此时仍未退出。
     pub fn release(mut self) -> io::Result<()> {
-        self.shared.stop.store(true, Ordering::Release);
+        self.control.stop();
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
@@ -90,27 +78,27 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
+            self.control.stop();
             let _ = thread.join();
         }
     }
 }
 
-fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
+fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
     let mut tracker = ProcessTracker::new();
     let mut checkpoint = Checkpoint::default();
     let mut had_error = state.join("sample-error.txt").exists();
-    while !shared.stop.load(Ordering::Acquire) {
-        if shared.paused.load(Ordering::Acquire) {
-            if let Err(error) =
-                checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire))
-            {
+    loop {
+        match commands.next(SAMPLE_INTERVAL, || {
+            checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire))
+        }) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(error) => {
                 let _ = write_error(&state, &error);
                 return;
             }
-            interruptible_wait(&shared, SAMPLE_INTERVAL);
-            continue;
         }
         match capture().and_then(|snapshot| tracker.observe(&snapshot)) {
             Ok(events) => {
@@ -139,7 +127,6 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
                 had_error = true;
             }
         }
-        interruptible_wait(&shared, SAMPLE_INTERVAL);
     }
     if let Err(error) = checkpoint.save(&state, &tracker, shared.samples.load(Ordering::Acquire)) {
         let _ = write_error(&state, &error);
@@ -205,16 +192,6 @@ fn same_tree(path: &Path, bytes: &[u8]) -> io::Result<bool> {
         }
     }
     Ok(existing.read(&mut buffer[..1])? == 0)
-}
-
-fn interruptible_wait(shared: &Shared, duration: Duration) {
-    let start = std::time::Instant::now();
-    while start.elapsed() < duration {
-        if shared.stop.load(Ordering::Acquire) {
-            return;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
 }
 
 fn append_events(path: &Path, events: &[Event]) -> io::Result<()> {

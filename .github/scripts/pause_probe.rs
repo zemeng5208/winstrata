@@ -11,7 +11,7 @@ fn held_checkpoint() {
     let read = || fs::read_to_string(state.join("samples")).unwrap().parse::<u64>().unwrap();
     let before = read();
     let t = Instant::now();
-    session.pause();
+    assert!(session.control.set_paused(true));
     let pause = t.elapsed();
     let reported = session.shared.samples.load(Ordering::Acquire);
     let disk = read();
@@ -23,5 +23,5 @@ fn held_checkpoint() {
     session.release().unwrap();
     fs::remove_dir_all(&state).unwrap();
     assert_eq!((before, reported, later), (1, 2, 2));
-    assert_eq!((disk, stable), (1, 1));
+    assert_eq!((disk, stable), (2, 2));
 }

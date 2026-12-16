@@ -950,7 +950,7 @@ impl PluginHost {
         if id == TRACE_ID {
             return self.pause_trace();
         }
-        self.roundtrip(id, "pause")?;
+        self.confirm_transition(id, "pause")?;
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -979,7 +979,7 @@ impl PluginHost {
         if id == TRACE_ID {
             return self.resume_trace();
         }
-        self.roundtrip(id, "resume")?;
+        self.confirm_transition(id, "resume")?;
         self.subscribe(id)?;
         if let Some(live) = self.live.get_mut(id) {
             live.paused = false;
@@ -1955,6 +1955,21 @@ impl PluginHost {
         let code = live.wait_exit().unwrap_or(1);
         live.finish();
         code
+    }
+
+    // 拒绝和超时都不能更新宿主阶段或移除订阅。
+    fn confirm_transition(&mut self, id: &str, op: &str) -> Result<(), PluginError> {
+        let reply = self.roundtrip(id, op)?;
+        if reply.pid != self.live.get(id).map(Live::pid) {
+            return Err(PluginError::new("untrusted_peer", "plugin process identity changed"));
+        }
+        if reply.ok != Some(true) {
+            return Err(PluginError::new(
+                static_code(reply.code.as_deref()),
+                "plugin did not confirm the requested state",
+            ));
+        }
+        Ok(())
     }
 
     fn roundtrip(&mut self, id: &str, op: &str) -> Result<PluginFrame, PluginError> {
