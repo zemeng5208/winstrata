@@ -21,11 +21,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
           for plugin in process services startup; do
             echo >> plugins/strata-$plugin/tests/observe.rs
             sed "s/PLUGIN_ID/$plugin/g" .github/scripts/drop_probe.rs >> plugins/strata-$plugin/tests/observe.rs
           done
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe measure_regular_host_drop -- --exact --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
   drop_windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -44,8 +47,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
           for plugin in process services startup; do
             echo >> plugins/strata-$plugin/tests/observe.rs
             sed "s/PLUGIN_ID/$plugin/g" .github/scripts/drop_probe.rs >> plugins/strata-$plugin/tests/observe.rs
           done
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe measure_regular_host_drop -- --exact --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture

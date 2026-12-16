@@ -20,6 +20,7 @@ fn measure_regular_host_drop() {
     let after = samples(&state);
     let joined = state.join("released").is_file();
     println!("HOST_DROP {id} live={before} file_before={old} after={after} joined={joined} time={:?}",started.elapsed());
+    assert!(joined && after >= before);
     drop(core);
     fs::remove_dir_all(root).unwrap();
 }

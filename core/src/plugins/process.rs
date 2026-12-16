@@ -90,6 +90,7 @@ pub(super) struct Live {
     pub(super) subscriptions: Vec<crate::bus::Subscription>,
     pub(super) sequence: u64,
     pub(super) paused: bool,
+    pub(super) view_only: bool,
 }
 
 impl Live {
@@ -132,6 +133,7 @@ impl Live {
             subscriptions: Vec::new(),
             sequence: 0,
             paused: false,
+            view_only: false,
         })
     }
 

@@ -279,10 +279,14 @@ fn real_process_thread_module_tree_and_release_on_disable() {
 
     host.pause("strata.process").unwrap();
     assert_eq!(host.report("strata.process").unwrap().phase, "paused");
+    let confirmed = live_samples(&mut host);
+    assert_eq!(samples(&state), confirmed, "pause must publish before replying");
     let paused = settle(&state, Duration::from_millis(450));
     thread::sleep(Duration::from_millis(450));
     assert_eq!(samples(&state), paused);
     assert!(paused > after_start);
+    assert_eq!(live_samples(&mut host), confirmed);
+    assert_eq!(paused, confirmed);
     host.resume("strata.process").unwrap();
     wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
@@ -343,4 +347,29 @@ fn real_process_thread_module_tree_and_release_on_disable() {
         1
     );
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn failed_process_checkpoint_never_confirms_pause() {
+    let root = scratch();
+    let locator = root.join("locator");
+    let data = root.join("data");
+    fs::create_dir(&locator).unwrap();
+    fs::create_dir(&data).unwrap();
+    let mut core = Core::open_at(&locator, None).unwrap();
+    core.select_directory(&data).unwrap();
+    let mut host = core.open_plugins(collector()).unwrap();
+    let state = data.join(core.current_user()).join("plugins/state/strata.process");
+    // 让首次计数发布失败，采样线程退出，命令管道仍可应答。
+    fs::create_dir(state.join("samples.tmp")).unwrap();
+    let before = host.enable("strata.process").unwrap();
+    wait_until(Duration::from_secs(8), || state.join("sample-error.txt").is_file());
+    assert_eq!(host.pause("strata.process").unwrap_err().code(), "unavailable");
+    assert_eq!(host.report("strata.process").unwrap().phase, before.phase);
+    assert_eq!(host.resume("strata.process").unwrap_err().code(), "unavailable");
+    assert!(host.disable("strata.process").unwrap().pid.is_none());
+    assert!(!state.join("samples").exists());
+    drop(host);
+    drop(core);
+    fs::remove_dir_all(root).unwrap();
 }
