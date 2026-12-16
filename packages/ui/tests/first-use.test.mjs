@@ -39,6 +39,23 @@ test('missing readings stay distinct from measured zero and planned plugins', ()
   assert.equal(runningPhase({ ...plugin, phase: 'running', enabled: false }), null)
 })
 
+test('process monitoring needs a folder and a process choice, even when advertised', () => {
+  const plugin = { id: 'strata.process', enabled: false, pending: [] }
+  const scope = { roots: ['folder'], watchProcesses: false, processes: [] }
+  const state = { supportedMonitors: [plugin.id], onboarding: { optedIn: [], scope } }
+  assert.equal(pluginToggle(state, plugin), 'scope')
+  scope.processes.push('chosen.exe')
+  assert.equal(pluginToggle(state, plugin), 'enable')
+  scope.processes = []
+  scope.watchProcesses = true
+  assert.equal(pluginToggle(state, plugin), 'enable')
+  scope.roots = []
+  assert.equal(pluginToggle(state, plugin), 'scope')
+  assert.equal(pluginToggle(state, { ...plugin, enabled: true }), 'disable')
+  state.supportedMonitors = []
+  assert.equal(pluginToggle(state, plugin), 'unavailable')
+})
+
 test('quick setup selects local performance monitoring without network, boot or scripts', () => {
   const steps = quickSteps('chosen')
   assert.deepEqual(steps[0].ids, ['strata.pulse', 'strata.health', 'strata.budget'])
