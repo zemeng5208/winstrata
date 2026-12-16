@@ -1014,7 +1014,8 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
         run_window(&url, &token, action);
     });
 
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let started = std::time::Instant::now();
+    let deadline = started + std::time::Duration::from_secs(10);
     while std::time::Instant::now() < deadline {
         if last_window_snapshot().0 {
             break;
@@ -1023,8 +1024,10 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     }
     assert!(
         last_window_snapshot().0,
-        "WebView2 controller did not attach within 10s"
+        "WebView2 controller did not attach within 10s (window thread finished: {})",
+        thread.is_finished()
     );
+    let _ = writeln!(std::io::stderr(), "WebView2 attachment observed after {:?}", started.elapsed());
     // 不代替 WebView 发状态请求。真实页面完成认证和首次读状态后才会写启动记录。
     let added = profiles().difference(&existing).cloned().collect::<Vec<_>>();
     assert_eq!(added.len(), 1, "the window must have a dedicated profile");
