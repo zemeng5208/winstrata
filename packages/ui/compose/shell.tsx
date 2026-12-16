@@ -1919,6 +1919,33 @@ export function OverviewPage() {
   )
 }
 
+const marketIcons: Record<string, typeof Activity> = {
+  'strata.pulse': Activity,
+  'strata.net': Network,
+  'strata.trace': Search,
+  'strata.apps': LayoutDashboard,
+  'strata.registry': Settings,
+  'strata.env': SlidersHorizontal,
+  'strata.process': Cpu,
+  'strata.services': Server,
+  'strata.startup': ArrowUp,
+  'strata.security': ShieldAlert,
+  'strata.snapshot': Download,
+  'strata.rules': SlidersHorizontal,
+  'strata.health': Activity,
+  'strata.timeline': History,
+  'strata.budget': PieChart,
+  'strata.mcp': Blocks,
+  'strata.filter': Filter,
+  'strata.disk': HardDrive,
+  'strata.script': SquareTerminal,
+  'strata.dependency': Network,
+  'strata.trust': Lock,
+  'strata.update': RefreshCw,
+  'strata.tag': Tags,
+  'strata.storage': HardDrive,
+}
+
 type SamplerStatus = {
   samples: string
   phase: 'paused' | 'running'
@@ -2012,6 +2039,7 @@ export function PluginsPage() {
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const { notice, run, busy } = useCommandRunner()
   const feedback = useRef<HTMLDivElement>(null)
+  const details = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (notice && !busy) feedback.current?.scrollIntoView({ block: 'nearest' })
   }, [busy, notice])
@@ -2046,21 +2074,12 @@ export function PluginsPage() {
   }, [batch, search, tab, state])
 
   const selectedPlugin = filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? batch[0] ?? null
-  const iconForPlugin = (id: string) => {
-    if (id.includes('net')) return '⇄'
-    if (id.includes('disk')) return '⛁'
-    if (id.includes('pulse')) return '∿'
-    if (id.includes('health')) return '♥'
-    if (id.includes('budget')) return '⚖'
-    if (id.includes('script')) return '⌘'
-    if (id.includes('filter')) return '⧩'
-    if (id.includes('tag')) return '🏷'
-    if (id.includes('storage')) return '◰'
-    if (id.includes('trust')) return '🛡'
-    if (id.includes('dependency')) return '⛓'
-    if (id.includes('process')) return '⚙'
-    if (id.includes('service')) return '⚡'
-    return '◫'
+  const inspectPlugin = (id: string) => {
+    setSelectedId(id)
+    requestAnimationFrame(() => {
+      details.current?.focus({ preventScroll: true })
+      details.current?.scrollIntoView({ block: 'nearest' })
+    })
   }
 
   return (
@@ -2093,7 +2112,7 @@ export function PluginsPage() {
           {state.plugins.length === 0 ? (
             <p className='text-sm text-muted-foreground'>{copy.pluginsEmpty}</p>
           ) : (
-            <div className='ws-plugins-grid-layout'>
+            <div className='ws-plugins-grid-layout flex flex-col gap-4'>
               {/* Square Tile Grid (Click any tile to inspect built-in info) */}
               <div className='ws-plugin-tile-grid'>
                 {filtered.map((plugin) => {
@@ -2101,18 +2120,21 @@ export function PluginsPage() {
                   const isRunning = runningPhase(plugin) === 'running'
                   const isPaused = runningPhase(plugin) === 'paused'
                   const active = selectedPlugin?.id === plugin.id
+                  const Icon = Object.hasOwn(marketIcons, plugin.id) ? marketIcons[plugin.id] : Blocks
                   return (
                     <button
                       key={plugin.id}
                       type='button'
                       className={`ws-plugin-tile${active ? ' active' : ''}`}
-                      onClick={() => setSelectedId(plugin.id)}
+                      aria-controls='plugin-details'
+                      aria-pressed={active}
+                      onClick={() => inspectPlugin(plugin.id)}
                     >
                       <span
                         className={`ws-tile-dot ${isRunning ? 'run' : isPaused ? 'pause' : 'off'}`}
                         title={plugin.phase}
                       />
-                      <span className='text-xl leading-none'>{iconForPlugin(plugin.id)}</span>
+                      <Icon className='size-5' aria-hidden='true' />
                       <span className='max-w-full text-xs font-semibold leading-tight wrap-anywhere'>
                         {plugin.name.startsWith('Strata')
                           ? <>Strata<wbr />{plugin.name.slice(6)}</>
@@ -2141,7 +2163,14 @@ export function PluginsPage() {
                   !state.protection.locked &&
                   (action === 'enable' || action === 'disable')
                 return (
-                  <div className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'>
+                  <div
+                    ref={details}
+                    id='plugin-details'
+                    tabIndex={-1}
+                    role='region'
+                    aria-label={selectedPlugin.name}
+                    className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'
+                  >
                     <div className='flex items-start justify-between gap-2'>
                       <div>
                         <div className='text-base font-semibold'>{selectedPlugin.name}</div>

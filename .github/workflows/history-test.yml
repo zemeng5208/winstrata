@@ -21,8 +21,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
           node packages/ui/build.mjs
+          grep -F -A4 ':has(>' packages/ui/dist/layout.css | head -c 1200 || true
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
           printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
           git diff --stat -- packages/ui/dist
           sha256sum packages/ui/dist/*
