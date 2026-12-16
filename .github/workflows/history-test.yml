@@ -1,0 +1,70 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-window-load]
+permissions: {}
+jobs:
+  window_load:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3]
+    name: Windows workspace timing ${{ matrix.host }}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the exact GitHub candidate
+        shell: bash
+        run: |
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 479896a4908cec7f1c604c335e5ec3f26ea5dacd
+          git checkout --quiet --detach 479896a4908cec7f1c604c335e5ec3f26ea5dacd
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "3e70881f51adc7a35a9e1e27444b192622d0e898"
+          test "$(git rev-parse HEAD^{tree})" = "e8a65b61227caadc43f02e27dbdfb7edd713e96a"
+          git show -s --format='%H %T %P'
+      - name: Resolve the approved Node.js release
+        shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Resolve the repository Rust toolchain
+        shell: pwsh
+        run: cargo --version
+      - name: Test the workspace on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion
+          Get-ChildItem -Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Directory | Select-Object Name
+          $timer = Start-Job -ScriptBlock {
+            $ErrorActionPreference="SilentlyContinue"
+            while ($true) {
+              $window = Get-Process -Name 'official_gui-*'
+              if ($window) {
+                $edge = Get-Process -Name msedgewebview2
+                $processes = @($window) + @($edge)
+                $values = $processes | Where-Object { $_ } | ForEach-Object { '{0}:{1:F3}/{2:N0}/{3:N0}' -f $_.Id,$_.CPU,($_.WS/1MB),$_.Threads.Count }
+                $now = [DateTime]::UtcNow.ToString("HH:mm:ss.fff")
+                Write-Output "WVTRACE $now $values"
+                Start-Sleep -Milliseconds 200
+              } else {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+          }
+          try {
+            cargo test --locked --workspace
+            $status = $LASTEXITCODE
+          } finally {
+            Stop-Job $timer
+            Receive-Job $timer
+            Remove-Job $timer
+          }
+          exit $status
