@@ -114,6 +114,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-134 | 两端市场标签换行复测通过 | [桌面](modules/desktop.md#err-134)<a id="err-134"></a> |
 | ERR-135 | 按实际组件标记定位，六组占用检查通过 | [桌面](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | 恢复提示逐行检查和截图复验通过 | [桌面](modules/desktop.md#err-136)<a id="err-136"></a> |
+| ERR-137 | 锁定用例独立确定读取起点，两端回归通过 | [核心](modules/core.md#err-137)<a id="err-137"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

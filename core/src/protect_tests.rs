@@ -561,9 +561,14 @@ fn auto_lock_blocks_reads_without_blocking_the_next_commit() {
     let (mut core, _, _) = workspace(&temp);
     core.enable_encryption(PASSWORD, 2).unwrap();
     let mut store = core.open_hybrid().unwrap();
-    core.commit_hybrid(&mut store, sample_batch(TOKEN, 1))
-        .unwrap();
-    assert!(store.get_object(&id("obj-1")).unwrap().is_some());
+    assert!(store.get_object(&id("obj-1")).unwrap().is_none());
+    assert_eq!(core.commit_hybrid(&mut store, sample_batch(TOKEN, 1)).unwrap(), 1);
+
+    // 准备数据时的磁盘同步不算用户活动。用真实解锁确定读取窗口的起点。
+    core.lock().unwrap();
+    assert!(vault::is_locked(&store.get_object(&id("obj-1")).unwrap_err()));
+    core.unlock(PASSWORD).unwrap();
+    assert_eq!(store.get_object(&id("obj-1")).unwrap().unwrap().body["token"], TOKEN);
     thread::sleep(Duration::from_millis(2_100));
     assert!(vault::is_locked(
         &store.get_object(&id("obj-1")).unwrap_err()
@@ -571,10 +576,29 @@ fn auto_lock_blocks_reads_without_blocking_the_next_commit() {
     let mut next = Batch::new();
     next.put_object(object("obj-2", "token-013-after-autolock"))
         .unwrap();
-    core.commit_hybrid(&mut store, next).unwrap();
+    assert_eq!(core.commit_hybrid(&mut store, next).unwrap(), 2);
+    assert!(vault::is_locked(&store.get_object(&id("obj-2")).unwrap_err()));
     core.unlock(PASSWORD).unwrap();
-    assert!(store.get_object(&id("obj-1")).unwrap().is_some());
-    assert!(store.get_object(&id("obj-2")).unwrap().is_some());
+    assert_eq!(store.get_object(&id("obj-1")).unwrap().unwrap().body["token"], TOKEN);
+    assert_eq!(
+        store.get_object(&id("obj-2")).unwrap().unwrap().body["token"],
+        "token-013-after-autolock"
+    );
+}
+
+#[test]
+fn commit_before_the_first_idle_check_cannot_extend_read_access() {
+    let temp = Scratch::new();
+    let (mut core, _, _) = workspace(&temp);
+    core.enable_encryption(PASSWORD, 2).unwrap();
+    let mut store = core.open_hybrid().unwrap();
+    assert!(store.get_object(&id("obj-1")).unwrap().is_none());
+    thread::sleep(Duration::from_millis(2_100));
+    // 先提交，再由首次读取检查超时。中间不查询锁定状态。
+    assert_eq!(core.commit_hybrid(&mut store, sample_batch(TOKEN, 1)).unwrap(), 1);
+    assert!(vault::is_locked(&store.get_object(&id("obj-1")).unwrap_err()));
+    core.unlock(PASSWORD).unwrap();
+    assert_eq!(store.get_object(&id("obj-1")).unwrap().unwrap().body["token"], TOKEN);
 }
 
 #[test]

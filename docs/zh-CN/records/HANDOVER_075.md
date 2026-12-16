@@ -4,11 +4,13 @@
 
 ## 从这里接手
 
-截至 2026-12-15 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81)、[#82](https://github.com/zemeng5208/winstrata/pull/82)、[#83](https://github.com/zemeng5208/winstrata/pull/83) 依序合并。主线 `4f144e30e582c4f6370ce47e740407e50796967c` 与候选 `9a837dba` 的树和两个父提交一致。[实测](STATUS.md#pr-077)含 25 插件全开、分页、交替写入和界面复验。主线首次 Windows 停用 Net 失败，同提交复跑通过。
+截至 2026-12-16 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81)、[#82](https://github.com/zemeng5208/winstrata/pull/82)、[#83](https://github.com/zemeng5208/winstrata/pull/83) 依序合并。主线 `4f144e30e582c4f6370ce47e740407e50796967c` 与候选 `9a837dba` 的树和两个父提交一致。[实测](STATUS.md#pr-077)含 25 插件全开、分页、交替写入和界面复验。主线首次 Windows 停用 Net 失败，同提交复跑通过。
 
 优先在 `pr/078-control-publication` 修复 [ERR-131](modules/core.md#err-131)。[阻断项 #84](https://github.com/zemeng5208/winstrata/issues/84) 须等实际候选通过复验。复读 AG-65 版本 `04717871d5fd2eaeecccb63d8488884d6d23cdeb`。保留初始本地工作和运行目录，编译及测试使用 GitHub 托管机。
 
-### 实施清单 · 2026-12-15
+[草稿 #85](https://github.com/zemeng5208/winstrata/pull/85) 首次候选的 Linux 自动锁定用例失败，见 [ERR-137](modules/core.md#err-137)。复读 AG-65 版本 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`。修正用例后两端 Core 已复测，继续验证完整候选和主线。
+
+### 实施清单 · 2026-12-16
 
 每完成一个可核对步骤就更新进度。下列比例只表示相应清单的完成数。验收以[验收矩阵](../roadmap/ACCEPTANCE.md)与[未验收项](OPEN_ITEMS.md)为准。
 

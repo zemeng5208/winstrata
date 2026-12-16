@@ -114,6 +114,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-134 | Market wrapping passed on both targets | [Desktop](modules/desktop.md#err-134)<a id="err-134"></a> |
 | ERR-135 | Six busy-file checks passed with the correct locator | [Desktop](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | Text-only guidance passed visual review and line bounds | [Desktop](modules/desktop.md#err-136)<a id="err-136"></a> |
+| ERR-137 | Idle checks start from authentication, native retests passed | [Core](modules/core.md#err-137)<a id="err-137"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
