@@ -4,7 +4,7 @@ on:
     branches: [codex/u03-auto-lock]
 permissions: {}
 jobs:
-  idle_linux:
+  idle_regression_linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -21,11 +21,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cargo test --locked -p winstrata-core --lib
           echo >> core/src/protect_tests.rs
-          cat .github/scripts/idle_probe.rs >> core/src/protect_tests.rs
-          cargo test --locked -p winstrata-core --lib protect_tests::probe_auto_lock_after_durable_seed -- --exact --nocapture
-          cargo test --locked -p winstrata-core --lib protect_tests::auto_lock_blocks_reads_without_blocking_the_next_commit -- --exact --nocapture
-  idle_windows:
+          cat .github/scripts/held_idle.rs >> core/src/protect_tests.rs
+          cargo test --locked -p winstrata-core --lib protect_tests::held_seed_exercises_the_same_idle_contract -- --exact --nocapture
+  idle_regression_windows:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cargo test --locked -p winstrata-core --lib
           echo >> core/src/protect_tests.rs
-          cat .github/scripts/idle_probe.rs >> core/src/protect_tests.rs
-          cargo test --locked -p winstrata-core --lib protect_tests::probe_auto_lock_after_durable_seed -- --exact --nocapture
-          cargo test --locked -p winstrata-core --lib protect_tests::auto_lock_blocks_reads_without_blocking_the_next_commit -- --exact --nocapture
+          cat .github/scripts/held_idle.rs >> core/src/protect_tests.rs
+          cargo test --locked -p winstrata-core --lib protect_tests::held_seed_exercises_the_same_idle_contract -- --exact --nocapture
