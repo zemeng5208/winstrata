@@ -2,7 +2,7 @@
 fn held_checkpoint() {
     let state = std::env::temp_dir().join(format!("ws-held-pause-{}", std::process::id()));
     fs::create_dir(&state).unwrap();
-    let session = Session::start(&state).unwrap();
+    let session = Session::start(&state, false).unwrap();
     let t = Instant::now();
     while !state.join("second-ready").is_file() {
         assert!(t.elapsed() < Duration::from_secs(8));

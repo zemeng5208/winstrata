@@ -23,6 +23,7 @@ const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 struct Shared {
     samples: AtomicU64,
     events: AtomicU64,
+    progress: Option<sampler_control::Progress>,
 }
 
 pub struct Session {
@@ -33,17 +34,30 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(state: &Path) -> io::Result<Self> {
+    pub fn start(state: &Path, view_only: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
+            progress: view_only.then(sampler_control::Progress::default),
         });
         let (control, commands) = sampler_control::channel();
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
             .name("ws-services".to_owned())
-            .spawn(move || sample_loop(worker, directory, commands))
+            .spawn(move || {
+                if let Some(progress) = &worker.progress {
+                    progress.observe(commands, SAMPLE_INTERVAL, || {
+                        let snapshot = capture()?;
+                        if snapshot.source_failure.is_some() {
+                            return Err(io::Error::other("source unavailable"));
+                        }
+                        Ok(snapshot.truncated || snapshot.permission_denied)
+                    });
+                } else {
+                    sample_loop(worker, directory, commands);
+                }
+            })
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
             control,
@@ -54,6 +68,9 @@ impl Session {
     }
 
     pub fn status(&self) -> String {
+        if let Some(progress) = &self.shared.progress {
+            return progress.status();
+        }
         format!(
             "samples={} events={}",
             self.shared.samples.load(Ordering::Acquire),
@@ -68,7 +85,9 @@ impl Session {
                 .join()
                 .map_err(|_| io::Error::other("services sampler thread panicked"))?;
         }
-        fs::write(self.state.join("released"), b"joined")?;
+        if self.shared.progress.is_none() {
+            fs::write(self.state.join("released"), b"joined")?;
+        }
         Ok(())
     }
 }

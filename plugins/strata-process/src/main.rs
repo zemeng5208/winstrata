@@ -31,11 +31,13 @@ fn main() -> ExitCode {
 fn run() -> io::Result<u8> {
     let mut manifest_path = None;
     let mut state_path = None;
+    let mut view_only = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--manifest" => manifest_path = args.next(),
             "--state" => state_path = args.next(),
+            "--activity-view" if !view_only => view_only = true,
             _ => return Ok(1),
         }
     }
@@ -64,13 +66,13 @@ fn run() -> io::Result<u8> {
     if declined(&manifest_path) {
         return Ok(3);
     }
-    let session = Session::start(&state_path)?;
-    let code = exchange(&manifest, &state_path, &session)?;
+    let mut session = Session::start(&state_path, view_only)?;
+    let code = exchange(&manifest, &state_path, &mut session)?;
     session.release()?;
     Ok(code)
 }
 
-fn exchange(manifest: &Manifest, state: &Path, session: &Session) -> io::Result<u8> {
+fn exchange(manifest: &Manifest, state: &Path, session: &mut Session) -> io::Result<u8> {
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin.lock());
     let mut stdout = io::stdout().lock();
@@ -108,7 +110,7 @@ fn declined(manifest_path: &Path) -> bool {
 fn handle(
     manifest: &Manifest,
     state: &Path,
-    session: &Session,
+    session: &mut Session,
     phase: &mut String,
     request: &PluginFrame,
 ) -> (PluginFrame, Option<u8>) {
