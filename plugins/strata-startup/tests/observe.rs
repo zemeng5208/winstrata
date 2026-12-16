@@ -194,11 +194,15 @@ fn real_startup_and_task_observation_releases_on_disable() {
 
     host.pause("strata.startup").unwrap();
     assert_eq!(host.report("strata.startup").unwrap().phase, "paused");
+    let confirmed = live_samples(&mut host);
+    assert_eq!(samples(&state), confirmed, "pause must publish before replying");
     thread::sleep(Duration::from_millis(450));
     let paused = samples(&state);
     thread::sleep(Duration::from_millis(450));
     assert!(paused > settled);
     assert_eq!(samples(&state), paused);
+    assert_eq!(live_samples(&mut host), confirmed);
+    assert_eq!(paused, confirmed);
     host.resume("strata.startup").unwrap();
     wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
