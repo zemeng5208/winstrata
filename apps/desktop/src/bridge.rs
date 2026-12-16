@@ -65,7 +65,10 @@ fn can_monitor(core: &mut Core) -> bool {
 
 const SAMPLERS: [&str; 3] = ["strata.process", "strata.services", "strata.startup"];
 
-const MONITORS: [&str; 10] = [
+const ACTIVITY_PLUGINS: [&str; 2] = ["strata.process", "strata.apps"];
+
+const MONITORS: [&str; 11] = [
+    "strata.apps",
     "strata.process",
     "strata.services",
     "strata.startup",
@@ -191,7 +194,7 @@ impl Monitor {
             // 未绑定解释器的工作台只提供编辑能力，不从页面或 PATH 接受解释器。
             self.tools_ready = bind_script_tools(&mut self.host).is_some();
         }
-        if SAMPLERS.contains(&id) {
+        if SAMPLERS.contains(&id) || id == "strata.apps" {
             self.host.start_activity_view(id).map_err(io::Error::other)?;
         } else {
             self.host.start(id).map_err(io::Error::other)?;
@@ -207,7 +210,7 @@ fn selected(record: &Onboarding, id: &str) -> bool {
 fn in_scope(record: &Onboarding, id: &str) -> bool {
     !record.scope.roots.is_empty()
         && (id != "strata.net" || !record.scope.interfaces.is_empty())
-        && (id != "strata.process" || record.scope.watches_processes())
+        && (!ACTIVITY_PLUGINS.contains(&id) || record.scope.watches_processes())
 }
 
 // opt-in 是用户唯一的监控选择。先检查新增项目，再保存意向；引导未完成时只记录意向。
@@ -284,14 +287,17 @@ fn apply_monitor_command(
     }
     let live = can_monitor(core);
     let finishing = !before.complete;
-    let net_ready = name == "set-scope"
-        && selected(&record, "strata.net")
-        && !in_scope(&before, "strata.net")
-        && in_scope(&record, "strata.net");
+    let scope_ready = |id: &str| {
+        name == "set-scope"
+            && (id == "strata.net" || ACTIVITY_PLUGINS.contains(&id))
+            && selected(&record, id)
+            && !in_scope(&before, id)
+            && in_scope(&record, id)
+    };
     let any = MONITORS.into_iter().any(|id| {
         selected(&record, id) || selected(&before, id) || (choosing && changed == Some(id))
     });
-    if !any || (!finishing && !choosing && !net_ready && !live) {
+    if !any || (!finishing && !choosing && !live && !MONITORS.into_iter().any(scope_ready)) {
         return Ok(follow);
     }
     if monitor.is_none() && fresh.is_none() {
@@ -340,7 +346,7 @@ fn apply_monitor_command(
         let Ok(mut report) = active.host.monitor_candidate(id) else {
             continue;
         };
-        if !report.enabled && (choosing || finishing || (net_ready && id == "strata.net")) {
+        if !report.enabled && (choosing || finishing || scope_ready(id)) {
             report = active
                 .host
                 .set_monitor_enabled(&report, true)
@@ -943,6 +949,37 @@ fn command_response(
         }
         "reset-dashboard" => {
             guard.preferences.dashboard = None;
+        }
+        "shared-activity" => {
+            let Some(active) = guard.monitor.as_mut() else {
+                return denied(stream);
+            };
+            // 只接受界面刚核对过的两个运行实例，路径和授权由宿主读取。
+            if command.as_object().is_none_or(|args| args.len() != 3) {
+                return denied(stream);
+            }
+            for (id, key) in ACTIVITY_PLUGINS.into_iter().zip(["sourcePid", "appsPid"]) {
+                let Some(pid) = command[key].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+                    return denied(stream);
+                };
+                if !active.host.report(id).is_ok_and(|report| report.pid == Some(pid)) {
+                    return denied(stream);
+                }
+            }
+            let result = active.host.shared_activity();
+            guard.check_monitor();
+            if guard.monitor.is_none() {
+                return denied(stream);
+            }
+            let (status, bytes) = match result {
+                Ok(sample) => (200, serde_json::to_vec(&sample)?),
+                Err(error) if matches!(error.code(), "locked" | "permission_denied") => {
+                    return denied(stream);
+                }
+                Err(error) => (400, serde_json::to_vec(&json!({"error": error.code()}))?),
+            };
+            drop(guard);
+            return write_status(stream, status, "application/json", &bytes);
         }
         "sampler-status" | "pause-sampler" | "resume-sampler" => {
             let Shared { core: Some(core), monitor: Some(active), .. } = &mut *guard else {

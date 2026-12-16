@@ -626,3 +626,132 @@ fn host_security_boundaries_scope_vault_pause_revocation_and_os_inventory() {
     assert!(!disabled.enabled);
     assert_eq!(disabled.phase, "disabled");
 }
+
+#[test]
+fn shared_activity_projects_one_fresh_sample_and_discards_revoked_access() {
+    const PROCESS: &str = "strata.process";
+    let dir = TestDir::new();
+    let (mut core, mut host, _) = dir.host(true);
+    let exe = compile_sample_app(&dir.chosen(), "SharedApp");
+    let outside = dir.outside().join(exe.file_name().unwrap());
+    fs::copy(&exe, &outside).unwrap();
+    let _foreign = launch_app(&outside);
+    let mut children: Vec<_> = (0..8).map(|_| launch_app(&exe)).collect();
+    let mut scope = core.onboarding().unwrap().scope;
+    scope.processes = vec![exe.file_name().unwrap().to_str().unwrap().to_owned()];
+    scope.software = vec!["SharedApp".into()];
+    // 真实 UTF-8 范围和进程结果都跨越一个 1 KiB 帧。
+    for n in 0..30 {
+        scope.processes.push(format!("未授权目录之外的占位名称-{n:02}"));
+    }
+    core.set_collection_scope(scope.clone()).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    host.set_collection_scope(scope.clone()).unwrap();
+    host.stop(PLUGIN).unwrap();
+    let provision = host.monitor_candidate(PROCESS).unwrap();
+    host.set_monitor_enabled(&provision, true).unwrap();
+    let source = host.start_activity_view(PROCESS).unwrap().pid.unwrap();
+    let apps = host.start_activity_view(PLUGIN).unwrap().pid.unwrap();
+    assert_eq!(host.start(PROCESS).unwrap_err().code(), "busy");
+    assert_eq!(
+        host.call(PROCESS, "process.observe", "activity-v1/take").unwrap_err().code(),
+        "permission_denied"
+    );
+    assert!(host.call(PLUGIN, "apps.observe", "activity-v1/image/invalid").is_err());
+    let count = |host: &mut PluginHost| {
+        let status = host.call(PROCESS, "process.observe", "status").unwrap();
+        assert!(status.contains(" quality="));
+        status.strip_prefix("samples=").unwrap().split_once(' ').unwrap().0.parse::<u64>().unwrap()
+    };
+    let before = count(&mut host);
+    let first = host.shared_activity().unwrap();
+    assert_eq!((first.source_pid, first.apps_pid), (source, apps));
+    let seq1 = first.sequence.parse::<u64>().unwrap();
+    assert!(seq1 > before);
+    assert!(!first.partial);
+    assert_eq!(first.programs.len(), 1);
+    let app = &first.programs[0];
+    assert_eq!(app.name, "SharedApp");
+    assert_eq!(app.logical_bytes, fs::metadata(&exe).unwrap().len().to_string());
+    assert_eq!(app.processes.len(), children.len());
+    for child in &children {
+        assert!(app.processes.iter().any(|row| row.pid == child.0.id()));
+    }
+    assert!(count(&mut host) >= seq1);
+    let ended = children.pop().unwrap();
+    let pid = ended.0.id();
+    drop(ended);
+    let second = host.shared_activity().unwrap();
+    let seq2 = second.sequence.parse::<u64>().unwrap();
+    assert!(seq2 > seq1);
+    assert!(second.sampled_ns.parse::<i64>().unwrap() > first.sampled_ns.parse::<i64>().unwrap());
+    assert_eq!(second.programs[0].processes.len(), children.len());
+    assert!(!second.programs[0].processes.iter().any(|row| row.pid == pid));
+    core.lock().unwrap();
+    assert_eq!(host.shared_activity().unwrap_err().code(), "locked");
+    core.unlock("apps-test-passphrase-035").unwrap();
+    host.pause(PLUGIN).unwrap();
+    assert_eq!(host.shared_activity().unwrap_err().code(), "paused");
+    host.resume(PLUGIN).unwrap();
+    let mut restricted = scope.clone();
+    restricted.software = vec!["Different".into()];
+    core.set_collection_scope(restricted.clone()).unwrap();
+    assert!(host.shared_activity().is_err());
+    host.set_collection_scope(restricted).unwrap();
+    let empty = host.shared_activity().unwrap();
+    assert!(empty.programs.is_empty());
+    let seq3 = empty.sequence.parse::<u64>().unwrap();
+    assert!(seq3 > seq2);
+    let mut types = scope.clone();
+    types.file_types = vec!["txt".into()];
+    core.set_collection_scope(types.clone()).unwrap();
+    host.set_collection_scope(types).unwrap();
+    let filtered = host.shared_activity().unwrap();
+    assert!(filtered.programs.is_empty());
+    assert!(filtered.sequence.parse::<u64>().unwrap() > seq3);
+    core.set_collection_scope(scope.clone()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    core.opt_in(&[PROCESS.into()]).unwrap();
+    assert_eq!(host.shared_activity().unwrap_err().code(), "permission_denied");
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    host.revoke(PLUGIN, "plugin.call").unwrap();
+    assert_eq!(host.shared_activity().unwrap_err().code(), "permission_denied");
+    assert!(count(&mut host) >= seq3);
+    host.pause(PROCESS).unwrap();
+    let paused = count(&mut host);
+    assert!(host.shared_activity().is_err());
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    assert_eq!(count(&mut host), paused);
+    for id in [PROCESS, PLUGIN] {
+        assert!(host.disable(id).unwrap().pid.is_none());
+    }
+    let state = dir.0.join("workspace").join(core.current_user()).join("plugins/state");
+    for file in ["strata.process/tree.json", "strata.process/events.jsonl", "strata.apps/state.json"] {
+        assert!(!state.join(file).exists());
+    }
+}
+
+#[test]
+fn shared_activity_joins_the_existing_process_worker_without_starting_another() {
+    const PROCESS: &str = "strata.process";
+    let dir = TestDir::new();
+    let (mut core, mut host, _) = dir.host(false);
+    let exe = compile_sample_app(&dir.chosen(), "ActiveApp");
+    let child = launch_app(&exe);
+    let scope = core.onboarding().unwrap().scope;
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    let source = host.enable(PROCESS).unwrap().pid.unwrap();
+    let a = host.shared_activity().unwrap();
+    let b = host.shared_activity().unwrap();
+    assert_eq!((a.source_pid, b.source_pid), (source, source));
+    assert!(a.sequence.parse::<u64>().unwrap() < b.sequence.parse::<u64>().unwrap());
+    assert_eq!(a.programs[0].processes[0].pid, child.0.id());
+    assert_eq!(b.programs[0].processes[0].pid, child.0.id());
+    host.pause(PROCESS).unwrap();
+    assert_eq!(host.shared_activity().unwrap_err().code(), "paused");
+    host.resume(PROCESS).unwrap();
+    host.disable(PROCESS).unwrap();
+    assert!(host.shared_activity().is_err());
+    assert_eq!(host.report(PLUGIN).unwrap().pid, Some(b.apps_pid));
+}

@@ -82,6 +82,7 @@ fn in_isolated_layout(test: &str) -> bool {
     for program in [
         "runtime",
         "strata-process",
+        "strata-apps",
         "strata-services",
         "strata-startup",
         "strata-health",
@@ -696,6 +697,59 @@ fn dropping_the_regular_host_finishes_all_sampler_checkpoints() {
         assert!(persisted >= minimum, "{id} lost its last count: {persisted} < {minimum}");
         assert!(host.report(id).unwrap().pid.is_none());
     }
+}
+
+#[test]
+fn shared_activity_requires_both_selected_instances_and_current_scope() {
+    if !in_isolated_layout("shared_activity_requires_both_selected_instances_and_current_scope") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let exe = std::env::current_exe().unwrap();
+    let scope = |watch: bool| {
+        exchange(&bridge, json!({
+            "command":"set-scope","roots":[exe.parent().unwrap()],"watchProcesses":watch,
+            "software":["monitor-integration-test"]
+        }), 200);
+    };
+    let ids = ["strata.process", "strata.apps"];
+    exchange(&bridge, json!({"command":"opt-in","ids":ids}), 400);
+    scope(true);
+    choose(&bridge, &ids);
+    exchange(&bridge, json!({"command":"shared-activity","sourcePid":1,"appsPid":2}), 403);
+    command(&bridge, "start-live");
+    let [source, apps] = ids.map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap());
+    let request = json!({"command":"shared-activity","sourcePid":source,"appsPid":apps});
+    for (key, value) in [("path", json!(exe)), ("sourcePid", json!(apps)), ("appsPid", json!(source))] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+    let first = exchange(&bridge, request.clone(), 200);
+    assert_eq!(first["sourcePid"], source);
+    assert_eq!(first["appsPid"], apps);
+    let rows = first["programs"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["logicalBytes"], fs::metadata(&exe).unwrap().len().to_string());
+    assert!(rows[0]["processes"].as_array().unwrap().iter().any(|p| p["pid"] == std::process::id()));
+    exchange(&bridge, json!({"command":"pause-sampler","plugin":ids[0],"pid":source}), 200);
+    assert_eq!(exchange(&bridge, request.clone(), 400)["error"], "paused");
+    exchange(&bridge, json!({"command":"resume-sampler","plugin":ids[0],"pid":source}), 200);
+    let next = exchange(&bridge, request.clone(), 200);
+    let seq = |v: &Value| v["sequence"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(seq(&next) > seq(&first));
+    choose(&bridge, &ids[..1]);
+    exchange(&bridge, request.clone(), 403);
+    assert_eq!(plugin(&bridge, ids[0])["pid"], source);
+    choose(&bridge, &ids);
+    scope(false);
+    exchange(&bridge, request, 403);
+    for id in ids {
+        assert!(plugin(&bridge, id)["pid"].is_null());
+    }
+    command(&bridge, "stop");
 }
 
 #[test]
