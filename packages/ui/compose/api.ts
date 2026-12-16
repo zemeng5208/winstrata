@@ -191,6 +191,10 @@ export function pluginChecked(state: HostState, plugin: PluginInfo) {
     : state.onboarding.optedIn.includes(plugin.id)
 }
 
+export function isSampler(id: string) {
+  return id === 'strata.process' || id === 'strata.services' || id === 'strata.startup'
+}
+
 export function pluginToggle(state: HostState, plugin: PluginInfo) {
   if (plugin.id === 'strata.rescue') return 'unavailable'
   if (pluginChecked(state, plugin)) {
@@ -198,7 +202,8 @@ export function pluginToggle(state: HostState, plugin: PluginInfo) {
   }
   if (plugin.pending.length) return 'pending'
   if (!state.supportedMonitors.includes(plugin.id)) return 'unavailable'
-  const { roots, interfaces } = state.onboarding.scope
+  const { roots, interfaces, watchProcesses, processes } = state.onboarding.scope
+  if (plugin.id === 'strata.process' && !watchProcesses && !processes.length) return 'scope'
   if (!roots.length || (plugin.id === 'strata.net' && !interfaces.length)) return 'scope'
   return 'enable'
 }
