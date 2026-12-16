@@ -543,3 +543,21 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 
 - 2026-12-15 11:20 UTC · [077](../STATUS.md#pr-077) 的 a85590b4 回归测试。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897589) 与 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49528105985/job/152484897546) 在 hybrid/tests.rs:1092 返回 `WouldBlock`，独立写者未能启动。两个 Core 使用同一启动目录，会话锁按设计拒绝第二次打开。
 - [修正](../ERRORS.md#err-130) · 复用 Core 现有的替换测试方案，为第二个实例建立独立启动目录，指向同一工作区。保留会话锁、保险库解锁和所有数据断言。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49528424051)已通过，Linux 40 项，Windows 38 项，另核对同长度日志内容被替换时拒绝增量回放。
+
+<a id="err-131"></a>
+
+## ERR-131
+
+- 2026-12-15 12:06:54 UTC · [077](../STATUS.md#pr-077) [#83](https://github.com/zemeng5208/winstrata/pull/83) 合并后主线 `4f144e30`，Windows Server 2022 x64。[首次检查](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152511084541)在 `plugin_activation.rs:139` 失败。[全局记录](../ERRORS.md#err-131) · [#84](https://github.com/zemeng5208/winstrata/issues/84)。
+- 保持 Pulse、Health、Budget、Filter、Script 运行，执行脚本、确认清理、保存环回接口范围后，运行 `live_network_can_join_five_monitors_after_saving_scope` 的 30 轮开关。第 18 轮停用 Net 返回 HTTP 400、系统错误 32，无法确认选择已保存。与 [ERR-098](#err-098) 症状相同，首次日志未标明失败操作与句柄。
+- [同提交复跑](https://github.com/zemeng5208/winstrata/actions/runs/49535640348/job/152610882127)通过 397 项，Linux 371 项。仍阻断合并。按 AG-65 复读 `04717871d5fd2eaeecccb63d8488884d6d23cdeb`。对照目录固定、文件占用和真实插件提交，复验冲突恢复与持续占用时原状态保留。保留全部断言和等待上限。
+- [修复前对照](https://github.com/zemeng5208/winstrata/actions/runs/49565495916/job/152616449177) · 保持 `PluginMetricWriter::commit_with_history` 在持锁保存回调中，`MoveFileExW` 发布 `onboarding.json` 连续失败并在 515.890 毫秒返回错误 32。插件把用户工作区当作普通叶目录打开，固定期间拒绝同目录替换。严格叶目录同样失败，私有用户目录或其后代固定成功。原主线日志没有记录当时的句柄归属。
+- [078](../STATUS.md#pr-078) · Windows 复用 `storage::data_dir`，核对私有目录权限和身份，允许共享写入并继续拒绝删除。沿用原来的预检、目标和临时文件身份复核，以及 504 毫秒重试上限。[相同探测](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509048)在写者释放前 13.855 毫秒内完成，严格叶目录和直接文件占用仍返回错误 32。新测试覆盖重开后的选择、指标及继承权限拒绝。Windows 混合存储 21 项，[四轮各 30 次开关及共享冲突](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509708)均通过，其他五个实例 PID 保持不变。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509502)通过混合存储 20 项和桌面激活 11 项。保留候选与主线复测。
+
+<a id="err-137"></a>
+
+## ERR-137
+
+- 2026-12-16 00:10:06 UTC · [078](../STATUS.md#pr-078) [#85](https://github.com/zemeng5208/winstrata/pull/85)，分支 `914247bb`，候选 `3e6f2133`。[Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572306) 的 `auto_lock_blocks_reads_without_blocking_the_next_commit` 在 protect_tests.rs:566 首次读对象即返回 `PermissionDenied`、`storage is locked`。Core 109 项通过、1 项失败，阻断合并。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572783) 399 项通过。[全局记录](../ERRORS.md#err-137)。
+- 原用例启用 2 秒自动锁定，打开混合存储并提交含对象、事件、指标、抓包和快照的批次，假定完成后仍在读取窗口内。[提交不续期](../../architecture/CORE-STORAGE.md)。原机没有分步计时，无法区分调度和存储等待。[托管机对照](https://github.com/zemeng5208/winstrata/actions/runs/49681692131)从启用成功计时。Linux 和 Windows 正常首次读取分别在 5.301 和 81.496 毫秒。准备阶段等待 1.25 秒，提交再等真实写锁释放，首次读取分别在 2.207 和 2.264 秒。两端写入成功且均拒绝读取，口令解锁后读回原值，空闲 2.1 秒后再次拒绝。
+- 通过真实口令解锁独立确定读取起点，先验证锁定时确实拒绝访问。维持原来的 2 秒期限和 2.1 秒等待。加强两次提交的序号、锁定后新对象拒读和解锁后内容检查。新增单独用例，空闲到期后在首次检查锁定状态前提交，确认后台写入不能恢复读权限。生产代码、超时和权限不变。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49681975599)通过 Linux 111 项和 Windows 119 项 Core 测试。另在两端用真实写锁让首笔提交跨过期限，重复检查均通过。待新候选复验。

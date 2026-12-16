@@ -1065,7 +1065,22 @@ fn plugin_workspace(state: &Path) -> io::Result<Anchor> {
             "plugin state is not inside the user plugin directory",
         ));
     }
-    Anchor::open(&drive_path(user))
+    let user = drive_path(user);
+    #[cfg(windows)]
+    {
+        // 普通叶目录句柄会阻止 MoveFileExW 发布同级控制文件。与 Core 共用私有目录
+        // 校验和防删除句柄，绝不在校验失败时退回普通打开或创建目录。
+        let (Some(root), Some(owner)) = (user.parent(), user.file_name().and_then(OsStr::to_str))
+        else {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "expected a private workspace directory",
+            ));
+        };
+        storage::data_dir(root, owner, false)
+    }
+    #[cfg(not(windows))]
+    Anchor::open(&user)
 }
 
 /// `canonicalize` on Windows returns a `\\?\` path. The anchor accepts a drive path.

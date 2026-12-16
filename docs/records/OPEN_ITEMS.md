@@ -692,7 +692,7 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 - Related requirement: [E2E-06](../roadmap/ACCEPTANCE.md#e2e-06)
 - Source PR: the acceptance plan. Plugins are not implemented.
 - Current state: not done
-- Reason it is incomplete: Baseline lifecycle tests covered update, rollback, revocation and cleanup. [ERR-098](ERRORS.md#err-098) traced Windows error 32 to a transient sharing conflict during atomic replacement. After the fix, four runs of 30 live StrataNet toggle cycles passed. In the final GUI, switching StrataNet off and back on changed the active count from 7 to 6 to 7. The other six PIDs stayed unchanged. Market installation and the full replacement and rollback flow remain with 043.
+- Reason it is incomplete: Baseline lifecycle tests covered update, rollback, revocation and cleanup. [ERR-098](ERRORS.md#err-098) traced Windows error 32 to a transient sharing conflict during atomic replacement. After the fix, four runs of 30 live StrataNet toggle cycles passed. In the final GUI, switching StrataNet off and back on changed the active count from 7 to 6 to 7. The other six PIDs stayed unchanged. Market installation and the full replacement and rollback flow remain with 043. [ERR-131](modules/core.md#err-131) tracks the Windows regression after 077. Overlap an actual metric write with Net opt-out, check the saved selection and the other five instances, then recheck on Windows clients.
 - Responsible PR: 043
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with real plugins

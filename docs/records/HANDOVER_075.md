@@ -4,17 +4,19 @@
 
 ## Resume here
 
-As of 2026-12-14 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81) and [#82](https://github.com/zemeng5208/winstrata/pull/82) merged in order. Verified main `4b9fd6750e3af96c331408d0af80c1b5a754e715` against candidate `d7a989b0` including its tree and both parents. Both targets, the aggregate, merge policy and postmerge checks passed. [Measurements](STATUS.md#pr-076) include both all-25 runs.
+As of 2026-12-16 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#82](https://github.com/zemeng5208/winstrata/pull/82) and [#83](https://github.com/zemeng5208/winstrata/pull/83) merged in order. Main `4f144e30e582c4f6370ce47e740407e50796967c` has the same tree and both parents as candidate `9a837dba`. [Measurements](STATUS.md#pr-077) cover all 25 plugins, paging, alternating writes and GUI checks. The first Windows Net opt-out test on main failed. A rerun at the same commit passed.
 
-[Plan 077](../roadmap/PLAN.md#pr-077) uses `pr/077-pulse-vault`. Recheck remote status and the actual candidate. Continue U03 with encrypted saving, previous files, lock, recovery and ordinary GUI entry. Use GitHub-hosted testing. Preserve the initial local changes and runtime directory.
+Prioritize [ERR-131](modules/core.md#err-131) on `pr/078-control-publication`. Keep [issue #84](https://github.com/zemeng5208/winstrata/issues/84) blocking until the actual candidate passes retesting. Reread AG-65 revision `04717871d5fd2eaeecccb63d8488884d6d23cdeb`. Preserve original local work and runtime directories. Use GitHub-hosted builds and tests.
 
-### Implementation checklist at the 2026-12-15 code review
+The Linux auto-lock test failed on the first candidate of [draft #85](https://github.com/zemeng5208/winstrata/pull/85). See [ERR-137](modules/core.md#err-137). Reread AG-65 at `914247bb8afdc1077c5e293bba1d3691fa63dcc3`. Both Core suites passed after correction. Repeat all candidate and main checks.
+
+### Implementation checklist · 2026-12-16
 
 Report each verified step as a share of its own checklist. Track acceptance separately in the [acceptance matrix](../roadmap/ACCEPTANCE.md) and [open items](OPEN_ITEMS.md).
 
-- 077 completed 8/10 (80%). Steps 1–7 cover bounded transfer, encrypted commits, failure and reopen, series paging, desktop authorization, GUI verification on both hosts and a short Windows run with 25 plugins active. Step 8 covers bilingual records, review and defect retests. See [evidence and limits](STATUS.md#pr-077).
-- Step 9 covers regression, isolation, measurements and required checks on the actual candidate for current main. Step 10 covers a normal merge followed by validation of the tree, both parents and postmerge checks. Reverify a changed candidate.
-- Of the six listed U03 plans 072–077, five have merged (83.3%). [Short alternating writes and forced exits](modules/core.md#err-129) were retested. Verify sustained mixed writers, power loss, migration and Windows clients separately.
+- 077 completed 9/10 (90%). Verified bounded transfer, encryption, failure and reopen, paging, desktop authorization, both GUIs, short all-plugin measurements, bilingual records and review, and the actual candidate. Step 10 still tracks [ERR-131](modules/core.md#err-131) on main.
+- [078](../roadmap/PLAN.md#pr-078) completed 8/10 (80%). Steps 1–8 cover reproduction, diagnosis, repair, directory permissions and overlap tests, repeated toggles and contention controls, GUI operations, all-plugin measurements, bilingual records and review. Steps 9 and 10 cover the actual candidate with its gates and postmerge verification.
+- All six U03 plans 072–077 have merged, followed by repair 078. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). The U04 process and application pilot has reviewed current paths, 1/10 (10%).
 - Three of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (27.3%). They cover U01 self-monitoring, U02 write reductions and U03 history. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 
 ### Resume procedure

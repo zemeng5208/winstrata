@@ -108,6 +108,13 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-128 | Original stop assertion passed plus twelve additional runs per target | [Core](modules/core.md#err-128)<a id="err-128"></a> |
 | ERR-129 | Large-vault writer fix passed the original no-loss test | [Core](modules/core.md#err-129)<a id="err-129"></a> |
 | ERR-130 | Separate test locators, both hosts passed | [Core](modules/core.md#err-130)<a id="err-130"></a> |
+| ERR-131 | Targeted repair retested, hold merges for the actual candidate | [Core](modules/core.md#err-131)<a id="err-131"></a> |
+| ERR-132 | Isolated Windows diagnostic passes with explicit UTF-8 | [This file](#err-132) |
+| ERR-133 | Both hosts passed with actual market activation | [Desktop](modules/desktop.md#err-133)<a id="err-133"></a> |
+| ERR-134 | Market wrapping passed on both targets | [Desktop](modules/desktop.md#err-134)<a id="err-134"></a> |
+| ERR-135 | Six busy-file checks passed with the correct locator | [Desktop](modules/desktop.md#err-135)<a id="err-135"></a> |
+| ERR-136 | Text-only guidance passed visual review and line bounds | [Desktop](modules/desktop.md#err-136)<a id="err-136"></a> |
+| ERR-137 | Idle checks start from authentication, native retests passed | [Core](modules/core.md#err-137)<a id="err-137"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -269,3 +276,9 @@ On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zeme
 ## ERR-102
 
 2026-12-13 20:29 UTC, [068](STATUS.md#pr-068), Windows Server 2022, WebView2. The [first UI check](https://github.com/zemeng5208/winstrata/actions/runs/49159817381) assumed the desktop would be first in a ranked table. This produced a false failure after opening Settings → Self-monitoring. The isolated test branch now selects the host by name. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/49159989730) found it in row 6 of 7 and passed including reopen. No product code or gate change.
+
+<a id="err-132"></a>
+
+## ERR-132
+
+2026-12-15 14:37:37 UTC · [078](STATUS.md#pr-078) · On Windows Server 2022 the [isolated diagnostic](https://github.com/zemeng5208/winstrata/actions/runs/49565157550) failed before compilation. Python 3.12 used cp1252 to read UTF-8 comments in `core/src/files.rs`. Decoding failed at byte offset 251, preventing both probes from running. Use `python -X utf8` on the diagnostic branch. [Both jobs passed](https://github.com/zemeng5208/winstrata/actions/runs/49565495916). Product and gate unchanged.

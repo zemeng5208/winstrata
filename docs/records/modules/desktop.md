@@ -390,6 +390,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - 2026-12-14 10:23 UTC, [075](../STATUS.md#pr-075) supplemental audit on Windows Server 2022. [The Git Bash step](https://github.com/zemeng5208/winstrata/actions/runs/49264288069/job/151565885514) passed all six first-use tests, then `node packages/ui/build.mjs` selected a tar that interpreted a Windows drive letter as a remote host. It failed unpacking the pinned React archive before comparison. The product and the main workflow were unaffected.
 - [Retested](../ERRORS.md#err-116) on the same merge candidate using native PowerShell with `C:\Windows\System32\tar.exe`. [All checks](https://github.com/zemeng5208/winstrata/actions/runs/49264774177/job/151567537758) passed including six first-use tests, exact UI regeneration, the locked Release build, dependency trees, file manifest and PE imports. Keep the native shell for Windows asset rebuilds.
+- 2026-12-15 14:52:28 UTC · The [078](../STATUS.md#pr-078) [supplementary script](https://github.com/zemeng5208/winstrata/actions/runs/49568309453/job/152626548175) again ran the build under Git Bash and reproduced this drive-letter error. [Switching to native PowerShell](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627670695) passed the build and real contention test. See [ERR-135](#err-135) for the subsequent GUI probe.
 
 <a id="err-119"></a>
 
@@ -437,3 +438,34 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-15 04:39 UTC · [077](../STATUS.md#pr-077). On either host, deselect Pulse or change scope before the next archive tick. At f7b140ed `apply_monitor_command` persisted the new scope first. The writer correctly rejected the now unauthorized batch, leaving previously collected points unsaved.
 - [Correction](../ERRORS.md#err-127) · Stop accepting and drain under the old grant before updating the selection. Preserve unchanged scopes. Check deselection, fresh selection, scope editing and interrupted control.
 - [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49465976491) · Both targets preserved the same scope, committed new totals before changing scope and before deselection, and returned to live-only on reselection. Child transport loss during revocation remains a fault-injection case under [E2E-15](../OPEN_ITEMS.md#e2e-15).
+
+<a id="err-133"></a>
+
+## ERR-133
+
+- 2026-12-15 14:45:37 UTC · In the [first desktop check](https://github.com/zemeng5208/winstrata/actions/runs/49566685914) for [078](../STATUS.md#pr-078), Linux Chrome and Windows WebView2 both missed five running monitors. Fixture setup saved intent directly through Core and skipped desktop activation, preventing the UI toggle test.
+- [Correction and retest](../ERRORS.md#err-133) · Start with no selection. Check Pulse, Health, Budget, Filter and Script in the market. Verify enablement before switching to Live. [Both hosts](https://github.com/zemeng5208/winstrata/actions/runs/49567173522) completed six Net cycles with five other PIDs unchanged. Product authorization stayed intact.
+
+<a id="err-134"></a>
+
+## ERR-134
+
+- 2026-12-15 14:54:59 UTC · [078](../STATUS.md#pr-078) [Linux Chrome](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627669599), black acrylic, English, 1590 px. One plugin tile measured 116 px with 121 px of content. Long labels lacked a suitable break point.
+- [Action](../ERRORS.md#err-134) · Keep the existing square grid, allow a break after Strata and wrap names to fit. Allow the shared filter tabs to wrap. Retest two languages, three themes and 14 widths.
+- [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287606) and [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) each passed all 84 combinations without overflow. The initial Linux host lacked Chinese glyphs. Retested with the [075](#err-115) temporary Noto CJK setup and inspected the 480 px Chinese screenshot.
+
+<a id="err-135"></a>
+
+## ERR-135
+
+- 2026-12-15 14:56:25 UTC · [078](../STATUS.md#pr-078) [Windows WebView2](https://github.com/zemeng5208/winstrata/actions/runs/49568622707/job/152627670695). With the onboarding file held, the probe did not find recovery guidance. The bridge assertions passed. The shared Alert has no `data-variant` attribute, so this locator could not establish the rendered result.
+- [Correction](../ERRORS.md#err-135) · Locate the existing role, `data-slot` and destructive style. Keep the text, viewport, process, state and retry assertions.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492) located the real alert in all six combinations. Visual review found [ERR-136](#err-136).
+
+<a id="err-136"></a>
+
+## ERR-136
+
+- 2026-12-15 15:01:31 UTC · [078](../STATUS.md#pr-078), Windows Server 2022 WebView2 131. Hold `onboarding.json` and deselect Net in the plugin market. [Screenshots](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492) at 480 px in Chinese and 1340 px in English show an icon overlapping the first character. Checking the outer frame and message text missed overlap inside the grid.
+- [Correction](../ERRORS.md#err-136) · Use the shell's existing text-only Alert and AlertDescription for unavailable workspaces. Omit the decorative icon. Verify each line against frame and icon bounds and inspect screenshots.
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) · Each line fit in two languages, three themes and 14 widths. Narrow and wide screenshots showed the full first character. A successful retry after release cleared the alert.
