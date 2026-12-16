@@ -194,7 +194,9 @@ async function compileCss(modules, candidates) {
 
 function candidatesFrom(text) {
   const out = []
-  for (const raw of text.split(/[\s'"`<>{};,]+/)) {
+  // A direct-child selector inside a Tailwind variant is part of its class, e.g. has-[>svg]:gap-x-3.
+  const tokens = text.match(/(?:\[[^\]\s'"`{};]+\]|[^\s'"`<>{};,\[])+/g) ?? []
+  for (const raw of tokens) {
     if (!raw) continue
     out.push(raw)
     const trimmed = raw.replace(/^\(+/, '').replace(/\)+$/, '')

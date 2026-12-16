@@ -108,6 +108,7 @@ try {
     await evaluate('(()=>{const tile=('+tile+');tile.scrollIntoView({block:"center"});tile.click()})()')
     const box='main [role="checkbox"][aria-label="'+name+'"]'
     await until('!!document.querySelector('+JSON.stringify(box)+')',id+' checkbox')
+    await until('document.activeElement?.id==="plugin-details" && document.activeElement.getBoundingClientRect().top<innerHeight && document.activeElement.getBoundingClientRect().bottom>0','selected detail focus')
     return box
   }
   const select=async (id,on=true)=>{
@@ -155,6 +156,21 @@ try {
       await wait(780)
       await resize(1340)
       await click('a[href="/plugins"]')
+      for(const id of ids.filter(id=>id!==ids[n%3])){
+        await choose(id)
+        await arm()
+        await press(zh?'暂停此插件':'Pause this plugin')
+        await until(has(zh?'恢复此插件':'Resume this plugin'),'resume available')
+        await arm()
+        const pausedCount=await evaluate(query)
+        await wait(450)
+        const stopped=await command('sampler-status',{plugin:id,pid:report(await state(),id).pid})
+        assert.equal(stopped.phase,'paused')
+        assert.equal(Number(stopped.samples),pausedCount)
+        await press(zh?'恢复此插件':'Resume this plugin')
+        await until(query+'>'+pausedCount,'individual resume')
+        assert.deepEqual(pids(await state()),before)
+      }
       const target=ids[n%3]
       await choose(target)
       await arm()
@@ -168,6 +184,10 @@ try {
       for(const id of ids)assert.equal(report(now,id).phase,target===id?'paused':'running')
       const check=async()=>{
         await layout('Sampler',language,theme)
+        const geometry=await evaluate('(()=>{const tiles=Array.from(document.querySelectorAll(".ws-plugin-tile"));const alerts=Array.from(document.querySelectorAll("main [data-slot=alert]")).filter(a=>a.querySelector("[data-slot=alert-title]"));return {tiles:tiles.length,icons:tiles.filter(t=>{const icon=t.querySelector(":scope>svg");return !!icon&&icon.getBoundingClientRect().width>=12&&icon.getBoundingClientRect().height>=12}).length,alerts:alerts.map(a=>{const icon=a.querySelector(":scope>svg")?.getBoundingClientRect(),title=a.querySelector("[data-slot=alert-title]"),text=document.createRange();text.selectNodeContents(title);return [title.textContent,!!icon,icon?.right,text.getBoundingClientRect().left,title.clientWidth,title.scrollWidth]})}})()')
+        assert.equal(geometry.tiles,24)
+        assert.equal(geometry.icons,24)
+        assert(geometry.alerts.length>0 && geometry.alerts.every(([title,icon,edge,left,width,content])=>icon && edge+2<=left && width+1>=content),JSON.stringify(geometry))
         const action=await evaluate('(()=>{const count='+out+', button=count?.parentElement?.parentElement?.querySelector("button");if(!button)return [];const x=count.getBoundingClientRect(),y=button.getBoundingClientRect();return [button.offsetWidth,button.clientWidth,button.scrollWidth, x.bottom<=y.top||x.right<=y.left||x.left>=y.right||x.top>=y.bottom]})()')
         assert(action[0]>0 && action[1]+2>=action[2] && action[3],JSON.stringify(action))
       }
@@ -194,7 +214,7 @@ try {
       await until(query+'>'+count,'sampling resumed')
       assert.deepEqual(pids(await state()),before)
       assert.equal(report(await state(),target).phase,'running')
-      console.log('PASS SAMPLER',language,theme,target,count,'stable and resumed, 14 widths, sidebar states, same PIDs')
+      console.log('PASS SAMPLER',language,theme,target,count,'3 paused and resumed, 14 widths, 24 SVG icons, title, focus, sidebar states, same PIDs')
       n++
     }
   }

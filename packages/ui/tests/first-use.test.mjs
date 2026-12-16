@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
 import { pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
@@ -37,6 +38,11 @@ test('missing readings stay distinct from measured zero and planned plugins', ()
   assert.equal(runningPhase({ ...plugin, phase: 'running' }), 'running')
   assert.equal(runningPhase({ ...plugin, phase: 'paused' }), 'paused')
   assert.equal(runningPhase({ ...plugin, phase: 'running', enabled: false }), null)
+})
+
+test('the shipped layout retains the upstream alert icon column', () => {
+  const css = readFileSync(new URL('../dist/layout.css', import.meta.url), 'utf8')
+  assert.match(css, /:has\(\s*>\s*svg\s*\)\s*\{\s*grid-template-columns:\s*[^;}]+\s+1fr\s*;/)
 })
 
 test('process monitoring needs a folder and a process choice, even when advertised', () => {
