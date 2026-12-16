@@ -1,0 +1,55 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-window-start]
+permissions: {}
+jobs:
+  official_gui_windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          failed=0
+          for n in 1 2 3 4 5 6; do
+            echo "OFFICIAL_START $n"
+            opts=()
+            if [ "$n" -gt 1 ]; then
+              opts=(windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits -- --exact --nocapture)
+            fi
+            if ! cargo test --locked -p winstrata-desktop --test official_gui "${opts[@]}"; then
+              failed=1
+              echo "OFFICIAL_FAILED $n"
+              pwsh -NoProfile -Command 'Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id, CPU, StartTime, WorkingSet64, Responding' || true
+            fi
+            echo "OFFICIAL_END $n"
+          done
+          test "$failed" -eq 0
