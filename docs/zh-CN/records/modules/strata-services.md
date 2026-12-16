@@ -44,3 +44,14 @@
 - 执行 `cargo test --locked -p winstrata-strata-services` 在 `src/lib.rs:871` 的 `live_capture_keeps_a_stable_identity_and_does_not_invent_rows` 失败。沙箱外复现。虚拟机没有 `/proc/modules` 且没有活动服务条目，采集报告来源失败，跟踪器按约定输出缺口。
 - 测试错误地要求所有空列表都产生零条记录，导致正确的失败提示被误判。此问题未修改产品行为。读取成功且列表为空时依然必须无记录，来源失败时严格要求一个 SourceFailure 缺口，拒绝访问时严格要求缺口及权限事件。三者均不得编造服务或驱动。
 - 复测通过 13 个库测试、1 个快照测试与 1 个真实采集器集成测试，含暂停与禁用。本地测试缺陷已修正并复测。Windows 客户端覆盖保留在 U02。
+
+<a id="err-139"></a>
+
+## ERR-139
+
+- 2026-12-16 00:40:02 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-139) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- [原主线复跑](https://github.com/zemeng5208/winstrata/actions/runs/49684125554/job/153044831392)于 00:42:25 UTC 在 `plugins/strata-services/tests/observe.rs:177` 的 `real_service_and_driver_observation_releases_on_disable` 失败。实际计数已增长，暂停后的文件未超过较早的实时计数，违反 `paused > settled`。原 CI 未记录分步时延。
+- [真实采样对照](https://github.com/zemeng5208/winstrata/actions/runs/49685431623)只在测试分支于第二次实测计数递增后延迟 580 毫秒。Linux 和 Windows 旧实现分别在 290 和 200 纳秒 内答复，内存为 2，文件在答复及 450 毫秒后为 1，900 毫秒后为 2。原子标志只发出意图，采样线程尚未完成发布。
+- 等采样线程完成当前工作和检查点后再确认，失败返回不可用。[双端定向复测](https://github.com/zemeng5208/winstrata/actions/runs/49715988046)各跑四轮原集成用例并加强即时核对。同一延迟下答复、450 和 900 毫秒均为 2。保留原超时、事件、恢复和释放断言。待真实候选和主线复验。
+
+宿主整体关闭的另一项缺陷见 [ERR-144](core.md#err-144)。

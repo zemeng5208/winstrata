@@ -109,6 +109,7 @@ import {
   fetchHostState,
   formatBytes,
   implemented,
+  isSampler,
   pluginChecked,
   pluginToggle,
   quickSteps,
@@ -124,7 +125,7 @@ import { OverviewBentoCockpit } from './bento-widgets'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
 import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
-import type { DashboardLayout, HostState, ScopeState, ThemeName, UiStyle } from './types'
+import type { DashboardLayout, HostState, PluginInfo, ScopeState, ThemeName, UiStyle } from './types'
 
 export type { ThemeName } from './types'
 
@@ -148,6 +149,7 @@ function effectiveTheme(theme: ThemeName | null): ThemeName {
 function commandMessage(error: string | null, copy: Copy) {
   switch (error) {
     case 'host_unavailable': return copy.stateFailed
+    case 'sampler_unavailable': return copy.samplerRetry
     case 'not_found':
     case 'expected a local drive path':
     case 'expected an absolute path without parent traversal': return copy.invalidPath
@@ -1917,12 +1919,127 @@ export function OverviewPage() {
   )
 }
 
+const marketIcons: Record<string, typeof Activity> = {
+  'strata.pulse': Activity,
+  'strata.net': Network,
+  'strata.trace': Search,
+  'strata.apps': LayoutDashboard,
+  'strata.registry': Settings,
+  'strata.env': SlidersHorizontal,
+  'strata.process': Cpu,
+  'strata.services': Server,
+  'strata.startup': ArrowUp,
+  'strata.security': ShieldAlert,
+  'strata.snapshot': Download,
+  'strata.rules': SlidersHorizontal,
+  'strata.health': Activity,
+  'strata.timeline': History,
+  'strata.budget': PieChart,
+  'strata.mcp': Blocks,
+  'strata.filter': Filter,
+  'strata.disk': HardDrive,
+  'strata.script': SquareTerminal,
+  'strata.dependency': Network,
+  'strata.trust': Lock,
+  'strata.update': RefreshCw,
+  'strata.tag': Tags,
+  'strata.storage': HardDrive,
+}
+
+type SamplerStatus = {
+  samples: string
+  phase: 'paused' | 'running'
+  quality: 'ok' | 'waiting' | 'partial' | 'unavailable'
+}
+
+function SamplerControls({
+  plugin, busy, onChange,
+}: {
+  plugin: PluginInfo
+  busy: boolean
+  onChange: (pause: boolean) => void
+}) {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
+  const { id, pid } = plugin
+  const phase = runningPhase(plugin)
+  const [status, setStatus] = useState<SamplerStatus | null>()
+  const live = state.run === 'live' && !state.paused
+  const accessible = !!state.protection && !state.protection.locked
+  const scope = state.onboarding.scope
+  const missing = !scope.roots.length || (id === 'strata.process' && !scope.watchProcesses && !scope.processes.length)
+  const active = accessible && !missing && live && !!phase && !!pid
+
+  useEffect(() => {
+    setStatus(undefined)
+    if (!active) return
+    let timer: number | undefined
+    let current: AbortController | undefined
+    const read = async () => {
+      window.clearTimeout(timer)
+      current?.abort()
+      if (document.hidden) return
+      const request = new AbortController()
+      current = request
+      const { ok, data } = await postCommand<SamplerStatus>({ command: 'sampler-status', plugin: id, pid }, request.signal)
+      if (request.signal.aborted) return
+      setStatus(ok && data.phase === phase ? data : null)
+      if (phase === 'running') timer = window.setTimeout(read, 2000)
+    }
+    void read()
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.clearTimeout(timer)
+      current?.abort()
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [active, phase, id, pid])
+
+  if (!accessible) return <Link className='text-xs underline text-primary' to='/settings'>{copy.unlockFirst}</Link>
+  if (missing) {
+    return (
+      <Link className='text-xs underline text-primary' to='/settings'>
+        {scope.roots.length ? copy.watchProcesses : copy.missingScope}
+      </Link>
+    )
+  }
+  const pause = phase === 'running'
+  return (
+    <div className='flex min-w-0 flex-col gap-2 text-xs'>
+      <p className='text-muted-foreground'>{copy.samplerNote}</p>
+      {active ? (
+        <>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span>{copy.samplerCount} <output className='ws-mono font-semibold' aria-label={copy.samplerCount}>{status?.samples ?? '—'}</output></span>
+            <Button type='button' variant='outline' size='sm' disabled={busy} onClick={() => onChange(pause)}>
+              {pause ? copy.samplerPause : copy.samplerResume}
+            </Button>
+          </div>
+          {status === null || status?.quality === 'unavailable' ? (
+            <p role='alert' className='text-destructive'>{copy.samplerRetry}</p>
+          ) : (
+            <p className='text-muted-foreground'>
+              {phase === 'paused' ? copy.samplerPaused : !status || status.quality === 'waiting' ? copy.loading
+                : status.quality === 'partial' ? copy.samplerLimited : copy.samplerLive}
+            </p>
+          )}
+        </>
+      ) : plugin.enabled ? (
+        live ? <p role='alert' className='text-destructive'>{copy.samplerRetry}</p> : (
+          <Link className='underline text-primary' to='/service'>{state.paused ? copy.resume : copy.live} · {copy.service}</Link>
+        )
+      ) : null}
+    </div>
+  )
+}
+
 export function PluginsPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const { notice, run, busy } = useCommandRunner()
   const feedback = useRef<HTMLDivElement>(null)
+  const details = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (notice && !busy) feedback.current?.scrollIntoView({ block: 'nearest' })
   }, [busy, notice])
@@ -1957,21 +2074,12 @@ export function PluginsPage() {
   }, [batch, search, tab, state])
 
   const selectedPlugin = filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? batch[0] ?? null
-  const iconForPlugin = (id: string) => {
-    if (id.includes('net')) return '⇄'
-    if (id.includes('disk')) return '⛁'
-    if (id.includes('pulse')) return '∿'
-    if (id.includes('health')) return '♥'
-    if (id.includes('budget')) return '⚖'
-    if (id.includes('script')) return '⌘'
-    if (id.includes('filter')) return '⧩'
-    if (id.includes('tag')) return '🏷'
-    if (id.includes('storage')) return '◰'
-    if (id.includes('trust')) return '🛡'
-    if (id.includes('dependency')) return '⛓'
-    if (id.includes('process')) return '⚙'
-    if (id.includes('service')) return '⚡'
-    return '◫'
+  const inspectPlugin = (id: string) => {
+    setSelectedId(id)
+    requestAnimationFrame(() => {
+      details.current?.focus({ preventScroll: true })
+      details.current?.scrollIntoView({ block: 'nearest' })
+    })
   }
 
   return (
@@ -2004,7 +2112,7 @@ export function PluginsPage() {
           {state.plugins.length === 0 ? (
             <p className='text-sm text-muted-foreground'>{copy.pluginsEmpty}</p>
           ) : (
-            <div className='ws-plugins-grid-layout'>
+            <div className='ws-plugins-grid-layout flex flex-col gap-4'>
               {/* Square Tile Grid (Click any tile to inspect built-in info) */}
               <div className='ws-plugin-tile-grid'>
                 {filtered.map((plugin) => {
@@ -2012,18 +2120,21 @@ export function PluginsPage() {
                   const isRunning = runningPhase(plugin) === 'running'
                   const isPaused = runningPhase(plugin) === 'paused'
                   const active = selectedPlugin?.id === plugin.id
+                  const Icon = Object.hasOwn(marketIcons, plugin.id) ? marketIcons[plugin.id] : Blocks
                   return (
                     <button
                       key={plugin.id}
                       type='button'
                       className={`ws-plugin-tile${active ? ' active' : ''}`}
-                      onClick={() => setSelectedId(plugin.id)}
+                      aria-controls='plugin-details'
+                      aria-pressed={active}
+                      onClick={() => inspectPlugin(plugin.id)}
                     >
                       <span
                         className={`ws-tile-dot ${isRunning ? 'run' : isPaused ? 'pause' : 'off'}`}
                         title={plugin.phase}
                       />
-                      <span className='text-xl leading-none'>{iconForPlugin(plugin.id)}</span>
+                      <Icon className='size-5' aria-hidden='true' />
                       <span className='max-w-full text-xs font-semibold leading-tight wrap-anywhere'>
                         {plugin.name.startsWith('Strata')
                           ? <>Strata<wbr />{plugin.name.slice(6)}</>
@@ -2052,7 +2163,14 @@ export function PluginsPage() {
                   !state.protection.locked &&
                   (action === 'enable' || action === 'disable')
                 return (
-                  <div className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'>
+                  <div
+                    ref={details}
+                    id='plugin-details'
+                    tabIndex={-1}
+                    role='region'
+                    aria-label={selectedPlugin.name}
+                    className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'
+                  >
                     <div className='flex items-start justify-between gap-2'>
                       <div>
                         <div className='text-base font-semibold'>{selectedPlugin.name}</div>
@@ -2106,7 +2224,18 @@ export function PluginsPage() {
                       </div>
                     ) : null}
 
-                    {action === 'scope' ? (
+                    {isSampler(selectedPlugin.id) && (action === 'enable' || action === 'disable' || action === 'scope') ? (
+                      <SamplerControls
+                        key={`${selectedPlugin.id}-${selectedPlugin.pid}-${selectedPlugin.phase}`}
+                        plugin={selectedPlugin}
+                        busy={busy}
+                        onChange={(pause) => void run({
+                          command: pause ? 'pause-sampler' : 'resume-sampler',
+                          plugin: selectedPlugin.id,
+                          pid: selectedPlugin.pid,
+                        })}
+                      />
+                    ) : action === 'scope' ? (
                       <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
                     ) : action === 'pending' || action === 'unavailable' ? (
                       <p className='text-xs text-muted-foreground'>

@@ -44,3 +44,14 @@ Authoritative error records for `plugins/strata-services`.
 - Running `cargo test --locked -p winstrata-strata-services` failed at `src/lib.rs:871` in `live_capture_keeps_a_stable_identity_and_does_not_invent_rows`. Repeated outside the sandbox. This VM has no `/proc/modules` and no active service facts. Capture reported a source failure. The tracker correctly returned a gap.
 - The test incorrectly required zero records for every empty list. This rejected a valid failure signal. No production behavior changed for this issue. An empty successful read must still emit nothing. For a source failure require exactly one SourceFailure gap. For a denied request require the gap and permission event. None may invent a service or driver.
 - Retest passed 13 library tests, one checkpoint test and one real collector integration test, including pause and disable. Local test defect fixed and retested. Keep Windows client coverage under U02.
+
+<a id="err-139"></a>
+
+## ERR-139
+
+- 2026-12-16 00:40:02 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-139) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- The [main retry](https://github.com/zemeng5208/winstrata/actions/runs/49684125554/job/153044831392) failed at 00:42:25 UTC in `real_service_and_driver_observation_releases_on_disable` at `plugins/strata-services/tests/observe.rs:177`. The live count had advanced. The paused file count failed `paused > settled` against an earlier live count. No per-step latency was logged there.
+- [Real capture control](https://github.com/zemeng5208/winstrata/actions/runs/49685431623) delayed publication for 580 ms only in the test branch after incrementing the second real sample. Linux and Windows replied in 290 and 200 ns, respectively. Memory showed two. The file showed one at reply and at 450 ms and two at 900 ms. The atomic flag signalled intent before the worker published its checkpoint.
+- Require the worker to finish in-flight work and its checkpoint before confirmation. Reject failure. [Targeted retest](https://github.com/zemeng5208/winstrata/actions/runs/49715988046) ran four rounds of the integration suite on each host with additional immediate checks. At the same delay the file showed two at reply, 450 ms and 900 ms. Original timeouts, events, resume and release assertions remain. Verify the actual candidate and main.
+
+See [ERR-144](core.md#err-144) for the related host shutdown defect.

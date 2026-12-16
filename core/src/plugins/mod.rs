@@ -481,8 +481,8 @@ impl Drop for PluginHost {
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             if let Some(live) = self.live.remove(&id) {
-                if id == PULSE_PLUGIN {
-                    // 桌面暂停、停止和关闭会释放宿主。给 Pulse 一次有时限的尾批提交机会。
+                if matches!(id.as_str(), PULSE_PLUGIN | PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
+                    // 先按已有期限完成 Pulse 尾批或采样检查点，再回收子进程。
                     Self::stop_live(live, "stop");
                 } else {
                     live.finish();
@@ -791,6 +791,18 @@ impl PluginHost {
     /// 核对桌面可选的内置进程与其编译时清单。该检查不会安装、授权或启动插件。
     pub fn monitor_candidate(&self, id: &str) -> Result<PluginReport, PluginError> {
         let (manifest, binary) = match id {
+            PROCESS_PLUGIN => (
+                PROCESS_MANIFEST,
+                collector_beside(&self.runtime, "winstrata-strata-process"),
+            ),
+            SERVICES_PLUGIN => (
+                SERVICES_MANIFEST,
+                collector_beside(&self.runtime, "winstrata-strata-services"),
+            ),
+            STARTUP_PLUGIN => (
+                STARTUP_MANIFEST,
+                collector_beside(&self.runtime, "winstrata-strata-startup"),
+            ),
             PULSE_PLUGIN => (PULSE_MANIFEST, pulse_beside(&self.runtime)),
             health::PLUGIN => (health::MANIFEST, health::beside(&self.runtime)),
             budget::PLUGIN => (budget::MANIFEST, budget::beside(&self.runtime)),
@@ -911,6 +923,29 @@ impl PluginHost {
     }
 
     pub fn start(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        self.start_mode(id, false)
+    }
+
+    /// 桌面明确选择的实时来源。只传递运行状态，不打开后台采集器的文件。
+    pub fn start_activity_view(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        if !matches!(id, PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
+            return Err(PluginError::new("rejected", "not an activity provider"));
+        }
+        self.monitor_candidate(id)?;
+        self.trust_unlocked()?;
+        let scope = self.trust_scope()?;
+        let saved = crate::onboarding::read_at(&self.trust_storage.user)?;
+        if !self.trust_storage.host_restricted || !saved.complete
+            || !saved.opted_in.iter().any(|item| item == id)
+            || scope != self.collection_scope || scope != saved.scope || scope.roots.is_empty()
+            || (id == PROCESS_PLUGIN && !scope.watches_processes())
+        {
+            return Err(PluginError::new("permission_denied", "activity needs an authorized scope"));
+        }
+        self.start_mode(id, true)
+    }
+
+    fn start_mode(&mut self, id: &str, view_only: bool) -> Result<PluginReport, PluginError> {
         if id == REGISTRY_PLUGIN_ID {
             return self.start_registry();
         }
@@ -921,7 +956,10 @@ impl PluginHost {
             return self.start_trace();
         }
         self.absent(id)?;
-        if self.live.contains_key(id) {
+        if let Some(process) = self.live.get(id) {
+            if process.view_only != view_only {
+                return Err(PluginError::new("busy", "a different collection mode is already active"));
+            }
             return self.report(id);
         }
         if !self.entry(id)?.enabled {
@@ -934,7 +972,7 @@ impl PluginHost {
             ));
         }
         self.starting.push(id.to_owned());
-        let started = self.start_unlocked(id);
+        let started = self.start_unlocked(id, view_only);
         self.starting.pop();
         started?;
         self.report(id)
@@ -950,7 +988,7 @@ impl PluginHost {
         if id == TRACE_ID {
             return self.pause_trace();
         }
-        self.roundtrip(id, "pause")?;
+        self.confirm_transition(id, "pause")?;
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -979,7 +1017,7 @@ impl PluginHost {
         if id == TRACE_ID {
             return self.resume_trace();
         }
-        self.roundtrip(id, "resume")?;
+        self.confirm_transition(id, "resume")?;
         self.subscribe(id)?;
         if let Some(live) = self.live.get_mut(id) {
             live.paused = false;
@@ -1558,7 +1596,7 @@ impl PluginHost {
             .unwrap_or(0)
     }
 
-    fn start_unlocked(&mut self, id: &str) -> Result<(), PluginError> {
+    fn start_unlocked(&mut self, id: &str, view_only: bool) -> Result<(), PluginError> {
         if self.live.len() >= MAX_RUNNING {
             return Err(PluginError::new(
                 "resource_limit",
@@ -1579,7 +1617,8 @@ impl PluginHost {
         }
         let manifest_path = self.member_path("packages", id, "manifest.json")?;
         let state_path = self.tree_path("state", id)?;
-        let mut live = self.spawn_plugin(&manifest, &manifest_path, &state_path)?;
+        let mut live = self.spawn_plugin(&manifest, &manifest_path, &state_path, view_only)?;
+        live.view_only = view_only;
         let reply = match live.exchange(&PluginFrame::request("ping")) {
             Ok(reply) => reply,
             Err(error) => {
@@ -1625,7 +1664,7 @@ impl PluginHost {
     fn probe_staged(&self, manifest: &Manifest) -> Result<Live, PluginError> {
         let manifest_path = self.member_path("staging", manifest.id.as_str(), "manifest.json")?;
         let state_path = self.tree_path("state", manifest.id.as_str())?;
-        let mut live = self.spawn_plugin(manifest, &manifest_path, &state_path)?;
+        let mut live = self.spawn_plugin(manifest, &manifest_path, &state_path, false)?;
         match live.exchange(&PluginFrame::request("ping")) {
             Ok(reply) if reply.ok == Some(true) && reply.pid == Some(live.pid()) => Ok(live),
             Ok(_) | Err(_) => {
@@ -1809,6 +1848,7 @@ impl PluginHost {
         manifest: &Manifest,
         manifest_path: &Path,
         state: &Path,
+        view_only: bool,
     ) -> Result<Live, PluginError> {
         if manifest.runtime.as_str() == "native" {
             let program = if manifest.id.as_str() == PROCESS_PLUGIN {
@@ -1938,6 +1978,9 @@ impl PluginHost {
                 self.runtime.clone()
             };
             let mut command = native_command(&program, manifest_path, state);
+            if view_only {
+                command.arg("--activity-view");
+            }
             if manifest.id.as_str() == SCRIPT_PLUGIN {
                 self.pass_script_toolchain(&mut command);
             }
@@ -1955,6 +1998,27 @@ impl PluginHost {
         let code = live.wait_exit().unwrap_or(1);
         live.finish();
         code
+    }
+
+    // 拒绝和超时都不能更新宿主阶段或移除订阅。
+    fn confirm_transition(&mut self, id: &str, op: &str) -> Result<(), PluginError> {
+        let reply = self.roundtrip(id, op)?;
+        if reply.pid != self.live.get(id).map(Live::pid) {
+            return Err(PluginError::new("untrusted_peer", "plugin process identity changed"));
+        }
+        if reply.ok != Some(true) {
+            return Err(PluginError::new(
+                static_code(reply.code.as_deref()),
+                "plugin did not confirm the requested state",
+            ));
+        }
+        let expected = if op == "pause" { "paused" } else { "running" };
+        if matches!(id, PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN)
+            && reply.phase.as_deref() != Some(expected)
+        {
+            return Err(PluginError::new("invalid_record", "sampler reported a different state"));
+        }
+        Ok(())
     }
 
     fn roundtrip(&mut self, id: &str, op: &str) -> Result<PluginFrame, PluginError> {

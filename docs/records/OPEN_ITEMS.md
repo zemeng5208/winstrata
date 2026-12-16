@@ -95,6 +95,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 [071](STATUS.md#pr-071) covers Services. Keep the Windows 10/11 matrix, abnormal termination and long observation open.
 
+[079](STATUS.md#pr-079) tracks U02 pause boundaries and live desktop state. [ERR-138 through 141](ERRORS.md#err-138) remain in the error register with [#86](https://github.com/zemeng5208/winstrata/issues/86) blocking the next merge. Compare continuous capture, independent pauses, inventories across restart, crashes and resource use with every plugin enabled on Windows 10/11.
+
 **U03 · [072](STATUS.md#pr-072).** The first increment covers short multi-point batches and recovery of committed values. The next U03 developer must verify writer reuse, paging, protection of private history, bounded failure handling, long windows, migration and readable old journals under the [acceptance matrix](../roadmap/UPGRADE.md#delivery).
 
 [073](STATUS.md#pr-073) covers isolated writer reuse, external revisions and errors. Keep mixed-writer replay costs, protected history, bounded queries, long runs, power loss and desktop client evidence open for the U03 developer under the same matrix.
@@ -692,7 +694,7 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 - Related requirement: [E2E-06](../roadmap/ACCEPTANCE.md#e2e-06)
 - Source PR: the acceptance plan. Plugins are not implemented.
 - Current state: not done
-- Reason it is incomplete: Baseline lifecycle tests covered update, rollback, revocation and cleanup. [ERR-098](ERRORS.md#err-098) traced Windows error 32 to a transient sharing conflict during atomic replacement. After the fix, four runs of 30 live StrataNet toggle cycles passed. In the final GUI, switching StrataNet off and back on changed the active count from 7 to 6 to 7. The other six PIDs stayed unchanged. Market installation and the full replacement and rollback flow remain with 043. [ERR-131](modules/core.md#err-131) tracks the Windows regression after 077. Overlap an actual metric write with Net opt-out, check the saved selection and the other five instances, then recheck on Windows clients.
+- Reason it is incomplete: Baseline lifecycle tests covered update, rollback, revocation and cleanup. [ERR-098](ERRORS.md#err-098) traced Windows error 32 to a transient sharing conflict during atomic replacement. After the fix, four runs of 30 live StrataNet toggle cycles passed. In the final GUI, switching StrataNet off and back on changed the active count from 7 to 6 to 7. The other six PIDs stayed unchanged. Market installation and the full replacement and rollback flow remain with 043. [ERR-131](modules/core.md#err-131) tracks the Windows regression after 077. Overlap an actual metric write with Net opt-out, check the saved selection and the other five instances, then recheck on Windows clients. The 078 candidate and main supplements passed. 079 also requires individual pause and resume, lost access, failure guidance and global release for the three monitors. Retain Windows 10/11 client checks.
 - Responsible PR: 043
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with real plugins

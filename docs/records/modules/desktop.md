@@ -469,3 +469,22 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-15 15:01:31 UTC · [078](../STATUS.md#pr-078), Windows Server 2022 WebView2 131. Hold `onboarding.json` and deselect Net in the plugin market. [Screenshots](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492) at 480 px in Chinese and 1340 px in English show an icon overlapping the first character. Checking the outer frame and message text missed overlap inside the grid.
 - [Correction](../ERRORS.md#err-136) · Use the shell's existing text-only Alert and AlertDescription for unavailable workspaces. Omit the decorative icon. Verify each line against frame and icon bounds and inspect screenshots.
 - [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) · Each line fit in two languages, three themes and 14 widths. Narrow and wide screenshots showed the full first character. A successful retry after release cleared the alert.
+
+<a id="err-142"></a>
+
+## ERR-142
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-142) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- Select Services in the market and scroll to Rescue at 480 pixels in the Chinese light theme. The shield obscured the start of the title, also visible at 1340 pixels in English dark mode. The previous check covered overflow only. Review of [ERR-136](#err-136) showed that `packages/ui/build.mjs` split `has-[>svg]`, losing the upstream Alert icon column and gap. Setup and close confirmation use the same layout.
+- Preserve bracketed selectors. Retain the upstream layout and assert the icon column in shipped CSS. [Rebuild](https://github.com/zemeng5208/winstrata/actions/runs/49737990432) passed ten tests. Recheck text and icon bounds, screenshots and separate rescue authorization.
+
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · Six theme and language combinations per host. The title stayed to the right of the shield without clipping at every width. Checked screenshots at 480 and 1340 pixels. Resolved.
+
+<a id="err-143"></a>
+
+## ERR-143
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-143) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- In the same narrow window Update and other tiles showed missing-glyph boxes and Tag differed in size and color across hosts. Text symbols depended on font coverage. Reuse the shell's existing Lucide SVGs with the names and states intact. Move focus to the selected details to keep the controls discoverable below the grid. Recheck all 24 tiles, focus, long names and screenshots on both hosts.
+
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · Each of 24 tiles rendered a visible SVG. Clicking focused the matching details. All 14 widths passed bounds checks. The Windows and Linux narrow screenshots confirmed the fix.

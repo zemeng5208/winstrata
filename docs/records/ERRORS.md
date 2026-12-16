@@ -108,13 +108,22 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-128 | Original stop assertion passed plus twelve additional runs per target | [Core](modules/core.md#err-128)<a id="err-128"></a> |
 | ERR-129 | Large-vault writer fix passed the original no-loss test | [Core](modules/core.md#err-129)<a id="err-129"></a> |
 | ERR-130 | Separate test locators, both hosts passed | [Core](modules/core.md#err-130)<a id="err-130"></a> |
-| ERR-131 | Targeted repair retested, hold merges for the actual candidate | [Core](modules/core.md#err-131)<a id="err-131"></a> |
+| ERR-131 | 078 candidate and main passed for this fix, see ERR-138 through 141 | [Core](modules/core.md#err-131)<a id="err-131"></a> |
 | ERR-132 | Isolated Windows diagnostic passes with explicit UTF-8 | [This file](#err-132) |
 | ERR-133 | Both hosts passed with actual market activation | [Desktop](modules/desktop.md#err-133)<a id="err-133"></a> |
 | ERR-134 | Market wrapping passed on both targets | [Desktop](modules/desktop.md#err-134)<a id="err-134"></a> |
 | ERR-135 | Six busy-file checks passed with the correct locator | [Desktop](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | Text-only guidance passed visual review and line bounds | [Desktop](modules/desktop.md#err-136)<a id="err-136"></a> |
 | ERR-137 | Idle checks start from authentication, native retests passed | [Core](modules/core.md#err-137)<a id="err-137"></a> |
+| ERR-138 | Late Process checkpoint, targeted retest passed on both hosts, candidate pending | [Core](modules/core.md#err-138)<a id="err-138"></a> |
+| ERR-139 | Stale Services count at pause, targeted retest passed on both hosts, candidate pending | [Services](modules/strata-services.md#err-139)<a id="err-139"></a> |
+| ERR-140 | Stale Startup count at pause, targeted retest passed on both hosts, candidate pending | [Startup](modules/strata-startup.md#err-140)<a id="err-140"></a> |
+| ERR-141 | Host accepted a negative reply, targeted retest passed on both hosts, candidate pending | [Core](modules/core.md#err-141)<a id="err-141"></a> |
+| ERR-142 | Alert icon column restored, both hosts passed title checks | [Desktop](modules/desktop.md#err-142)<a id="err-142"></a> |
+| ERR-143 | Reused SVGs passed on all 24 tiles on both hosts | [Desktop](modules/desktop.md#err-143)<a id="err-143"></a> |
+| ERR-144 | Host shutdown skipped final sample checkpoints, shutdown and reopen passed on both targets, candidate pending | [Core](modules/core.md#err-144)<a id="err-144"></a> |
+| ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
+| ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -155,7 +164,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 
 Plan 028 keeps its module register at [Filter plugin](modules/strata-filter.md). That file records no error yet. [OI-052](OPEN_ITEMS.md#oi-052) is closed for the Windows Server 2022 job on `bc009ea2ee3481ae8a9fea295c246380249cd32a`. [OI-053](OPEN_ITEMS.md#oi-053) remains the Windows page gap. Neither is an error id.
 
-Plan 023 keeps its module register at [Startup plugin](modules/strata-startup.md). That file records no error yet. [OI-049](OPEN_ITEMS.md#oi-049) is the Windows startup gap and is not an error id.
+Plan 023 keeps its module register at [Startup plugin](modules/strata-startup.md). 079 adds [ERR-140](modules/strata-startup.md#err-140). [OI-049](OPEN_ITEMS.md#oi-049) is the Windows startup gap and is not an error id.
 
 Plan 031 keeps its module register at [Network plugin](modules/strata-net.md). It records [ERR-030](modules/strata-net.md#err-030) (resolved on `fc75e7e80abd5602e222fc4a7738536ccd759b3b` in Linux job `141355286531` and Windows job `141355286845`). [OI-017](OPEN_ITEMS.md#oi-017), [OI-025](OPEN_ITEMS.md#oi-025), [OI-034](OPEN_ITEMS.md#oi-034), and [E2E-04](OPEN_ITEMS.md#e2e-04) track remaining network verification and design decisions rather than defect ids.
 

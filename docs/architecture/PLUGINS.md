@@ -14,6 +14,14 @@ The [061 Windows client checks](../records/CLIENT_061.md) found 16 implementatio
 - After onboarding one selection changes the enabled state in a ready, unlocked workspace. The `changed` field identifies the single change or a retry of that selection. Removing a selection can disable an instance even after a fault or loss of scope or grants. The switch cannot issue new grants, authorize rescue or confirm deletion.
 - Only live monitoring runs these instances. A live change affects the selected instance and preserves unrelated processes. A query never starts a missing instance. Desktop pause, history, stop, lock and exit release the monitoring session. This differs from pausing a single plugin through the general host API. Reopening restores preferences and leaves monitoring stopped.
 
+<a id="sampler-controls"></a>
+
+## 079 · Pause and resume one sampler
+
+The market adds Process, Services and Startup to the seven monitors from 061 using the existing opt-in, built-in identity checks and permissions. Quick setup leaves them off. Require a completed setup, unlocked workspace and selected folder. Process also requires process monitoring or a list of names. Verify the saved workspace, scope and selection before starting the real binary. The desktop starts the same sampler with `--activity-view`. Keep only the successful count and latest source state (waiting, complete, partial or unavailable). Do not expose paths, service lists, startup commands or event details. Leave the compatibility files untouched. Failed reads do not advance the count. Ordinary background collection retains existing events, inventories and counts. Refuse to change a live instance between modes.
+
+The [market](FRONTEND.md#sampler-controls) accepts `sampler-status`, `pause-sampler` and `resume-sampler` only for an enabled, authorized instance with a matching PID. Permit exactly `command`, `plugin` and `pid`. No implicit start or grant. Read status through the existing `*.observe` calls. Return a decimal count string, `phase` and `quality`. Before changing phase or subscriptions, check the child PID and positive acknowledgment. For these three samplers also check the requested phase. Reject stale PIDs, wrong phases and additional fields. Global pause releases the session. Individual pause applies only to this session. On host drop use the existing bounded stop and reap path for these three and Pulse.
+
 ## Contract
 
 The versioned records live in `protocols`. A manifest is a named JSON object at protocol version 1.0. It carries the plugin id, display name, `plugin_version` (`major`, `minor`, `patch`), `kind`, `runtime`, capabilities, permissions, dependencies, events, and `rescue`.

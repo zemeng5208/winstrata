@@ -469,3 +469,22 @@
 - 2026-12-15 15:01:31 UTC · [078](../STATUS.md#pr-078) Windows Server 2022 WebView2 131。占用 `onboarding.json` 并在插件市场停用 Net，[截图](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492)中 480 像素中文和 1340 像素英文提示均有图标遮住首字。只核对外边界和文本内容无法发现列内重叠。
 - [修正](../ERRORS.md#err-136) · 复用外壳在工作区不可用时的纯文字 Alert 和 AlertDescription，移除装饰图标。逐行检查文字与提示框、图标边界并复看截图。
 - [重测](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) · 中英文、三主题、14 种宽度逐行通过。复看窄窗和宽窗截图，首字清晰，解除占用后可直接重试，提示随成功消失。
+
+<a id="err-142"></a>
+
+## ERR-142
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-142) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- 插件市场选择 Services，中文白色亚克力窗口宽 480 像素，向下滚到救援区。盾牌挡住标题首字，英文黑色 1340 像素也可见。原脚本只检查溢出。对照 [ERR-136](#err-136)，发现 `packages/ui/build.mjs` 拆分了 `has-[>svg]`，丢失上游 Alert 的图标列和间距。首用、关闭确认等共用该布局。
+- 让方括号中的选择器保持完整，复用原布局。新增对发布 CSS 的断言，[重建](https://github.com/zemeng5208/winstrata/actions/runs/49737990432)后 10 项测试通过。复测标题文本、图标边界和截图，保持救援授权独立。
+
+- [复测](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · 两端各六组主题与语言，逐档核对救援标题在盾牌右侧、没有裁切。复看 480 和 1340 像素截图，原重叠消失。已修复。
+
+<a id="err-143"></a>
+
+## ERR-143
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-143) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- 同次复查中，窄窗的 Update 等方块出现缺字形方框，Tag 在两端大小与色彩不同。市场字符图标取决于系统字体覆盖。复用外壳已导入的 Lucide 矢量图标，保留文字和状态。选择插件后把焦点移到对应详情，避免窄窗下开关留在可视区外。复测全部 24 个方块、焦点、长名称和两端截图。
+
+- [复测](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · 24 个方块都有可见的矢量图标。点击后焦点进入对应详情，14 档宽度均未溢出。Windows 和 Linux 窄窗复看通过。已修复。

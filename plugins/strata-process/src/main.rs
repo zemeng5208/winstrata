@@ -2,9 +2,11 @@
 
 //! StrataProcess 采集进程。
 //!
-//! 宿主用现有帧协议启动它。采样结果写在插件私有目录，不新增帧操作。
+//! 宿主沿用现有帧协议。常规模式写插件私有目录，桌面实时模式仅在内存中记录计数和来源状态。
 //! 禁用和停止会先结束采样线程，再以 0 退出。
 
+#[path = "../../sampler_control.rs"]
+mod sampler_control;
 mod session;
 
 use std::env;
@@ -29,11 +31,13 @@ fn main() -> ExitCode {
 fn run() -> io::Result<u8> {
     let mut manifest_path = None;
     let mut state_path = None;
+    let mut view_only = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--manifest" => manifest_path = args.next(),
             "--state" => state_path = args.next(),
+            "--activity-view" if !view_only => view_only = true,
             _ => return Ok(1),
         }
     }
@@ -62,13 +66,13 @@ fn run() -> io::Result<u8> {
     if declined(&manifest_path) {
         return Ok(3);
     }
-    let session = Session::start(&state_path)?;
-    let code = exchange(&manifest, &state_path, &session)?;
+    let mut session = Session::start(&state_path, view_only)?;
+    let code = exchange(&manifest, &state_path, &mut session)?;
     session.release()?;
     Ok(code)
 }
 
-fn exchange(manifest: &Manifest, state: &Path, session: &Session) -> io::Result<u8> {
+fn exchange(manifest: &Manifest, state: &Path, session: &mut Session) -> io::Result<u8> {
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin.lock());
     let mut stdout = io::stdout().lock();
@@ -106,29 +110,30 @@ fn declined(manifest_path: &Path) -> bool {
 fn handle(
     manifest: &Manifest,
     state: &Path,
-    session: &Session,
+    session: &mut Session,
     phase: &mut String,
     request: &PluginFrame,
 ) -> (PluginFrame, Option<u8>) {
     let pid = std::process::id();
     match request.op.as_str() {
         "ping" => (reply(manifest, true, "ok", phase, phase, pid), None),
-        "pause" => {
-            session.pause();
-            *phase = "paused".to_owned();
-            (reply(manifest, true, "ok", phase, phase, pid), None)
-        }
-        "resume" => {
-            session.resume();
-            *phase = "running".to_owned();
+        "pause" | "resume" => {
+            let paused = request.op == "pause";
+            if !session.control.set_paused(paused) {
+                return (
+                    reply(manifest, false, "unavailable", "state change not confirmed", phase, pid),
+                    None,
+                );
+            }
+            *phase = if paused { "paused" } else { "running" }.to_owned();
             (reply(manifest, true, "ok", phase, phase, pid), None)
         }
         "stop" | "disable" => {
-            session.request_stop();
+            session.control.stop();
             (reply(manifest, true, "ok", phase, phase, pid), Some(0))
         }
         "fault" => {
-            session.request_stop();
+            session.control.stop();
             (reply(manifest, true, "ok", "faulted", phase, pid), Some(7))
         }
         "emit" => {

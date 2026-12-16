@@ -554,6 +554,8 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [修复前对照](https://github.com/zemeng5208/winstrata/actions/runs/49565495916/job/152616449177) · 保持 `PluginMetricWriter::commit_with_history` 在持锁保存回调中，`MoveFileExW` 发布 `onboarding.json` 连续失败并在 515.890 毫秒返回错误 32。插件把用户工作区当作普通叶目录打开，固定期间拒绝同目录替换。严格叶目录同样失败，私有用户目录或其后代固定成功。原主线日志没有记录当时的句柄归属。
 - [078](../STATUS.md#pr-078) · Windows 复用 `storage::data_dir`，核对私有目录权限和身份，允许共享写入并继续拒绝删除。沿用原来的预检、目标和临时文件身份复核，以及 504 毫秒重试上限。[相同探测](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509048)在写者释放前 13.855 毫秒内完成，严格叶目录和直接文件占用仍返回错误 32。新测试覆盖重开后的选择、指标及继承权限拒绝。Windows 混合存储 21 项，[四轮各 30 次开关及共享冲突](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509708)均通过，其他五个实例 PID 保持不变。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509502)通过混合存储 20 项和桌面激活 11 项。保留候选与主线复测。
 
+- 078 的[实际候选](https://github.com/zemeng5208/winstrata/actions/runs/49682459343)与[主线](https://github.com/zemeng5208/winstrata/actions/runs/49684192960)均通过 Net 切换、占用与解除、原权限测试及全插件重开，ERR-131 在上述环境已修复。[#84](https://github.com/zemeng5208/winstrata/issues/84) 已关闭。
+
 <a id="err-137"></a>
 
 ## ERR-137
@@ -561,3 +563,47 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-16 00:10:06 UTC · [078](../STATUS.md#pr-078) [#85](https://github.com/zemeng5208/winstrata/pull/85)，分支 `914247bb`，候选 `3e6f2133`。[Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572306) 的 `auto_lock_blocks_reads_without_blocking_the_next_commit` 在 protect_tests.rs:566 首次读对象即返回 `PermissionDenied`、`storage is locked`。Core 109 项通过、1 项失败，阻断合并。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572783) 399 项通过。[全局记录](../ERRORS.md#err-137)。
 - 原用例启用 2 秒自动锁定，打开混合存储并提交含对象、事件、指标、抓包和快照的批次，假定完成后仍在读取窗口内。[提交不续期](../../architecture/CORE-STORAGE.md)。原机没有分步计时，无法区分调度和存储等待。[托管机对照](https://github.com/zemeng5208/winstrata/actions/runs/49681692131)从启用成功计时。Linux 和 Windows 正常首次读取分别在 5.301 和 81.496 毫秒。准备阶段等待 1.25 秒，提交再等真实写锁释放，首次读取分别在 2.207 和 2.264 秒。两端写入成功且均拒绝读取，口令解锁后读回原值，空闲 2.1 秒后再次拒绝。
 - 通过真实口令解锁独立确定读取起点，先验证锁定时确实拒绝访问。维持原来的 2 秒期限和 2.1 秒等待。加强两次提交的序号、锁定后新对象拒读和解锁后内容检查。新增单独用例，空闲到期后在首次检查锁定状态前提交，确认后台写入不能恢复读权限。生产代码、超时和权限不变。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49681975599)通过 Linux 111 项和 Windows 119 项 Core 测试。另在两端用真实写锁让首笔提交跨过期限，重复检查均通过。待新候选复验。
+
+- [修正后的实际候选](https://github.com/zemeng5208/winstrata/actions/runs/49682388352) 两端通过，主线[锁定用例](https://github.com/zemeng5208/winstrata/actions/runs/49684125554)未复现。ERR-137 在上述环境已修复。
+
+<a id="err-138"></a>
+
+## ERR-138
+
+- 2026-12-16 00:35:00 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-138) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- [#85 合并后的首次检查](https://github.com/zemeng5208/winstrata/actions/runs/49684125554/job/153040885402)，主线 `41cdf998`。运行 `real_process_thread_module_tree_and_release_on_disable`，在 `plugins/strata-process/tests/observe.rs:284` 先稳定 450 毫秒再观察 450 毫秒，暂停后的文件计数从 2 变为 4。原日志不能单独判定写入何时开始。同提交复跑通过 Process，继而触发 [ERR-139](strata-services.md#err-139)。
+- [真实采样对照](https://github.com/zemeng5208/winstrata/actions/runs/49685217427)只在测试分支于第二次实测计数递增后延迟 580 毫秒。Linux 和 Windows 旧实现分别在 311 和 500 纳秒 内答复，内存为 2，文件在答复及 450 毫秒后为 1，900 毫秒后为 2。原子标志只发出意图，采样线程尚未完成发布。
+- 等采样线程完成当前工作和检查点后再确认，失败返回不可用。[双端定向复测](https://github.com/zemeng5208/winstrata/actions/runs/49715988046)各跑四轮原集成用例并加强即时核对。同一延迟下答复、450 和 900 毫秒均为 2。保留原超时、事件、恢复和释放断言。待真实候选和主线复验。
+
+<a id="err-141"></a>
+
+## ERR-141
+
+- 2026-12-16 04:11:20 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-141) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- [原版故障对照](https://github.com/zemeng5208/winstrata/actions/runs/49716093041)在真实 Process 工作区创建同名 `samples.tmp` 目录。首笔发布失败，采样线程退出，命令管道仍能应答。两端均返回 `phase=paused file_published=false`。旧插件只改标志，宿主对暂停和恢复仅检查帧交换是否成功，忽略插件的拒绝，可能改变订阅及对外状态。
+- 工作线程失联、超时和检查点失败不得确认。宿主先核验子进程身份和肯定应答，再变更阶段或订阅。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49715988046)两端均拒绝暂停及恢复，阶段不变，禁用成功，未生成计数文件。保留阻断至实际候选通过，合并后再次验证。
+
+<a id="err-144"></a>
+
+## ERR-144
+
+- 2026-12-16 06:54 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-144) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49738766074/job/153222144977) / [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49738766074/job/153222144517).
+- 在原主线 `41cdf998` 分别启用 Process、Services 和 Startup。真实采样次数到 3 后正常释放 PluginHost。两端全部六次均为关闭前后文件计数 1、没有 `released`。原 Drop 只向 Pulse 发送有界停止，其他子进程直接终止，当前会话尚未发布的计数可能丢失。未观察到先前已提交记录丢失。
+- 给这三个内置采样器复用同一限时停止逻辑，保留原超时后的回收。用一台宿主同时启动三个后台采样器，释放、重开并逐项核对 `joined` 和最后确认的计数下限。另对照原来的单插件关闭场景。
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450131697) 和 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450132271)同时运行三项后关闭重开均通过。另各四轮单项关闭，24 次均写出释放标记，最终计数均不低于关闭前读数。Windows 用时 11.394–92.791 毫秒，Linux 用时 10.320–10.681 毫秒。候选及主线仍需复核。
+
+<a id="err-145"></a>
+
+## ERR-145
+
+- 2026-12-16 06:57 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-145) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49739208497/job/153223590892) / [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49739208497/job/153223590475).
+- 在独立分支执行 `cargo build --locked --workspace`，两端均报 E0308，后面测试未运行。ERR-144 的首版修改在 `core/src/plugins/mod.rs` 第 484 行将拥有所有权的 `String` 直接与四个 `&str` 常量做模式匹配。改用 `id.as_str()` 借用原标识，不额外分配。
+- [双端重测](https://github.com/zemeng5208/winstrata/actions/runs/49739970732)编译和 13 项桌面集成均通过，含正常退出和重开。Windows 随后的独立采集器测试另见 [ERR-146](#err-146)。
+
+<a id="err-146"></a>
+
+## ERR-146
+
+- 2026-12-16 07:03 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-146) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49739970732/job/153226050607).
+- 在三个采集器的 `observe` 集成测试加入独立关闭对照，默认并发执行。Process 的 `failed_process_checkpoint_never_confirms_pause` 在第 63 行创建临时目录时报 183，未到注入拒绝写入的步骤。Ubuntu 通过。
+- 同进程的测试仅用 PID 和时钟读数区分目录，同一时钟刻度会得到相同路径。三个测试文件均沿用桌面集成测试的原子序号，保留进程号、时钟、独占创建和原断言。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49805994899)两端分别并行运行每组用例，四轮均通过，包含写入失败拒绝暂停的原断言。

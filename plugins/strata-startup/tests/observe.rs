@@ -10,13 +10,16 @@ use winstrata_protocols::{Event, Record};
 use winstrata_strata_startup::capture;
 
 fn scratch() -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "winstrata-startup-{}-{}",
+        "winstrata-startup-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock")
-            .as_nanos()
+            .as_nanos(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir(&path).unwrap();
     path
@@ -194,11 +197,15 @@ fn real_startup_and_task_observation_releases_on_disable() {
 
     host.pause("strata.startup").unwrap();
     assert_eq!(host.report("strata.startup").unwrap().phase, "paused");
+    let confirmed = live_samples(&mut host);
+    assert_eq!(samples(&state), confirmed, "pause must publish before replying");
     thread::sleep(Duration::from_millis(450));
     let paused = samples(&state);
     thread::sleep(Duration::from_millis(450));
     assert!(paused > settled);
     assert_eq!(samples(&state), paused);
+    assert_eq!(live_samples(&mut host), confirmed);
+    assert_eq!(paused, confirmed);
     host.resume("strata.startup").unwrap();
     wait_until(Duration::from_secs(3), || live_samples(&mut host) > paused);
 
