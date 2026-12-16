@@ -8,7 +8,7 @@ As of 2026-12-16 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [078 / #85](https://github.com/zemeng5208/winstrata/pull/85) passed candidate and protected checks at `6cabe54c` and merged normally to `41cdf9980e04315899cd14a925e66b81a55714ad`. The actual candidate and main share the same tree and parents. Retests passed for [ERR-131](modules/core.md#err-131) and [ERR-137](modules/core.md#err-137). [Ten main supplements](STATUS.md#pr-078) passed. The main Windows suite exposed early pause replies in Process, then Services. Linux passed 372 tests.
 
-Prioritize [079](STATUS.md#pr-079) on `pr/079-sampler-pause` for [ERR-138 through 146](ERRORS.md#err-138). Keep [#86](https://github.com/zemeng5208/winstrata/issues/86) blocking until the actual candidate passes. Check the tree, both parents, protected checks, both native and GUI paths and all-plugin measurements. Verify merged main. Reread AG-65 at `914247bb8afdc1077c5e293bba1d3691fa63dcc3`. Preserve original work and runtime directories. Use GitHub hosts for compilation, load and GUI tests.
+Prioritize [079](STATUS.md#pr-079) on `pr/079-sampler-pause` for [ERR-138 through 147](ERRORS.md#err-138). Keep [#86](https://github.com/zemeng5208/winstrata/issues/86) blocking until the actual candidate passes. Check the tree, both parents, protected checks, both native and GUI paths and all-plugin measurements. Verify merged main. Reread AG-65 at `914247bb8afdc1077c5e293bba1d3691fa63dcc3`. Preserve original work and runtime directories. Use GitHub hosts for compilation, load and GUI tests.
 
 ### Implementation checklist · 2026-12-16
 

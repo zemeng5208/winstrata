@@ -488,3 +488,14 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - In the same narrow window Update and other tiles showed missing-glyph boxes and Tag differed in size and color across hosts. Text symbols depended on font coverage. Reuse the shell's existing Lucide SVGs with the names and states intact. Move focus to the selected details to keep the controls discoverable below the grid. Recheck all 24 tiles, focus, long names and screenshots on both hosts.
 
 - [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · Each of 24 tiles rendered a visible SVG. Clicking focused the matching details. All 14 widths passed bounds checks. The Windows and Linux narrow screenshots confirmed the fix.
+
+<a id="err-147"></a>
+
+## ERR-147
+
+- 2026-12-16 13:27:10 UTC · [079](../STATUS.md#pr-079) · [#87](https://github.com/zemeng5208/winstrata/pull/87) · [Register](../ERRORS.md#err-147) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49807052100/job/153453822058) · `20261213.394`.
+- Head `27550362`, candidate `584e4f25`. Run `cargo test --locked --workspace`. Desktop `official_gui` passed 23 tests. The window test failed at line 1024. WebView2 requested the environment at 13:27:00.093 and the controller at 00.929. No attachment was observed by 10.106. The test did not reach the first authenticated state or tray assertions. Windows and aggregate checks blocked merge.
+- No controller callback, error code or window exit was logged. Root cause unknown. Preserve the 10 s assertion, rerun the failed jobs on the same candidate and run the full desktop integration suite plus five more real window, resize, tray, restore and exit cycles on each of three independent hosted machines.
+- [Three runners](https://github.com/zemeng5208/winstrata/actions/runs/49808139901) checked the tree and both parents. Each passed 24 desktop integration tests and five additional window tests. The log intervals from environment request to attachment were 5.170, 6.010 and 5.602 s on first launch, then 0.152–0.274 s across 15 more launches. The slower first launch repeated. The original failure did not. These observations cannot attribute the delay to a specific host or system component.
+- Add Windows debug logs at request return and callback entry without paths, tokens, URLs or user data. Report observed time on success and whether the thread ended on timeout. Preserve the deadline and release code. Do not retry attachment.
+- [Same-candidate rerun](https://github.com/zemeng5208/winstrata/actions/runs/49807052100/job/153457216619) passed 409 tests. Attachment followed the environment request after 5.232 s. Retain the original failure and repeat on the revised candidate and main.
