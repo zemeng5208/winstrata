@@ -28,7 +28,9 @@ jobs:
             echo >> plugins/strata-$plugin/tests/observe.rs
             sed "s/PLUGIN_ID/$plugin/g" .github/scripts/drop_probe.rs >> plugins/strata-$plugin/tests/observe.rs
           done
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          for pass in 1 2 3 4; do
+            cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          done
   drop_windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -54,4 +56,6 @@ jobs:
             echo >> plugins/strata-$plugin/tests/observe.rs
             sed "s/PLUGIN_ID/$plugin/g" .github/scripts/drop_probe.rs >> plugins/strata-$plugin/tests/observe.rs
           done
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          for pass in 1 2 3 4; do
+            cargo test --locked -p winstrata-strata-process -p winstrata-strata-services -p winstrata-strata-startup --test observe -- --nocapture
+          done
