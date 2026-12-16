@@ -8,7 +8,7 @@
 
 [078 / #85](https://github.com/zemeng5208/winstrata/pull/85) 已在 `6cabe54c` 通过候选与门禁，正常合并至 `41cdf9980e04315899cd14a925e66b81a55714ad`。候选与主线的树、两个父提交相同。[ERR-131](modules/core.md#err-131) 和 [ERR-137](modules/core.md#err-137) 已复测。[十项补测](STATUS.md#pr-078)均通过，主线 Windows 常规检查先后发现进程和服务暂停未等写盘。Linux 372 项通过。
 
-在 `pr/079-sampler-pause` 优先处理 [079](STATUS.md#pr-079) 的 [ERR-138 至 146](ERRORS.md#err-138)。保留 [#86](https://github.com/zemeng5208/winstrata/issues/86) 阻断直到实际候选通过。逐次核对合并树、两个父提交、保护门禁、两端原生和界面、全插件数据，并在合并后检查主线。复读 AG-65 版本 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`。保留原本地工作和运行目录，编译、压力与界面测试用 GitHub 托管机。
+在 `pr/079-sampler-pause` 优先处理 [079](STATUS.md#pr-079) 的 [ERR-138 至 147](ERRORS.md#err-138)。保留 [#86](https://github.com/zemeng5208/winstrata/issues/86) 阻断直到实际候选通过。逐次核对合并树、两个父提交、保护门禁、两端原生和界面、全插件数据，并在合并后检查主线。复读 AG-65 版本 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`。保留原本地工作和运行目录，编译、压力与界面测试用 GitHub 托管机。
 
 ### 实施清单 · 2026-12-16
 
