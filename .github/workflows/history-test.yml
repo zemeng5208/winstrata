@@ -22,9 +22,12 @@ jobs:
         run: |
           set -euo pipefail
           export RUSTFLAGS="-Dwarnings"
+          for plugin in services startup; do
+          export PROBE_PLUGIN="$plugin"
           python -X utf8 - <<'PY'
           from pathlib import Path
-          path = Path('plugins/strata-process/src/session.rs')
+          import os
+          path = Path('plugins/strata-' + os.environ['PROBE_PLUGIN'] + '/src/session.rs')
           src = path.read_text(encoding='utf8')
           key = 'let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;'
           assert src.count(key) == 1
@@ -34,7 +37,8 @@ jobs:
                               std::thread::sleep(Duration::from_millis(580));
                           }''') + '\n' + Path('.github/scripts/pause_probe.rs').read_text(encoding='utf8'), encoding='utf8')
           PY
-          cargo test --locked -p winstrata-strata-process --bin winstrata-strata-process session::held_checkpoint -- --exact --nocapture
+          cargo test --locked -p winstrata-strata-$plugin --bin winstrata-strata-$plugin session::held_checkpoint -- --exact --nocapture
+          done
   sharing_windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -54,9 +58,12 @@ jobs:
         run: |
           set -euo pipefail
           export RUSTFLAGS="-Dwarnings"
+          for plugin in services startup; do
+          export PROBE_PLUGIN="$plugin"
           python -X utf8 - <<'PY'
           from pathlib import Path
-          path = Path('plugins/strata-process/src/session.rs')
+          import os
+          path = Path('plugins/strata-' + os.environ['PROBE_PLUGIN'] + '/src/session.rs')
           src = path.read_text(encoding='utf8')
           key = 'let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;'
           assert src.count(key) == 1
@@ -66,4 +73,5 @@ jobs:
                               std::thread::sleep(Duration::from_millis(580));
                           }''') + '\n' + Path('.github/scripts/pause_probe.rs').read_text(encoding='utf8'), encoding='utf8')
           PY
-          cargo test --locked -p winstrata-strata-process --bin winstrata-strata-process session::held_checkpoint -- --exact --nocapture
+          cargo test --locked -p winstrata-strata-$plugin --bin winstrata-strata-$plugin session::held_checkpoint -- --exact --nocapture
+          done
