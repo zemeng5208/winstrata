@@ -481,7 +481,7 @@ impl Drop for PluginHost {
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             if let Some(live) = self.live.remove(&id) {
-                if matches!(id, PULSE_PLUGIN | PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
+                if matches!(id.as_str(), PULSE_PLUGIN | PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
                     // 先按已有期限完成 Pulse 尾批或采样检查点，再回收子进程。
                     Self::stop_live(live, "stop");
                 } else {
