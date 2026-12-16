@@ -109,6 +109,7 @@ import {
   fetchHostState,
   formatBytes,
   implemented,
+  isSampler,
   pluginChecked,
   pluginToggle,
   quickSteps,
@@ -124,7 +125,7 @@ import { OverviewBentoCockpit } from './bento-widgets'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
 import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
-import type { DashboardLayout, HostState, ScopeState, ThemeName, UiStyle } from './types'
+import type { DashboardLayout, HostState, PluginInfo, ScopeState, ThemeName, UiStyle } from './types'
 
 export type { ThemeName } from './types'
 
@@ -148,6 +149,7 @@ function effectiveTheme(theme: ThemeName | null): ThemeName {
 function commandMessage(error: string | null, copy: Copy) {
   switch (error) {
     case 'host_unavailable': return copy.stateFailed
+    case 'sampler_unavailable': return copy.samplerRetry
     case 'not_found':
     case 'expected a local drive path':
     case 'expected an absolute path without parent traversal': return copy.invalidPath
@@ -1917,6 +1919,93 @@ export function OverviewPage() {
   )
 }
 
+type SamplerStatus = {
+  samples: string
+  phase: 'paused' | 'running'
+  quality: 'ok' | 'waiting' | 'partial' | 'unavailable'
+}
+
+function SamplerControls({
+  plugin, busy, onChange,
+}: {
+  plugin: PluginInfo
+  busy: boolean
+  onChange: (pause: boolean) => void
+}) {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
+  const { id, pid } = plugin
+  const phase = runningPhase(plugin)
+  const [status, setStatus] = useState<SamplerStatus | null>()
+  const live = state.run === 'live' && !state.paused
+  const accessible = !!state.protection && !state.protection.locked
+  const scope = state.onboarding.scope
+  const missing = !scope.roots.length || (id === 'strata.process' && !scope.watchProcesses && !scope.processes.length)
+  const active = accessible && !missing && live && !!phase && !!pid
+
+  useEffect(() => {
+    setStatus(undefined)
+    if (!active) return
+    let timer: number | undefined
+    let current: AbortController | undefined
+    const read = async () => {
+      window.clearTimeout(timer)
+      current?.abort()
+      if (document.hidden) return
+      const request = new AbortController()
+      current = request
+      const { ok, data } = await postCommand<SamplerStatus>({ command: 'sampler-status', plugin: id, pid }, request.signal)
+      if (request.signal.aborted) return
+      setStatus(ok && data.phase === phase ? data : null)
+      if (phase === 'running') timer = window.setTimeout(read, 2000)
+    }
+    void read()
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.clearTimeout(timer)
+      current?.abort()
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [active, phase, id, pid])
+
+  if (!accessible) return <Link className='text-xs underline text-primary' to='/settings'>{copy.unlockFirst}</Link>
+  if (missing) {
+    return (
+      <Link className='text-xs underline text-primary' to='/settings'>
+        {scope.roots.length ? copy.watchProcesses : copy.missingScope}
+      </Link>
+    )
+  }
+  const pause = phase === 'running'
+  return (
+    <div className='flex min-w-0 flex-col gap-2 text-xs'>
+      <p className='text-muted-foreground'>{copy.samplerNote}</p>
+      {active ? (
+        <>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span>{copy.samplerCount} <output className='ws-mono font-semibold' aria-label={copy.samplerCount}>{status?.samples ?? '—'}</output></span>
+            <Button type='button' variant='outline' size='sm' disabled={busy} onClick={() => onChange(pause)}>
+              {pause ? copy.samplerPause : copy.samplerResume}
+            </Button>
+          </div>
+          {status === null || status?.quality === 'unavailable' ? (
+            <p role='alert' className='text-destructive'>{copy.samplerRetry}</p>
+          ) : (
+            <p className='text-muted-foreground'>
+              {phase === 'paused' ? copy.samplerPaused : !status || status.quality === 'waiting' ? copy.loading
+                : status.quality === 'partial' ? copy.samplerLimited : copy.samplerLive}
+            </p>
+          )}
+        </>
+      ) : plugin.enabled ? (
+        live ? <p role='alert' className='text-destructive'>{copy.samplerRetry}</p> : (
+          <Link className='underline text-primary' to='/service'>{state.paused ? copy.resume : copy.live} · {copy.service}</Link>
+        )
+      ) : null}
+    </div>
+  )
+}
+
 export function PluginsPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
@@ -2106,7 +2195,18 @@ export function PluginsPage() {
                       </div>
                     ) : null}
 
-                    {action === 'scope' ? (
+                    {isSampler(selectedPlugin.id) && (action === 'enable' || action === 'disable' || action === 'scope') ? (
+                      <SamplerControls
+                        key={`${selectedPlugin.id}-${selectedPlugin.pid}-${selectedPlugin.phase}`}
+                        plugin={selectedPlugin}
+                        busy={busy}
+                        onChange={(pause) => void run({
+                          command: pause ? 'pause-sampler' : 'resume-sampler',
+                          plugin: selectedPlugin.id,
+                          pid: selectedPlugin.pid,
+                        })}
+                      />
+                    ) : action === 'scope' ? (
                       <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
                     ) : action === 'pending' || action === 'unavailable' ? (
                       <p className='text-xs text-muted-foreground'>
