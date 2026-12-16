@@ -9,12 +9,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{PROCESS_EXITED, PROCESS_STARTED, ProcessTracker};
-use winstrata_kernel::capture;
+use winstrata_kernel::{SystemSnapshot, capture};
 use winstrata_protocols::{Event, Record};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
@@ -28,31 +29,59 @@ struct Shared {
     events: AtomicU64,
 }
 
+// 工作线程只为正在等待的宿主转交下一次实测值。接收端超时后立即丢弃。
+type WaitingReader = SyncSender<(u64, SystemSnapshot)>;
+
 pub struct Session {
+    requests: Option<SyncSender<WaitingReader>>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     state: PathBuf,
 }
 
 impl Session {
-    pub fn start(state: &Path) -> io::Result<Self> {
+    pub fn start(state: &Path, view_only: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
         });
-        let worker = Arc::clone(&shared);
-        let directory = state.to_path_buf();
-        let thread = thread::Builder::new()
-            .name("ws-process".to_owned())
-            .spawn(move || sample_loop(worker, directory))
-            .map_err(|error| io::Error::other(error.to_string()))?;
-        Ok(Self {
+        let mut session = Self {
             shared,
-            thread: Some(thread),
+            thread: None,
+            requests: None,
             state: state.to_path_buf(),
-        })
+        };
+        if !view_only {
+            let (send, receive) = sync_channel(1);
+            let worker = Arc::clone(&session.shared);
+            let directory = state.to_path_buf();
+            session.thread = Some(thread::Builder::new()
+                .name("ws-process".to_owned())
+                .spawn(move || sample_loop(worker, directory, receive))?);
+            session.requests = Some(send);
+        }
+        Ok(session)
+    }
+
+    pub fn view_only(&self) -> bool {
+        self.requests.is_none()
+    }
+
+    pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
+        if self.shared.paused.load(Ordering::Acquire) || self.shared.stop.load(Ordering::Acquire) {
+            return Err("paused");
+        }
+        if let Some(pending) = &self.requests {
+            let (reader, result) = sync_channel(1);
+            pending.try_send(reader).map_err(|_| "busy")?;
+            result.recv_timeout(Duration::from_secs(2)).map_err(|_| "unavailable")
+        } else {
+            let snapshot = capture().map_err(|_| "unavailable")?;
+            let sequence = self.shared.samples.fetch_add(1, Ordering::Release) + 1;
+            Ok((sequence, snapshot))
+        }
     }
 
     pub fn pause(&self) {
@@ -83,7 +112,9 @@ impl Session {
                 .join()
                 .map_err(|_| io::Error::other("process sampler thread panicked"))?;
         }
-        fs::write(self.state.join("released"), b"joined")?;
+        if !self.view_only() {
+            fs::write(self.state.join("released"), b"joined")?;
+        }
         Ok(())
     }
 }
@@ -97,7 +128,7 @@ impl Drop for Session {
     }
 }
 
-fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
+fn sample_loop(shared: Arc<Shared>, state: PathBuf, requests: Receiver<WaitingReader>) {
     let mut tracker = ProcessTracker::new();
     let mut checkpoint = Checkpoint::default();
     let mut had_error = state.join("sample-error.txt").exists();
@@ -112,8 +143,11 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
             interruptible_wait(&shared, SAMPLE_INTERVAL);
             continue;
         }
-        match capture().and_then(|snapshot| tracker.observe(&snapshot)) {
-            Ok(events) => {
+        let waiting = requests.try_recv().ok();
+        match capture().and_then(|snapshot| {
+            tracker.observe(&snapshot).map(|events| (snapshot, events))
+        }) {
+            Ok((snapshot, events)) => {
                 // 每次采样立即追加事件。完整树只是兼容旧读取方的检查点。
                 if let Err(error) = append_events(&state.join("events.jsonl"), &events) {
                     let _ = write_error(&state, &error);
@@ -129,6 +163,9 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf) {
                 {
                     let _ = write_error(&state, &error);
                     return;
+                }
+                if let Some(reader) = waiting {
+                    let _ = reader.try_send((samples, snapshot));
                 }
                 if had_error {
                     had_error = fs::remove_file(state.join("sample-error.txt")).is_err();

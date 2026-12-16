@@ -12,6 +12,7 @@
 //! `strata.trace` 由计划 021 在进程内启动，没有包。
 //! 原生包和 Python、TypeScript、JavaScript 包都以独立进程运行。
 
+mod activity;
 mod apps;
 mod budget;
 mod dependency;
@@ -63,6 +64,7 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
+pub use activity::{ActivityProgram, ActivityProcess, SharedActivity};
 pub use language::LanguageRequirement;
 pub use pulse::PulseArchiveStatus;
 pub(crate) use pulse::SERIES as PULSE_SERIES;
@@ -791,6 +793,11 @@ impl PluginHost {
     /// 核对桌面可选的内置进程与其编译时清单。该检查不会安装、授权或启动插件。
     pub fn monitor_candidate(&self, id: &str) -> Result<PluginReport, PluginError> {
         let (manifest, binary) = match id {
+            PROCESS_PLUGIN => (
+                PROCESS_MANIFEST,
+                collector_beside(&self.runtime, "winstrata-strata-process"),
+            ),
+            apps::PLUGIN => (apps::MANIFEST, collector_beside(&self.runtime, apps::PROGRAM)),
             PULSE_PLUGIN => (PULSE_MANIFEST, pulse_beside(&self.runtime)),
             health::PLUGIN => (health::MANIFEST, health::beside(&self.runtime)),
             budget::PLUGIN => (budget::MANIFEST, budget::beside(&self.runtime)),
@@ -911,6 +918,19 @@ impl PluginHost {
     }
 
     pub fn start(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        self.start_mode(id, false)
+    }
+
+    /// 桌面按需查看进程和软件，不打开常规采集器的私有历史。
+    pub fn start_activity_view(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        if !matches!(id, PROCESS_PLUGIN | apps::PLUGIN) {
+            return Err(PluginError::new("rejected", "not an activity provider"));
+        }
+        self.monitor_candidate(id)?;
+        self.start_mode(id, true)
+    }
+
+    fn start_mode(&mut self, id: &str, view_only: bool) -> Result<PluginReport, PluginError> {
         if id == REGISTRY_PLUGIN_ID {
             return self.start_registry();
         }
@@ -921,7 +941,10 @@ impl PluginHost {
             return self.start_trace();
         }
         self.absent(id)?;
-        if self.live.contains_key(id) {
+        if let Some(process) = self.live.get(id) {
+            if process.view_only != view_only {
+                return Err(PluginError::new("busy", "a different collection mode is already active"));
+            }
             return self.report(id);
         }
         if !self.entry(id)?.enabled {
@@ -934,7 +957,7 @@ impl PluginHost {
             ));
         }
         self.starting.push(id.to_owned());
-        let started = self.start_unlocked(id);
+        let started = self.start_unlocked(id, view_only);
         self.starting.pop();
         started?;
         self.report(id)
@@ -1558,7 +1581,7 @@ impl PluginHost {
             .unwrap_or(0)
     }
 
-    fn start_unlocked(&mut self, id: &str) -> Result<(), PluginError> {
+    fn start_unlocked(&mut self, id: &str, view_only: bool) -> Result<(), PluginError> {
         if self.live.len() >= MAX_RUNNING {
             return Err(PluginError::new(
                 "resource_limit",
@@ -1579,7 +1602,8 @@ impl PluginHost {
         }
         let manifest_path = self.member_path("packages", id, "manifest.json")?;
         let state_path = self.tree_path("state", id)?;
-        let mut live = self.spawn_plugin(&manifest, &manifest_path, &state_path)?;
+        let mut live = self.spawn_plugin(&manifest, &manifest_path, &state_path, view_only)?;
+        live.view_only = view_only;
         let reply = match live.exchange(&PluginFrame::request("ping")) {
             Ok(reply) => reply,
             Err(error) => {
@@ -1625,7 +1649,7 @@ impl PluginHost {
     fn probe_staged(&self, manifest: &Manifest) -> Result<Live, PluginError> {
         let manifest_path = self.member_path("staging", manifest.id.as_str(), "manifest.json")?;
         let state_path = self.tree_path("state", manifest.id.as_str())?;
-        let mut live = self.spawn_plugin(manifest, &manifest_path, &state_path)?;
+        let mut live = self.spawn_plugin(manifest, &manifest_path, &state_path, false)?;
         match live.exchange(&PluginFrame::request("ping")) {
             Ok(reply) if reply.ok == Some(true) && reply.pid == Some(live.pid()) => Ok(live),
             Ok(_) | Err(_) => {
@@ -1809,6 +1833,7 @@ impl PluginHost {
         manifest: &Manifest,
         manifest_path: &Path,
         state: &Path,
+        view_only: bool,
     ) -> Result<Live, PluginError> {
         if manifest.runtime.as_str() == "native" {
             let program = if manifest.id.as_str() == PROCESS_PLUGIN {
@@ -1938,6 +1963,9 @@ impl PluginHost {
                 self.runtime.clone()
             };
             let mut command = native_command(&program, manifest_path, state);
+            if view_only {
+                command.arg("--activity-view");
+            }
             if manifest.id.as_str() == SCRIPT_PLUGIN {
                 self.pass_script_toolchain(&mut command);
             }
@@ -3252,6 +3280,9 @@ impl PluginHost {
         capability: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
+        if provider == PROCESS_PLUGIN && payload.starts_with("activity-v1/") {
+            return Err(PluginError::new("permission_denied", "host-only process transfer"));
+        }
         if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
         }

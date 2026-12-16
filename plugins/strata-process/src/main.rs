@@ -2,9 +2,10 @@
 
 //! StrataProcess 采集进程。
 //!
-//! 宿主用现有帧协议启动它。采样结果写在插件私有目录，不新增帧操作。
+//! 常规采样写入私有目录。按需视图只通过现有调用帧交付当前读数。
 //! 禁用和停止会先结束采样线程，再以 0 退出。
 
+mod activity;
 mod session;
 
 use std::env;
@@ -27,6 +28,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<u8> {
+    let mut view_only = false;
     let mut manifest_path = None;
     let mut state_path = None;
     let mut args = env::args().skip(1);
@@ -34,6 +36,7 @@ fn run() -> io::Result<u8> {
         match arg.as_str() {
             "--manifest" => manifest_path = args.next(),
             "--state" => state_path = args.next(),
+            "--activity-view" if !view_only => view_only = true,
             _ => return Ok(1),
         }
     }
@@ -62,7 +65,7 @@ fn run() -> io::Result<u8> {
     if declined(&manifest_path) {
         return Ok(3);
     }
-    let session = Session::start(&state_path)?;
+    let session = Session::start(&state_path, view_only)?;
     let code = exchange(&manifest, &state_path, &session)?;
     session.release()?;
     Ok(code)
@@ -73,11 +76,12 @@ fn exchange(manifest: &Manifest, state: &Path, session: &Session) -> io::Result<
     let mut reader = BufReader::new(stdin.lock());
     let mut stdout = io::stdout().lock();
     let mut phase = "running".to_owned();
+    let mut transfer = activity::Transfer::default();
     loop {
         let body = read_plugin_frame(&mut reader)?;
         let request =
             PluginFrame::from_json(&body).map_err(|_| io::Error::other("invalid frame"))?;
-        let (response, exit) = handle(manifest, state, session, &mut phase, &request);
+        let (response, exit) = handle(manifest, state, session, &mut phase, &mut transfer, &request);
         let encoded = response
             .to_json()
             .map_err(|_| io::Error::other("invalid response"))?;
@@ -108,9 +112,13 @@ fn handle(
     state: &Path,
     session: &Session,
     phase: &mut String,
+    transfer: &mut activity::Transfer,
     request: &PluginFrame,
 ) -> (PluginFrame, Option<u8>) {
     let pid = std::process::id();
+    if request.op != "invoke" {
+        *transfer = activity::Transfer::default();
+    }
     match request.op.as_str() {
         "ping" => (reply(manifest, true, "ok", phase, phase, pid), None),
         "pause" => {
@@ -155,6 +163,18 @@ fn handle(
         }
         "invoke" => {
             let capability = request.capability.as_deref().unwrap_or("");
+            if capability == "process.observe"
+                && let Some(command) = request.payload.as_deref().and_then(|p| p.strip_prefix("activity-v1/"))
+            {
+                let result = transfer.respond(session, command);
+                return match result {
+                    Ok(part) => (reply(manifest, true, "ok", &part, phase, pid), None),
+                    Err(code) => {
+                        *transfer = activity::Transfer::default();
+                        (reply(manifest, false, code, code, phase, pid), None)
+                    }
+                };
+            }
             if manifest
                 .capabilities
                 .iter()
@@ -178,7 +198,7 @@ fn handle(
                 )
             }
         }
-        "read_state" => match read_state(state, request.name.as_deref().unwrap_or("")) {
+        "read_state" if !session.view_only() => match read_state(state, request.name.as_deref().unwrap_or("")) {
             Ok(text) => (reply(manifest, true, "ok", &text, phase, pid), None),
             Err(code) => (reply(manifest, false, code, code, phase, pid), None),
         },
