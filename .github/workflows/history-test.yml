@@ -1,0 +1,458 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-pause-candidate]
+permissions: {}
+jobs:
+  release-audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - if: runner.os == 'Linux'
+        run: bash .github/scripts/install-ci-toolchain.sh
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: First use and reproducible official assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-Command tar | Select-Object -ExpandProperty Source
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          node packages/ui/build.mjs
+          git diff --exit-code --stat -- packages/ui/dist
+      - name: Native release and runtime file audit
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          cargo dev check-isolation
+          cargo tree --locked --workspace --target "$TARGET" -e normal --prefix none | sort -u
+          cargo build --release --locked --workspace --target "$TARGET"
+          stage="$PWD/runtime-audit"
+          mkdir -p "$stage/ui"
+          cp packages/ui/dist/{NOTICES.txt,index.html,glass.css,layout.css,moments.css,shell.css,shell.js} "$stage/ui/"
+          suffix=""
+          if [[ "$PLATFORM" == windows ]]; then suffix=".exe"; fi
+          bin="target/$TARGET/release"
+          for name in desktop service runtime; do cp "$bin/winstrata-$name$suffix" "$stage/"; done
+          for path in plugins/strata-*/src/main.rs; do
+            name=$(basename "$(dirname "$(dirname "$path")")")
+            cp "$bin/winstrata-$name$suffix" "$stage/"
+          done
+          test "$(find "$stage" -maxdepth 1 -name 'winstrata-*' | wc -l)" -eq 25
+          if [[ "$PLATFORM" == linux ]]; then cp "$bin/libwinstrata_shim.so" "$stage/"; fi
+          cargo dev audit-deliverable "$PLATFORM" "$stage"
+          (cd "$stage" && find . -type f | sort | xargs sha256sum)
+          if [[ "$PLATFORM" == linux ]]; then
+            for f in "$stage"/winstrata-* "$stage/libwinstrata_shim.so"; do
+              readelf -h "$f" | grep -q 'Advanced Micro Devices X86-64'
+              readelf -d "$f" | awk '/NEEDED/{print $NF}' >> imports.txt
+            done
+            if grep -Eiq 'webview|\.dll' imports.txt; then exit 1; fi
+          else
+            for f in "$stage"/*.exe; do
+              llvm-readobj --file-headers --coff-imports "$f" > native.txt
+              grep -q 'IMAGE_FILE_MACHINE_AMD64' native.txt
+              awk '/^  Name: /{print $NF}' native.txt >> imports.txt
+            done
+            if grep -Eiq 'libcrypto|libwinstrata_shim|libc\.|\.so' imports.txt; then exit 1; fi
+          fi
+          test -s imports.txt
+          sort -u imports.txt
+          git diff --exit-code --stat -- Cargo.lock pnpm-lock.yaml packages/ui/dist
+  linux-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
+          cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/history-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/history_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code -- packages/ui/dist
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  webview:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
+          cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/history-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/history_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/all_live.rs "$RUNNER_TEMP/all_live.rs"
+          cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Read and verify the whole scoped history with 25 enabled plugins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          git diff --exit-code
+  mixed:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/mixed.rs "$RUNNER_TEMP/all_live.rs"
+          cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Verify alternating encrypted writers with 100k objects and all 25 plugins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          git diff --exit-code
+  market-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
+          cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/history-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/history_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code -- packages/ui/dist
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  market-windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
+          cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/history-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/history_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
+  control:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/control.rs "$RUNNER_TEMP/all_live.rs"
+          cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Repeat control writes while all 25 plugins run
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:MEASURE_SECRET = [Guid]::NewGuid().ToString()
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture
+          git diff --exit-code
+  activation_windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 584e4f25c19b86e69f2f64861690fbb372bb9331
+          git checkout --quiet --detach 584e4f25c19b86e69f2f64861690fbb372bb9331
+          test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
+          test "$(git rev-parse HEAD^2)" = "2755036221e84f6160708f6dcd9fb559622aba35"
+          test "$(git rev-parse HEAD^{tree})" = "ef6254a0ad59aaa0de072023bc6c5567f3373884"
+          git show -s --format='%H %T %P'
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --workspace
+          for trial in 1 2 3 4; do
+            echo "ERR131 trial $trial"
+            cargo test --locked -p winstrata-desktop --test plugin_activation live_network_can_join_five_monitors_after_saving_scope -- --exact --nocapture
+          done
+          cargo test --locked -p winstrata-desktop --test plugin_activation sharing_conflicts_leave_intent_and_history_consistent -- --exact --nocapture
