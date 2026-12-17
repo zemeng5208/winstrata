@@ -124,7 +124,9 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, shutdown and reopen passed on both targets, candidate pending | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | Windows candidate did not attach WebView2 within 10 s, same candidate and three controls passed, monitoring | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | Windows candidate did not attach WebView2 within 10 s, reproduced and retested, verify again on the final tree | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, retests passed, verify on the final tree | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
+| ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
