@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Check, Copy, Download, Pause, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
@@ -18,9 +19,9 @@ import {
   TableHeader,
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { downloadExport, formatBytes, postCommand, toCsv } from './api'
+import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
 import { copyFor, resolveLanguage } from './copy'
-import { useHost } from './shell'
+import { cardSurface, useHost, useRefreshState } from './shell'
 
 const systemPluginIds = [
   'strata.process',
@@ -213,6 +214,228 @@ function categoryMeta(cat: string, zh: boolean): { label: string; color: string;
     default:
       return { label: zh ? '桌面应用' : 'App', color: '#2563eb', bg: 'rgb(37 99 235 / 0.14)' }
   }
+}
+
+type SharedSample = {
+  sourcePid: number
+  appsPid: number
+  sequence: string
+  sampledNs: string
+  precisionNs: string | null
+  partial: boolean
+  programs: {
+    name: string
+    image: string
+    logicalBytes: string
+    allocatedBytes: string
+    processes: { pid: number; name: string; startedNs: string }[]
+  }[]
+}
+
+export function SharedActivityPage() {
+  const state = useHost()
+  const copy = copyFor(state.language, state.systemLocale)
+  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
+  const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
+  const { scope, complete, optedIn } = state.onboarding
+  const source = state.plugins.find((p) => p.id === 'strata.process')
+  const apps = state.plugins.find((p) => p.id === 'strata.apps')
+  const ready = [source, apps].every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
+  const live = state.run === 'live' && !state.paused
+  const locked = !state.protection || state.protection.locked
+  const missingScope = !scope.roots.length || (!scope.watchProcesses && !scope.processes.length)
+  const paused = runningPhase(source) === 'paused' || runningPhase(apps) === 'paused'
+  const running = [source, apps].every((p) => runningPhase(p) === 'running')
+  const identity = JSON.stringify([
+    state.user, state.storage, state.selectedRoot, state.protection, scope, source, apps,
+  ])
+
+  let step: [string, string, string] | null = null
+  if (locked) {
+    step = ['/settings', copy.settings, copy.unlockFirst]
+  } else if (!complete) {
+    step = ['/', copy.overview, zh ? '请先在概览中完成初始设置。' : 'Finish setup in Overview first.']
+  } else if (missingScope) {
+    step = ['/settings', copy.settings, zh
+      ? `选择程序所在目录，勾选“${copy.watchProcesses}”或填入进程名，然后保存。`
+      : `Choose the program folder. Select “${copy.watchProcesses}” or enter process names, then save.`]
+  } else if (!ready) {
+    step = ['/plugins', copy.plugins, zh
+      ? '在插件中心分别启用 StrataProcess 和 StrataApps。查看详情可核对所需权限。'
+      : 'Enable StrataProcess and StrataApps in Plugins. Check their details for required permissions.']
+  } else if (!live) {
+    step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
+  } else if (paused || !running || !source?.pid || !apps?.pid) {
+    step = ['/plugins', copy.plugins, paused
+      ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
+      : (zh ? '采集器尚未运行。请检查两个插件的运行状态。' : 'Check both plugins in Plugins. They must be running.')]
+  }
+
+  return (
+    <section className='flex min-w-0 flex-col gap-3'>
+      <Card className={surface.className} data-kind={surface.kind}>
+        <CardHeader>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <h1 className='text-lg font-bold tracking-tight'>{copy.sharedActivity}</h1>
+            <Button size='sm' variant='outline' asChild>
+              <Link to='/activity'>{copy.activityNav}</Link>
+            </Button>
+          </div>
+          <CardDescription>
+            {zh
+              ? '每次查看只取下一次进程采样。相同程序文件的进程合并显示，文件大小只统计一次。结果只在本页显示。'
+              : 'Each view uses the next process sample. Processes that run the same file are grouped together and its size is counted once. Results stay on this page.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className='flex min-w-0 flex-col gap-3'>
+          {step ? (
+            <div className='flex flex-wrap items-center justify-between gap-2' role='status'>
+              <p className='text-sm'>{step[2]}</p>
+              <Button size='sm' asChild><Link to={step[0]}>{step[1]}</Link></Button>
+            </div>
+          ) : source?.pid && apps?.pid ? (
+            <SharedReading key={identity} sourcePid={source.pid} appsPid={apps.pid} />
+          ) : null}
+        </CardContent>
+      </Card>
+    </section>
+  )
+}
+
+function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: number }) {
+  const state = useHost()
+  const refresh = useRefreshState()
+  const copy = copyFor(state.language, state.systemLocale)
+  const locale = resolveLanguage(state.language, state.systemLocale)
+  const zh = locale === 'zh-CN'
+  const [sample, setSample] = useState<SharedSample | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const request = useRef<AbortController | null>(null)
+  const time = (ns: string) => new Date(Number(BigInt(ns) / 1000000n)).toLocaleString(locale)
+  const clear = useCallback(() => {
+    request.current?.abort()
+    request.current = null
+    setBusy(false)
+    setError(null)
+    setSample(null)
+  }, [])
+
+  useEffect(() => {
+    const hide = () => { if (document.hidden) clear() }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', clear)
+    return () => {
+      request.current?.abort()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', clear)
+    }
+  }, [clear])
+
+  const read = async () => {
+    if (document.hidden || request.current) return
+    const current = new AbortController()
+    request.current = current
+    setBusy(true)
+    setSample(null)
+    setError(null)
+    const result = await postCommand<SharedSample>({ command: 'shared-activity', sourcePid, appsPid }, current.signal)
+    if (current.signal.aborted) return
+    // 重新核对工作区和锁定状态。晚到的上一次请求不能恢复已清除的结果。
+    await refresh()
+    if (current.signal.aborted || document.hidden) return
+    request.current = null
+    setBusy(false)
+    const data = result.data
+    if (result.ok && data.sourcePid === sourcePid && data.appsPid === appsPid && Array.isArray(data.programs)) {
+      setSample(data)
+    } else {
+      setError(result.error ?? 'unavailable')
+    }
+  }
+
+  return (
+    <>
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button size='sm' disabled={busy} onClick={() => void read()}>
+          <RefreshCw className='size-3.5' />
+          {busy
+            ? (zh ? '等待下一次采样…' : 'Waiting for a sample…')
+            : sample ? (zh ? '重新取样' : 'Take another sample') : (zh ? '查看运行软件' : 'View running apps')}
+        </Button>
+        {sample || busy || error ? (
+          <Button size='sm' variant='outline' onClick={clear}>
+            {busy ? (zh ? '取消查看' : 'Cancel') : (zh ? '清除结果' : 'Clear results')}
+          </Button>
+        ) : null}
+        <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
+      </div>
+      <p className='text-xs text-muted-foreground'>
+        {zh
+          ? '仅显示符合目录、进程、文件类型和软件筛选的程序。最多显示 128 个进程。离开页面或锁定后清除。'
+          : 'Folder, process, file type and app filters apply. Up to 128 processes are shown. Leaving this page or locking clears the view.'}
+      </p>
+      {error ? (
+        <p role='alert' className='text-sm text-destructive'>
+          {error === 'resource_limit'
+            ? (zh ? '选择范围过大，请在设置中缩小范围后再试。' : 'Narrow the monitoring scope in Settings and try again.')
+            : error === 'host_unavailable' ? copy.stateFailed
+            : (zh ? '无法读取本次采样。请检查授权范围和插件状态，然后重试。' : 'Could not read this sample. Check the scope and plugin status, then try again.')}
+        </p>
+      ) : null}
+      {sample ? (
+        <>
+          <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
+            <Badge variant='secondary'>{zh ? '样本' : 'Sample'} #{sample.sequence}</Badge>
+            <span>{time(sample.sampledNs)}</span>
+            <span>{sample.programs.length} {zh ? '个程序文件' : 'program files'}</span>
+            <span>{sample.programs.reduce((n, p) => n + p.processes.length, 0)} {zh ? '个进程' : 'processes'}</span>
+            {sample.precisionNs ? (
+              <span>{zh ? '时间精度' : 'Time precision'} {sample.precisionNs} ns</span>
+            ) : null}
+          </div>
+          {sample.partial ? (
+            <p role='alert' className='text-sm text-muted-foreground'>
+              {zh ? '仅显示部分结果。采样达到上限或有文件无法核对，可缩小范围重试。' : 'Partial results. The sample reached a limit or a file could not be verified. Try a narrower scope.'}
+            </p>
+          ) : null}
+          {!sample.programs.length ? (
+            <p className='text-sm'>{zh ? '没有可显示的程序。请在所选目录中启动符合条件的程序，再重新取样。' : 'No matching apps to show. Start a matching program in the selected folder and take another sample.'}</p>
+          ) : null}
+          {sample.programs.map((program) => (
+            <div key={program.image} className='flex min-w-0 flex-col gap-2 rounded-xl border border-border/50 p-3'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <h2 className='min-w-0 break-all text-sm font-semibold'>{program.name}</h2>
+                <div className='flex flex-wrap gap-2 text-xs text-muted-foreground'>
+                  <span>{zh ? '文件大小' : 'File size'} {formatBytes(Number(program.logicalBytes))}</span>
+                  <span>{zh ? '占用空间' : 'Size on disk'} {formatBytes(Number(program.allocatedBytes))}</span>
+                </div>
+              </div>
+              <p className='break-all text-xs text-muted-foreground'>{program.image}</p>
+              <Table aria-label={program.name}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>PID</TableHead>
+                    <TableHead>{zh ? '进程' : 'Process'}</TableHead>
+                    <TableHead>{zh ? '启动时间' : 'Started'}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {program.processes.map((process) => (
+                    <TableRow key={process.pid}>
+                      <TableCell className='ws-mono'>{process.pid}</TableCell>
+                      <TableCell className='whitespace-normal break-all'>{process.name}</TableCell>
+                      <TableCell className='whitespace-normal'>{time(process.startedNs)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ))}
+        </>
+      ) : null}
+    </>
+  )
 }
 
 export function ActivityPage() {
@@ -459,6 +682,9 @@ export function ActivityPage() {
             <h1 className='text-lg font-bold tracking-tight'>
               {zh ? '全机实时进程监控与系统活动审计' : 'Live Processes & System Activity'}
             </h1>
+            <Button type='button' size='sm' variant='outline' asChild>
+              <Link to='/activity/shared'>{copy.sharedActivity}</Link>
+            </Button>
             {snap ? (
               <>
                 <span className='ws-badge-blue'>{snap.totalProcesses} {zh ? '个进程' : 'procs'}</span>
