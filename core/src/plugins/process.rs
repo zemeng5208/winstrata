@@ -27,6 +27,7 @@ pub(super) fn native_command(runtime: &Path, manifest: &Path, state: &Path) -> C
         .arg(state)
         .current_dir(state)
         .stderr(Stdio::null());
+    if runtime.file_stem().is_some_and(|s|s=="winstrata-strata-startup") { command.stderr(Stdio::inherit()); }
     // 绝对路径启动，不继承调用方环境，避免把其他插件的路径传进进程。
     // Windows 进程仍需要系统环境才能完成加载。
     #[cfg(unix)]

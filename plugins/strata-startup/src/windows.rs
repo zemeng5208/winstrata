@@ -59,6 +59,7 @@ struct RunKey {
 }
 
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
+    let began = std::time::Instant::now();
     let (device, boot, identity_failure) = machine_identity();
     let mut facts = Vec::new();
     let mut unreadable = BTreeSet::new();
@@ -79,6 +80,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             }
         }
     }
+    let reg=began.elapsed();
     match read_folder(&FOLDERID_STARTUP, "user-startup", "hkcu", HKEY_CURRENT_USER) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -110,6 +112,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             source_failure.get_or_insert_with(|| format!("folder:{code}"));
         }
     }
+    let folder=began.elapsed();
     match read_tasks() {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -122,6 +125,11 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             unreadable.insert("tasks".to_owned());
             source_failure.get_or_insert_with(|| format!("tasks:{code}"));
         }
+    }
+    let last=began.elapsed();
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if SEQ.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<3 {
+        eprintln!("WSDIAG windows sources registry {} folders {} tasks {} ms",reg.as_millis(), (folder-reg).as_millis(),(last-folder).as_millis());
     }
     let (facts, hit_cap) = limit_facts(facts);
     Ok(StartupSnapshot {
