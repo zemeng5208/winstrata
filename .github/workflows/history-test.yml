@@ -1,0 +1,111 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-scratch-collision]
+permissions: {}
+jobs:
+  scratch_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          for pass in 1 2 3 4; do
+            echo "ORIGINAL_WORKFLOWS $pass"
+            cargo test --locked -p winstrata-strata-budget --test regulate -p winstrata-strata-script --test workbench
+          done
+          python -X utf8 - <<'PY'
+          from pathlib import Path
+          for file in ['plugins/strata-budget/tests/regulate.rs', 'plugins/strata-script/tests/workbench.rs']:
+              p = Path(file)
+              s = p.read_text(encoding='utf-8')
+              start = s.index('std::time::SystemTime::now()', s.index('fn scratch()'))
+              end = s.index('.as_nanos()', start) + len('.as_nanos()')
+              assert 'NEXT.fetch_add' in s[end:end+90]
+              s = s[:start] + '773737_u128' + s[end:]
+              p.write_text(s + """
+          #[test]
+          fn independent_dirs_same_tick() {
+              let dirs = std::thread::scope(|group| {
+                  let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+                  let workers = (0..8).map(|_| {
+                      let b = barrier.clone();
+                      group.spawn(move || {
+                          b.wait();
+                          (0..32).map(|_| scratch()).collect::<Vec<_>>()
+                      })
+                  }).collect::<Vec<_>>();
+                  workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect::<std::collections::BTreeSet<_>>()
+              });
+              assert_eq!(dirs.len(), 256);
+              for dir in dirs { std::fs::remove_dir(dir).unwrap(); }
+          }
+          """, encoding='utf-8')
+          PY
+          cargo test --locked -p winstrata-strata-budget --test regulate -p winstrata-strata-script --test workbench independent_dirs_same_tick -- --exact
+  scratch_windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          for pass in 1 2 3 4; do
+            echo "ORIGINAL_WORKFLOWS $pass"
+            cargo test --locked -p winstrata-strata-budget --test regulate -p winstrata-strata-script --test workbench
+          done
+          python -X utf8 - <<'PY'
+          from pathlib import Path
+          for file in ['plugins/strata-budget/tests/regulate.rs', 'plugins/strata-script/tests/workbench.rs']:
+              p = Path(file)
+              s = p.read_text(encoding='utf-8')
+              start = s.index('std::time::SystemTime::now()', s.index('fn scratch()'))
+              end = s.index('.as_nanos()', start) + len('.as_nanos()')
+              assert 'NEXT.fetch_add' in s[end:end+90]
+              s = s[:start] + '773737_u128' + s[end:]
+              p.write_text(s + """
+          #[test]
+          fn independent_dirs_same_tick() {
+              let dirs = std::thread::scope(|group| {
+                  let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+                  let workers = (0..8).map(|_| {
+                      let b = barrier.clone();
+                      group.spawn(move || {
+                          b.wait();
+                          (0..32).map(|_| scratch()).collect::<Vec<_>>()
+                      })
+                  }).collect::<Vec<_>>();
+                  workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect::<std::collections::BTreeSet<_>>()
+              });
+              assert_eq!(dirs.len(), 256);
+              for dir in dirs { std::fs::remove_dir(dir).unwrap(); }
+          }
+          """, encoding='utf-8')
+          PY
+          cargo test --locked -p winstrata-strata-budget --test regulate -p winstrata-strata-script --test workbench independent_dirs_same_tick -- --exact
