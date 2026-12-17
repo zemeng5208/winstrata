@@ -607,3 +607,12 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-16 07:03 UTC · [079](../STATUS.md#pr-079) · [全局记录](../ERRORS.md#err-146) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49739970732/job/153226050607).
 - 在三个采集器的 `observe` 集成测试加入独立关闭对照，默认并发执行。Process 的 `failed_process_checkpoint_never_confirms_pause` 在第 63 行创建临时目录时报 183，未到注入拒绝写入的步骤。Ubuntu 通过。
 - 同进程的测试仅用 PID 和时钟读数区分目录，同一时钟刻度会得到相同路径。三个测试文件均沿用桌面集成测试的原子序号，保留进程号、时钟、独占创建和原断言。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49805994899)两端分别并行运行每组用例，四轮均通过，包含写入失败拒绝暂停的原断言。
+
+<a id="err-149"></a>
+
+## ERR-149
+
+- 2026-12-17 00:05:56 UTC · [079](../STATUS.md#pr-079) · [#87](https://github.com/zemeng5208/winstrata/pull/87) · [全局记录](../ERRORS.md#err-149) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49809170403/job/153916493456).
+- 候选 `479896a4` 执行 `cargo test --locked --workspace`，窗口测试通过。`budget_stays_absent_until_the_binary_is_beside_the_runtime` 在 `plugins/strata-budget/tests/regulate.rs:25` 报 183（`AlreadyExists`），未进入插件断言。另两项 Budget 用例通过。Windows 与汇总检查阻断。
+- 三个并发用例仅以进程号和时钟读数区分目录，同一时钟刻度会重名，见 [ERR-146](#err-146)。复查集成测试的临时目录、调用点和命名前缀。Script 工作台的两个用例有同类风险。两处复用已有进程内原子序号，保留独占创建、并发、断言和时限。重跑两组真实流程，另在诊断构建中以同一时钟值并发分配目录。
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959388) 与 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959598) 分别默认并发运行四轮 `regulate` 和 `workbench`，每端 20 项通过。另在独立诊断中固定时间戳，各组用 8 个线程分别创建 32 个目录，两端共 1,024 个目录均独占创建，组内无重名。已修复并复测，最终树再跑常规工作区。
