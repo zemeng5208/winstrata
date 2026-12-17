@@ -59,6 +59,7 @@ struct RunKey {
 }
 
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
+    let began = std::time::Instant::now();
     let (device, boot, identity_failure) = machine_identity();
     let mut facts = Vec::new();
     let mut unreadable = BTreeSet::new();
@@ -79,6 +80,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             }
         }
     }
+    let reg=began.elapsed();
     match read_folder(&FOLDERID_STARTUP, "user-startup", "hkcu", HKEY_CURRENT_USER) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -110,6 +112,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             source_failure.get_or_insert_with(|| format!("folder:{code}"));
         }
     }
+    let folder=began.elapsed();
     match read_tasks() {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -122,6 +125,11 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             unreadable.insert("tasks".to_owned());
             source_failure.get_or_insert_with(|| format!("tasks:{code}"));
         }
+    }
+    let last=began.elapsed();
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if SEQ.fetch_add(1,std::sync::atomic::Ordering::Relaxed)<3 {
+        eprintln!("WSDIAG windows sources registry {} folders {} tasks {} ms",reg.as_millis(), (folder-reg).as_millis(),(last-folder).as_millis());
     }
     let (facts, hit_cap) = limit_facts(facts);
     Ok(StartupSnapshot {
@@ -375,12 +383,25 @@ fn folder_facts(
     Ok((facts, truncated))
 }
 
+use std::sync::atomic::{AtomicU64,Ordering};
+static ROOT_TIME: AtomicU64=AtomicU64::new(0);
+static META_TIME: AtomicU64=AtomicU64::new(0);
+static READ_TIME: AtomicU64=AtomicU64::new(0);
+static TOTAL_READ: AtomicU64=AtomicU64::new(0);
+static TOTAL_FILES: AtomicU64=AtomicU64::new(0);
+static SEEN: AtomicU64=AtomicU64::new(0);
 fn read_tasks() -> Scope {
+    for count in [&ROOT_TIME,&META_TIME,&READ_TIME,&TOTAL_READ,&TOTAL_FILES] {count.store(0,Ordering::Relaxed);}
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
     let root = PathBuf::from(root).join("System32").join("Tasks");
     let mut facts = Vec::new();
     let mut truncated = false;
-    match walk_tasks(&root, &root, &mut facts, &mut truncated, 0) {
+    let result = walk_tasks(&root, &root, &mut facts, &mut truncated, 0);
+    if SEEN.fetch_add(1,Ordering::Relaxed)<3 {
+        let ns = |c:&AtomicU64| c.load(Ordering::Relaxed);
+        eprintln!("WSDIAG parts dirs {} us metadata {} us reads {} us bytes {} files {}",ns(&ROOT_TIME)/1000,ns(&META_TIME)/1000,ns(&READ_TIME)/1000,ns(&TOTAL_READ),ns(&TOTAL_FILES));
+    }
+    match result {
         Ok(()) => Scope::Rows(facts, truncated),
         Err(error) if error.kind() == ErrorKind::NotFound => Scope::Rows(Vec::new(), false),
         Err(error) if error.kind() == ErrorKind::PermissionDenied => Scope::Denied,
@@ -399,14 +420,19 @@ fn walk_tasks(
         *truncated = true;
         return Ok(());
     }
-    let entries = fs::read_dir(dir)?;
+    let now = std::time::Instant::now();
+    let entries = fs::read_dir(dir)?.collect::<Vec<_>>();
+    ROOT_TIME.fetch_add(now.elapsed().as_nanos() as u64,Ordering::Relaxed);
+    let reuse = std::env::var("WS_VARIANT").as_deref() == Ok("entry");
     for entry in entries {
         let entry = entry?;
         if facts.len() >= 4096 {
             *truncated = true;
             break;
         }
-        let meta = fs::symlink_metadata(entry.path())?;
+        let now=std::time::Instant::now();
+        let meta=if reuse {entry.metadata()?} else {fs::symlink_metadata(entry.path())?};
+        META_TIME.fetch_add(now.elapsed().as_nanos() as u64,Ordering::Relaxed);
         if meta.is_dir() {
             walk_tasks(root, &entry.path(), facts, truncated, depth + 1)?;
             continue;
@@ -426,7 +452,12 @@ fn walk_tasks(
         if Id::new(&id).is_err() {
             continue;
         }
-        let bytes = match fs::read(&path) {
+        let now=std::time::Instant::now();
+        let data=fs::read(&path);
+        READ_TIME.fetch_add(now.elapsed().as_nanos() as u64,Ordering::Relaxed);
+        TOTAL_FILES.fetch_add(1,Ordering::Relaxed);
+        TOTAL_READ.fetch_add(data.as_ref().ok().map_or(0,|bytes|bytes.len()) as u64,Ordering::Relaxed);
+        let bytes = match data {
             Ok(bytes) if bytes.len() as u64 <= 1024 * 1024 => bytes,
             Ok(_) => {
                 *truncated = true;
