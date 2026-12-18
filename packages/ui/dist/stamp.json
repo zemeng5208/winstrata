@@ -2,11 +2,11 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "019201c0b1c841790a066fffaffc456658a239e40cf94d17419231eee6c5304b"
+      "sha256": "12fe8bc91ec0a5e721f17bcef088e778f1de05b188234d239d71547cfc1cf865"
     },
     {
       "path": "compose/api.ts",
-      "sha256": "a15bf557d610a93354d4b65afbd9ffbe6ef61c1b28c7f43b2afd2ffc2e326f0c"
+      "sha256": "8748a6cab0306e56cb1ef4064cc4a541c9e6d335153664bd2252a23bf1ca084f"
     },
     {
       "path": "compose/bento-widgets.tsx",
@@ -14,7 +14,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "221d2a268221ca57dff17ef74e33f02a1c1ecbe8bd8f3807bff8a331c3d55185"
+      "sha256": "f96537238b79c8029e823b596c068b3a0d74fd9e117837535bac13007728f2ca"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -26,7 +26,7 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "c661f35ffbd9c5020a7ce883722332e5400c498f1b5940f1642cacca5cd66d87"
+      "sha256": "0f187cf5a89dcc9c3eb023334a05ffb236e50821590ae8c9b5dbeb5e98dd337d"
     },
     {
       "path": "compose/filter-page.tsx",
@@ -66,7 +66,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "50fc3e0b21ef726520d74ff94d46783eb3cd81484c3bc009ac8531a66744ab54"
+      "sha256": "e70a0f1c4aae971cb764f653d197aeb0f271ea3cfd4156b9f7d4b46e79fd3bff"
     },
     {
       "path": "compose/slots.tsx",

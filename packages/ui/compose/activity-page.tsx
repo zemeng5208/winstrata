@@ -227,7 +227,7 @@ type SharedSample = {
     name: string
     image: string
     logicalBytes: string
-    allocatedBytes: string
+    allocatedBytes: string | null
     processes: { pid: number; name: string; startedNs: string }[]
   }[]
 }
@@ -265,6 +265,10 @@ export function SharedActivityPage() {
       : 'Enable StrataProcess and StrataApps in Plugins. Check their details for required permissions.']
   } else if (!live) {
     step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
+  } else if (!source?.pid && !apps?.pid && !state.plugins.some((p) => p.pid)) {
+    step = ['/service', copy.service, zh
+      ? `监控已开启，采集器尚未连接。请在“${copy.service}”中依次选择“${copy.pause}”和“${copy.resume}”，重新连接已启用的插件。`
+      : `Monitoring is on. To reconnect enabled plugins, go to ${copy.service} and select ${copy.pause}, then ${copy.resume}.`]
   } else if (paused || !running || !source?.pid || !apps?.pid) {
     step = ['/plugins', copy.plugins, paused
       ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
@@ -308,6 +312,7 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
   const copy = copyFor(state.language, state.systemLocale)
   const locale = resolveLanguage(state.language, state.systemLocale)
   const zh = locale === 'zh-CN'
+  const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
   const [sample, setSample] = useState<SharedSample | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -409,34 +414,43 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
             <p className='text-sm'>{zh ? '没有可显示的程序。请在所选目录中启动符合条件的程序，再重新取样。' : 'No matching apps to show. Start a matching program in the selected folder and take another sample.'}</p>
           ) : null}
           {sample.programs.map((program) => (
-            <div key={program.image} className='flex min-w-0 flex-col gap-2 rounded-xl border border-border/50 p-3'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <h2 className='min-w-0 break-all text-sm font-semibold'>{program.name}</h2>
-                <div className='flex flex-wrap gap-2 text-xs text-muted-foreground'>
-                  <span>{zh ? '文件大小' : 'File size'} {formatBytes(Number(program.logicalBytes))}</span>
-                  <span>{zh ? '占用空间' : 'Size on disk'} {formatBytes(Number(program.allocatedBytes))}</span>
+            <Card key={program.image} className={`${surface.className} min-w-0 gap-2 py-3`} data-kind={surface.kind}>
+              <CardHeader className='min-w-0 px-3'>
+                <div className='flex min-w-0 flex-wrap items-center justify-between gap-2'>
+                  <CardTitle role='heading' aria-level={2} className='min-w-0 break-all text-sm'>{program.name}</CardTitle>
+                  <div className='flex flex-wrap gap-2 text-xs text-muted-foreground'>
+                    <span>{zh ? '文件大小' : 'File size'} {formatBytes(Number(program.logicalBytes))}</span>
+                    <span>
+                      {zh ? '占用空间' : 'Size on disk'}{' '}
+                      {program.allocatedBytes === null
+                        ? (zh ? '未知' : 'Unknown')
+                        : formatBytes(Number(program.allocatedBytes))}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <p className='break-all text-xs text-muted-foreground'>{program.image}</p>
-              <Table aria-label={program.name}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>PID</TableHead>
-                    <TableHead>{zh ? '进程' : 'Process'}</TableHead>
-                    <TableHead>{zh ? '启动时间' : 'Started'}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {program.processes.map((process) => (
-                    <TableRow key={process.pid}>
-                      <TableCell className='ws-mono'>{process.pid}</TableCell>
-                      <TableCell className='whitespace-normal break-all'>{process.name}</TableCell>
-                      <TableCell className='whitespace-normal'>{time(process.startedNs)}</TableCell>
+                <CardDescription className='break-all text-xs'>{program.image}</CardDescription>
+              </CardHeader>
+              <CardContent className='min-w-0 px-3'>
+                <Table aria-label={program.name}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>PID</TableHead>
+                      <TableHead>{zh ? '进程' : 'Process'}</TableHead>
+                      <TableHead>{zh ? '启动时间' : 'Started'}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {program.processes.map((process) => (
+                      <TableRow key={process.pid}>
+                        <TableCell className='ws-mono'>{process.pid}</TableCell>
+                        <TableCell className='whitespace-normal break-all'>{process.name}</TableCell>
+                        <TableCell className='whitespace-normal'>{time(process.startedNs)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           ))}
         </>
       ) : null}

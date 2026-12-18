@@ -43,6 +43,40 @@ fn wide_path_null(path: &Path) -> Vec<u16> {
         .collect()
 }
 
+fn open_attributes(path: &Path) -> io::Result<fs::File> {
+    OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+// 只对已经打开的普通文件查询分配空间，不能用文件长度填补查询失败。
+pub fn running_file_sizes(path: &Path) -> io::Result<(u64, Option<u64>)> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_STANDARD_INFO, FileStandardInfo, GetFileInformationByHandleEx,
+    };
+    let file = open_attributes(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut info = FILE_STANDARD_INFO::default();
+    // SAFETY: 查询期间文件句柄有效，缓冲区与 FileStandardInfo 要求的结构和长度一致。
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle() as HANDLE,
+            FileStandardInfo,
+            (&mut info as *mut FILE_STANDARD_INFO).cast(),
+            size_of::<FILE_STANDARD_INFO>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Ok((meta.len(), None));
+    }
+    let length = u64::try_from(info.EndOfFile).map_err(|_| io::ErrorKind::InvalidData)?;
+    Ok((length, u64::try_from(info.AllocationSize).ok()))
+}
+
 pub fn file_metrics(path: &Path) -> io::Result<FileMetrics> {
     let meta = fs::symlink_metadata(path)?;
     let attrs = meta.file_attributes();
@@ -65,11 +99,7 @@ pub fn file_metrics(path: &Path) -> io::Result<FileMetrics> {
     let mut file_id = (0u64, 0u128);
     let mut links = 1u32;
 
-    if let Ok(file) = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
-    {
+    if let Ok(file) = open_attributes(path) {
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, &mut info) };
         if ok != 0 {

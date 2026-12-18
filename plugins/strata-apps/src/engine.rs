@@ -1848,15 +1848,15 @@ pub fn running_image(image: &str) -> Result<String, &'static str> {
     if !path.is_absolute() || path.components().any(|c| c == std::path::Component::ParentDir) {
         return Err("permission_denied");
     }
-    let file = file_metrics(path).map_err(|_| "unavailable")?;
-    if !file.is_file || file.is_reparse_or_symlink || !is_executable_file(path) {
+    if !is_executable_file(path) {
         return Err("unavailable");
     }
+    let (length, allocation) = crate::platform::running_file_sizes(path).map_err(|_| "unavailable")?;
     let stem = path.file_stem().and_then(|s| s.to_str()).ok_or("invalid_input")?;
     fit_frame(json!({
         "name": sanitize(stem, 80),
-        "logicalBytes": file.logical.to_string(),
-        "allocatedBytes": file.actual.to_string()
+        "logicalBytes": length.to_string(),
+        "allocatedBytes": allocation.map(|bytes| bytes.to_string())
     }).to_string())
 }
 

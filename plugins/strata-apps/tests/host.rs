@@ -673,6 +673,7 @@ fn shared_activity_projects_one_fresh_sample_and_discards_revoked_access() {
     let app = &first.programs[0];
     assert_eq!(app.name, "SharedApp");
     assert_eq!(app.logical_bytes, fs::metadata(&exe).unwrap().len().to_string());
+    assert!(app.allocated_bytes.as_deref().is_some_and(|n| n.parse::<u64>().is_ok_and(|b| b > 0)));
     assert_eq!(app.processes.len(), children.len());
     for child in &children {
         assert!(app.processes.iter().any(|row| row.pid == child.0.id()));

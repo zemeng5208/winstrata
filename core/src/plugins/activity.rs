@@ -27,7 +27,7 @@ pub struct ActivityProgram {
     pub name: String,
     pub image: String,
     pub logical_bytes: String,
-    pub allocated_bytes: String,
+    pub allocated_bytes: Option<String>,
     pub processes: Vec<ActivityProcess>,
 }
 
@@ -63,7 +63,7 @@ struct Row {
 struct Program {
     name: String,
     logical_bytes: String,
-    allocated_bytes: String,
+    allocated_bytes: Option<String>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -255,7 +255,7 @@ impl PluginHost {
                 let info: Program = serde_json::from_str(&body).map_err(|_| invalid())?;
                 if info.name.is_empty() || info.name != stem[..stem.floor_char_boundary(80)]
                     || info.logical_bytes.parse::<u64>().is_err()
-                    || info.allocated_bytes.parse::<u64>().is_err()
+                    || info.allocated_bytes.as_ref().is_some_and(|n| n.parse::<u64>().is_err())
                 {
                     return Err(invalid());
                 }

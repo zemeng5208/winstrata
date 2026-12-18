@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 3e70881f51adc7a35a9e1e27444b192622d0e898. Drive only this fixture's visible local shell.
+  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -154,6 +154,9 @@ try {
     assert(!list.includes(denied))
     assert.equal(await evaluate('document.querySelectorAll("main table").length'),1)
     assert(await evaluate(has('view-probe')))
+    assert(await evaluate(has('Size on disk')))
+    assert(!await evaluate(has('Size on disk Unknown')))
+    assert.equal(await evaluate('document.querySelectorAll(\'main [role="heading"][aria-level="2"]\').length'),1)
     const seq=await evaluate('document.querySelector("main [role=status]")?.innerText.match(/#([0-9]+)/)?.[1]')
     assert(Number(seq)>0)
     return Number(seq)
@@ -188,7 +191,9 @@ try {
   assert(await evaluate(has('Unlock the vault')))
   console.log('PASS autolock clears results and stops both providers while dashboard refresh is off')
   await unlock()
-  await click('a[href="/service"]')
+  await openMarket(ids[1])
+  await until(has('To reconnect enabled plugins'),'recover view instructions after unlock')
+  await click('main a[href="/service"]')
   if((await state()).run==='live'){
     if(!(await state()).paused)await press('Pause')
     await press('Resume')
