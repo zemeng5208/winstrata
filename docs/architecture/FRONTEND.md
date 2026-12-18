@@ -130,3 +130,9 @@ Enter from Telemetry & Budget or Saved history. Reuse the same cards, buttons, s
 Open Settings and select Self-monitoring, or search for the page with Ctrl+K. Select CPU cores, summed RSS or logical write rate to rank processes. Refresh twice at least 100 ms apart and no more than 20 s apart for rates. Automatic updates follow the dashboard interval. Pause updates freezes the display without pausing plugins. Refresh retries a failed read. Unlock in Settings if prompted. Leaving or hiding the page stops polling.
 
 The authenticated `self-usage` command accepts no arguments. It reads the host and its current descendants, without querying arbitrary PIDs or separate services. CPU seconds and logical I/O accumulate over each process lifetime. One core means one CPU second per second. RSS can count shared pages more than once. Decimal MB uses 1,000,000 bytes. Pipes contribute to logical writes. SSD media writes remain unknown. A dash marks incomplete coverage or an unavailable rate. Compression figures apply to records handled by the host.
+
+### 080 · Running apps in scope
+
+Open the [shared view](PLUGINS.md#shared-activity) from Activity or the Process or Apps details in Plugins. Select a program directory in Settings and enable process observation or list process names. Enable both plugins and start live monitoring. Request a sample. Check sequence, time, precision, path, file sizes and process details. Resample, clear or cancel explicitly. Reuse the existing cards, tables, badges, buttons, breadcrumbs and themes in the [source register](../records/GUI_SOURCES.md).
+
+While visible, the page refreshes only host state every second. Lock checks remain active with manual dashboard refresh. Hide, navigate, lock, pause or change scope or instances to clear results. After unlocking, follow the Service & Modes guidance if no providers are connected. If one exits, turn only that plugin off and on in Plugins.

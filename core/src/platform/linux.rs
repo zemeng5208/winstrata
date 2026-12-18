@@ -138,6 +138,25 @@ fn effective_uid() -> libc::uid_t {
     unsafe { libc::geteuid() }
 }
 
+/// 原生插件清空环境后按当前账号查主目录。身份不一致或无法确定时拒绝私有目录。
+pub(crate) fn account_home() -> Option<PathBuf> {
+    use std::sync::OnceLock;
+    static HOME: OnceLock<(libc::uid_t, Option<PathBuf>)> = OnceLock::new();
+    let uid = effective_uid();
+    // SAFETY: getuid 无参数，读取当前进程的实际用户号。
+    if uid != unsafe { libc::getuid() } {
+        return None;
+    }
+    let (owner, path) = HOME.get_or_init(|| {
+        let path = env::home_dir().filter(|p| p.is_absolute() && p.parent().is_some());
+        (uid, path)
+    });
+    if *owner != uid {
+        return None;
+    }
+    path.clone()
+}
+
 pub(crate) fn current_id() -> io::Result<String> {
     Ok(format!("uid-{}", effective_uid()))
 }

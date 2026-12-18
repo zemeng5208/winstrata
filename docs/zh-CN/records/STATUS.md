@@ -4,6 +4,28 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-080"></a>
+
+## 2026-12-18 · 计划 080 · 进程与软件共用一次采样
+
+基于 [079 主线](#post-079) `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`。依 AG-24 的本轮授权自主开发、审查和正常受保护合并。已复读交接、进度、错误、未验收项、适用规范、架构、接口、测试、验收和 AG-65 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`。路线图按序追加 080，顺序断言同步增加到 81 项。无门禁、既有期限或断言放宽。保留 079 的失败计数与标记输出。
+
+- [U04](../roadmap/UPGRADE.md#collection) 从 [Process 与 Apps](../architecture/PLUGINS.md#shared-activity) 开始。在插件中心选择两个插件，设置程序目录和进程观察条件并启动实时监控。从插件详情或活动页查看范围内的运行软件。仅取下一次真实采样，逐行校验范围，再按程序路径分组。沿用原采样器、市场、主题与[共享界面源码](GUI_SOURCES.md)。原后台事件与历史机制保留。独立诊断脚本不进入产品。
+- [原生与 GUI 联合验证](https://github.com/zemeng5208/winstrata/actions/runs/50210830905)共十项通过。Windows Server 2022 和 Ubuntu 24.04 分别在 `-Dwarnings` 下编译后，运行两个共享用例、14 项桌面激活及完整 Process 和 Apps 测试。核对跨帧 UTF-8、真实多进程、同名异路径、筛选、拒绝伪造路径和旧 PID、暂停、故障恢复、撤权与无明文清单。修复 [ERR-151–153](modules/strata-apps.md#err-151)。
+- [最终界面验证](https://github.com/zemeng5208/winstrata/actions/runs/50211408258)七项通过。包括构建、11 项界面测试及八个发布文件哈希。两端从真实入口验证中英文、三主题、14 种宽度、侧栏、清除、重取、空结果和进程 4→1→0→1。关闭仪表盘轮询后仍自动锁定、清屏、解锁并按指引恢复。分别结束测试 Apps 与 Process 提供方，只重启故障实例。详见 [ERR-154](modules/desktop.md#err-154)。
+- [全插件对照](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636625)为 Windows Server 2022、EPYC 7763、4 逻辑核、17,174.36 MB、Microsoft Virtual Disk。25 插件全开，两段各核对 66 轮，跟踪 45 个进程。排除测量器、四个程序实例和一个范围外同名实例。分别测无共享请求与 48 次查看。命中 192 行，排除 48 次，48 个程序组，零部分结果。请求中位 334.537、P95 495.232、最大 504.163 毫秒。测试程序全部退出后再取为空。Pulse 和全部插件分别用 41.007、830.488 毫秒退出，重开核对 641 个实际内存指标点。
+
+| 阶段 | 秒 | CPU 秒 | 平均核 | 整机 % | P95 核 | 峰值核 | 平均 RSS | 峰值 RSS | 平均私有提交 | 逻辑读 | 逻辑写 | 整机盘读 | 整机盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.312 | 359.309 | 176.018 | 150.937 | 1.282 | 0.366 | 7.394 | 1.133 |
+| shared | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.907 | 359.662 | 175.717 | 152.020 | 1.385 | 0.262 | 6.795 | 1.136 |
+
+容量按十进制 MB。RSS 合计可能重复统计共享页，私有提交单列。进程逻辑读写含管道，整机磁盘包含所有进程，SSD 介质写入与磨损未知。按需插件可空闲，救援授权关闭，GUI 单独验证。仅为短测，不能作为客户端或长期验收。八类来源、并发共享和其余验证见 [OI-067](OPEN_ITEMS.md#oi-067)。待实际合并候选、门禁及主线。
+
+初次候选 `582da4a6`，父提交 `7110095b`、`7eaab028`，树 `f87e1628`。复读 AG-65 `7eaab02877a75aa336bbf3d231f5e9f592425415`。[工作区](https://github.com/zemeng5208/winstrata/actions/runs/50212545885) Windows 413、Linux 385 项及汇总通过。[构建隔离、加密和查询](https://github.com/zemeng5208/winstrata/actions/runs/50212621479)十项通过。10,043 个大值各正反向核对一次，重开两组记录分别验证 7,007 和 6,996 个实测点。[原生窗口与采样](https://github.com/zemeng5208/winstrata/actions/runs/50212646038)中一次 Windows 首启超时，见 [ERR-147](modules/desktop.md#err-147)。复测后九项通过。[共享与隐私](https://github.com/zemeng5208/winstrata/actions/runs/50212680402)九项通过。
+
+[首次候选实测](https://github.com/zemeng5208/winstrata/actions/runs/50212680402/job/154860790879)在 4 逻辑核 EPYC 9V45、17,174.36 MB 上全开 25 插件，45 进程，每段 60 秒各核对 66 轮。常规与共享查看分别为 0.290、0.302 核，RSS 357.985、358.457 MB，逻辑读写 154.852/1.283、155.375/1.385 MB，整机磁盘读写 0.000/6.648、3.154/8.979 MB。口径同上。48 次查看的中位数 441.849 毫秒，P95 为 644.348 毫秒，命中 192 行，排除 48 次，无部分结果。
+
 <a id="pr-079"></a>
 
 ## 2026-12-16 · 计划 079 · 采样器暂停、恢复与桌面状态
@@ -32,6 +54,16 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [常规](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 26.344 | 0.439 | 0.547 | 0.569 | 360.146 | 361.308 | 179.919 | 148.142 | 2.347 | 0.106 | 9.175 | 1.292 |
 | [反复保存](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 27.703 | 0.462 | 0.563 | 0.609 | 360.302 | 361.071 | 179.943 | 148.676 | 2.493 | 0.033 | 18.555 | 1.240 |
+
+<a id="post-079"></a>
+
+### 079 候选与合并后复验 · 2026-12-18 UTC
+
+[#87](https://github.com/zemeng5208/winstrata/pull/87) 的 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f` 基于 `41cdf998`。候选 `a499916e` 与合并主线 `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1` 的两父提交、树 `ef1879d6a8559744acb3d03dff32adf03e724756` 一致。核对 65 个文件、零未解决讨论、顺序和回流。[候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342)、[十项](https://github.com/zemeng5208/winstrata/actions/runs/50201304234)与[九项补测](https://github.com/zemeng5208/winstrata/actions/runs/50201343035)通过后，附证据关闭 [#86](https://github.com/zemeng5208/winstrata/issues/86)，保留标签。按 AG-24 授权[确认该提交](https://github.com/zemeng5208/winstrata/pull/87#issuecomment-7827900514)，[策略](https://github.com/zemeng5208/winstrata/actions/runs/50208154611)通过后普通合并。
+
+[主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082)、[十项](https://github.com/zemeng5208/winstrata/actions/runs/50208491287)和[九项补测](https://github.com/zemeng5208/winstrata/actions/runs/50208522133)通过。候选和主线的 Windows 均报告 410 项、Linux 均报告 381 项通过。Linux 含子进程定向执行一次，该子进程筛掉其他 12 项。两端无失败或忽略。隔离检查通过，Windows 49 包、Linux 48 包、25 个内置插件、65 项规则。主线三台 Windows 共 18 次窗口和托盘测试通过。原超时保留。ERR-138–150 复验结果见[模块登记](ERRORS.md#err-138)。冷启动波动和 Windows 10/11 实机仍按 U01 复验。
+
+[主线对照](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)为 Windows Server 2022、EPYC 9V74、4 逻辑核、17,174.36 MB。全开 25 插件，跟踪 45 个进程。每段 60 秒，含预热共核对 66 轮。常规运行和 240 次保存分别平均占 0.320、0.313 核，平均 RSS 362.611、362.674 MB。进程逻辑读写 153.173/2.329、153.707/2.460 MB，整机虚拟磁盘读写 0/9.019、0/18.854 MB。进程数字含管道，整机含其他进程，SSD 介质写入与磨损未知。所有插件退出用时 1.010 秒，重开核对 655 个内存指标点。[交替写入](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834411)和[加密历史](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834543)重开核对 7,018、6,985 个点。078 和 079 增量清单各 10/10。
 
 <a id="pr-078"></a>
 

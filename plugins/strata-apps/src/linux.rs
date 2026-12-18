@@ -48,6 +48,14 @@ pub fn file_metrics(path: &Path) -> io::Result<FileMetrics> {
     })
 }
 
+pub fn running_file_sizes(path: &Path) -> io::Result<(u64, Option<u64>)> {
+    let file = file_metrics(path)?;
+    if !file.is_file || file.is_reparse_or_symlink {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok((file.logical, Some(file.actual)))
+}
+
 fn xdg_applications_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(dir).join("applications"));
