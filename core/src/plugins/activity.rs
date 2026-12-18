@@ -181,6 +181,12 @@ impl PluginHost {
         let scope = &access.scope;
         // 同一宿主只允许一个同步调用。额外视图不得续命或在超时后发布半份结果。
         let started = std::time::Instant::now();
+        let check_time = || {
+            if started.elapsed() >= std::time::Duration::from_secs(3) {
+                return Err(PluginError::new("unavailable", "activity view budget exhausted"));
+            }
+            Ok(())
+        };
         let sample = match self.next_activity_sample(scope) {
             Ok(sample) => sample,
             Err(error) => {
@@ -191,7 +197,7 @@ impl PluginHost {
         if self.activity_subscription()? != access {
             return Err(denied());
         }
-        let mut programs = BTreeMap::<String, ActivityProgram>::new();
+        let mut groups = BTreeMap::<String, Vec<ActivityProcess>>::new();
         let mut partial = sample.partial;
         let mut seen = HashSet::new();
         for row in sample.rows {
@@ -206,7 +212,17 @@ impl PluginHost {
             if !scope.admits_file(path) {
                 return Err(denied());
             }
-            let Ok((target, _parent)) = self.inspection_path("process.observe", scope, true, path) else {
+            groups.entry(row.image).or_default().push(ActivityProcess {
+                pid: row.pid,
+                started_ns: row.started_ns,
+                name: row.name,
+            });
+        }
+        // 先逐行核对进程，再按采样中的完整路径分组。同一路径只打开一次父目录。
+        let mut programs = BTreeMap::<String, ActivityProgram>::new();
+        for (path, processes) in groups {
+            check_time()?;
+            let Ok((target, _parent)) = self.inspection_path("process.observe", scope, true, Path::new(&path)) else {
                 partial = true;
                 continue;
             };
@@ -223,9 +239,6 @@ impl PluginHost {
                 continue;
             };
             if !programs.contains_key(image) {
-                if started.elapsed() >= std::time::Duration::from_secs(3) {
-                    return Err(PluginError::new("unavailable", "activity view budget exhausted"));
-                }
                 let payload = format!("activity-v1/image/{image}");
                 if payload.len() > 1024 {
                     partial = true;
@@ -254,15 +267,12 @@ impl PluginHost {
                     processes: Vec::new(),
                 });
             }
-            programs.get_mut(image).ok_or_else(invalid)?.processes.push(ActivityProcess {
-                pid: row.pid,
-                started_ns: row.started_ns,
-                name: row.name,
-            });
+            programs.get_mut(image).ok_or_else(invalid)?.processes.extend(processes);
         }
         if self.activity_subscription()? != access {
             return Err(denied());
         }
+        check_time()?;
         Ok(SharedActivity {
             source_pid: access.source_pid,
             apps_pid: access.apps_pid,

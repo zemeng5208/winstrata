@@ -751,7 +751,28 @@ fn shared_activity_joins_the_existing_process_worker_without_starting_another() 
     host.pause(PROCESS).unwrap();
     assert_eq!(host.shared_activity().unwrap_err().code(), "paused");
     host.resume(PROCESS).unwrap();
+    host.reap_activity_providers().unwrap();
+    assert_eq!(host.report(PROCESS).unwrap().pid, Some(source));
+    assert_eq!(host.report(PLUGIN).unwrap().pid, Some(b.apps_pid));
+
+    // 通过已有宿主故障协议验证重开边界。独立桌面回归另测无应答的意外退出。
+    for (id, peer) in [(PLUGIN, PROCESS), (PROCESS, PLUGIN)] {
+        let other = host.report(peer).unwrap().pid.unwrap();
+        let stopped = host.fault(id).unwrap();
+        assert!(stopped.enabled && stopped.pid.is_none());
+        assert_eq!(stopped.phase, "faulted");
+        host.reap_activity_providers().unwrap();
+        assert_eq!(host.shared_activity().unwrap_err().code(), "not_running");
+        assert_eq!(host.report(peer).unwrap().pid, Some(other));
+        host.disable(id).unwrap();
+        let restored = host.enable(id).unwrap().pid.unwrap();
+        let current = host.shared_activity().unwrap();
+        assert_eq!(current.programs[0].processes[0].pid, child.0.id());
+        let pair = if id == PLUGIN { (other, restored) } else { (restored, other) };
+        assert_eq!((current.source_pid, current.apps_pid), pair);
+    }
+    let unchanged = host.report(PLUGIN).unwrap().pid.unwrap();
     host.disable(PROCESS).unwrap();
     assert!(host.shared_activity().is_err());
-    assert_eq!(host.report(PLUGIN).unwrap().pid, Some(b.apps_pid));
+    assert_eq!(host.report(PLUGIN).unwrap().pid, Some(unchanged));
 }

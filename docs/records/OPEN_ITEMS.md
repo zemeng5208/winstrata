@@ -89,6 +89,8 @@ Each [work package](../roadmap/UPGRADE.md#delivery) is tracked separately. U01 h
 
 **U01 · [068](STATUS.md#pr-068) onward.** The desktop tree and three 60-second all-running Windows Server workloads cover an initial slice. The developer of the next U01 increment must verify Windows 10/11 WebView2, exercise every applicable workload, include separate services and controls, and measure file attribution, daily and monthly coverage, errors and exit costs before closing U01. See [test matrix](../roadmap/UPGRADE.md#delivery).
 
+For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148](modules/desktop.md#err-147) in client checks. On each supported Windows client capture cold and repeat WebView2 attachment, authenticated first state, resize, tray restore and exit. Retain each original 10 s limit. Record runtime version and disk timings, investigate any missed deadline and require real client evidence before acceptance. Hosted Server runs alone leave this open.
+
 **U02 · [069](STATUS.md#pr-069).** Process checkpoints and live counts have initial coverage. The developer of each subsequent U02 slice must test Startup and Services independently, retain readable prior data, run all 25 together and include stop and crash behavior on Windows clients. High process churn can still trigger frequent compatibility writes. Keep U02 open until the [acceptance matrix](../roadmap/UPGRADE.md#delivery) passes.
 
 [070](STATUS.md#pr-070) covers Startup. Keep incomplete sources, restart and client evidence in the U02 matrix.
