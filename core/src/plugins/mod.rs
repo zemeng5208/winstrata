@@ -1786,12 +1786,7 @@ impl PluginHost {
         Ok(())
     }
 
-    fn finish_process(
-        &mut self,
-        id: &str,
-        op: &str,
-        availability: &str,
-    ) -> Result<(), PluginError> {
+    fn take_process(&mut self, id: &str) -> Option<Live> {
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -1802,15 +1797,29 @@ impl PluginHost {
         self.detach_timeline_caller(id);
         self.detach_mcp_caller(id);
         self.detach_rescue_caller(id);
-        let Some(live) = self.live.remove(id) else {
-            return Ok(());
-        };
-        let code = Self::stop_live(live, op);
+        self.live.remove(id)
+    }
+
+    fn record_process_exit(&mut self, id: &str, availability: &str) -> Result<(), PluginError> {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.availability = availability.to_owned();
         }
         self.save()?;
         self.release_environment(id);
+        Ok(())
+    }
+
+    fn finish_process(
+        &mut self,
+        id: &str,
+        op: &str,
+        availability: &str,
+    ) -> Result<(), PluginError> {
+        let Some(live) = self.take_process(id) else {
+            return Ok(());
+        };
+        let code = Self::stop_live(live, op);
+        self.record_process_exit(id, availability)?;
         if code != 0 {
             return Err(PluginError::new(
                 "unhealthy",

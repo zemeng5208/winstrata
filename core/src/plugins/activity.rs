@@ -86,8 +86,21 @@ fn positive(text: &str) -> bool {
 }
 
 impl PluginHost {
+    /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
+    pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
+        for id in [PROCESS_PLUGIN, apps::PLUGIN] {
+            let Some(live) = self.live.get_mut(id) else { continue };
+            let Some(code) = live.exit_status()? else { continue };
+            self.take_process(id).expect("observed activity provider").join_exited();
+            self.record_process_exit(id, "faulted")?;
+            self.audit(id, "exit", "error", &format!("exit={code}"))?;
+        }
+        Ok(())
+    }
+
     fn activity_subscription(&mut self) -> Result<Subscription, PluginError> {
         self.trust_access(false)?;
+        self.reap_activity_providers()?;
         let scope = self.trust_scope()?;
         let saved = crate::onboarding::read_at(&self.trust_storage.user)?;
         if !self.trust_storage.host_restricted

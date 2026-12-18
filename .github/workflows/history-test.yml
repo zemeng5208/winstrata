@@ -5,6 +5,12 @@ on:
 permissions: {}
 jobs:
   privacy-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [apps, process]
+    env:
+      TEST_PROVIDER: ${{ matrix.provider }}
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -43,6 +49,12 @@ jobs:
           cargo build --locked --workspace
           node "$RUNNER_TEMP/u01-gui.mjs"
   privacy-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [apps, process]
+    env:
+      TEST_PROVIDER: ${{ matrix.provider }}
     runs-on: windows-2022
     timeout-minutes: 20
     steps:

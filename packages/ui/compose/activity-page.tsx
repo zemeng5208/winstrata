@@ -268,7 +268,7 @@ export function SharedActivityPage() {
   } else if (paused || !running || !source?.pid || !apps?.pid) {
     step = ['/plugins', copy.plugins, paused
       ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
-      : (zh ? '采集器尚未运行。请检查两个插件的运行状态。' : 'Check both plugins in Plugins. They must be running.')]
+      : (zh ? '采集器已停止。请在插件中心关闭已停止的插件，再重新启用。' : 'In Plugins, turn the stopped plugin off and back on.')]
   }
 
   return (
@@ -313,6 +313,12 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
   const [error, setError] = useState<string | null>(null)
   const request = useRef<AbortController | null>(null)
   const time = (ns: string) => new Date(Number(BigInt(ns) / 1000000n)).toLocaleString(locale)
+  const precision = (ns: string) => {
+    const value = BigInt(ns)
+    if (value % 1000000n === 0n) return `${value / 1000000n} ms`
+    if (value % 1000n === 0n) return `${value / 1000n} µs`
+    return `${value} ns`
+  }
   const clear = useCallback(() => {
     request.current?.abort()
     request.current = null
@@ -391,7 +397,7 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
             <span>{sample.programs.length} {zh ? '个程序文件' : 'program files'}</span>
             <span>{sample.programs.reduce((n, p) => n + p.processes.length, 0)} {zh ? '个进程' : 'processes'}</span>
             {sample.precisionNs ? (
-              <span>{zh ? '时间精度' : 'Time precision'} {sample.precisionNs} ns</span>
+              <span>{zh ? '时间精度' : 'Time precision'} {precision(sample.precisionNs)}</span>
             ) : null}
           </div>
           {sample.partial ? (

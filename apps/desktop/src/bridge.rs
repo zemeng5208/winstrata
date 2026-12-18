@@ -688,6 +688,12 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     let mut server = None;
     guard.check_monitor();
+    if let Some(active) = guard.monitor.as_mut()
+        && active.host.reap_activity_providers().is_err()
+    {
+        drop(guard);
+        return write_status(stream, 503, "application/json", br#"{"error":"host_unavailable"}"#);
+    }
     let Shared { core, locator, drivers, endpoint, monitor, .. } = &mut *guard;
     let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_ref().map(|m| m.host.as_ref()));
     guard.record_startup(server);
