@@ -554,6 +554,8 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Before](https://github.com/zemeng5208/winstrata/actions/runs/49565495916/job/152616449177) · Hold `PluginMetricWriter::commit_with_history` inside the save callback. `MoveFileExW` repeatedly failed to publish `onboarding.json`, returning error 32 in 515.890 ms. Plugin access pinned the user workspace as an ordinary leaf, denying replacement in that directory while held. A strict leaf reproduced the failure. Private user and descendant pins allowed the change. The original main log did not identify the handle owner.
 - [078](../STATUS.md#pr-078) · Windows uses `storage::data_dir` for the same private user access and identity checks. Share writes while continuing to deny deletion. Preserve preflight, target and temporary file checks and the 504 ms retry budget. The [same probe](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509048) completed in 13.855 ms before release. The strict leaf and direct file contention controls still returned error 32. New tests cover reopened selection and measurements and inherited permission rejection. Windows passed 21 Hybrid tests, [four runs of 30 toggles and the contention test](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509708) with the other five PIDs unchanged. [Linux](https://github.com/zemeng5208/winstrata/actions/runs/49566345987/job/152619509502) passed 20 Hybrid and 11 activation tests. Recheck on the candidate and main.
 
+- Both the [078 candidate](https://github.com/zemeng5208/winstrata/actions/runs/49682459343) and [merged main](https://github.com/zemeng5208/winstrata/actions/runs/49684192960) passed Net toggles, contention and recovery, permission and all-plugin reopen checks. ERR-131 resolved in those environments. [#84](https://github.com/zemeng5208/winstrata/issues/84) closed.
+
 <a id="err-137"></a>
 
 ## ERR-137
@@ -561,3 +563,56 @@ Queue local contenders by the identity of the opened private lock file, with one
 - 2026-12-16 00:10:06 UTC · [078](../STATUS.md#pr-078) [#85](https://github.com/zemeng5208/winstrata/pull/85), head `914247bb`, candidate `3e6f2133`. On [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572306), the first object read in `auto_lock_blocks_reads_without_blocking_the_next_commit` returned `PermissionDenied` with `storage is locked` at protect_tests.rs:566. Core passed 109 tests and failed one, blocking merge. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/49680608209/job/153028572783) passed 399 tests. [Global entry](../ERRORS.md#err-137).
 - The test enabled a two-second idle lock, opened the store and committed objects, events, metrics, a capture and a snapshot, assuming all setup would fit in that window. [Commits never renew access](../../architecture/CORE-STORAGE.md). The original log cannot separate scheduling delays from storage latency. [Hosted controls](https://github.com/zemeng5208/winstrata/actions/runs/49681692131) measured the first read 5.301 ms and 81.496 ms after enabling encryption on Linux and Windows. With 1.25 seconds of setup followed by a real wait for the writer, those reads occurred at 2.207 and 2.264 seconds. Both commits succeeded and both reads were denied. Password authentication restored the exact data on each host and both denied access again after 2.1 seconds.
 - Require denial while locked and use real password authentication to start the read window. Retain the two-second deadline and 2.1-second wait. Check both sequence numbers, denial on the new object and exact content after unlocking. A separate test commits after expiry before any lock check and requires the first read to fail. Production code, permissions and timeouts stay unchanged. [Retests](https://github.com/zemeng5208/winstrata/actions/runs/49681975599) passed 111 Linux and 119 Windows Core tests. Both hosts also repeated the checks with a real writer holding the first commit across expiry. Repeat on the next candidate.
+
+- Both native suites passed the [corrected candidate](https://github.com/zemeng5208/winstrata/actions/runs/49682388352). The idle-lock failure did not recur on [main](https://github.com/zemeng5208/winstrata/actions/runs/49684125554). ERR-137 resolved in those environments.
+
+<a id="err-138"></a>
+
+## ERR-138
+
+- 2026-12-16 00:35:00 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-138) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- [First main run after #85](https://github.com/zemeng5208/winstrata/actions/runs/49684125554/job/153040885402) on `41cdf998`. In `real_process_thread_module_tree_and_release_on_disable`, the persisted count advanced from two to four after pause and two 450 ms observation windows at `plugins/strata-process/tests/observe.rs:284`. The original log cannot time the start of the write. The same-commit retry passed Process and hit [ERR-139](strata-services.md#err-139).
+- [Real capture control](https://github.com/zemeng5208/winstrata/actions/runs/49685217427) delayed publication for 580 ms only in the test branch after incrementing the second real sample. Linux and Windows replied in 311 and 500 ns, respectively. Memory showed two. The file showed one at reply and at 450 ms and two at 900 ms. The atomic flag signalled intent before the worker published its checkpoint.
+- Require the worker to finish in-flight work and its checkpoint before confirmation. Reject failure. [Targeted retest](https://github.com/zemeng5208/winstrata/actions/runs/49715988046) ran four rounds of the integration suite on each host with additional immediate checks. At the same delay the file showed two at reply, 450 ms and 900 ms. Original timeouts, events, resume and release assertions remain. Verify the actual candidate and main.
+
+<a id="err-141"></a>
+
+## ERR-141
+
+- 2026-12-16 04:11:20 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-141) · [#86](https://github.com/zemeng5208/winstrata/issues/86) · Windows Server 2022 / Ubuntu 24.04.
+- [Failure control](https://github.com/zemeng5208/winstrata/actions/runs/49716093041) created a directory named `samples.tmp` in the real Process workspace. The first publication failed and the worker exited while the command pipe remained responsive. Both hosts reported `phase=paused file_published=false`. The old plugin only set a flag. The host treated a completed exchange as success even for a negative reply, risking incorrect subscriptions and phase.
+- Reject a lost worker, timeout or checkpoint failure. Check peer identity and positive acknowledgment before changing phase or subscriptions. [Retests](https://github.com/zemeng5208/winstrata/actions/runs/49715988046) on both hosts rejected pause and resume, retained the phase, disabled cleanly and produced no count file. Hold merges until the actual candidate passes and verify main again.
+
+<a id="err-144"></a>
+
+## ERR-144
+
+- 2026-12-16 06:54 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-144) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49738766074/job/153222144977) / [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49738766074/job/153222144517).
+- On original main `41cdf998`, enable Process, Services and Startup separately. Drop PluginHost normally after three real samples. All six runs left the file at one before and after shutdown with no `released` marker. Drop only requested bounded shutdown from Pulse and terminated other children directly, losing unpublished counts. No loss of previously committed records was observed.
+- Reuse the same bounded stop for these three built-ins. Keep termination on timeout. Start all three ordinary samplers together, drop the host, reopen and check each `joined` marker and a count at least as high as the last observed count. Repeat the original separate shutdown scenario.
+- On [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450131697) and [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450132271) the concurrent three-plugin shutdown and reopen passed. All 24 separate shutdowns across four rounds per host published release markers and counts at least as high as the last observed values. Windows took 11.394–92.791 ms, Linux 10.320–10.681 ms. Recheck on candidate and main.
+
+<a id="err-145"></a>
+
+## ERR-145
+
+- 2026-12-16 06:57 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-145) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49739208497/job/153223590892) / [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49739208497/job/153223590475).
+- On the isolated branch, `cargo build --locked --workspace` failed on both targets with E0308 before tests ran. The first ERR-144 patch matched an owned `String` against four `&str` constants at line 484 of `core/src/plugins/mod.rs`. Borrow the ID with `id.as_str()` without allocation.
+- [Both builds and all 13 desktop integration tests](https://github.com/zemeng5208/winstrata/actions/runs/49739970732) passed on each platform, including shutdown and reopen. A separate Windows collector test then hit [ERR-146](#err-146).
+
+<a id="err-146"></a>
+
+## ERR-146
+
+- 2026-12-16 07:03 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-146) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49739970732/job/153226050607).
+- Append the independent shutdown probe to each sampler's `observe` suite and run with default parallelism. Process test `failed_process_checkpoint_never_confirms_pause` hit OS error 183 creating its root at line 63 before fault injection. Ubuntu passed.
+- Only PID and wall time distinguished roots. Two tests in one process can share a clock tick. Reuse the desktop fixture's atomic sequence in all three files. Preserve PID, timestamp, exclusive creation and assertions. [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49805994899) passed four rounds with parallel test cases per target including the original rejection assertion on failed publication.
+
+<a id="err-149"></a>
+
+## ERR-149
+
+- 2026-12-17 00:05:56 UTC · [079](../STATUS.md#pr-079) · [#87](https://github.com/zemeng5208/winstrata/pull/87) · [Register](../ERRORS.md#err-149) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49809170403/job/153916493456).
+- `cargo test --locked --workspace` on `479896a4` passed the actual window test. `budget_stays_absent_until_the_binary_is_beside_the_runtime` failed with error 183 (`AlreadyExists`) at `plugins/strata-budget/tests/regulate.rs:25` before the plugin check. The other two Budget cases passed. This blocks the Windows and aggregate checks.
+- The three parallel tests use PID and a wall clock reading. They can share a tick, as in [ERR-146](#err-146). Both Script workbench cases share the same risk. Audited temporary roots, call sites and named prefixes across integration tests. Add the existing process-local sequence to both fixtures. Keep exclusive creation, concurrency, assertions and timeouts. Retest both workflows and force simultaneous allocations with the same clock value in a separate diagnostic build.
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959388) and [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959598) each passed four rounds of `regulate` and `workbench` under default concurrency (20 cases). Then an isolated diagnostic held the timestamp constant. Eight threads requested 32 roots each in each suite. All 1,024 exclusive directories across both hosts were distinct within their suites. Fixed and retested. Repeat normal workspace checks on the final tree.

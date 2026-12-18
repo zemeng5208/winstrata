@@ -108,13 +108,26 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-128 | 原停机断言通过，两端各追加 12 次复测 | [核心](modules/core.md#err-128)<a id="err-128"></a> |
 | ERR-129 | 大库轮流提交丢点修复，原脚本复测通过 | [核心](modules/core.md#err-129)<a id="err-129"></a> |
 | ERR-130 | 跨会话测试改用独立启动目录，两端通过 | [核心](modules/core.md#err-130)<a id="err-130"></a> |
-| ERR-131 | 已定向复测，实际候选通过前保留合并阻断 | [核心](modules/core.md#err-131)<a id="err-131"></a> |
+| ERR-131 | 078 候选和主线通过，另见 ERR-138 至 141 | [核心](modules/core.md#err-131)<a id="err-131"></a> |
 | ERR-132 | 独立诊断脚本指定 UTF-8 后通过 | [本文件](#err-132) |
 | ERR-133 | 市场测试改用真实勾选并通过两端验证 | [桌面](modules/desktop.md#err-133)<a id="err-133"></a> |
 | ERR-134 | 两端市场标签换行复测通过 | [桌面](modules/desktop.md#err-134)<a id="err-134"></a> |
 | ERR-135 | 按实际组件标记定位，六组占用检查通过 | [桌面](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | 恢复提示逐行检查和截图复验通过 | [桌面](modules/desktop.md#err-136)<a id="err-136"></a> |
 | ERR-137 | 锁定用例独立确定读取起点，两端回归通过 | [核心](modules/core.md#err-137)<a id="err-137"></a> |
+| ERR-138 | Process 暂停时检查点晚到，双端定向复测通过，候选待验 | [核心](modules/core.md#err-138)<a id="err-138"></a> |
+| ERR-139 | Services 暂停时计数滞后，双端定向复测通过，候选待验 | [服务](modules/strata-services.md#err-139)<a id="err-139"></a> |
+| ERR-140 | Startup 暂停时计数滞后，双端定向复测通过，候选待验 | [启动项](modules/strata-startup.md#err-140)<a id="err-140"></a> |
+| ERR-141 | 宿主将拒绝应答误作确认，双端定向复测通过，候选待验 | [核心](modules/core.md#err-141)<a id="err-141"></a> |
+| ERR-142 | 恢复 Alert 的图标列，两端验证标题未遮挡 | [桌面](modules/desktop.md#err-142)<a id="err-142"></a> |
+| ERR-143 | 24 个市场方块复用矢量图标，两端通过 | [桌面](modules/desktop.md#err-143)<a id="err-143"></a> |
+| ERR-144 | 宿主关闭时跳过采样检查点，两端退出和重开已通过，候选待验 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
+| ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
+| ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
+| ERR-147 | Windows 候选窗口 10 秒内未挂载 WebView2，复现后已复测，仍需核对最终树 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，已复测，仍需核对最终树 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
+| ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
+| ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，冷启动修复已复测，待候选 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
@@ -155,7 +168,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 
 计划 028 的模块登记在[过滤插件](modules/strata-filter.md)。该文件尚未记录错误。[OI-052](OPEN_ITEMS.md#oi-052) 对头 `bc009ea2ee3481ae8a9fea295c246380249cd32a` 上的 Windows Server 2022 作业已经关闭。[OI-053](OPEN_ITEMS.md#oi-053) 仍是 Windows 页面缺口。这两项都不是错误编号。
 
-计划 023 的模块登记在[启动插件](modules/strata-startup.md)。该文件还没有错误。[OI-049](OPEN_ITEMS.md#oi-049) 是 Windows 启动项缺口，不是错误编号。
+计划 023 的模块登记在[启动插件](modules/strata-startup.md)。079 追加 [ERR-140](modules/strata-startup.md#err-140)。[OI-049](OPEN_ITEMS.md#oi-049) 是 Windows 启动项缺口，不是错误编号。
 
 计划 031 的模块登记在[网络插件](modules/strata-net.md)，其中记录的 [ERR-030](modules/strata-net.md#err-030) 已在头 `fc75e7e80abd5602e222fc4a7738536ccd759b3b` 的 Linux 作业 `141355286531` 与 Windows 作业 `141355286845` 解决。[OI-017](OPEN_ITEMS.md#oi-017)、[OI-025](OPEN_ITEMS.md#oi-025)、[OI-034](OPEN_ITEMS.md#oi-034) 与 [E2E-04](OPEN_ITEMS.md#e2e-04) 记录未完成验证与设计待决事项，不是错误编号。
 

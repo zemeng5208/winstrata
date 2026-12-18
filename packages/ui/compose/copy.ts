@@ -129,6 +129,14 @@ export type Copy = {
   browse: string
   pluginsSwitch: string
   pluginFileBusy: string
+  samplerNote: string
+  samplerCount: string
+  samplerPause: string
+  samplerResume: string
+  samplerLive: string
+  samplerPaused: string
+  samplerLimited: string
+  samplerRetry: string
   pluginUnavailable: string
   pluginNeeded: string
   pluginSession: string
@@ -493,6 +501,14 @@ const en: Copy = {
   browse: 'Browse…',
   pluginsSwitch: 'Switch a plugin on or off here. While live, changes take effect immediately. Otherwise selected plugins start the next time you choose Live.',
   pluginFileBusy: 'The settings file is in use. Wait for it to become available, check the current selection, then try the switch again.',
+  samplerNote: 'Live only. Only the number of successful samples and source status are shown. Pausing this plugin leaves the others running.',
+  samplerCount: 'Samples',
+  samplerPause: 'Pause this plugin',
+  samplerResume: 'Resume this plugin',
+  samplerLive: 'Collecting. The count refreshes every two seconds.',
+  samplerPaused: 'Paused. Resume to continue in this session.',
+  samplerLimited: 'Some items could not be read. The count includes partial samples.',
+  samplerRetry: 'Check the scope and access. Turn the plugin off and on to retry.',
   pluginUnavailable: 'No live control on this page',
   pluginNeeded: 'Permissions needed',
   pluginSession: 'Rules apply to this monitoring session.',
@@ -857,6 +873,14 @@ const zh: Copy = {
   browse: '选择文件夹',
   pluginsSwitch: '勾选即可启用，取消勾选即可停用。实时监控期间立即生效，停止时会在下次监控时生效。',
   pluginFileBusy: '设置文件正被占用。请等文件解除占用，核对当前选择后再试一次。',
+  samplerNote: '仅实时查看成功采样次数和来源状态。暂停此插件时，其他插件继续运行。',
+  samplerCount: '采样次数',
+  samplerPause: '暂停此插件',
+  samplerResume: '恢复此插件',
+  samplerLive: '正在采集，每两秒刷新一次计数。',
+  samplerPaused: '已暂停。恢复后继续本次采集。',
+  samplerLimited: '部分项目无法读取，计数包含不完整采样。',
+  samplerRetry: '请核对监测范围和访问权限，关闭再开启此插件后重试。',
   pluginUnavailable: '此页暂无实时开关',
   pluginNeeded: '缺少权限',
   pluginSession: '规则在本次监控期间生效。',

@@ -982,6 +982,10 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
     type CreateController = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
     let vtbl = unsafe { *(environment as *const *const CreateController) };
     let result = unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) };
+    #[cfg(debug_assertions)]
+    if result >= 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 controller request returned ({result:#x})");
+    }
     // SAFETY: 注册成功后由控制器持有自己的回调引用。同步失败也要释放初始引用。
     unsafe { release(controller) };
     if result < 0 {
@@ -999,6 +1003,8 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
     if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
         return 0;
     }
+    #[cfg(debug_assertions)]
+    let _ = writeln!(std::io::stderr(), "WebView2 controller callback entered");
     type AddRef = unsafe extern "system" fn(*mut c_void) -> u32;
     type PutBool = unsafe extern "system" fn(*mut c_void, i32) -> i32;
     type GetWebView = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;

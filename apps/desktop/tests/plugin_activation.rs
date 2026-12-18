@@ -81,6 +81,9 @@ fn in_isolated_layout(test: &str) -> bool {
     fs::copy(&exe, &child).unwrap();
     for program in [
         "runtime",
+        "strata-process",
+        "strata-services",
+        "strata-startup",
         "strata-health",
         "strata-budget",
         "strata-disk",
@@ -648,6 +651,131 @@ fn one_changed_plugin_retries_prior_intent_and_net_waits_for_scope() {
     change(filter, &[pulse], 200);
     assert_eq!(plugin(&bridge, filter)["enabled"], false);
     command(&bridge, "stop");
+}
+
+#[test]
+fn dropping_the_regular_host_finishes_all_sampler_checkpoints() {
+    if !in_isolated_layout("dropping_the_regular_host_finishes_all_sampler_checkpoints") {
+        return;
+    }
+    let root = Fixture::new();
+    let providers = [
+        ("strata.process", "process.observe"),
+        ("strata.services", "services.observe"),
+        ("strata.startup", "startup.observe"),
+    ];
+    root.select(&providers.map(|(id, _)| id));
+    let mut core = root.core();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let state = root.0.join("data").join(core.current_user()).join("plugins/state");
+    for (id, _) in providers {
+        host.enable(id).unwrap();
+        assert!(!state.join(id).join("released").exists());
+    }
+    let observed = providers.map(|(id, capability)| {
+        let start = std::time::Instant::now();
+        loop {
+            let status = host.call(id, capability, "status").unwrap();
+            let count = status.split_whitespace().next().unwrap()
+                .strip_prefix("samples=").unwrap().parse::<u64>().unwrap();
+            if count >= 3 {
+                break count;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(8),
+                "{id} did not sample three times (samples={count}, error marker={})",
+                state.join(id).join("sample-error.txt").is_file(),
+            );
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+    drop(host);
+    drop(core);
+    let mut reopened = root.core();
+    let host = reopened.open_plugins(&runtime()).unwrap();
+    for ((id, _), minimum) in providers.into_iter().zip(observed) {
+        let directory = state.join(id);
+        assert_eq!(fs::read(directory.join("released")).unwrap(), b"joined");
+        let persisted = fs::read_to_string(directory.join("samples")).unwrap().parse::<u64>().unwrap();
+        assert!(persisted >= minimum, "{id} lost its last count: {persisted} < {minimum}");
+        assert!(host.report(id).unwrap().pid.is_none());
+    }
+}
+
+#[test]
+fn individual_pauses_keep_live_counts_and_never_publish_private_inventories() {
+    if !in_isolated_layout("individual_pauses_keep_live_counts_and_never_publish_private_inventories") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let ids = ["strata.process", "strata.services", "strata.startup"];
+    let scope = |watch| {
+        exchange(&bridge, json!({
+            "command":"set-scope","roots":[root.0.join("scope")],"watchProcesses":watch
+        }), 200);
+    };
+    exchange(&bridge, json!({"command":"opt-in","ids":ids}), 400);
+    assert_eq!(plugin(&bridge, ids[0])["enabled"], false);
+    scope(true);
+    choose(&bridge, &ids);
+    let request = |name: &str, id: &str, pid: u64, expected| {
+        exchange(&bridge, json!({"command":name,"plugin":id,"pid":pid}), expected)
+    };
+    request("sampler-status", ids[0], 1, 403);
+    command(&bridge, "start-live");
+    let pids = ids.map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap());
+    let count = |id: &str, pid| {
+        let status = request("sampler-status", id, pid, 200);
+        assert!(matches!(status["quality"].as_str(), Some("waiting" | "partial" | "ok" | "unavailable")));
+        status["samples"].as_str().unwrap().parse::<u64>().unwrap()
+    };
+    let advance = |id: &str, pid, previous| {
+        let start = std::time::Instant::now();
+        while count(id, pid) <= previous {
+            assert!(start.elapsed() < Duration::from_secs(8), "{id} did not sample");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+    request("pause-sampler", "strata.rescue", pids[0], 403);
+    request("pause-sampler", ids[0], pids[1], 403);
+    exchange(&bridge, json!({"command":"pause-sampler","plugin":ids[0],"pid":pids[0],"op":"stop"}), 403);
+    for (id, pid) in ids.into_iter().zip(pids) {
+        advance(id, pid, 0);
+        assert_eq!(request("pause-sampler", id, pid, 200)["phase"], "paused");
+        let paused = count(id, pid);
+        request("pause-sampler", id, pid, 403);
+        std::thread::sleep(Duration::from_millis(450));
+        assert_eq!(count(id, pid), paused);
+        for (other, before) in ids.into_iter().zip(pids) {
+            let status = plugin(&bridge, other);
+            assert_eq!(status["pid"], before);
+            assert_eq!(status["phase"], if other == id { "paused" } else { "running" });
+        }
+        assert_eq!(request("resume-sampler", id, pid, 200)["phase"], "running");
+        advance(id, pid, paused);
+    }
+    scope(false);
+    assert!(plugin(&bridge, ids[0])["pid"].is_null());
+    request("sampler-status", ids[0], pids[0], 403);
+    assert_eq!(plugin(&bridge, ids[1])["pid"], pids[1]);
+    choose(&bridge, &[ids[2]]);
+    request("resume-sampler", ids[1], pids[1], 403);
+    command(&bridge, "pause");
+    request("sampler-status", ids[2], pids[2], 403);
+    command(&bridge, "resume");
+    let current = plugin(&bridge, ids[2])["pid"].as_u64().unwrap();
+    advance(ids[2], current, 0);
+    command(&bridge, "stop");
+    request("sampler-status", ids[2], current, 403);
+    let state = exchange(&bridge, Value::Null, 200);
+    let base = root.0.join("data").join(state["user"].as_str().unwrap()).join("plugins/state");
+    for id in ids {
+        for file in ["tree.json", "state.json", "samples", "events.jsonl", "inventory.json", "released"] {
+            assert!(!base.join(id).join(file).exists(), "{id} wrote {file}");
+        }
+    }
 }
 
 #[test]

@@ -18,6 +18,8 @@ Events go to the private `events.jsonl`. They are not published with `emit`. `in
 
 [071](../records/STATUS.md#pr-071) writes `state.json` once per session and on summary changes or deletion. Identical counts never suppress service or driver events. Read live counts with the existing call. The compatibility count is saved on the first sample, every 30 seconds on successful samples, on pause and on normal exit. A crash can leave an older count. Failed reads and denied permissions remain distinct from a successful empty list.
 
+[079](../records/STATUS.md#pr-079) · The [worker](../../plugins/sampler_control.rs) acknowledges pause and resume. The existing background mode finishes the current capture and compatibility checkpoint before confirming pause. One command fits in the queue. Use Pulse's 2.6 second acknowledgment limit within the existing three-second host deadline. Block while paused, sample on resume and retain the 200 ms interval. Reject a lost worker, timeout or failed checkpoint. Stop closes the sender and joins the thread. See [market live mode](PLUGINS.md#sampler-controls).
+
 ## Sources
 
 The provider is `windows.scm` on Windows and `procfs` on Linux. The device is `strata.services`. `precision_ns`, user, and process are omitted. A pid stays inside evidence, not a `ProcessRef`.

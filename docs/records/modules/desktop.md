@@ -469,3 +469,46 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-15 15:01:31 UTC · [078](../STATUS.md#pr-078), Windows Server 2022 WebView2 131. Hold `onboarding.json` and deselect Net in the plugin market. [Screenshots](https://github.com/zemeng5208/winstrata/actions/runs/49569429012/job/152630594492) at 480 px in Chinese and 1340 px in English show an icon overlapping the first character. Checking the outer frame and message text missed overlap inside the grid.
 - [Correction](../ERRORS.md#err-136) · Use the shell's existing text-only Alert and AlertDescription for unavailable workspaces. Omit the decorative icon. Verify each line against frame and icon bounds and inspect screenshots.
 - [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49570465928/job/152634287518) · Each line fit in two languages, three themes and 14 widths. Narrow and wide screenshots showed the full first character. A successful retry after release cleared the alert.
+
+<a id="err-142"></a>
+
+## ERR-142
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-142) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- Select Services in the market and scroll to Rescue at 480 pixels in the Chinese light theme. The shield obscured the start of the title, also visible at 1340 pixels in English dark mode. The previous check covered overflow only. Review of [ERR-136](#err-136) showed that `packages/ui/build.mjs` split `has-[>svg]`, losing the upstream Alert icon column and gap. Setup and close confirmation use the same layout.
+- Preserve bracketed selectors. Retain the upstream layout and assert the icon column in shipped CSS. [Rebuild](https://github.com/zemeng5208/winstrata/actions/runs/49737990432) passed ten tests. Recheck text and icon bounds, screenshots and separate rescue authorization.
+
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · Six theme and language combinations per host. The title stayed to the right of the shield without clipping at every width. Checked screenshots at 480 and 1340 pixels. Resolved.
+
+<a id="err-143"></a>
+
+## ERR-143
+
+- 2026-12-16 06:42 UTC · [079](../STATUS.md#pr-079) · [Register](../ERRORS.md#err-143) · [WebView2 131](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216239899) / [Chrome 158](https://github.com/zemeng5208/winstrata/actions/runs/49736957726/job/153216240422) · Windows Server 2022 / Ubuntu 24.04.
+- In the same narrow window Update and other tiles showed missing-glyph boxes and Tag differed in size and color across hosts. Text symbols depended on font coverage. Reuse the shell's existing Lucide SVGs with the names and states intact. Move focus to the selected details to keep the controls discoverable below the grid. Recheck all 24 tiles, focus, long names and screenshots on both hosts.
+
+- [Retest](https://github.com/zemeng5208/winstrata/actions/runs/49738217997) · Each of 24 tiles rendered a visible SVG. Clicking focused the matching details. All 14 widths passed bounds checks. The Windows and Linux narrow screenshots confirmed the fix.
+
+<a id="err-147"></a>
+
+## ERR-147
+
+- 2026-12-16 13:27:10 UTC · [079](../STATUS.md#pr-079) · [#87](https://github.com/zemeng5208/winstrata/pull/87) · [Register](../ERRORS.md#err-147) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49807052100/job/153453822058) · `20261213.394`.
+- Head `27550362`, candidate `584e4f25`. Run `cargo test --locked --workspace`. Desktop `official_gui` passed 23 tests. The window test failed at line 1024. WebView2 requested the environment at 13:27:00.093 and the controller at 00.929. No attachment was observed by 10.106. The test did not reach the first authenticated state or tray assertions. Windows and aggregate checks blocked merge.
+- No controller callback, error code or window exit was logged. Root cause unknown. Preserve the 10 s assertion, rerun the failed jobs on the same candidate and run the full desktop integration suite plus five more real window, resize, tray, restore and exit cycles on each of three independent hosted machines.
+- [Three runners](https://github.com/zemeng5208/winstrata/actions/runs/49808139901) checked the tree and both parents. Each passed 24 desktop integration tests and five additional window tests. The log intervals from environment request to attachment were 5.170, 6.010 and 5.602 s on first launch, then 0.152–0.274 s across 15 more launches. The slower first launch repeated. The original failure did not. These observations cannot attribute the delay to a specific host or system component.
+- Add Windows debug logs at request return and callback entry without paths, tokens, URLs or user data. Report observed time on success and whether the thread ended on timeout. Preserve the deadline and release code. Do not retry attachment.
+- [Same-candidate rerun](https://github.com/zemeng5208/winstrata/actions/runs/49807052100/job/153457216619) passed 409 tests. Attachment followed the environment request after 5.232 s. Retain the original failure and repeat on the revised candidate and main.
+- [Revised candidate](https://github.com/zemeng5208/winstrata/actions/runs/49809170403/job/153461311875) `479896a4` at head `3e70881f` reproduced this at 13:37:54 UTC. The controller request returned 0 at 13:37:45.106. The window thread was still live and no matching callback entry was logged. Another machine reproduced this twice in [separate checks](https://github.com/zemeng5208/winstrata/actions/runs/49809322023/job/153461835352) before [ERR-148](#err-148). Both image versions have passing and failing runs. Keep merge blocked.
+- [Three full workspace controls](https://github.com/zemeng5208/winstrata/actions/runs/49810106337) passed. First request to attachment took 5.421–6.988 s. In the [disk comparison](https://github.com/zemeng5208/winstrata/actions/runs/49810535059) both ordinary builds passed. One machine still missed 10 s with Cargo incremental compilation disabled. Its C drive averaged about 40 MB/s of reads during startup, the build drive D was nearly idle and machine CPU averaged 10.15%. These VM counters cannot identify product writes or physical wear. Keep the original Cargo settings.
+- 2026-12-17 · [Five Windows hosts](https://github.com/zemeng5208/winstrata/actions/runs/49936318779) exercised the same 10 s limit. In the isolated comparison, a read-only prefetch hint on the 283,060,800-byte WebView2 DLL took 1.80–4.21 s. Attachment took 4.63–7.36 s including the hint versus 4.98–6.25 s without it. System drive reads from the runtime marker through the startup log were about 308–312 MB. No demonstrated benefit. Do not ship the probe or change browser options.
+- [Four independent stock workspaces](https://github.com/zemeng5208/winstrata/actions/runs/49937272002) passed. Environment request to attachment on base `41cdf998` took 7.589 and 6.304 s (400 tests each). On `479896a4` it took 8.420 and 7.550 s (409 each). Approximate VM system drive reads through startup were 311–312 MB per host. The [original Windows job rerun](https://github.com/zemeng5208/winstrata/actions/runs/49809170403/job/153916493456) observed attachment at 7.055 s before [ERR-149](core.md#err-149). Cold loading varied across hosts. The exact cause of the missed callback remains unproven. Keep both deadlines for the new tree, merged main and [Windows clients](../OPEN_ITEMS.md).
+
+<a id="err-148"></a>
+
+## ERR-148
+
+- 2026-12-16 13:38:33 UTC · [079](../STATUS.md#pr-079) · [#87](https://github.com/zemeng5208/winstrata/pull/87) · [Register](../ERRORS.md#err-148) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49809322023/job/153461835352) · `20261207.389`.
+- Third actual window launch on candidate `479896a4`. The controller attached after 2.719 s. The first authenticated state missed the 10 s bound at line 1041 of `official_gui.rs`. The fourth launch logged 8.847 s, followed by 1.771 and 1.758 s. The failed launch did not reach tray assertions. These logs cannot distinguish asset loading, page execution or startup log publication. Root cause unknown. Compare full workspace and isolated tests against runner I/O, retain both 10 s bounds and reverify.
+
+- 2026-12-17 · [Same-candidate repeat](https://github.com/zemeng5208/winstrata/actions/runs/49809322023/job/153916613559) passed the entire desktop suite plus five more launches. Across all three hosts the 18 windows reached the authenticated state, resized, hid, restored and exited. First startup records took 7.098–8.696 s from bridge startup. The other 15 took 1.309–2.105 s. No retries in the window test, no replacement state requests. Keep the original evidence and repeat on the final tree.

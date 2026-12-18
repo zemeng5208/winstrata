@@ -63,7 +63,12 @@ fn can_monitor(core: &mut Core) -> bool {
         && core.protection().is_ok_and(|p| !p.locked)
 }
 
-const MONITORS: [&str; 7] = [
+const SAMPLERS: [&str; 3] = ["strata.process", "strata.services", "strata.startup"];
+
+const MONITORS: [&str; 10] = [
+    "strata.process",
+    "strata.services",
+    "strata.startup",
     "strata.pulse",
     "strata.disk",
     "strata.net",
@@ -186,7 +191,11 @@ impl Monitor {
             // 未绑定解释器的工作台只提供编辑能力，不从页面或 PATH 接受解释器。
             self.tools_ready = bind_script_tools(&mut self.host).is_some();
         }
-        self.host.start(id).map_err(io::Error::other)?;
+        if SAMPLERS.contains(&id) {
+            self.host.start_activity_view(id).map_err(io::Error::other)?;
+        } else {
+            self.host.start(id).map_err(io::Error::other)?;
+        }
         Ok(())
     }
 }
@@ -196,7 +205,9 @@ fn selected(record: &Onboarding, id: &str) -> bool {
 }
 
 fn in_scope(record: &Onboarding, id: &str) -> bool {
-    !record.scope.roots.is_empty() && (id != "strata.net" || !record.scope.interfaces.is_empty())
+    !record.scope.roots.is_empty()
+        && (id != "strata.net" || !record.scope.interfaces.is_empty())
+        && (id != "strata.process" || record.scope.watches_processes())
 }
 
 // opt-in 是用户唯一的监控选择。先检查新增项目，再保存意向；引导未完成时只记录意向。
@@ -345,6 +356,56 @@ fn apply_monitor_command(
         }
     }
     Ok(follow)
+}
+
+// 每条命令绑定插件身份和当前进程。确认前不得切换宿主状态，也不代用户启动实例。
+fn sampler_command(
+    core: &mut Core,
+    host: &mut PluginHost,
+    name: &str,
+    command: &Value,
+) -> Result<Value, &'static str> {
+    if command.as_object().is_none_or(|args| args.len() != 3) {
+        return Err("forbidden");
+    }
+    let id = command["plugin"].as_str().ok_or("forbidden")?;
+    let pid = command["pid"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("forbidden")?;
+    if !SAMPLERS.contains(&id) {
+        return Err("forbidden");
+    }
+    let record = core.onboarding().map_err(|_| "forbidden")?;
+    if !record.complete || !selected(&record, id) || !in_scope(&record, id) {
+        return Err("forbidden");
+    }
+    let report = host.monitor_candidate(id).map_err(|_| "forbidden")?;
+    if report.pid != Some(pid) || !report.enabled {
+        return Err("forbidden");
+    }
+    let result = match name {
+        "pause-sampler" if report.phase == "running" => host.pause(id),
+        "resume-sampler" if report.phase == "paused" => host.resume(id),
+        "sampler-status" if matches!(report.phase.as_str(), "running" | "paused") => {
+            let capability = match id {
+                "strata.process" => "process.observe",
+                "strata.services" => "services.observe",
+                "strata.startup" => "startup.observe",
+                _ => return Err("forbidden"),
+            };
+            let text = host.call(id, capability, "status").map_err(|_| "sampler_unavailable")?;
+            let (samples, quality) = text.strip_prefix("samples=")
+                .and_then(|s| s.split_once(" quality="))
+                .ok_or("sampler_unavailable")?;
+            if samples.parse::<u64>().is_err()
+                || !matches!(quality, "ok" | "waiting" | "partial" | "unavailable")
+            {
+                return Err("sampler_unavailable");
+            }
+            return Ok(json!({"ok":true,"phase":report.phase,"samples":samples,"quality":quality}));
+        }
+        _ => return Err("forbidden"),
+    };
+    let confirmed = result.map_err(|_| "sampler_unavailable")?;
+    Ok(json!({"ok":true,"phase":confirmed.phase}))
 }
 
 pub struct Bridge {
@@ -882,6 +943,23 @@ fn command_response(
         }
         "reset-dashboard" => {
             guard.preferences.dashboard = None;
+        }
+        "sampler-status" | "pause-sampler" | "resume-sampler" => {
+            let Shared { core: Some(core), monitor: Some(active), .. } = &mut *guard else {
+                return denied(stream);
+            };
+            let result = sampler_command(core, &mut active.host, name, &command);
+            guard.check_monitor();
+            if guard.monitor.is_none() {
+                return denied(stream);
+            }
+            let (status, body) = match result {
+                Ok(data) => (200, data),
+                Err("forbidden") => return denied(stream),
+                Err(error) => (400, json!({"error":error})),
+            };
+            drop(guard);
+            return write_status(stream, status, "application/json", &serde_json::to_vec(&body)?);
         }
         "vault-lock" => {
             guard.monitor = None;
