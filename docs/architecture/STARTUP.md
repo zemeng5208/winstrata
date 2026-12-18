@@ -20,6 +20,10 @@ Events go to the private `events.jsonl`. They are not published with `emit`. The
 
 [079](../records/STATUS.md#pr-079) · The [worker](../../plugins/sampler_control.rs) acknowledges pause and resume. The existing background mode finishes the current capture and compatibility checkpoint before confirming pause. One command fits in the queue. Use Pulse's 2.6 second acknowledgment limit within the existing three-second host deadline. Block while paused, sample on resume and retain the 200 ms interval. Reject a lost worker, timeout or failed checkpoint. Stop closes the sender and joins the thread. See [market live mode](PLUGINS.md#sampler-controls).
 
+<a id="task-scan"></a>
+
+**Windows Task Scheduler reads.** [ERR-150](../records/modules/strata-startup.md#err-150) affects the first scan. Reuse directory entry types and read up to 256 paths per batch. For eight or more files the caller and up to three [scoped threads](https://doc.rust-lang.org/std/thread/struct.Builder.html#method.spawn_scoped) share a queue. If a thread cannot start, the remaining readers drain the same queue. Join every reader and keep directory order. Later scans use the sampler thread alone. Each scan reads current files. Keep the depth limit of 16 and the 4,096 fact bound before the existing per-kind limit. Check the opened file without following a final reparse point. Bound reads to 1 MiB plus one overflow byte. An oversized file marks truncation and a read failure keeps the unreadable fact.
+
 Compare all fields of each fact by ID, independently of order and time. Suppress inferred removals on a failed source. Keep inaccessible or newer inventories intact for the session, emit a gap and leave an error marker. Retry after restart. Only a successful replacement clears the pending change. Write `state.json` on the first sample, after deletion or on a summary change. Use `startup.observe` for live counts. Save counts on the first sample, at 30 s intervals, on pause and at normal exit. A crash may leave the count older than the independently saved facts and event log.
 
 ## Sources
