@@ -38,6 +38,8 @@ Include Core, GUI/WebView, services, plugin processes, runtimes and attributable
 
 Suggested reference hardware is a Windows 11 x64, eight-core, 16 GB, NVMe machine. Freeze the exact Windows build, WebView2, tooling, hardware model, workload, enabled plugins, and units in the evidence. The candidate procedure is a 10-minute stabilized window sampled every second for background and GUI workloads, repeated three times, and five cold starts after a reboot or a verified equivalent cold state. Report means, peaks, and individual cold starts. For artifact size, include all required official plugins, runtimes and shared dependencies, including externally distributed required project components. Report optional debug symbols, OS WebView2, user data, additional third-party extensions, tools, and caches separately. Verify the measurement definitions and thresholds with the owner before declaring results.
 
+[080 hosted window retests](../records/modules/desktop.md#err-147) preserve the timeout and four comparisons. Check controller attachment and authenticated first state separately. The 3 s Windows client cold-start target remains open.
+
 Unmeasured engineering estimates are 80–160 MB and 0.3–1.5% CPU for background operation, 180–320 MB and 1–3% for the GUI, 150–300 MB and 1–4% with all regular monitoring plugins, and higher for heavy load. Runtime size was estimated at 90–230 MB and debug builds with symbols at 300–800 MB. Consider on-demand loading and reusing OS WebView2 subject to evidence and approval. Selective capture retention reduces writes while parsing still consumes CPU.
 
 <a id="section-15"></a>
