@@ -67,3 +67,11 @@ Plan 052 does not change that exit rule. `real_process_tree_pid_lifecycle_and_de
 Plan 018 ran that sampler from `plugins/strata-process` on this Linux x86_64 host with Rust 1.100.0. After the restack onto `88249119943516437819d93eb7f7bcd50c3b45b8`, `RUSTFLAGS="-Dwarnings" cargo test --locked --workspace` passed 66 Core tests, 23 kernel tests, 14 protocol library tests, 2 protocol integration tests, 3 language tests, 5 runtime lifecycle tests, 7 service tests, 5 desktop tests, and 1 process-plugin test. The plugin test spawned `/bin/sleep 120` and observed one start, one thread event, one module event, a parent link in `tree.json`, one exit, and `joined` in `released` after disable. This host did not run the Windows tests. E2E-02 and E2E-03 remain open.
 
 [061](../records/STATUS.md#pr-061) · The module sampler keeps at most 64 ordered unique paths per process while retaining the executable and minimum observed base. The regression supplies 4,096 module candidates.
+
+<a id="shared-activity"></a>
+
+## 080 · One request on the existing worker
+
+The [shared view](PLUGINS.md#shared-activity) uses the next successful sample from the existing 200 ms worker. A one-slot channel transfers a snapshot only to a waiting reader. No second enumeration, worker, timer or history point. Regular background operation preserves events and checkpoints. Desktop view mode retains counts and quality.
+
+Only roots, file types, processes, software and the process observation flag travel from the host. Split at UTF-8 boundaries with a 64 KiB selection limit. Wait at most 2 s for a sample and return at most 128 rows in up to 384 frames with payloads of at most 1,024 bytes. Return verified program images, process names, PIDs and start times. Flag limits, potentially truncated paths and missing start times as partial. The last frame, a clear request and state changes release transfer data.

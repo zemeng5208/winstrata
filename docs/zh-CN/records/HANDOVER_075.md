@@ -4,20 +4,22 @@
 
 ## 从这里接手
 
-截至 2026-12-16 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81)、[#82](https://github.com/zemeng5208/winstrata/pull/82)、[#83](https://github.com/zemeng5208/winstrata/pull/83) 依序合并。主线 `4f144e30e582c4f6370ce47e740407e50796967c` 与候选 `9a837dba` 的树和两个父提交一致。[实测](STATUS.md#pr-077)含 25 插件全开、分页、交替写入和界面复验。主线首次 Windows 停用 Net 失败，同提交复跑通过。
+截至 2026-12-18 UTC，[#81](https://github.com/zemeng5208/winstrata/pull/81)、[#82](https://github.com/zemeng5208/winstrata/pull/82)、[#83](https://github.com/zemeng5208/winstrata/pull/83) 依序合并。主线 `4f144e30e582c4f6370ce47e740407e50796967c` 与候选 `9a837dba` 的树和两个父提交一致。[实测](STATUS.md#pr-077)含 25 插件全开、分页、交替写入和界面复验。主线首次 Windows 停用 Net 失败，同提交复跑通过。
 
 [078 / #85](https://github.com/zemeng5208/winstrata/pull/85) 已在 `6cabe54c` 通过候选与门禁，正常合并至 `41cdf9980e04315899cd14a925e66b81a55714ad`。候选与主线的树、两个父提交相同。[ERR-131](modules/core.md#err-131) 和 [ERR-137](modules/core.md#err-137) 已复测。[十项补测](STATUS.md#pr-078)均通过，主线 Windows 常规检查先后发现进程和服务暂停未等写盘。Linux 372 项通过。
 
-在 `pr/079-sampler-pause` 优先处理 [079](STATUS.md#pr-079) 的 [ERR-138 至 147](ERRORS.md#err-138)。保留 [#86](https://github.com/zemeng5208/winstrata/issues/86) 阻断直到实际候选通过。逐次核对合并树、两个父提交、保护门禁、两端原生和界面、全插件数据，并在合并后检查主线。复读 AG-65 版本 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`。保留原本地工作和运行目录，编译、压力与界面测试用 GitHub 托管机。
+[079 / #87](https://github.com/zemeng5208/winstrata/pull/87) 合并于 `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`，与候选 `a499916e` 的树、父提交一致。[主线复验](STATUS.md#post-079)含 Windows 410 项、Linux 381 项、汇总和另 19 项。#86 已附复测证据关闭，原标签保留。
 
-### 实施清单 · 2026-12-16
+继续 [080](STATUS.md#pr-080)，分支 `pr/080-shared-processes`，复读 AG-65 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`。保护现有本地工作和运行目录。编译、界面、真实进程及压力验证均使用 GitHub 托管机。隔离验证分支不进入产品。
+
+### 实施清单 · 2026-12-18
 
 每完成一个可核对步骤就更新进度。下列比例只表示相应清单的完成数。验收以[验收矩阵](../roadmap/ACCEPTANCE.md)与[未验收项](OPEN_ITEMS.md)为准。
 
 - 077 完成 10/10（100%）。范围为增量开发清单，主线 Net 冲突已由 078 修复。
-- [078](../roadmap/PLAN.md#pr-078) 完成 9/10（90%）。实际候选已通过，末项主线常规回归仍跟踪 079。
-- [079](../roadmap/PLAN.md#pr-079) 完成 8/10（80%）。① 复现主线故障，② 定位同类问题，③ 隔离 U04 试点，④ 采样与宿主修复，⑤ 真实成功与拒绝对照，⑥ 两端四轮及延迟检查，⑦ 市场界面与 25 插件实测，⑧ [退出检查](STATUS.md#pr-079)、双语记录与自审。剩余 ⑨ 真实候选与门禁，⑩ 合并后主线复验。
-- U03 已列出的 072–077 均合并。长时交替写入、断电、旧版迁移、Windows 客户端保留在[未验收项](OPEN_ITEMS.md)。U04 进程与软件共享采集试点 4/10（40%），已核对现有路径、授权、Process 和 Apps。[隔离验证](https://github.com/zemeng5208/winstrata/actions/runs/49684766083)不覆盖后续桌面桥接。079 后复用本轮采样控制与市场入口，验证双端桌面、范围与撤权、完整界面、全插件、候选及主线。
+- [078 与 079](STATUS.md#post-079) 各完成 10/10（100%），含纠正后的主线关闭回归。
+- [080](../roadmap/PLAN.md#pr-080) 完成 8/10（80%）。① 现有路径，② 授权，③ Process 下一次采样，④ Apps 投影，⑤ 桌面桥接，⑥ 双语三主题与 14 宽度，⑦ 自动锁定、解锁、故障隔离与恢复，⑧ [25 插件实测、记录与自审](STATUS.md#pr-080)。剩余 ⑨ 实际候选与门禁，⑩ 合并后主线。
+- U03 的 072–077 已合并。长时交替写入、断电、迁移与 Windows 客户端仍在[未验收项](OPEN_ITEMS.md)。U04 两个消费者试点后继续[八类来源](OPEN_ITEMS.md#oi-067)。
 - [升级清单](../roadmap/UPGRADE.md)中有主线增量的工作包为 U01 自身监测、U02 减写、U03 历史，共 3/11（27.3%）。完整验收 0/11。继续按前置关系推进 U04 共享采集、U05 保存策略与应用档案、U06 留存与恢复、U07 按需运行、U08 网络视图、U09 提供方与插件、U10 历史回放、U11 完整回归与交付。
 
 ### 操作顺序

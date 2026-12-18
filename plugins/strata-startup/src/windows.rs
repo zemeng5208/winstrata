@@ -375,45 +375,111 @@ fn folder_facts(
     Ok((facts, truncated))
 }
 
+const MAX_TASKS: usize = 4096;
+const MAX_TASK_BYTES: u64 = 1024 * 1024;
+
 fn read_tasks() -> Scope {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FIRST_SCAN: AtomicBool = AtomicBool::new(true);
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
     let root = PathBuf::from(root).join("System32").join("Tasks");
-    let mut facts = Vec::new();
-    let mut truncated = false;
-    match walk_tasks(&root, &root, &mut facts, &mut truncated, 0) {
-        Ok(()) => Scope::Rows(facts, truncated),
+    let mut scan = TaskScan {
+        first: FIRST_SCAN.swap(false, Ordering::Relaxed),
+        ..TaskScan::default()
+    };
+    match walk_tasks(&root, &root, &mut scan, 0) {
+        Ok(()) => {
+            scan.finish_batch();
+            Scope::Rows(scan.facts, scan.truncated)
+        }
         Err(error) if error.kind() == ErrorKind::NotFound => Scope::Rows(Vec::new(), false),
         Err(error) if error.kind() == ErrorKind::PermissionDenied => Scope::Denied,
         Err(error) => Scope::Failed(error.raw_os_error().unwrap_or(1) as u32),
     }
 }
 
-fn walk_tasks(
-    root: &Path,
-    dir: &Path,
-    facts: &mut Vec<Fact>,
-    truncated: &mut bool,
-    depth: usize,
-) -> io::Result<()> {
-    if depth > 16 || facts.len() >= 4096 {
-        *truncated = true;
+#[derive(Default)]
+struct TaskScan {
+    first: bool,
+    facts: Vec<Fact>,
+    truncated: bool,
+    pending: Vec<(String, PathBuf)>,
+}
+
+impl TaskScan {
+    fn record(&mut self, fact: Option<Fact>) {
+        match fact {
+            Some(fact) => self.facts.push(fact),
+            None => self.truncated = true,
+        }
+    }
+
+    fn visit(&mut self, id: String, path: PathBuf) {
+        if !self.first {
+            self.record(read_task(id, &path));
+            return;
+        }
+        self.pending.push((id, path));
+        if self.pending.len() == 256 || self.facts.len() + self.pending.len() == MAX_TASKS {
+            self.finish_batch();
+        }
+    }
+
+    // 仅冷启动时合并调度独立读取。调用线程也读文件，无法创建子线程时继续排空队列。
+    // 每项只取一次，按原目录次序提交。线程在采样返回前全部结束。
+    fn finish_batch(&mut self) {
+        use std::sync::Mutex;
+        if self.pending.is_empty() {
+            return;
+        }
+        let tasks = std::mem::take(&mut self.pending);
+        let count = tasks.len();
+        if count < 8 {
+            for (id, path) in tasks {
+                self.record(read_task(id, &path));
+            }
+            return;
+        }
+        let queue = Mutex::new(tasks.into_iter().enumerate());
+        let results = Mutex::new(vec![None; count]);
+        let read = || loop {
+            let job = queue.lock().expect("task queue").next();
+            let Some((index, (id, path))) = job else { break };
+            let fact = read_task(id, &path);
+            results.lock().expect("task results")[index] = fact;
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
+                    break;
+                }
+            }
+            read();
+        });
+        for fact in results.into_inner().expect("task results") {
+            self.record(fact);
+        }
+    }
+}
+
+fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan, depth: usize) -> io::Result<()> {
+    if depth > 16 || scan.facts.len() >= MAX_TASKS {
+        scan.truncated = true;
         return Ok(());
     }
-    let entries = fs::read_dir(dir)?;
-    for entry in entries {
+    for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        if facts.len() >= 4096 {
-            *truncated = true;
+        if scan.facts.len() >= MAX_TASKS {
+            scan.truncated = true;
             break;
         }
-        let meta = fs::symlink_metadata(entry.path())?;
-        if meta.is_dir() {
-            walk_tasks(root, &entry.path(), facts, truncated, depth + 1)?;
+        // Windows 目录枚举已携带类型信息，不再逐个打开文件查询。
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            walk_tasks(root, &entry.path(), scan, depth + 1)?;
             continue;
         }
-        let file = meta.is_file()
-            || (meta.file_type().is_symlink() && entry.metadata().is_ok_and(|item| item.is_file()));
-        if !file {
+        if !kind.is_file() {
             continue;
         }
         let path = entry.path();
@@ -423,75 +489,82 @@ fn walk_tasks(
             .to_string_lossy()
             .replace('\\', "/");
         let id = format!("task:{relative}");
-        if Id::new(&id).is_err() {
-            continue;
+        if Id::new(&id).is_ok() {
+            scan.visit(id, path);
         }
-        let bytes = match fs::read(&path) {
-            Ok(bytes) if bytes.len() as u64 <= 1024 * 1024 => bytes,
-            Ok(_) => {
-                *truncated = true;
-                continue;
-            }
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
-                facts.push(task_fact(
-                    id,
-                    path.display().to_string(),
-                    String::new(),
-                    true,
-                    None,
-                    Some("task-unreadable".to_owned()),
-                ));
-                continue;
-            }
-            Err(_) => {
-                facts.push(task_fact(
-                    id,
-                    path.display().to_string(),
-                    String::new(),
-                    true,
-                    None,
-                    Some("task-unreadable".to_owned()),
-                ));
-                continue;
-            }
-        };
-        let xml = decode_xml(&bytes);
-        let actions = section_loose(&xml, "Actions");
-        let commands = tag_all(actions, "Command");
-        let arguments = tag_all(actions, "Arguments");
-        let mut command = String::new();
-        for (index, item) in commands.iter().enumerate() {
-            if index > 0 {
-                command.push_str(" | ");
-            }
-            command.push_str(item);
-            if let Some(argument) = arguments.get(index) {
-                if !argument.is_empty() {
-                    command.push(' ');
-                    command.push_str(argument);
-                }
-            }
-        }
-        let partial = if commands.len() > 1 {
-            Some("extra-actions".to_owned())
-        } else {
-            None
-        };
-        let user = tag_text(&xml, "UserId").unwrap_or("");
-        facts.push(task_fact(
-            id,
-            path.display().to_string(),
-            command,
-            settings_enabled(&xml),
-            if user.is_empty() {
-                None
-            } else {
-                Some(user.to_owned())
-            },
-            partial,
-        ));
     }
     Ok(())
+}
+
+fn task_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT};
+
+    // 排队后文件可能已被替换。只信任这次打开的普通文件，拒绝跟随重解析点。
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let mut bytes = Vec::with_capacity(meta.len().min(MAX_TASK_BYTES + 1) as usize);
+    file.take(MAX_TASK_BYTES + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn read_task(id: String, path: &Path) -> Option<Fact> {
+    let bytes = match task_bytes(path) {
+        Ok(bytes) if bytes.len() as u64 <= MAX_TASK_BYTES => bytes,
+        Ok(_) => return None,
+        Err(_) => {
+            return Some(task_fact(
+                id,
+                path.display().to_string(),
+                String::new(),
+                true,
+                None,
+                Some("task-unreadable".to_owned()),
+            ));
+        }
+    };
+    let xml = decode_xml(&bytes);
+    let actions = section_loose(&xml, "Actions");
+    let commands = tag_all(actions, "Command");
+    let arguments = tag_all(actions, "Arguments");
+    let mut command = String::new();
+    for (index, item) in commands.iter().enumerate() {
+        if index > 0 {
+            command.push_str(" | ");
+        }
+        command.push_str(item);
+        if let Some(argument) = arguments.get(index) {
+            if !argument.is_empty() {
+                command.push(' ');
+                command.push_str(argument);
+            }
+        }
+    }
+    let partial = if commands.len() > 1 {
+        Some("extra-actions".to_owned())
+    } else {
+        None
+    };
+    let user = tag_text(&xml, "UserId").unwrap_or("");
+    Some(task_fact(
+        id,
+        path.display().to_string(),
+        command,
+        settings_enabled(&xml),
+        if user.is_empty() {
+            None
+        } else {
+            Some(user.to_owned())
+        },
+        partial,
+    ))
 }
 
 fn task_fact(
@@ -834,6 +907,39 @@ fn tag_all<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cold_task_reads_match_serial_results_and_keep_limits() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("winstrata-task-scan-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("item");
+        fs::write(&path, b"<Task><Actions><Exec><Command>local</Command><Arguments>-a</Arguments></Exec></Actions><Settings><Enabled>false</Enabled></Settings></Task>").unwrap();
+        let missing = dir.join("removed");
+        let large = dir.join("oversize");
+        fs::File::create(&large).unwrap().set_len(MAX_TASK_BYTES + 1).unwrap();
+        let mut cold = TaskScan { first: true, ..TaskScan::default() };
+        let mut regular = TaskScan::default();
+        for scan in [&mut cold, &mut regular] {
+            for n in 0..259 {
+                scan.visit(format!("task:job-{n}"), path.clone());
+            }
+            scan.visit("task:gone".into(), missing.clone());
+            scan.visit("task:large".into(), large.clone());
+            scan.finish_batch();
+            assert!(scan.truncated);
+            assert!(scan.pending.is_empty());
+            assert_eq!(scan.facts.len(), 260);
+            assert_eq!(scan.facts[0].command, "local -a");
+            assert!(!scan.facts[0].enabled);
+            assert_eq!(scan.facts[258].id, "task:job-258");
+            assert_eq!(scan.facts[259].partial.as_deref(), Some("task-unreadable"));
+        }
+        assert_eq!(cold.facts, regular.facts);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(large).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
     #[test]
     fn registry_names_are_null_terminated() {
         let encoded = super::wide("WinStrata023Probe");

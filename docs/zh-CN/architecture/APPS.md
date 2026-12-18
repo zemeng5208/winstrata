@@ -19,3 +19,11 @@
 - 所有帧回复通过游标分页（`offset` / `next`）严格控制在 1,024 UTF-8 字节内；未处于预算暂停时将生命周期变化投影为版本 1 协议事件（`app.installed`、`app.updated`、`app.running`、`app.uninstalled`、`app.session.started`、`app.session.finished`、`app.remnant.detected`）发布到 `EventBus`。
 - **Windows 10/11 x64**：复用已锁定 `windows-sys = "=0.61.2"` 只读读取 `HKCU`/`HKLM` 卸载键、`WOW6432Node`、MSIX `Packages` 与 `HKCU\Software\Classes` Shell 关联提示，使用 `GetFileInformationByHandle` 硬链接去重与 `GetCompressedFileSizeW` 计量稀疏/压缩实际占用。
 - **Linux 技术储备**：只读扫描已授权目录与 XDG `.desktop`，使用 `MetadataExt::blocks() * 512` 与 `(dev, ino)` 支撑双平台 CI 验证（`AG-65`）。
+
+<a id="shared-activity"></a>
+
+## 080 · 监测范围内的运行软件
+
+[共享视图](PLUGINS.md#shared-activity) 按规范化后的可执行文件路径合并本次进程。只处理宿主核验过的程序文件，不再枚举进程或扫描目录。查看模式不载入原安装清单，不更新软件会话。相同文件名的不同路径分开显示。仅凭运行不能判定安装归属。硬链接别名仍可能分组显示。
+
+Windows 复用只读属性句柄，拒绝重解析点。用 [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info) 区分文件长度与分配空间，无法取得分配量时显示未知。Linux 技术储备沿用现有文件块统计。两者均为当前文件的占用信息，无法推算进程写入或 SSD 磨损。

@@ -4,6 +4,24 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-080"></a>
+
+## 2026-12-18 · 计划 080 · 进程与软件共用一次采样
+
+基于 [079 主线](#post-079) `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`。依 AG-24 的本轮授权自主开发、审查和正常受保护合并。已复读交接、进度、错误、未验收项、适用规范、架构、接口、测试、验收和 AG-65 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`。路线图按序追加 080，顺序断言同步增加到 81 项。无门禁、既有期限或断言放宽。保留 079 的失败计数与标记输出。
+
+- [U04](../roadmap/UPGRADE.md#collection) 从 [Process 与 Apps](../architecture/PLUGINS.md#shared-activity) 开始。在插件中心选择两个插件，设置程序目录和进程观察条件并启动实时监控。从插件详情或活动页查看范围内的运行软件。仅取下一次真实采样，逐行校验范围，再按程序路径分组。沿用原采样器、市场、主题与[共享界面源码](GUI_SOURCES.md)。原后台事件与历史机制保留。独立诊断脚本不进入产品。
+- [原生与 GUI 联合验证](https://github.com/zemeng5208/winstrata/actions/runs/50210830905)共十项通过。Windows Server 2022 和 Ubuntu 24.04 分别在 `-Dwarnings` 下编译后，运行两个共享用例、14 项桌面激活及完整 Process 和 Apps 测试。核对跨帧 UTF-8、真实多进程、同名异路径、筛选、拒绝伪造路径和旧 PID、暂停、故障恢复、撤权与无明文清单。修复 [ERR-151–153](modules/strata-apps.md#err-151)。
+- [最终界面验证](https://github.com/zemeng5208/winstrata/actions/runs/50211408258)七项通过。包括构建、11 项界面测试及八个发布文件哈希。两端从真实入口验证中英文、三主题、14 种宽度、侧栏、清除、重取、空结果和进程 4→1→0→1。关闭仪表盘轮询后仍自动锁定、清屏、解锁并按指引恢复。分别结束测试 Apps 与 Process 提供方，只重启故障实例。详见 [ERR-154](modules/desktop.md#err-154)。
+- [全插件对照](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636625)为 Windows Server 2022、EPYC 7763、4 逻辑核、17,174.36 MB、Microsoft Virtual Disk。25 插件全开，两段各核对 66 轮，跟踪 45 个进程。排除测量器、四个程序实例和一个范围外同名实例。分别测无共享请求与 48 次查看。命中 192 行，排除 48 次，48 个程序组，零部分结果。请求中位 334.537、P95 495.232、最大 504.163 毫秒。测试程序全部退出后再取为空。Pulse 和全部插件分别用 41.007、830.488 毫秒退出，重开核对 641 个实际内存指标点。
+
+| 阶段 | 秒 | CPU 秒 | 平均核 | 整机 % | P95 核 | 峰值核 | 平均 RSS | 峰值 RSS | 平均私有提交 | 逻辑读 | 逻辑写 | 整机盘读 | 整机盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.312 | 359.309 | 176.018 | 150.937 | 1.282 | 0.366 | 7.394 | 1.133 |
+| shared | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.907 | 359.662 | 175.717 | 152.020 | 1.385 | 0.262 | 6.795 | 1.136 |
+
+容量按十进制 MB。RSS 合计可能重复统计共享页，私有提交单列。进程逻辑读写含管道，整机磁盘包含所有进程，SSD 介质写入与磨损未知。按需插件可空闲，救援授权关闭，GUI 单独验证。仅为短测，不能作为客户端或长期验收。八类来源、并发共享和其余验证见 [OI-067](OPEN_ITEMS.md#oi-067)。待实际合并候选、门禁及主线。
+
 <a id="pr-079"></a>
 
 ## 2026-12-16 · 计划 079 · 采样器暂停、恢复与桌面状态
@@ -13,6 +31,10 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 自审覆盖 Core、三个采集器、桌面桥、市场、生成资源和原测试。发现常规宿主释放时可跳过最后一次检查点，复用 Pulse 的限时停止路径，保留超时回收。见 [ERR-144 至 146](modules/core.md#err-144)。修正借用类型和并发测试目录重名后，在 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450131697) 和 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49805994899/job/153450132271) 执行 `cargo build --locked --workspace`、`cargo test --locked -p winstrata-desktop --test plugin_activation` 和三项 `--test observe`。各 13 项桌面集成通过，同时启动三项，关闭后重开并核对计数、标记和进程释放。另各四轮单项关闭和拒绝写入对照均通过。独立测试分支保留探针，产品提交不包含探针。
 
 [#87](https://github.com/zemeng5208/winstrata/pull/87) 首个候选 `584e4f25` 的 Linux 检查通过 381 项。Windows 首轮 [ERR-147](modules/desktop.md#err-147) 在 WebView2 控制器挂载时超时，原提交复测 409 项通过。[三机对照](https://github.com/zemeng5208/winstrata/actions/runs/49808139901) 18 次窗口、托盘及退出检查均通过。[十项构建、历史及全插件检查](https://github.com/zemeng5208/winstrata/actions/runs/49807196553)与[六项采集器检查](https://github.com/zemeng5208/winstrata/actions/runs/49807247896)通过。复读 AG-65 `2755036221e84f6160708f6dcd9fb559622aba35`。补充 Windows 调试日志和测试观测，保留原 10 秒判定。更新后的候选和实际主线均要独立重验。
+
+2026-12-17 · 复读交接、进度、未验收项、错误、规范与 AG-65 版本 `3e70881f51adc7a35a9e1e27444b192622d0e898`。[第二候选](https://github.com/zemeng5208/winstrata/actions/runs/49809170403) `479896a4` 复现 [ERR-147](modules/desktop.md#err-147)。[界面与采集器补测](https://github.com/zemeng5208/winstrata/actions/runs/49809322023)另见 [ERR-148](modules/desktop.md#err-148)，复测九项全过。[其余十项](https://github.com/zemeng5208/winstrata/actions/runs/49809276520)通过。Windows 重跑通过窗口检查后发现 [ERR-149](modules/core.md#err-149)。Budget 与 Script 测试沿用原子目录序号，保留所有时限、窗口交互和并发设置。[双端](https://github.com/zemeng5208/winstrata/actions/runs/49938459912)四轮和独立固定时钟对照均通过。新候选、保护门禁和主线仍需复验。
+
+2026-12-18 · 复读交接、进度、未验收项、错误与 AG-65 版本 `3e70881f51adc7a35a9e1e27444b192622d0e898`。[第三候选](https://github.com/zemeng5208/winstrata/actions/runs/49939252886) `3391ef75` 的 Linux 381 项、[十项补测](https://github.com/zemeng5208/winstrata/actions/runs/49939420362)和[九项补测](https://github.com/zemeng5208/winstrata/actions/runs/49939469603)通过。Windows 常规检查出现 [ERR-150](modules/strata-startup.md#err-150)。冷启动按批读取计划任务，保留顺序、缺口和 8 秒期限。[三台 Windows 托管机](https://github.com/zemeng5208/winstrata/actions/runs/50199408753)修复后共 195 项通过。新候选、门禁及主线待复验。
 
 [主线回归](https://github.com/zemeng5208/winstrata/actions/runs/49684125554)和 [#86](https://github.com/zemeng5208/winstrata/issues/86) 见 [ERR-138 至 141](ERRORS.md#err-138)。沿用 Pulse 的采样线程确认方式。Process、Services、Startup 使用同一有界控制通道，暂停先完成本轮写入。检查点失败或采样线程退出时拒绝请求。宿主先核对进程和肯定应答再变更阶段及订阅。保持 200 毫秒间隔、事件、兼容文件、30 秒检查点、恢复、禁用及所有原断言。暂停期间不再每 20 毫秒轮询。停止关闭发送端，队列已满也不再等待入队。
 
@@ -28,6 +50,16 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [常规](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 26.344 | 0.439 | 0.547 | 0.569 | 360.146 | 361.308 | 179.919 | 148.142 | 2.347 | 0.106 | 9.175 | 1.292 |
 | [反复保存](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 27.703 | 0.462 | 0.563 | 0.609 | 360.302 | 361.071 | 179.943 | 148.676 | 2.493 | 0.033 | 18.555 | 1.240 |
+
+<a id="post-079"></a>
+
+### 079 候选与合并后复验 · 2026-12-18 UTC
+
+[#87](https://github.com/zemeng5208/winstrata/pull/87) 的 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f` 基于 `41cdf998`。候选 `a499916e` 与合并主线 `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1` 的两父提交、树 `ef1879d6a8559744acb3d03dff32adf03e724756` 一致。核对 65 个文件、零未解决讨论、顺序和回流。[候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342)、[十项](https://github.com/zemeng5208/winstrata/actions/runs/50201304234)与[九项补测](https://github.com/zemeng5208/winstrata/actions/runs/50201343035)通过后，附证据关闭 [#86](https://github.com/zemeng5208/winstrata/issues/86)，保留标签。按 AG-24 授权[确认该提交](https://github.com/zemeng5208/winstrata/pull/87#issuecomment-7827900514)，[策略](https://github.com/zemeng5208/winstrata/actions/runs/50208154611)通过后普通合并。
+
+[主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082)、[十项](https://github.com/zemeng5208/winstrata/actions/runs/50208491287)和[九项补测](https://github.com/zemeng5208/winstrata/actions/runs/50208522133)通过。候选和主线的 Windows 均报告 410 项、Linux 均报告 381 项通过。Linux 含子进程定向执行一次，该子进程筛掉其他 12 项。两端无失败或忽略。隔离检查通过，Windows 49 包、Linux 48 包、25 个内置插件、65 项规则。主线三台 Windows 共 18 次窗口和托盘测试通过。原超时保留。ERR-138–150 复验结果见[模块登记](ERRORS.md#err-138)。冷启动波动和 Windows 10/11 实机仍按 U01 复验。
+
+[主线对照](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)为 Windows Server 2022、EPYC 9V74、4 逻辑核、17,174.36 MB。全开 25 插件，跟踪 45 个进程。每段 60 秒，含预热共核对 66 轮。常规运行和 240 次保存分别平均占 0.320、0.313 核，平均 RSS 362.611、362.674 MB。进程逻辑读写 153.173/2.329、153.707/2.460 MB，整机虚拟磁盘读写 0/9.019、0/18.854 MB。进程数字含管道，整机含其他进程，SSD 介质写入与磨损未知。所有插件退出用时 1.010 秒，重开核对 655 个内存指标点。[交替写入](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834411)和[加密历史](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834543)重开核对 7,018、6,985 个点。078 和 079 增量清单各 10/10。
 
 <a id="pr-078"></a>
 
