@@ -5,3 +5,29 @@
 This register tracks errors specific to `plugins/strata-apps` and `core/src/plugins/apps.rs` under [AG-63](../../../AGENTS.md#ag-63).
 
 No confirmed unresolved errors are recorded for Plan 035 (`strata.apps`). Local Windows 11 x64 integration tests (`4/4` in `plugins/strata-apps/tests/host.rs`) passed covering reconstructed baseline, real executable install/run/update/uninstall, read-only remnant evidence, manual sessions with anti-timing-overlap attribution, hard-link & sparse-file logical vs actual disk usage, shared ownership, and host vault/scope/pause/revocation boundaries. Remaining Windows 10, elevated installer matrix, and full E2E-03/E2E-09 flows stay tracked in [OPEN_ITEMS.md](../OPEN_ITEMS.md).
+
+<a id="err-151"></a>
+
+## ERR-151
+
+- 2026-12-17 00:12:28 UTC · [Plan 080](../STATUS.md#pr-080) · [Error index](../ERRORS.md#err-151) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921109024).
+- Select a program directory under the current account's home. Enable process observation and both Process and Apps. Start four instances there and a namesake elsewhere. The shared view returned zero rows instead of four. The [Windows control](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921108482) passed.
+- Native Linux children start with a cleared environment. Without `HOME`, the private directory check excluded even the authorized account's home. The original temporary directory fixture missed that boundary. Keep the environment cleared. Use the [standard library](https://doc.rust-lang.org/std/env/fn.home_dir.html) only when the variable is missing and real and effective user IDs match. Require an absolute home and compare path components case-sensitively. Keep unknown and other private homes excluded.
+- Fix `13064ea9` added a child with no environment, a case variant and a different account. The [original GUI flow](https://github.com/zemeng5208/winstrata/actions/runs/49940013398/job/153925301805) and [encrypted retest](https://github.com/zemeng5208/winstrata/actions/runs/50203060128) passed. Fixed and retested. Actual 080 candidate and main pending.
+
+<a id="err-152"></a>
+
+## ERR-152
+
+- 2026-12-18 01:17:15 UTC · [Plan 080](../STATUS.md#pr-080) · [Error index](../ERRORS.md#err-152) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304948) and [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304464).
+- At `ce3d6abd`, disable dashboard refresh and show four processes in a protected workspace. Clearing on the 8 s automatic lock and recovery after unlocking passed. Stop only the verified Apps child of the test workspace. After 2.35 s the host still reported its old PID as running and the page still showed four stale rows.
+- The host trusted the live map without checking child exit. At `8a03dabc` reuse the process handle for a nonblocking check at state reads and shared delivery boundaries. Detach the exited instance, join the worker, release subscriptions and audit the fault. Preserve the user's choice. Withhold stale views if verification fails. Do not start a replacement.
+- [Four retests](https://github.com/zemeng5208/winstrata/actions/runs/50203060128) covered exiting Apps or Process on either platform. Each cleared the table within the original bound and preserved the other PID. Follow the on-screen directions to turn the faulted plugin off and on in Plugins. Four rows returned before global stop. Fixed and retested. Actual 080 candidate and main pending.
+
+<a id="err-153"></a>
+
+## ERR-153
+
+- 2026-12-18 02:33 UTC · [080](../STATUS.md#pr-080) · [Index](../ERRORS.md#err-153) · Windows self-review.
+- At `9a4e0719` trace `running_image` to Windows `file_metrics`. The existing inventory falls back to logical length on failure and the [compressed-size query](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getcompressedfilesizew) can also return file length for ordinary files. Labeling either as allocation could mislead users.
+- At `679fb9ee` the view reads [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info) from the same read-only handle and distinguishes length, allocation and unknown. [Native checks](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854637046) and the [Windows GUI](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636885) passed. A real executable measured 139 KiB long with 140 KiB allocated. Existing inventory and write counters are unchanged. Reviewed the unavailable path. A real volume lacking support remains under [OI-067](../OPEN_ITEMS.md#oi-067).

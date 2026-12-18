@@ -52,8 +52,12 @@ pub struct AppsEngine {
 }
 
 impl AppsEngine {
-    pub fn open(state_dir: PathBuf) -> Self {
-        let state = load_state(&state_dir).unwrap_or_default();
+    pub fn open(state_dir: PathBuf, view_only: bool) -> Self {
+        let state = if view_only {
+            PersistedState::default()
+        } else {
+            load_state(&state_dir).unwrap_or_default()
+        };
         Self {
             state_dir,
             state,
@@ -1836,6 +1840,24 @@ fn detect_remnants_for_app(
     }
 
     (remnants, usage)
+}
+
+/// 按宿主已核验的进程镜像识别当前程序，不扫描目录、不重新枚举进程、不更新安装历史。
+pub fn running_image(image: &str) -> Result<String, &'static str> {
+    let path = Path::new(image);
+    if !path.is_absolute() || path.components().any(|c| c == std::path::Component::ParentDir) {
+        return Err("permission_denied");
+    }
+    if !is_executable_file(path) {
+        return Err("unavailable");
+    }
+    let (length, allocation) = crate::platform::running_file_sizes(path).map_err(|_| "unavailable")?;
+    let stem = path.file_stem().and_then(|s| s.to_str()).ok_or("invalid_input")?;
+    fit_frame(json!({
+        "name": sanitize(stem, 80),
+        "logicalBytes": length.to_string(),
+        "allocatedBytes": allocation.map(|bytes| bytes.to_string())
+    }).to_string())
 }
 
 fn collect_live_processes() -> Vec<(u32, String)> {

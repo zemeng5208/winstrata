@@ -46,6 +46,8 @@
 - 079 · 已复读 `914247bb8afdc1077c5e293bba1d3691fa63dcc3`。采样控制仅编入 Process、Services、Startup，复用各目标的既有来源。[桌面实时视图](../architecture/PLUGINS.md#sampler-controls)仅保留计数和质量，后台路径继续使用原生文件发布。宿主与市场共享现有协议、组件和主题。扩展两端真实程序测试，无新增目标依赖、后台服务、运行资源类型或跨平台打包。 `packages/ui/build.mjs` 保留上游 Tailwind 方括号选择器，两个构建目标均核对 `dist` 全量输出。 本轮排查 [ERR-147](../records/modules/desktop.md#err-147) 前复读 `2755036221e84f6160708f6dcd9fb559622aba35`。仅在 Windows 调试构建记录控制器请求返回及回调阶段，桌面测试报告计时和线程状态。保持 10 秒判定和发行版路径。
 
 - 079 · 排查 [ERR-150](../records/modules/strata-startup.md#err-150) 前复读 `3e70881f51adc7a35a9e1e27444b192622d0e898`。只在 Windows 目标的 `strata-startup` 复用工作区锁定的 `windows-sys` 0.61.2 的 `Win32_Storage_FileSystem` 特性，检查打开的文件。复用 Rust 标准库限制首次并发读取。无新增依赖包、服务或常驻线程。Linux 路径保持原样，复验两端依赖树、产物与原生流程。
+
+- 080 · 复读 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`。Process、Apps 与桌面沿用本平台的既有二进制、采样器、文件元数据和宿主子进程句柄。只在 Linux 的原生子进程环境缺少主目录时，在用户号一致的前提下复用标准库的账号查询。保留环境清空和 Windows 既有用户目录处理。范围检查、只读投递与界面交互不增加依赖、线程、服务或交付资源类型。两端分别验证依赖树、构建产物、程序退出与恢复。见[共享视图](../architecture/PLUGINS.md#shared-activity)和 [ERR-151](../records/modules/strata-apps.md#err-151)。 运行文件的分配量在 Windows 通过原有 windows-sys 文件句柄取得，Linux 复用原有块计数。文件系统不能提供时保留未知。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

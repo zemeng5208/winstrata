@@ -55,3 +55,5 @@
 - 等采样线程完成当前工作和检查点后再确认，失败返回不可用。[双端定向复测](https://github.com/zemeng5208/winstrata/actions/runs/49715988046)各跑四轮原集成用例并加强即时核对。同一延迟下答复、450 和 900 毫秒均为 2。保留原超时、事件、恢复和释放断言。待真实候选和主线复验。
 
 宿主整体关闭的另一项缺陷见 [ERR-144](core.md#err-144)。
+
+- 2026-12-18 · ERR-139 [主线全插件](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)复验通过。Services 用 21.030 毫秒确认，两个 450 毫秒窗口内文件与实时计数一致，另 24 项继续运行。 [候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` 与[合并主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` 的树和父提交一致。两次均通过 Windows 410 项、Linux 381 项及汇总检查。详见[复验记录](../STATUS.md#post-079)。

@@ -208,13 +208,18 @@ impl PluginHost {
     }
 
     pub(super) fn trust_unlocked(&self) -> Result<(), PluginError> {
+        self.trust_access(true)
+    }
+
+    // 采样投递期间继续核验当前代次和自动锁定，只有用户操作可以刷新空闲时间。
+    pub(super) fn trust_access(&self, user_read: bool) -> Result<(), PluginError> {
         let storage = &self.trust_storage;
         if crate::vault::exists(&storage.user)? {
             if !storage.seal.as_ref().is_some_and(|s| {
                 s.workspace() == storage.workspace
                     && s.user() == self.user
                     && crate::vault::check_generation(&storage.user, Some(s)).is_ok()
-                    && s.authorize_read().is_ok()
+                    && if user_read { s.authorize_read().is_ok() } else { !s.is_locked() }
             }) {
                 return Err(PluginError::new(
                     "locked",

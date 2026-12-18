@@ -19,3 +19,11 @@
 - All replies stay strictly within the 1,024-byte `PluginFrame` text bound via cursor pagination (`offset` / `next`), and lifecycle transitions project version-1 protocol events (`app.installed`, `app.updated`, `app.running`, `app.uninstalled`, `app.session.started`, `app.session.finished`, `app.remnant.detected`) onto the shared `EventBus` when not budget-paused.
 - **Windows 10/11 x64**: Read-only `HKCU`/`HKLM` Uninstall + `WOW6432Node` + MSIX `Packages` + `HKCU\Software\Classes` shell hints via existing pinned `windows-sys = "=0.61.2"`, plus `GetFileInformationByHandle` hard-link identity and `GetCompressedFileSizeW` actual sparse/compressed size.
 - **Linux technical reserve**: Read-only authorized roots + XDG `.desktop` entries, `MetadataExt::blocks() * 512` actual size, and `(dev, ino)` hard-link deduplication for dual-platform CI coverage (`AG-65`).
+
+<a id="shared-activity"></a>
+
+## 080 · Running apps in scope
+
+The [shared view](PLUGINS.md#shared-activity) groups processes by canonical executable path for this sample. Inspect only program files verified by the host. No second process or directory scan. View mode skips saved installation inventory and leaves software sessions untouched. Show namesakes at distinct paths separately. Running a program alone does not establish installation ownership. Hard-link aliases can form separate groups.
+
+On Windows reuse read-only attribute handles, reject reparse points and query [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info) for file length and allocation. Show unknown if allocation is unavailable. The Linux reserve reuses reported block counts. These measurements describe current file space. They cannot establish process writes or SSD wear.
