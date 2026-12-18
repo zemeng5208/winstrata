@@ -109,6 +109,11 @@ fn in_isolated_layout(test: &str) -> bool {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&result.stdout);
+    if test.starts_with("dropping_the_regular_host") {
+      for line in String::from_utf8_lossy(&result.stderr).lines().filter(|line|line.starts_with("WSDIAG")) {
+          eprintln!("{line}");
+      }
+    }
     assert!(
         result.status.success() && stdout.contains("1 passed"),
         "{stdout} {}",
@@ -672,12 +677,22 @@ fn dropping_the_regular_host_finishes_all_sampler_checkpoints() {
         host.enable(id).unwrap();
         assert!(!state.join(id).join("released").exists());
     }
+    let all_start=std::time::Instant::now();
     let observed = providers.map(|(id, capability)| {
+        let mut last = u64::MAX;
         let start = std::time::Instant::now();
         loop {
             let status = host.call(id, capability, "status").unwrap();
             let count = status.split_whitespace().next().unwrap()
                 .strip_prefix("samples=").unwrap().parse::<u64>().unwrap();
+            if count != last {
+                eprintln!("WSDIAG status {id} {} {count}", all_start.elapsed().as_millis());
+                last = count;
+            }
+            if start.elapsed() >= Duration::from_secs(8) {
+                let dir = state.join(id);
+                eprintln!("WSDIAG last {id} {count} error={} tmp={} events={} inventory={} samples={}",dir.join("sample-error.txt").exists(),dir.join("samples.tmp").exists(),dir.join("events.jsonl").exists(),dir.join("inventory.json").exists(),dir.join("samples").exists());
+            }
             if count >= 3 {
                 break count;
             }

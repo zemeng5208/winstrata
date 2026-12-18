@@ -144,12 +144,18 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 return;
             }
         }
+        let began = Instant::now();
+        let prior = shared.samples.load(Ordering::Acquire);
         let result = capture().and_then(|snapshot| {
+            if prior < 3 {
+                eprintln!("WSDIAG capture {prior} {} ms {} facts", began.elapsed().as_millis(),snapshot.facts.len());
+            }
             let summary = summary(&snapshot);
             tracker.observe(&snapshot).map(|events| (events, summary))
         });
         match result {
             Ok((events, summary)) => {
+                let commit = Instant::now();
                 let persist = || -> io::Result<()> {
                     append_events(&state.join("events.jsonl"), &events)?;
                     if history_error.is_none() {
@@ -176,15 +182,18 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                     Ok(())
                 };
                 if let Err(error) = persist() {
+                    eprintln!("WSDIAG persist_error {prior} {:?} {:?}", error.kind(), error.raw_os_error());
                     let _ = write_error(&state, &error);
                     return;
                 }
+                if prior < 3 { eprintln!("WSDIAG published {prior} {} ms {} commit {} events", began.elapsed().as_millis(),commit.elapsed().as_millis(),events.len()); }
                 if had_error && history_error.is_none() {
                     had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
                 }
             }
             Err(error) => {
                 let _ = write_error(&state, &error);
+                eprintln!("WSDIAG sample_error {prior} {:?} {:?}",error.kind(),error.raw_os_error());
                 had_error = true;
             }
         }
@@ -267,7 +276,7 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
         file.flush()?;
     }
     let destination = dir.join(name);
-    fs::rename(&temporary, &destination)?;
+    fs::rename(&temporary, &destination).inspect_err(|e|eprintln!("WSDIAG rename {name} {:?} {:?}",e.kind(),e.raw_os_error()))?;
     Ok(())
 }
 
