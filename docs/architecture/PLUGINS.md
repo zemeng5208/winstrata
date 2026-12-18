@@ -118,3 +118,13 @@ Plan 039 adds the disabled native [StrataRules](RULES.md) program (`winstrata-st
 Plan 041 adds the disabled native [StrataTimeline](TIMELINE.md) program (`winstrata-strata-timeline`), providing multi-track historical timelines, zoom bucketing, gap and confidence markers, source jumps, strictly analysis-only playback (`system_side_effects: 0`), and authorized JSON/CSV range exports.
 
 Plan 045 adds the disabled native [StrataMCP](MCP.md) program (`winstrata-strata-mcp`), authenticating local-only agents (`stdio`/loopback), rejecting LAN/WAN callers, dynamically managing authorized tools, enforcing per-agent budgets, and auditing local encrypted history queries.
+
+<a id="shared-activity"></a>
+
+## 080 · Share one real sample between Process and Apps
+
+The first pair of [U04 consumers](../roadmap/UPGRADE.md#collection) uses the existing `PluginHost` and built-in protocol. The authenticated desktop command `shared-activity` accepts only its name and the current `sourcePid` and `appsPid`. Paths, process rows and grants come from the host. Ordinary plugin calls cannot issue private transfer commands.
+
+A request lives for one synchronous call in one host. Before sampling, after receipt and before delivery, verify user workspace, protection, saved and active scope, both built-in manifests and original grants, user selection and live instances. Pause, budget suspension, lock and revocation block delivery. State reads inspect child handles without sampling. Reap the exited instance, record the fault and preserve user intent. Only an explicit view request refreshes the unlock session.
+
+The next [Process](PROCESS.md#shared-activity) snapshot supplies rows for the view and images for [Apps](APPS.md#shared-activity). Check each row before grouping by observed path. Validate canonical path, base protections and parent directory handle. Inspect each canonical program path once. Return both PIDs, sequence and nanosecond sample time as decimal strings, available precision, partial status and program groups. A group supplies name, path, length, nullable allocation and a list of PIDs, start times and process names. No history record. Drop the result when the 3 s budget expires. Track cross-request sharing and other sources in [OI-067](../records/OPEN_ITEMS.md#oi-067).

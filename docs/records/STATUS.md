@@ -4,6 +4,24 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-080"></a>
+
+## 2026-12-18 · Plan 080 · Process and Apps share one sample
+
+Base [079 main](#post-079) `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`. Apply the AG-24 delegation for development, self-review and normal protected merges. Reread handover, progress, errors, open items, applicable standards, architecture, interfaces, tests, acceptance and AG-65 at `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`. Append 080 in order and increase the exact roadmap assertion to 81. Preserve policy, deadlines, assertions and the 079 failure count and marker diagnostics.
+
+- [U04](../roadmap/UPGRADE.md#collection) starts with [Process and Apps](../architecture/PLUGINS.md#shared-activity). Select a program folder and process observation in Settings, enable both plugins in Plugins and start live monitoring. Open Running apps in scope from the plugin details or Activity. Take the next real sample, check each row and group by program path. Reuse the existing worker, market, themes and [shared UI](GUI_SOURCES.md). Preserve background events and history. Exclude diagnostic scripts from the product.
+- [Ten integrated jobs](https://github.com/zemeng5208/winstrata/actions/runs/50210830905) passed. Windows Server 2022 and Ubuntu 24.04 built with `-Dwarnings`, then ran two focused sharing tests, 14 desktop activation cases and complete Process and Apps tests on each. Covered multiframe UTF-8, real processes, namesakes outside scope, filtering, path injection and stale PID denial, pause, failure recovery, revocation and absence of plaintext inventories. See [ERR-151–153](modules/strata-apps.md#err-151).
+- [Seven final GUI jobs](https://github.com/zemeng5208/winstrata/actions/runs/50211408258) passed, including a build, 11 UI checks and verification of eight asset hashes. Use normal navigation on both targets. Exercise two languages, three themes, 14 widths, sidebar states, clearing, resampling, empty results and four, one, zero then one instance. With dashboard refresh disabled, verify automatic lock, clearing, unlock and guided recovery. Exit Apps and Process separately and restart only the faulted provider. See [ERR-154](modules/desktop.md#err-154).
+- [All-plugin control](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636625) ran on Windows Server 2022, EPYC 7763, 4 logical CPUs, 17,174.36 MB and Microsoft Virtual Disk. All 25 plugins ran for 66 checks per phase. Track 45 processes excluding the measurement process, four instances and a namesake outside scope. Compare no requests with 48 shared requests. Verified 192 rows, 48 exclusions, 48 program groups and zero partial results. Latency was 334.537 ms median, 495.232 ms P95 and 504.163 ms maximum. A fresh sample was empty after the fixtures exited. Pulse and all plugins exited in 41.007 and 830.488 ms. Reopening verified 641 real memory points.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.312 | 359.309 | 176.018 | 150.937 | 1.282 | 0.366 | 7.394 | 1.133 |
+| shared | 60.000 | 23.031 | 0.384 | 9.596 | 0.453 | 0.516 | 358.907 | 359.662 | 175.717 | 152.020 | 1.385 | 0.262 | 6.795 | 1.136 |
+
+Sizes are decimal MB. Summed RSS can count shared pages more than once. Private commit is separate. Process logical I/O includes pipes. VM disk counters include all processes. Physical SSD writes and wear are unknown. On-demand plugins can be idle. Rescue authorization remains off. GUI measured separately. Short runs cannot establish client or sustained acceptance. See [OI-067](OPEN_ITEMS.md#oi-067) for eight sources, concurrency and remaining verification. Actual merge candidate, protected checks and main pending.
+
 <a id="pr-079"></a>
 
 ## 2026-12-16 · Plan 079 · Sampler pause, resume and desktop status
@@ -32,6 +50,16 @@ Units are logical cores and decimal MB. Regular and saving phases used 10.98% an
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [Regular](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 26.344 | 0.439 | 0.547 | 0.569 | 360.146 | 361.308 | 179.919 | 148.142 | 2.347 | 0.106 | 9.175 | 1.292 |
 | [Save selection](https://github.com/zemeng5208/winstrata/actions/runs/49736806502/job/153215762260) | 60.000 | 27.703 | 0.462 | 0.563 | 0.609 | 360.302 | 361.071 | 179.943 | 148.676 | 2.493 | 0.033 | 18.555 | 1.240 |
+
+<a id="post-079"></a>
+
+### 079 candidate and main · 2026-12-18 UTC
+
+[#87](https://github.com/zemeng5208/winstrata/pull/87) at `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f` followed `41cdf998`. Candidate `a499916e` and merged main `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1` matched by both parents and tree `ef1879d6a8559744acb3d03dff32adf03e724756`. Reviewed 65 files, no unresolved threads, order and regressions. [Candidate checks](https://github.com/zemeng5208/winstrata/actions/runs/50201178342), [ten](https://github.com/zemeng5208/winstrata/actions/runs/50201304234) and [nine more](https://github.com/zemeng5208/winstrata/actions/runs/50201343035) passed. Closed [#86](https://github.com/zemeng5208/winstrata/issues/86) with evidence, preserving its label. Under the AG-24 delegation, [confirmed this commit](https://github.com/zemeng5208/winstrata/pull/87#issuecomment-7827900514) and merged normally after [policy](https://github.com/zemeng5208/winstrata/actions/runs/50208154611) passed.
+
+[Main](https://github.com/zemeng5208/winstrata/actions/runs/50208288082), [ten](https://github.com/zemeng5208/winstrata/actions/runs/50208491287) and [nine more](https://github.com/zemeng5208/winstrata/actions/runs/50208522133) passed. Both candidate and main reported 410 Windows and 381 Linux passes. Linux includes a targeted child invocation that filtered its other 12 cases. No failed or ignored tests. Isolation passed with 49 Windows and 48 Linux crates, 25 built-ins and 65 rules. Three Windows hosts passed 18 window and tray launches on main. Original deadlines retained. See [module records](ERRORS.md#err-138) for ERR-138–150. Cold-start variation and Windows 10/11 hardware remain in U01.
+
+[Main control](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447) used Windows Server 2022, EPYC 9V74, 4 logical CPUs and 17,174.36 MB. All 25 plugins ran. Track 45 processes for 60 s per phase, with 66 checks including warmup. Regular and 240-save phases averaged 0.320 and 0.313 cores and 362.611 and 362.674 MB RSS. Process logical read/write was 153.173/2.329 and 153.707/2.460 MB. Whole VM disk read/write was 0/9.019 and 0/18.854 MB. Process counts include pipes. VM counters include unrelated processes. Physical SSD writes and wear are unknown. All plugins exited in 1.010 s. Reopen verified 655 memory points. [Mixed](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834411) and [encrypted history](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834543) reopened 7,018 and 6,985 points. 078 and 079 each completed 10/10 incremental steps.
 
 <a id="pr-078"></a>
 

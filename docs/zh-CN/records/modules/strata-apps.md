@@ -5,3 +5,29 @@
 本登记表依据 [AG-63](../../AGENTS.md#ag-63) 记录 `plugins/strata-apps` 与 `core/src/plugins/apps.rs` 相关缺陷。
 
 计划 035（`strata.apps`）当前无未解决的已确认缺陷。本机 Windows 11 x64 集成测试（`plugins/strata-apps/tests/host.rs` `4/4` 通过）覆盖重建基线、真实可执行程序安装/运行/更新/卸载、只读残留证据、手动会话防时间重合误归因、硬链接与稀疏文件逻辑/物理占用分离、跨应用共享所有权及宿主加密锁定/范围/暂停/撤权边界。剩余 Windows 10、提权安装包矩阵及完整 E2E-03/E2E-09 流程继续在 [OPEN_ITEMS.md](../OPEN_ITEMS.md) 追踪。
+
+<a id="err-151"></a>
+
+## ERR-151
+
+- 2026-12-17 00:12:28 UTC · [计划 080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-151) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921109024)。
+- 在当前账号主目录下选定程序目录，开启进程观察，授权 Process 和 Apps。运行目录内四个进程和另一目录下的同名程序。打开共享视图取样，预期四行，实际返回零行。[Windows 对照](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921108482)通过。
+- Linux 原生子进程清空环境，缺少 `HOME`，原私有目录检查无法识别本账号，因而排除了已授权路径。原有临时目录用例未覆盖主目录。保留清空环境，只在变量缺失且实际与有效用户号相同时用[标准库](https://doc.rust-lang.org/std/env/fn.home_dir.html)读取本账号主目录。仍要求目录为绝对路径，按分量区分大小写，未知账号和其他用户目录继续拒绝。
+- 修复 `13064ea9` 增加空环境子进程、同名异大小写和其他用户用例。[原桌面流程](https://github.com/zemeng5208/winstrata/actions/runs/49940013398/job/153925301805)及[加密复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)通过。状态为已修复复测，待 080 实际候选和主线。
+
+<a id="err-152"></a>
+
+## ERR-152
+
+- 2026-12-18 01:17:15 UTC · [计划 080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-152) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304948) 与 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304464)。
+- 提交 `ce3d6abd` 在加密工作区关闭仪表盘轮询，查看四个进程。8 秒自动锁定清屏与解锁恢复通过。仅结束已核对路径的测试 Apps 进程。2.35 秒后，宿主仍报告原 PID 正在运行，界面仍有四行。风险是用户误认已失效的结果仍可用。
+- 宿主只检查登记表，不检查子进程是否退出。`8a03dabc` 在读取状态和共享投递边界复用子进程句柄做非阻塞检查。确认退出后移除本实例、断开关联、回收线程、记录故障与审计，保留用户选择。状态核验失败时不返回旧视图，不启动替代进程。
+- [四项复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)覆盖两端分别退出 Apps 和 Process。原时限内结果清空，另一实例 PID 不变。按界面指引在插件中心关闭并重新启用故障项，恢复四行，随后全局停止。状态为已修复复测，待 080 实际候选和主线。
+
+<a id="err-153"></a>
+
+## ERR-153
+
+- 2026-12-18 02:33 UTC · [080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-153) · Windows 自审。
+- 在 `9a4e0719` 跟踪 `running_image` 到 Windows 的 `file_metrics`。旧清单在压缩长度查询失败时保留逻辑长度，普通文件的[压缩长度查询](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getcompressedfilesizew)也可能返回文件长度。共享界面把它显示成已分配空间，普通文件和查询失败时可能误导用户。
+- `679fb9ee` 的共享视图通过同一只读文件句柄读取 [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)，明确区分逻辑长度、分配量和未知。[原生测试](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854637046)和[Windows 窗口](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636885)通过。实际程序文件为 139 KiB，分配 140 KiB。未改旧清单或写入计数。查询失败分支经代码核对，缺少不支持该操作的真实卷，跟踪 [OI-067](../OPEN_ITEMS.md#oi-067)。

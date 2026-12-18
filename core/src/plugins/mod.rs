@@ -12,6 +12,7 @@
 //! `strata.trace` 由计划 021 在进程内启动，没有包。
 //! 原生包和 Python、TypeScript、JavaScript 包都以独立进程运行。
 
+mod activity;
 mod apps;
 mod budget;
 mod dependency;
@@ -63,6 +64,7 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
+pub use activity::{ActivityProgram, ActivityProcess, SharedActivity};
 pub use language::LanguageRequirement;
 pub use pulse::PulseArchiveStatus;
 pub(crate) use pulse::SERIES as PULSE_SERIES;
@@ -803,6 +805,7 @@ impl PluginHost {
                 STARTUP_MANIFEST,
                 collector_beside(&self.runtime, "winstrata-strata-startup"),
             ),
+            apps::PLUGIN => (apps::MANIFEST, collector_beside(&self.runtime, apps::PROGRAM)),
             PULSE_PLUGIN => (PULSE_MANIFEST, pulse_beside(&self.runtime)),
             health::PLUGIN => (health::MANIFEST, health::beside(&self.runtime)),
             budget::PLUGIN => (budget::MANIFEST, budget::beside(&self.runtime)),
@@ -928,7 +931,7 @@ impl PluginHost {
 
     /// 桌面明确选择的实时来源。只传递运行状态，不打开后台采集器的文件。
     pub fn start_activity_view(&mut self, id: &str) -> Result<PluginReport, PluginError> {
-        if !matches!(id, PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
+        if !matches!(id, PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN | apps::PLUGIN) {
             return Err(PluginError::new("rejected", "not an activity provider"));
         }
         self.monitor_candidate(id)?;
@@ -938,7 +941,7 @@ impl PluginHost {
         if !self.trust_storage.host_restricted || !saved.complete
             || !saved.opted_in.iter().any(|item| item == id)
             || scope != self.collection_scope || scope != saved.scope || scope.roots.is_empty()
-            || (id == PROCESS_PLUGIN && !scope.watches_processes())
+            || (matches!(id, PROCESS_PLUGIN | apps::PLUGIN) && !scope.watches_processes())
         {
             return Err(PluginError::new("permission_denied", "activity needs an authorized scope"));
         }
@@ -1783,12 +1786,7 @@ impl PluginHost {
         Ok(())
     }
 
-    fn finish_process(
-        &mut self,
-        id: &str,
-        op: &str,
-        availability: &str,
-    ) -> Result<(), PluginError> {
+    fn take_process(&mut self, id: &str) -> Option<Live> {
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -1799,15 +1797,29 @@ impl PluginHost {
         self.detach_timeline_caller(id);
         self.detach_mcp_caller(id);
         self.detach_rescue_caller(id);
-        let Some(live) = self.live.remove(id) else {
-            return Ok(());
-        };
-        let code = Self::stop_live(live, op);
+        self.live.remove(id)
+    }
+
+    fn record_process_exit(&mut self, id: &str, availability: &str) -> Result<(), PluginError> {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.availability = availability.to_owned();
         }
         self.save()?;
         self.release_environment(id);
+        Ok(())
+    }
+
+    fn finish_process(
+        &mut self,
+        id: &str,
+        op: &str,
+        availability: &str,
+    ) -> Result<(), PluginError> {
+        let Some(live) = self.take_process(id) else {
+            return Ok(());
+        };
+        let code = Self::stop_live(live, op);
+        self.record_process_exit(id, availability)?;
         if code != 0 {
             return Err(PluginError::new(
                 "unhealthy",
@@ -3316,6 +3328,9 @@ impl PluginHost {
         capability: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
+        if provider == PROCESS_PLUGIN && payload.starts_with("activity-v1/") {
+            return Err(PluginError::new("permission_denied", "host-only process transfer"));
+        }
         if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
         }

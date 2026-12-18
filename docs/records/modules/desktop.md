@@ -512,3 +512,14 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Third actual window launch on candidate `479896a4`. The controller attached after 2.719 s. The first authenticated state missed the 10 s bound at line 1041 of `official_gui.rs`. The fourth launch logged 8.847 s, followed by 1.771 and 1.758 s. The failed launch did not reach tray assertions. These logs cannot distinguish asset loading, page execution or startup log publication. Root cause unknown. Compare full workspace and isolated tests against runner I/O, retain both 10 s bounds and reverify.
 
 - 2026-12-17 · [Same-candidate repeat](https://github.com/zemeng5208/winstrata/actions/runs/49809322023/job/153916613559) passed the entire desktop suite plus five more launches. Across all three hosts the 18 windows reached the authenticated state, resized, hid, restored and exited. First startup records took 7.098–8.696 s from bridge startup. The other 15 took 1.309–2.105 s. No retries in the window test, no replacement state requests. Keep the original evidence and repeat on the final tree.
+
+- 2026-12-18 · ERR-142, 143, 147 and 148 passed the [main GUI retest](https://github.com/zemeng5208/winstrata/actions/runs/50208522133). Three Windows hosts launched six times each. Initial attachments took 4.836, 5.691 and 7.258 s. Interaction passed under the original 10 s bounds. Client cold-start variation still needs U01 acceptance. Its underlying variability remains unproven. [Candidate](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` and [merged main](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` matched by tree and both parents. Both passed 410 Windows and 381 Linux tests and the aggregate check. See [retest evidence](../STATUS.md#post-079).
+
+<a id="err-154"></a>
+
+## ERR-154
+
+- 2026-12-18 02:40:50 UTC · [080](../STATUS.md#pr-080) · [Index](../ERRORS.md#err-154) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636907). Start four instances of one program. The English view at 1340 px displayed “1 program files”. Both file and process counts used constant plurals. The counts were correct.
+- `a8844f65` selects each noun by its actual count. Extend both desktop runs to cover four, one and zero processes, then a new instance. Check rows, text and clearing each time.
+
+- 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035) and [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) passed the four, one, zero and one process sequence, singular and plural counts and clearing on revocation. Candidate and main pending.

@@ -189,6 +189,10 @@ impl Live {
             .unwrap_or_default())
     }
 
+    pub(super) fn exit_status(&mut self) -> Result<Option<i32>, PluginError> {
+        self.proc.try_wait().map_err(Self::io_code)
+    }
+
     pub(super) fn wait_exit(&mut self) -> Result<i32, PluginError> {
         let started = Instant::now();
         loop {
@@ -204,9 +208,19 @@ impl Live {
         }
     }
 
-    pub(super) fn finish(mut self) {
+    pub(super) fn finish(self) {
+        self.close(true);
+    }
+
+    pub(super) fn join_exited(self) {
+        self.close(false);
+    }
+
+    fn close(mut self, terminate: bool) {
         drop(self.jobs);
-        self.proc.kill();
+        if terminate {
+            self.proc.kill();
+        }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
