@@ -681,7 +681,11 @@ fn dropping_the_regular_host_finishes_all_sampler_checkpoints() {
             if count >= 3 {
                 break count;
             }
-            assert!(start.elapsed() < Duration::from_secs(8), "{id} did not sample");
+            assert!(
+                start.elapsed() < Duration::from_secs(8),
+                "{id} did not sample three times (samples={count}, error marker={})",
+                state.join(id).join("sample-error.txt").is_file(),
+            );
             std::thread::sleep(Duration::from_millis(30));
         }
     });

@@ -127,6 +127,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-147 | Windows candidate did not attach WebView2 within 10 s, reproduced and retested, verify again on the final tree | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, retests passed, verify on the final tree | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
+| ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. Cold start retested, candidate pending | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
