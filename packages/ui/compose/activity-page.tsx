@@ -314,6 +314,7 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
   const zh = locale === 'zh-CN'
   const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
   const [sample, setSample] = useState<SharedSample | null>(null)
+  const processCount = sample?.programs.reduce((count, program) => count + program.processes.length, 0) ?? 0
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const request = useRef<AbortController | null>(null)
@@ -399,8 +400,8 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
           <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
             <Badge variant='secondary'>{zh ? '样本' : 'Sample'} #{sample.sequence}</Badge>
             <span>{time(sample.sampledNs)}</span>
-            <span>{sample.programs.length} {zh ? '个程序文件' : 'program files'}</span>
-            <span>{sample.programs.reduce((n, p) => n + p.processes.length, 0)} {zh ? '个进程' : 'processes'}</span>
+            <span>{sample.programs.length} {zh ? '个程序文件' : sample.programs.length === 1 ? 'program file' : 'program files'}</span>
+            <span>{processCount} {zh ? '个进程' : processCount === 1 ? 'process' : 'processes'}</span>
             {sample.precisionNs ? (
               <span>{zh ? '时间精度' : 'Time precision'} {precision(sample.precisionNs)}</span>
             ) : null}

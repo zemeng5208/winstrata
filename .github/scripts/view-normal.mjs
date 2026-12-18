@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 3e70881f51adc7a35a9e1e27444b192622d0e898. Drive only this fixture's visible local shell.
+  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -241,6 +241,32 @@ try {
   await openMarket(ids[1])
   await press('View running apps')
   await verify()
+  const countLabel=async text=>assert.equal(await evaluate('Array.from(document.querySelectorAll("main [role=status] span"),e=>e.innerText).includes('+JSON.stringify(text)+')'),true,text)
+  await countLabel('1 program file')
+  await countLabel('4 processes')
+  const finish=async child=>{
+    const complete=once(child,'exit')
+    child.stdin.end()
+    assert.equal((await complete)[0],0)
+  }
+  await Promise.all(children.slice(2).map(finish))
+  await press('Take another sample')
+  await until(rows+'.length===1','one process left')
+  assert.deepEqual(await evaluate(rows),[children[1].pid])
+  await countLabel('1 program file')
+  await countLabel('1 process')
+  await finish(children[1])
+  await press('Take another sample')
+  await until(has('No matching apps to show'),'empty after all matching processes exit')
+  await countLabel('0 program files')
+  await countLabel('0 processes')
+  assert.equal(await evaluate(rows+'.length'),0)
+  assert(!await evaluate(has('view-probe')))
+  console.log('PASS actual 4, 1 and 0 processes, singular and plural numbers, no stale rows')
+  const again=await start(program)
+  await press('Take another sample')
+  await until(rows+'.length===1','one new process')
+  assert.deepEqual(await evaluate(rows),[again])
   await command('set-scope',{roots:[path.join(process.env.RUNNER_TEMP,"view-scope")],watchProcesses:false})
   await until(has('Choose the program folder'),'revoked visible view on scope change')
   assert(!await evaluate(has('view-probe')))
