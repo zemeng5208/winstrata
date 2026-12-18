@@ -30,11 +30,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - if: runner.os == 'Linux'
         run: bash .github/scripts/install-ci-toolchain.sh
@@ -110,11 +110,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -160,11 +160,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -200,11 +200,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/all_live.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
@@ -250,11 +250,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/mixed.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
@@ -300,11 +300,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -350,11 +350,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
@@ -390,11 +390,11 @@ jobs:
           set -euo pipefail
           cp .github/scripts/control.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
@@ -440,11 +440,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 3391ef75992a9c663bac545453afbd0a23fd798c
-          git checkout --quiet --detach 3391ef75992a9c663bac545453afbd0a23fd798c
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a499916eb13b92a37ca8b36deece6770ca4dabf6
+          git checkout --quiet --detach a499916eb13b92a37ca8b36deece6770ca4dabf6
           test "$(git rev-parse HEAD^1)" = "41cdf9980e04315899cd14a925e66b81a55714ad"
-          test "$(git rev-parse HEAD^2)" = "16b34536bb4f062cde4e4ecaf34ae208ed40f939"
-          test "$(git rev-parse HEAD^{tree})" = "ed0f932d6143da683933f34ffd7c15a941120bdc"
+          test "$(git rev-parse HEAD^2)" = "fbd6ba69efcfc36d400e57c97ca8aca1d837f57f"
+          test "$(git rev-parse HEAD^{tree})" = "ef1879d6a8559744acb3d03dff32adf03e724756"
           git show -s --format='%H %T %P'
       - name: Run isolated regression checks
         shell: bash
