@@ -22,6 +22,10 @@ Base [079 main](#post-079) `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`. Apply the
 
 Sizes are decimal MB. Summed RSS can count shared pages more than once. Private commit is separate. Process logical I/O includes pipes. VM disk counters include all processes. Physical SSD writes and wear are unknown. On-demand plugins can be idle. Rescue authorization remains off. GUI measured separately. Short runs cannot establish client or sustained acceptance. See [OI-067](OPEN_ITEMS.md#oi-067) for eight sources, concurrency and remaining verification. Actual merge candidate, protected checks and main pending.
 
+Initial candidate `582da4a6` has parents `7110095b` and `7eaab028`, tree `f87e1628`. Reread AG-65 at `7eaab02877a75aa336bbf3d231f5e9f592425415`. [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/50212545885) passed 413 Windows and 385 Linux tests plus aggregation. All ten [isolation, encryption and query checks](https://github.com/zemeng5208/winstrata/actions/runs/50212621479) passed. Verified 10,043 large values in each direction and reopened 7,007 and 6,996 measured points in separate runs. One first window timed out in the [native GUI and sampler checks](https://github.com/zemeng5208/winstrata/actions/runs/50212646038). All nine passed after the [ERR-147](modules/desktop.md#err-147) retest. All nine [sharing and privacy jobs](https://github.com/zemeng5208/winstrata/actions/runs/50212680402) passed.
+
+[Initial candidate](https://github.com/zemeng5208/winstrata/actions/runs/50212680402/job/154860790879) with all 25 plugins, four EPYC 9V45 logical CPUs and 17,174.36 MB. Tracked 45 processes across 66 checks in each 60 s phase. Regular and shared averages were 0.290 and 0.302 cores, RSS 357.985 and 358.457 MB, logical reads/writes 154.852/1.283 and 155.375/1.385 MB, VM disk reads/writes 0.000/6.648 and 3.154/8.979 MB under the definitions above. The 48 requests had a 441.849 ms median and 644.348 ms P95. Returned 192 rows with 48 exclusions and no partial results.
+
 <a id="pr-079"></a>
 
 ## 2026-12-16 · Plan 079 · Sampler pause, resume and desktop status
