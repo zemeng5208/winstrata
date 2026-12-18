@@ -124,7 +124,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | Windows candidate did not attach WebView2 within 10 s, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | First WebView2 attachment timed out, 080 retest and four comparisons passed, client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
