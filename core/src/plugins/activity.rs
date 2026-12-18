@@ -1,0 +1,286 @@
+//! 一次查看共用一次 Process 采样。宿主按授权路径向 Apps 发送去重后的镜像。
+//! 本次订阅只存在于同一用户工作区的同步调用中，不留跨请求的进程表或软件清单。
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use winstrata_protocols::Permission;
+
+use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedActivity {
+    pub source_pid: u32,
+    pub apps_pid: u32,
+    pub sequence: String,
+    pub sampled_ns: String,
+    pub precision_ns: Option<String>,
+    pub partial: bool,
+    pub programs: Vec<ActivityProgram>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityProgram {
+    pub name: String,
+    pub image: String,
+    pub logical_bytes: String,
+    pub allocated_bytes: Option<String>,
+    pub processes: Vec<ActivityProcess>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityProcess {
+    pub pid: u32,
+    pub started_ns: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Sample {
+    sequence: String,
+    sampled_ns: String,
+    precision_ns: Option<String>,
+    partial: bool,
+    rows: Vec<Row>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Row {
+    pid: u32,
+    name: String,
+    started_ns: String,
+    image: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Program {
+    name: String,
+    logical_bytes: String,
+    allocated_bytes: Option<String>,
+}
+
+#[derive(PartialEq, Eq)]
+struct Subscription {
+    source_pid: u32,
+    apps_pid: u32,
+    scope: CollectionScope,
+}
+
+fn denied() -> PluginError {
+    PluginError::new("permission_denied", "activity needs matching scope and permissions")
+}
+
+fn invalid() -> PluginError {
+    PluginError::new("invalid_record", "invalid activity projection")
+}
+
+fn positive(text: &str) -> bool {
+    text.parse::<u64>().is_ok_and(|n| n > 0)
+}
+
+impl PluginHost {
+    /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
+    pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
+        for id in [PROCESS_PLUGIN, apps::PLUGIN] {
+            let Some(live) = self.live.get_mut(id) else { continue };
+            let Some(code) = live.exit_status()? else { continue };
+            self.take_process(id).expect("observed activity provider").join_exited();
+            self.record_process_exit(id, "faulted")?;
+            self.audit(id, "exit", "error", &format!("exit={code}"))?;
+        }
+        Ok(())
+    }
+
+    fn activity_subscription(&mut self) -> Result<Subscription, PluginError> {
+        self.trust_access(false)?;
+        self.reap_activity_providers()?;
+        let scope = self.trust_scope()?;
+        let saved = crate::onboarding::read_at(&self.trust_storage.user)?;
+        if !self.trust_storage.host_restricted
+            || scope != self.collection_scope || scope != saved.scope
+            || !scope.watches_processes() || scope.roots.is_empty()
+            || !saved.complete
+        {
+            return Err(denied());
+        }
+        self.require_grant(apps::PLUGIN, Permission::PluginCall)?;
+        self.require_grant(apps::PLUGIN, Permission::HistoryRead)?;
+        self.require_grant(apps::PLUGIN, Permission::StoragePrivate)?;
+        let provider = |id: &str| {
+            let report = self.monitor_candidate(id)?;
+            if !saved.opted_in.iter().any(|p| p == id) || !report.enabled {
+                return Err(denied());
+            }
+            if self.budget_paused || report.phase == "paused" {
+                return Err(PluginError::new("paused", "activity is paused"));
+            }
+            report.pid.ok_or_else(|| PluginError::new("not_running", "activity provider stopped"))
+        };
+        Ok(Subscription {
+            source_pid: provider(PROCESS_PLUGIN)?,
+            apps_pid: provider(apps::PLUGIN)?,
+            scope,
+        })
+    }
+
+    fn process_frame(&mut self, part: &str) -> Result<String, PluginError> {
+        self.invoke_raw(PROCESS_PLUGIN, "process.observe", &format!("activity-v1/{part}"))
+    }
+
+    fn next_activity_sample(&mut self, scope: &CollectionScope) -> Result<Sample, PluginError> {
+        let request = serde_json::to_string(&CollectionScope {
+            roots: scope.roots.clone(),
+            file_types: scope.file_types.clone(),
+            processes: scope.processes.clone(),
+            software: scope.software.clone(),
+            watch_processes: scope.watch_processes,
+            ..CollectionScope::default()
+        }).map_err(|_| denied())?;
+        if request.len() > 64 * 1024 {
+            return Err(PluginError::new("resource_limit", "activity scope exceeds transfer limit"));
+        }
+        let mut remaining = request.as_str();
+        while !remaining.is_empty() {
+            let end = remaining.floor_char_boundary(1024 - "activity-v1/scope/".len());
+            let (chunk, rest) = remaining.split_at(end);
+            if self.process_frame(&format!("scope/{chunk}"))? != "accepted" {
+                return Err(invalid());
+            }
+            remaining = rest;
+        }
+        let mut body = String::new();
+        for part in 0..384 {
+            let frame = self.process_frame(if part == 0 { "take" } else { "next" })?;
+            if let Some(last) = frame.strip_prefix('=') {
+                body.push_str(last);
+                let sample: Sample = serde_json::from_str(&body).map_err(|_| invalid())?;
+                if sample.rows.len() > 128 || !positive(&sample.sequence)
+                    || !positive(&sample.sampled_ns)
+                    || sample.precision_ns.as_deref().is_some_and(|p| !positive(p))
+                {
+                    return Err(invalid());
+                }
+                return Ok(sample);
+            }
+            body.push_str(frame.strip_prefix('+').filter(|s| !s.is_empty()).ok_or_else(invalid)?);
+        }
+        Err(invalid())
+    }
+
+    /// 一次用户操作，两个内置消费者。返回的时间和序号来自实际采样。
+    pub fn shared_activity(&mut self) -> Result<SharedActivity, PluginError> {
+        let access = self.activity_subscription()?;
+        self.trust_unlocked()?;
+        let scope = &access.scope;
+        // 同一宿主只允许一个同步调用。额外视图不得续命或在超时后发布半份结果。
+        let started = std::time::Instant::now();
+        let check_time = || {
+            if started.elapsed() >= std::time::Duration::from_secs(3) {
+                return Err(PluginError::new("unavailable", "activity view budget exhausted"));
+            }
+            Ok(())
+        };
+        let sample = match self.next_activity_sample(scope) {
+            Ok(sample) => sample,
+            Err(error) => {
+                let _ = self.process_frame("clear");
+                return Err(error);
+            }
+        };
+        if self.activity_subscription()? != access {
+            return Err(denied());
+        }
+        let mut groups = BTreeMap::<String, Vec<ActivityProcess>>::new();
+        let mut partial = sample.partial;
+        let mut seen = HashSet::new();
+        for row in sample.rows {
+            if row.pid == 0 || !seen.insert(row.pid) || !positive(&row.started_ns)
+                || row.name.is_empty() || row.name.len() > 240 || row.name.chars().any(char::is_control)
+                || row.image.chars().any(char::is_control)
+                || !scope.admits_process(&row.name, Some(&row.image))
+            {
+                return Err(invalid());
+            }
+            let path = Path::new(&row.image);
+            if !scope.admits_file(path) {
+                return Err(denied());
+            }
+            groups.entry(row.image).or_default().push(ActivityProcess {
+                pid: row.pid,
+                started_ns: row.started_ns,
+                name: row.name,
+            });
+        }
+        // 先逐行核对进程，再按采样中的完整路径分组。同一路径只打开一次父目录。
+        let mut programs = BTreeMap::<String, ActivityProgram>::new();
+        for (path, processes) in groups {
+            check_time()?;
+            let Ok((target, _parent)) = self.inspection_path("process.observe", scope, true, Path::new(&path)) else {
+                partial = true;
+                continue;
+            };
+            let image = crate::drive_path(&target);
+            let Some(stem) = image.file_stem().and_then(|s| s.to_str()) else {
+                partial = true;
+                continue;
+            };
+            if !scope.software.is_empty() && !scope.admits_software(stem) {
+                continue;
+            }
+            let Some(image) = image.to_str() else {
+                partial = true;
+                continue;
+            };
+            if !programs.contains_key(image) {
+                let payload = format!("activity-v1/image/{image}");
+                if payload.len() > 1024 {
+                    partial = true;
+                    continue;
+                }
+                self.trust_access(false)?;
+                let body = match self.invoke_raw(apps::PLUGIN, "apps.observe", &payload) {
+                    Err(e) if e.code() == "unavailable" => {
+                        partial = true;
+                        continue;
+                    }
+                    other => other?,
+                };
+                let info: Program = serde_json::from_str(&body).map_err(|_| invalid())?;
+                if info.name.is_empty() || info.name != stem[..stem.floor_char_boundary(80)]
+                    || info.logical_bytes.parse::<u64>().is_err()
+                    || info.allocated_bytes.as_ref().is_some_and(|n| n.parse::<u64>().is_err())
+                {
+                    return Err(invalid());
+                }
+                programs.insert(image.to_owned(), ActivityProgram {
+                    image: image.to_owned(),
+                    name: info.name,
+                    logical_bytes: info.logical_bytes,
+                    allocated_bytes: info.allocated_bytes,
+                    processes: Vec::new(),
+                });
+            }
+            programs.get_mut(image).ok_or_else(invalid)?.processes.extend(processes);
+        }
+        if self.activity_subscription()? != access {
+            return Err(denied());
+        }
+        check_time()?;
+        Ok(SharedActivity {
+            source_pid: access.source_pid,
+            apps_pid: access.apps_pid,
+            sequence: sample.sequence,
+            sampled_ns: sample.sampled_ns,
+            precision_ns: sample.precision_ns,
+            partial,
+            programs: programs.into_values().collect(),
+        })
+    }
+}

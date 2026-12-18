@@ -78,6 +78,7 @@ Plan 052 is merged and is the process-exit fix. Plan 051 writes this register an
 | [OI-064](#oi-064) | Closed on merged main with PR #47 | 058 postmerge, before merging 033 |
 | [OI-065](#oi-065) | Windows 11 host integration verified, Windows 10 coverage open | 033, 049 |
 | [OI-066](#oi-066) | Dependency evidence on Windows clients remains open | 034, 035, 049 |
+| [OI-067](#oi-067) | Shared sample pilot verified. Eight-source acceptance open | 080, U04, U07, U11 |
 | [E2E-01](#e2e-01) through [E2E-16](#e2e-16) | Not done | See each row |
 | [E2E-17](#e2e-17) through [E2E-19](#e2e-19) | Not done | No roadmap row |
 
@@ -97,7 +98,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 [071](STATUS.md#pr-071) covers Services. Keep the Windows 10/11 matrix, abnormal termination and long observation open.
 
-[079](STATUS.md#pr-079) tracks U02 pause boundaries and live desktop state. [ERR-138 through 141](ERRORS.md#err-138) remain in the error register with [#86](https://github.com/zemeng5208/winstrata/issues/86) blocking the next merge. Compare continuous capture, independent pauses, inventories across restart, crashes and resource use with every plugin enabled on Windows 10/11.
+[079](STATUS.md#pr-079) tracks U02 pause boundaries and live desktop state. [ERR-138 through 141](ERRORS.md#err-138) remain in the error register with [#86](https://github.com/zemeng5208/winstrata/issues/86), now closed with evidence. [Main retested](STATUS.md#post-079). Compare continuous capture, independent pauses, inventories across restart, crashes and resource use with every plugin enabled on Windows 10/11.
 
 **U03 · [072](STATUS.md#pr-072).** The first increment covers short multi-point batches and recovery of committed values. The next U03 developer must verify writer reuse, paging, protection of private history, bounded failure handling, long windows, migration and readable old journals under the [acceptance matrix](../roadmap/UPGRADE.md#delivery).
 
@@ -1308,3 +1309,17 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 - Verification environment: ordinary Windows 11 x64 account. Windows 10 remains a separate gap under [OI-001](#oi-001).
 - Acceptance criteria: run the [two-program test](modules/strata-dependency.md), verify SCM service and driver configuration without modifying either, compare before and after a normal software session, and repeat lock, revoke, pause and stop with process and resource evidence.
 - Close conditions: record actual client versions, selection, coverage, shared files, ambiguities and omissions. Preserve shared files. Keep missing client evidence and unsupported sources explicit until verified or the owner changes scope.
+
+<a id="oi-067"></a>
+
+## OI-067
+
+- Related requirement: [U04](../roadmap/UPGRADE.md#collection), [PL-04, PL-07 and REQ-20.02](../roadmap/REQUIREMENTS.md).
+- Source PR: [080](STATUS.md#pr-080).
+- Current state: Verified a single synchronous Process and Apps view on both hosts. General subscriptions and eight-source acceptance remain open.
+- Reason it is incomplete: 080 shares one sampling worker and delivers to two consumers per view. It does not combine concurrent clients, merge hard-link aliases or replace existing event sources. Hosted Windows Server cannot establish client event coverage or device wear. The hosted filesystem supplies allocation. The unknown state needs a volume that lacks it.
+- Responsible PR: 080 verifies this pilot. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
+- Handoff owner: repository owner zemeng5208.
+- Verification environment: Windows 10/11 x64 standard users and separate workspaces, separate builds for each target. Run all 25 plugins for resource comparisons.
+- Acceptance criteria: compare multiple consumers of the same objects and multiple accounts. Record requests, subscriptions, samples, deliveries and gaps by source. Check field projection, permission generations, precision, revocation, disconnect, wake and release at zero demand. Verify each UI and recovery path.
+- Close conditions: equivalent real coverage for all eight families with isolated authorization and recorded changes. Release dedicated resources when idle. Preserve per-source sequence, comparison and rollback evidence. Verify unknown allocation on a volume that cannot report it.

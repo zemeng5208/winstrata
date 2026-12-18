@@ -170,6 +170,11 @@ pub fn foreign_private(path: &Path, profile: Option<&Path>) -> bool {
     let Some(profile) = profile else {
         return true;
     };
+    // Linux 主目录按路径分量精确匹配，不能把大小写不同的账号视为同一用户。
+    #[cfg(target_os = "linux")]
+    if path.is_absolute() && !path.starts_with(profile) {
+        return true;
+    }
     if profile_owner_names(profile)
         .iter()
         .any(|name| name.eq_ignore_ascii_case(&owner))
@@ -194,8 +199,12 @@ pub fn foreign_private(path: &Path, profile: Option<&Path>) -> bool {
 
 fn current_profile() -> Option<PathBuf> {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    let value = std::env::var_os(key)?;
-    let path = PathBuf::from(value);
+    let value = std::env::var_os(key);
+    #[cfg(target_os = "linux")]
+    if value.is_none() {
+        return crate::platform::account_home();
+    }
+    let path = PathBuf::from(value?);
     path.is_absolute().then_some(path)
 }
 
@@ -477,6 +486,34 @@ mod tests {
             selected.decide_path(&std::env::temp_dir().join("secret.txt"), PathClass::File)
         );
         assert!(!shown.contains("secret"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts() {
+        if std::env::var_os("HOME").is_some() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .args(["--exact", "scope::tests::cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts"])
+                .output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+            return;
+        }
+        let Some(home) = std::env::home_dir().filter(|p| p.is_absolute() && p.parent().is_some()) else {
+            assert!(current_profile().is_none());
+            return;
+        };
+        assert_eq!(current_profile().as_deref(), Some(home.as_path()));
+        let mut selected = scope(&home);
+        selected.watch_processes = true;
+        let path = home.join("test.txt");
+        assert!(selected.admits_file(&path));
+        assert!(selected.admits_process("test", path.to_str()));
+        let me = Path::new("/home/example");
+        assert!(foreign_private(Path::new("/home/Example/program"), Some(me)));
+        assert!(foreign_private(Path::new("/home/other/program"), Some(me)));
+        assert!(foreign_private(Path::new("/home/example/program"), None));
     }
 
     #[test]

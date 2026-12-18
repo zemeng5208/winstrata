@@ -115,19 +115,23 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-135 | 按实际组件标记定位，六组占用检查通过 | [桌面](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | 恢复提示逐行检查和截图复验通过 | [桌面](modules/desktop.md#err-136)<a id="err-136"></a> |
 | ERR-137 | 锁定用例独立确定读取起点，两端回归通过 | [核心](modules/core.md#err-137)<a id="err-137"></a> |
-| ERR-138 | Process 暂停时检查点晚到，双端定向复测通过，候选待验 | [核心](modules/core.md#err-138)<a id="err-138"></a> |
-| ERR-139 | Services 暂停时计数滞后，双端定向复测通过，候选待验 | [服务](modules/strata-services.md#err-139)<a id="err-139"></a> |
-| ERR-140 | Startup 暂停时计数滞后，双端定向复测通过，候选待验 | [启动项](modules/strata-startup.md#err-140)<a id="err-140"></a> |
-| ERR-141 | 宿主将拒绝应答误作确认，双端定向复测通过，候选待验 | [核心](modules/core.md#err-141)<a id="err-141"></a> |
+| ERR-138 | Process 暂停时检查点晚到，候选和合并后双端复验通过 | [核心](modules/core.md#err-138)<a id="err-138"></a> |
+| ERR-139 | Services 暂停时计数滞后，候选和合并后双端复验通过 | [服务](modules/strata-services.md#err-139)<a id="err-139"></a> |
+| ERR-140 | Startup 暂停时计数滞后，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-140)<a id="err-140"></a> |
+| ERR-141 | 宿主将拒绝应答误作确认，候选和合并后双端复验通过 | [核心](modules/core.md#err-141)<a id="err-141"></a> |
 | ERR-142 | 恢复 Alert 的图标列，两端验证标题未遮挡 | [桌面](modules/desktop.md#err-142)<a id="err-142"></a> |
 | ERR-143 | 24 个市场方块复用矢量图标，两端通过 | [桌面](modules/desktop.md#err-143)<a id="err-143"></a> |
-| ERR-144 | 宿主关闭时跳过采样检查点，两端退出和重开已通过，候选待验 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
+| ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | Windows 候选窗口 10 秒内未挂载 WebView2，复现后已复测，仍需核对最终树 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
-| ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，已复测，仍需核对最终树 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
+| ERR-147 | Windows 候选窗口 10 秒内未挂载 WebView2，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
-| ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，冷启动修复已复测，待候选 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
+| ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
+| ERR-151 | Linux 原生子进程漏掉主目录内的授权程序，已修复复测 | [软件](modules/strata-apps.md#err-151)<a id="err-151"></a> |
+| ERR-152 | 共享视图在提供方退出后仍显示旧结果，双端修复复测通过 | [软件](modules/strata-apps.md#err-152)<a id="err-152"></a> |
+| ERR-153 | 共享视图误将回退长度显示为分配空间，已改为句柄实测或未知 | [软件](modules/strata-apps.md#err-153)<a id="err-153"></a> |
+| ERR-154 | 共享视图英文单数使用复数文案，已修复，双端实际复测通过 | [桌面](modules/desktop.md#err-154)<a id="err-154"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

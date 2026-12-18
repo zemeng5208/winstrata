@@ -95,21 +95,34 @@ fn default_true() -> bool {
 }
 
 struct RuntimeState {
+    view_only: bool,
     paused: bool,
     engine: AppsEngine,
     state_dir: PathBuf,
 }
 
 impl RuntimeState {
-    fn new(state_dir: PathBuf) -> Self {
+    fn new(state_dir: PathBuf, view_only: bool) -> Self {
         Self {
+            view_only,
             paused: false,
-            engine: AppsEngine::open(state_dir.clone()),
+            engine: AppsEngine::open(state_dir.clone(), view_only),
             state_dir,
         }
     }
 
     fn dispatch(&mut self, capability: &str, payload: &str) -> Result<String, &'static str> {
+        if capability == "apps.observe"
+            && let Some(image) = payload.strip_prefix("activity-v1/image/")
+        {
+            if self.paused {
+                return Err("paused");
+            }
+            return engine::running_image(image);
+        }
+        if self.view_only {
+            return Err("permission_denied");
+        }
         if capability == "apps.observe" {
             let req: ObserveRequest =
                 serde_json::from_str(payload).map_err(|_| "invalid_input")?;
@@ -211,9 +224,14 @@ impl RuntimeState {
 
 fn main() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
+    let mut view_only = false;
     let mut manifest_path = None;
     let mut state = None;
     while let Some(arg) = args.next() {
+        if arg == "--activity-view" && !view_only {
+            view_only = true;
+            continue;
+        }
         let value = args
             .next()
             .map(PathBuf::from)
@@ -245,7 +263,7 @@ fn main() -> io::Result<()> {
     let manifest = Manifest::from_json(MANIFEST).map_err(io::Error::other)?;
     let mut input = BufReader::new(io::stdin().lock());
     let mut output = io::stdout().lock();
-    let mut rt = RuntimeState::new(state_dir);
+    let mut rt = RuntimeState::new(state_dir, view_only);
 
     loop {
         let request =
@@ -266,7 +284,7 @@ fn main() -> io::Result<()> {
                 exit = Some(if request.op == "fault" { 7 } else { 0 });
                 Ok("stopped".into())
             }
-            "read_state" => rt.read_state(request.name.as_deref().unwrap_or("")),
+            "read_state" if !view_only => rt.read_state(request.name.as_deref().unwrap_or("")),
             "invoke" => {
                 let cap = request.capability.as_deref().unwrap_or("");
                 let payload = request.payload.as_deref().unwrap_or("");
