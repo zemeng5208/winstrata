@@ -4,6 +4,57 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-084"></a>
+
+## 2026-12-21 · Plan 084 · The first reading after resume in manual mode
+
+Base [083](#post-083) `a10b3c06f26f09d29d2671c973bff853396495e1`. Reread handover, all open items, errors, architecture, interfaces, acceptance and AG-65 at `912e4091b3ed75a8d037e77b069198542519a30a`. Under the delegated AG-24 upgrade, follow 083 with a focused fix for [ERR-160](modules/desktop.md#err-160). The order test retains every previous entry and requires exactly 85 plans. Platform implementations, interfaces, dependencies and build boundaries are unchanged.
+
+- On [three of four original main hosts](https://github.com/zemeng5208/winstrata/actions/runs/50749270677), the new process answered successfully before the first measurement. Manual mode checked only status afterwards. Reuse the [shared query and timer](../architecture/PULSE.md#live-frame). Allow at most four more reads for a successful empty frame from the same instance. Stop on the first sample. Open Telemetry from Overview to refresh. Reviewed manual and timed refresh, baseline, older replies, errors, locking, navigation and process replacement. No sampling, saving, new grants or history appends.
+- [Hosted rebuild](https://github.com/zemeng5208/winstrata/actions/runs/50750106046) passed 13 frontend tests and verified eight asset hashes. Reused [existing components](GUI_SOURCES.md). [Ten Windows Server 2022 and Ubuntu 24.04 checks](https://github.com/zemeng5208/winstrata/actions/runs/50750240647) covered both languages, three themes, 14 widths, both sidebar states, automatic lock and recovery on both views. Three Windows cases saw the first frame on the second read and one saw it immediately. No further polls in 1.4 s. One missing page at startup passed with the original deadline on repeat. See [ERR-161](modules/desktop.md#err-161).
+- [Independent checks](https://github.com/zemeng5208/winstrata/actions/runs/50751795966) covered both views on a normal Windows return and a rapid Ubuntu return. Test page discovery took 4863 to 7517 ms. All four confirmed a new instance, real samples, no further manual polling and saving off. Discovery timing cannot establish client startup acceptance.
+- [All 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/50751215105/job/156608363599) ran separately on Windows Server 2022, INTEL(R) XEON(R) PLATINUM 8573C, 4 logical processors and 17174.36 MB. Each phase checked all plugins 66 times and tracked 45 processes. For 48 requests, calls went from 96 to 48, median from 1.085 to 0.647 ms and P95 from 1.582 to 0.823 ms. Shutdown took 879.958 ms. Each of 48 frames matched once among 1578 reopened memory points.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 21.000 | 0.350 | 8.750 | 0.422 | 0.446 | 358.563 | 359.735 | 176.492 | 153.173 | 1.344 | 20.978 | 55.304 | 1.138 |
+| shared | 60.000 | 20.938 | 0.349 | 8.724 | 0.438 | 0.484 | 359.145 | 359.862 | 175.988 | 153.699 | 1.351 | 0.062 | 87.114 | 1.105 |
+| readers | 60.000 | 20.797 | 0.347 | 8.665 | 0.422 | 0.469 | 359.799 | 360.301 | 176.990 | 153.846 | 1.350 | 0.033 | 5.808 | 1.105 |
+| legacy | 60.000 | 21.109 | 0.352 | 8.796 | 0.438 | 0.531 | 359.958 | 360.554 | 176.973 | 153.259 | 1.305 | 0.000 | 5.968 | 1.104 |
+| frame | 60.000 | 21.375 | 0.356 | 8.906 | 0.462 | 0.500 | 360.966 | 361.931 | 178.428 | 152.675 | 1.295 | 3.163 | 10.183 | 1.105 |
+
+Memory, I/O and growth use decimal MB. Process logical I/O includes pipes. VM disk I/O includes other workloads. Physical SSD wear is unknown. The native comparison cannot quantify UI retry costs. Windows 10/11 clients and all eight families remain under [OI-067](OPEN_ITEMS.md#oi-067).
+
+<a id="post-083"></a>
+
+### 083 candidate and merged main · 2026-12-21 UTC
+
+[#92](https://github.com/zemeng5208/winstrata/pull/92) used base `f95ee21c` and head `912e4091b3ed75a8d037e77b069198542519a30a`. Reviewed all 39 paths, [confirmed the head](https://github.com/zemeng5208/winstrata/pull/92#issuecomment-7904152595) under delegated AG-24 authority and merged normally after [policy approval](https://github.com/zemeng5208/winstrata/actions/runs/50746000616). Candidate `23fe87af60db306987130cc4223d3f4b048fe7b6` and main `a10b3c06f26f09d29d2671c973bff853396495e1` have matching parents and tree `d44467700cef24ef645bfb3f77dca705e01064c8`. [Main policy](https://github.com/zemeng5208/winstrata/actions/runs/50746117572) passed.
+
+- Candidate 40/40 · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/50744108934) · [Artifacts and history](https://github.com/zemeng5208/winstrata/actions/runs/50744249322) · [Native views](https://github.com/zemeng5208/winstrata/actions/runs/50744279171) · [Shared reads](https://github.com/zemeng5208/winstrata/actions/runs/50744305976) · [Live frames](https://github.com/zemeng5208/winstrata/actions/runs/50744211460). Windows passed 416 tests and Ubuntu 388. Compared 10,043 exact values in both directions in 1.406 s. Encrypted and mixed-write checks reopened 6,864 and 6,776 points across 21 series respectively.
+- Main 39/40 · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/50746117603) · [Artifacts and history](https://github.com/zemeng5208/winstrata/actions/runs/50748017832) · [Native views](https://github.com/zemeng5208/winstrata/actions/runs/50747989441) · [Shared reads](https://github.com/zemeng5208/winstrata/actions/runs/50748045164) · [Live frames](https://github.com/zemeng5208/winstrata/actions/runs/50747946279). Workspace totals remained 416 and 388. The original deadline passed after two first-attachment timeouts. Retain the [four independent workspace comparisons](modules/desktop.md#err-147). Both revisions completed 18 WebView2 launches each. Windows Telemetry failed manual recovery twice after unlock under [ERR-160](modules/desktop.md#err-160). Verify the 084 fix before the next merge.
+- Both Windows Server 2022 hosts used a Xeon Platinum 8573C, 4 logical processors and 17,174.36 MB. Each phase checked all 25 plugins 66 times and tracked 45 processes. Memory, I/O and growth use decimal MB. Process counters include pipes and VM disk traffic includes other workloads. Physical SSD wear is unknown. Measurements are separate from GUI checks.
+
+[Candidate](https://github.com/zemeng5208/winstrata/actions/runs/50744211460/job/156586160096) used 96 then 48 calls for 48 requests. Median and P95 went from 1.235 and 1.656 ms to 0.719 and 0.936 ms. Each of 48 frames matched once among 1,578 reopened memory points.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 22.359 | 0.373 | 9.316 | 0.453 | 0.469 | 356.779 | 358.031 | 175.376 | 152.055 | 1.285 | 0.336 | 29.913 | 1.136 |
+| shared | 60.000 | 21.578 | 0.360 | 8.991 | 0.453 | 0.469 | 357.399 | 358.064 | 174.983 | 152.579 | 1.352 | 0.389 | 6.193 | 1.106 |
+| readers | 60.000 | 23.313 | 0.389 | 9.714 | 0.508 | 0.547 | 358.035 | 358.355 | 175.825 | 154.404 | 1.358 | 334.391 | 97.035 | 1.112 |
+| legacy | 60.000 | 22.078 | 0.368 | 9.199 | 0.453 | 0.500 | 358.371 | 359.203 | 176.144 | 153.258 | 1.347 | 8.696 | 13.268 | 1.141 |
+| frame | 60.000 | 21.875 | 0.365 | 9.115 | 0.446 | 0.493 | 359.596 | 360.718 | 177.917 | 153.232 | 1.397 | 1.025 | 7.404 | 1.146 |
+
+[Main](https://github.com/zemeng5208/winstrata/actions/runs/50747946279/job/156597971656) with the same call counts went from 1.238 and 1.675 ms to 0.742 and 0.953 ms. Each of 48 frames matched once among 1,558 reopened memory points.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 22.281 | 0.371 | 9.284 | 0.438 | 0.547 | 357.607 | 358.896 | 174.836 | 152.615 | 1.349 | 0.181 | 7.879 | 1.143 |
+| shared | 60.000 | 21.750 | 0.363 | 9.063 | 0.453 | 0.500 | 358.196 | 358.826 | 174.685 | 153.140 | 1.355 | 0.008 | 6.418 | 1.109 |
+| readers | 60.000 | 22.234 | 0.371 | 9.264 | 0.453 | 0.469 | 358.912 | 359.297 | 175.467 | 153.846 | 1.355 | 0.000 | 5.988 | 1.110 |
+| legacy | 60.000 | 21.109 | 0.352 | 8.796 | 0.438 | 0.484 | 359.482 | 360.088 | 176.225 | 153.259 | 1.310 | 3.154 | 9.450 | 1.109 |
+| frame | 60.000 | 22.266 | 0.371 | 9.277 | 0.484 | 0.531 | 360.441 | 361.255 | 177.459 | 152.675 | 1.264 | 0.057 | 7.594 | 1.078 |
+
 <a id="pr-083"></a>
 
 ## 2026-12-21 · Plan 083 · Identify one Pulse sample across two views
