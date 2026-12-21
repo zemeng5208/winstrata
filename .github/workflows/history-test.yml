@@ -4,7 +4,13 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  pulse-view-linux:
+  privacy-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [apps]
+    env:
+      TEST_PROVIDER: ${{ matrix.provider }}
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -16,14 +22,24 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-080"
+          cp .github/scripts/activity-control.rs .github/scripts/activity-sample.py .github/scripts/net_seed.rs .github/scripts/view-ui.mjs .github/scripts/view-seed.rs .github/scripts/view-normal.mjs "$RUNNER_TEMP/win-080/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
         run: |
           set -euo pipefail
           git show -s --format='%H %T %P'
-          cp .github/scripts/pulse-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          cp "$RUNNER_TEMP/win-080/view-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
           test ! -e core/tests/history_seed.rs
-          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-080/net_seed.rs" core/tests/history_seed.rs
           node --check "$RUNNER_TEMP/u01-gui.mjs"
       - run: bash .github/scripts/install-ci-toolchain.sh
       - run: |
@@ -38,41 +54,23 @@ jobs:
           fi
           fc-match -f '%{family}\n' 'sans:lang=zh-cn'
           test -n "$(fc-list :lang=zh family)"
+      - name: Rebuild the official UI and compare all assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           node packages/ui/build.mjs
           git diff --exit-code --stat -- packages/ui/dist
           sha256sum packages/ui/dist/*
+      - name: Build the locked workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           cargo build --locked --workspace
+      - name: Exercise the original lock and provider exit workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           node "$RUNNER_TEMP/u01-gui.mjs"
-  pulse-view-windows:
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp .github/scripts/pulse-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
-        run: |
-          node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code --stat -- packages/ui/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash packages/ui/dist/*
-          cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node "$env:RUNNER_TEMP/u01-gui.mjs"

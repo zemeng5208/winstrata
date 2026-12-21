@@ -11,6 +11,19 @@ execFileSync('cargo',['test','--locked','-p','winstrata-core','--test','history_
 const app = spawn(linux?'target/debug/winstrata-desktop':'target/debug/winstrata-desktop.exe', [], {env: {
   ...process.env, XDG_STATE_HOME:process.env.RUNNER_TEMP+'/scratch', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=19761 --remote-debugging-address=127.0.0.1'
 }})
+const children=[]
+const fs=await import("node:fs")
+const path=await import("node:path")
+const file=linux?"view-probe":"view-probe.exe"
+const program=path.join(process.env.RUNNER_TEMP,"view-scope",file)
+const outside=path.join(process.env.RUNNER_TEMP,file)
+const start=async file=>{
+  const process=spawn(file,[],{stdio:["pipe","pipe","inherit"]})
+  children.push(process)
+  const [pid]=await once(createInterface({input:process.stdout}),'line')
+  assert.equal(Number(pid),process.pid)
+  return process.pid
+}
 let socket, browser
 try {
   if(linux){
@@ -48,7 +61,6 @@ try {
   const until=async (expr,label)=>{
     for(let i=0;i<48;i++){if(await evaluate(expr)) return;await wait(150)}
     console.log('Page state',await evaluate('({head:[...document.querySelectorAll("h1")].map(e=>e.innerText),rows:document.querySelectorAll("tbody tr").length,time:document.body.innerText.includes("Last read ")||document.body.innerText.includes("上次测量 ")})'))
-    console.log('Visible frame numbers',await evaluate('Array.from(document.querySelectorAll("main .ws-bento-sub, main .ws-num")).filter(e=>e.innerText.includes("#")).map(e=>e.innerText.slice(0,100))'))
     console.log('Visible actions',await evaluate('Array.from(document.querySelectorAll("main button,main a")).filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.slice(0,60)).slice(0,40)'))
     console.log('Alerts',await evaluate('Array.from(document.querySelectorAll("main [role=alert]")).map(e=>[e.dataset.slot,e.classList.contains("text-destructive"),e.innerText.slice(0,140)])'))
     console.log('Monitor status', await evaluate('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.enabled||s.onboarding.optedIn.includes(p.id)).map(p=>[p.id,p.phase,p.enabled,!!p.pid]))'))
@@ -69,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 57abd3e82305f0660b225df2da72c3f85cc1f4a4. Drive only this fixture's visible local shell.
+  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -99,7 +111,7 @@ try {
     assert.equal(report.language,language)
     assert(report.width>=report.doc && report.content<=report.area+2 && !report.overflow.length,phase+' '+JSON.stringify(report))
   }
-  const ids=['strata.pulse','strata.health','strata.budget']
+  const ids=['strata.process','strata.apps']
   const report=(s,id)=>s.plugins.find(p=>p.id===id)
   const pids=s=>ids.map(id=>report(s,id).pid)
   const choose=async id=>{
@@ -123,110 +135,114 @@ try {
     assert.equal(s.onboarding.optedIn.includes(id),on)
     assert.equal(report(s,id).enabled,on)
   }
-  const dashboard='a[href="/"]'
-  const performancePage='a[href="/telemetry"]'
-  const service='a[href="/service"]'
-  const plugins='a[href="/plugins"]'
-  const sample='(document.querySelector("main")?.innerText.match(/(?:Sample|采样) #([0-9]+) · /)?.[1] || "")'
-  const bento='(document.querySelector("main")?.innerText.match(/Pulse (?:sample|采样) #([0-9]+)/)?.[1] || "")'
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  await click(plugins)
-  for (const id of ids) await select(id)
-  await click(service)
+  const openMarket=async id=>{
+    await click('a[href="/plugins"]')
+    await choose(id)
+    await click('#plugin-details a[href="/activity/shared"]')
+  }
+  execFileSync('rustc',['--crate-name','view_probe','plugins/strata-apps/tests/support/sample_app.rs','-o',program],{stdio:'inherit'})
+  fs.copyFileSync(program,outside)
+  const denied=await start(outside)
+  const expected=[]
+  for(let i=0;i<4;i++)expected.push(await start(program))
+  expected.sort((a,b)=>a-b)
+  const rows='Array.from(document.querySelectorAll("main tbody tr"),r=>Number(r.cells[0].innerText)).sort((a,b)=>a-b)'
+  const verify=async ()=>{
+    await until(rows+'.length===4','four real processes')
+    const list=await evaluate(rows)
+    assert.deepEqual(list,expected)
+    assert(!list.includes(denied))
+    assert.equal(await evaluate('document.querySelectorAll("main table").length'),1)
+    assert(await evaluate(has('view-probe')))
+    assert(await evaluate(has('Size on disk')))
+    assert(!await evaluate(has('Size on disk Unknown')))
+    assert.equal(await evaluate('document.querySelectorAll(\'main [role="heading"][aria-level="2"]\').length'),1)
+    const seq=await evaluate('document.querySelector("main [role=status]")?.innerText.match(/#([0-9]+)/)?.[1]')
+    assert(Number(seq)>0)
+    return Number(seq)
+  }
+  const unlock=async()=>{
+    await click('a[href="/settings"]')
+    await input('main input[type="password"]',secret)
+    await press('Unlock Vault')
+    await until(has('Lock Vault'),'unlock confirmed')
+  }
+  await command('set-dashboard',{layout:{widgets:['workspace','modes','plugins-summary','storage-guard','service-telemetry'],hidden:[],density:'comfortable',refreshMs:0}})
+  assert((await state()).protection.locked)
+  await unlock()
+  await click('a[href="/plugins"]')
+  for(const id of ids) await select(id)
+  await click('a[href="/service"]')
   await press('Live')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===3)','Pulse and two independent diagnostics')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===2)','both live')
   const before=pids(await state())
   assert(before.every(p=>p>0))
-  await click(dashboard)
-  await until('!!'+bento,'dashboard frame')
-  const initial=Number(await evaluate(bento))
-  await click(performancePage)
-  await until('Number('+sample+')>='+initial,'same or later live frame')
-  const grouped=new Map()
-  for(let n=0;n<24;n++){
-    const data=await command('pulse-query')
-    assert(data.ok && data.sourcePid===before[0])
-    assert(data.sample && /^\d+$/.test(data.sample.sequence) && /^\d{16,19}$/.test(data.sample.sampledNs))
-    assert(data.readings.length>0 && data.readings.length<=8 && !('processes' in data))
-    assert(data.readings.some(r=>r.id==='memory.total.bytes' && r.value>0))
-    for(const r of data.readings){
-      if(r.status==='cached')assert(r.id.includes('temperature') && Number.isInteger(r.observedAtMs))
-    }
-    if(grouped.has(data.sample.sequence)){
-      const old=grouped.get(data.sample.sequence)
-      assert.deepEqual(data.sample,old.sample)
-      assert.deepEqual(data.readings,old.readings)
-    }
-    grouped.set(data.sample.sequence,data)
+  assert.equal((await state()).dashboard.refreshMs,0)
+  await openMarket(ids[1])
+  await press('View running apps')
+  await verify()
+  await wait(9700)
+  const locked=await state()
+  console.log('AUTOLOCK',locked.protection.locked,locked.run,locked.paused,await evaluate(rows+'.length'))
+  assert(locked.protection.locked)
+  assert.deepEqual(pids(locked),[null,null])
+  assert.equal(await evaluate(rows+'.length'),0)
+  assert(!await evaluate(has('view-probe')))
+  assert(await evaluate(has('Unlock the vault')))
+  console.log('PASS autolock clears results and stops both providers while dashboard refresh is off')
+  await unlock()
+  await openMarket(ids[1])
+  await until(has('To reconnect enabled plugins'),'recover view instructions after unlock')
+  await click('main a[href="/service"]')
+  if((await state()).run==='live'){
+    if(!(await state()).paused)await press('Pause')
+    await press('Resume')
+  }else await press('Live')
+  await openMarket(ids[0])
+  await press('View running apps')
+  await verify()
+  const now=pids(await state())
+  assert(now.every((p,i)=>p>0&&p!==before[i]))
+  console.log('PASS restored after unlock through Settings and Service')
+  const part=process.env.TEST_PROVIDER
+  assert(['apps','process'].includes(part))
+  const gone=ids.indexOf('strata.'+part)
+  const healthy=1-gone
+  const pid=now[gone]
+  const expectedFile=path.resolve('target/debug/winstrata-strata-'+part+(linux?'':'.exe'))
+  if(linux){
+    assert.equal(fs.realpathSync('/proc/'+pid+'/exe'),fs.realpathSync(expectedFile))
+    process.kill(pid,'SIGKILL')
+  }else{
+    const env={...process.env,WS_THIS_APP:expectedFile,WS_THIS_PID:String(pid)}
+    execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command','$ErrorActionPreference="Stop"; $app=Get-Process -Id ([int]$env:WS_THIS_PID); if($app.Path -ne $env:WS_THIS_APP) { throw "wrong fixture" }; Stop-Process -InputObject $app -ErrorAction Stop'],{env,stdio:'inherit'})
   }
-  assert(grouped.size<24)
-  console.log('PASS PULSE actual repeated reads',24,'distinct samples',grouped.size)
-  let n=0
-  for(const language of ['en','zh-CN']){
-    await command('set-language',{language})
-    for(const theme of ['black-acrylic','white-acrylic','liquid-glass']){
-      const zh=language!=='en'
-      await command('set-theme',{theme})
-      await call('Page.reload',{})
-      await wait(780)
-      await resize(1340)
-      await click(dashboard)
-      await until('!!'+bento,'Pulse dashboard after reload')
-      const first=Number(await evaluate(bento))
-      await click(performancePage)
-      await until('Number('+sample+')>='+first,'live telemetry')
-      await wait(850)
-      await press(zh?'刷新':'Refresh')
-      await until('Number('+sample+')>'+first,'later sample')
-      await until(has(zh?'重复刷新不加点':'Refreshing the same sample'),'identified trend')
-      assert(await evaluate('!!document.querySelector("main svg #ws-telem-cpu")'),'trend available')
-      await press(zh?'查询健康诊断快照':'Query Health Counters')
-      await press(zh?'按现有预算评估':'Evaluate current budget')
-      await until('document.querySelectorAll("main table").length>=3','independent Health and Budget results')
-      assert.deepEqual(pids(await state()),before)
-      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
-        await resize(width)
-        await layout('telemetry',language,theme)
-        if((width===1340&&n===0)||(width===480&&n===4)||(width===1590&&n===2))await screenshot('pulse'+width)
-      }
-      await resize(1340)
-      const toggle=zh?'button[aria-label="折叠侧边栏"]':'button[aria-label="Toggle sidebar"]'
-      await click(toggle)
-      await layout('collapsed',language,theme)
-      await click(toggle)
-      const latest=Number(await evaluate(sample))
-      assert(latest>first)
-      await click(dashboard)
-      await until('Number('+bento+')>='+latest,'return to dashboard')
-      console.log('PASS PULSE views',language,theme,first,latest,'14 widths, both sidebar states, diagnostics and budget')
-      n++
-    }
-  }
-  await command('set-language',{language:'en'})
-  await call('Page.reload',{})
-  await wait(780)
-  await click(service)
-  await press('Pause')
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  assert.equal((await command('pulse-query')).status,'idle')
-  await click(service)
-  await press('Resume')
-  await click(performancePage)
-  await until('!!'+sample,'resume live measurements')
-  await click(plugins)
-  await select(ids[0],false)
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  const denied=await command('pulse-query')
-  assert.equal(denied.status,'idle')
-  assert(!denied.sample && !denied.readings)
-  console.log('PASS pause, resume and deselect clear visible Pulse frames')
-  await click(service)
+  await wait(2350)
+  const exited=await state()
+  console.log('EXITED',ids.map(id=>[id,report(exited,id).phase,!!report(exited,id).pid]),await evaluate(rows+'.length'))
+  assert.equal(report(exited,ids[healthy]).pid,now[healthy])
+  assert.equal(report(exited,ids[gone]).pid,null)
+  assert.equal(report(exited,ids[gone]).phase,'faulted')
+  assert.equal(report(exited,ids[gone]).enabled,true)
+  assert.equal(await evaluate(rows+'.length'),0)
+  assert(await evaluate(has('turn the stopped plugin off and back on')))
+  assert(!await evaluate(has('view-probe')))
+  await click('a[href="/plugins"]')
+  await select(ids[gone],false)
+  await select(ids[gone],true)
+  await click('#plugin-details a[href="/activity/shared"]')
+  await press('View running apps')
+  await verify()
+  const recovered=pids(await state())
+  assert(recovered[gone]>0&&recovered[gone]!==pid&&recovered[healthy]===now[healthy])
+  console.log('PASS exited '+part+' cleared the table, same other provider survived reactivation')
+  await click('a[href="/service"]')
   await press('Stop')
-  assert.equal(errors.length,0,JSON.stringify(errors))
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.run==="stopped")','global stop')
+  console.log('Console exception or warning events',JSON.stringify(errors))
+  assert.equal(errors.length,0)
 } finally {
+  for(const proc of children)proc.stdin.end()
   socket?.close()
   browser?.kill()
   app.kill()
