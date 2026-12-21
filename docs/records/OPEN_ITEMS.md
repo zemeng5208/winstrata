@@ -1315,8 +1315,8 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-067
 
 - Related requirement: [U04](../roadmap/UPGRADE.md#collection), [PL-01, PL-04, PL-07, REQ-08.01 and REQ-20.02](../roadmap/REQUIREMENTS.md).
-- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081) and [083](STATUS.md#pr-083).
-- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. General subscriptions and acceptance for all eight families stay open.
+- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081), [083](STATUS.md#pr-083) and [084](STATUS.md#pr-084).
+- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. 084 preflight verified first readings after resume on both pages under [ERR-160](modules/desktop.md#err-160). General subscriptions and acceptance for all eight families stay open.
 - Reason it is incomplete: 081 applies to one user, workspace, provider pair, field set and next-sample contract. 083 shares existing live readings only. Machine totals cannot stand in for Health and Budget process counters. Different precision levels, projections and other sources remain. Hard-link aliases remain distinct. Existing event sources are unchanged. Hosted Windows Server cannot establish client event coverage or device wear. Unknown allocation needs verification on a volume without allocation reporting.
 - Responsible PR: 080 and 081 verify the first pair. 083 checks the two resource views. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
 - Handoff owner: repository owner zemeng5208.
