@@ -72,6 +72,6 @@ Plan 018 ran that sampler from `plugins/strata-process` on this Linux x86_64 hos
 
 ## 080 · One request on the existing worker
 
-The [shared view](PLUGINS.md#shared-activity) uses the next successful sample from the existing 200 ms worker. A one-slot channel transfers a snapshot only to a waiting reader. No second enumeration, worker, timer or history point. Regular background operation preserves events and checkpoints. Desktop view mode retains counts and quality.
+The [shared view](PLUGINS.md#shared-activity) uses the next successful sample from the existing 200 ms worker. A one-slot channel transfers a snapshot only to a waiting reader. No second enumeration, worker, timer or history point. Regular background operation preserves events and checkpoints. Desktop view mode retains counts and quality. [Pending requests](PLUGINS.md#activity-readers) in one group occupy one channel slot.
 
 Only roots, file types, processes, software and the process observation flag travel from the host. Split at UTF-8 boundaries with a 64 KiB selection limit. Wait at most 2 s for a sample and return at most 128 rows in up to 384 frames with payloads of at most 1,024 bytes. Return verified program images, process names, PIDs and start times. Flag limits, potentially truncated paths and missing start times as partial. The last frame, a clear request and state changes release transfer data.

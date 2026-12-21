@@ -4,6 +4,45 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-081"></a>
+
+## 2026-12-21 · Plan 081 · Group views pending the next sample
+
+Base [080 main](#post-080) `9ecc0d8e`. AG-24 delegation covers development, review and normal protected merges. Reread handover, progress, errors, all open items, architecture, interfaces, tests, acceptance and AG-65 at `7eaab02877a75aa336bbf3d231f5e9f592425415`. Append 081 to the exact roadmap order and raise the asserted count to 82. Keep all gates, test conditions and deadlines intact.
+
+- Reviewed [registration and delivery](../architecture/PLUGINS.md#activity-readers). The original desktop session lock serialized requests. Check the local session and command shape first. Register up to 16 requests per host with the same two provider instances and fixed projection. Registration grants no read access. Recheck each delivery under the original session lock. Seal the group before Process receives `take`. Later requests need another measurement. The original 3 s begins at first registration. Cancellation, revocation and last delivery release associated data. No additional service, dependency, history point or platform branch.
+- [Build and assets](https://github.com/zemeng5208/winstrata/actions/runs/50701067556) covered 11 UI checks and eight asset hashes. The [first seven jobs](https://github.com/zemeng5208/winstrata/actions/runs/50701410266) and [final nine jobs](https://github.com/zemeng5208/winstrata/actions/runs/50701833780) passed. Windows Server 2022 and Ubuntu 24.04 passed 29 and 31 targeted native tests respectively. Checked different workspaces, incorrect PIDs, limits, cancellation, regrant, registrations during pause, shutdown and release.
+- Open Running apps in scope from plugin details or Activity using the [shared UI](GUI_SOURCES.md). [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50701833780/job/156452264031) and [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50701833780/job/156452264312) covered two languages, three themes, 14 widths, sidebar states and 4→1→0→1 instances. Six rounds of six requests per platform took six and nine actual samples respectively. Requests arriving after the sampling boundary received a new sequence. Four privacy jobs covered automatic lock with dashboard refresh off, unlock, recovery and each provider exiting separately. Old results cleared and the peer survived.
+- [All-plugin measurements](https://github.com/zemeng5208/winstrata/actions/runs/50701833780/job/156452264511) on Windows Server 2022, EPYC 7763, 4 logical CPUs, 17,174.36 MB and Microsoft Virtual Disk. Each phase tracked 45 processes and checked all 25 plugins running 66 times. Compare no view, 48 single views and 48 batches of six registrations. Single and grouped median batch times were 567.583 and 624.492 ms with P95 of 825.777 and 885.751 ms. Across 288 requests, 48 samples served 1,152 authorized row deliveries with 288 exclusions, no outstanding requests and no partial results. Full exit took 893.428 ms. Reopen verified 930 memory points.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.422 | 0.390 | 9.759 | 0.492 | 0.531 | 357.512 | 358.769 | 175.829 | 150.379 | 1.255 | 0.000 | 7.950 | 1.110 |
+| shared | 60.000 | 22.719 | 0.379 | 9.466 | 0.453 | 0.516 | 357.932 | 358.593 | 175.336 | 150.903 | 1.355 | 0.000 | 6.013 | 1.109 |
+| readers | 60.000 | 23.516 | 0.392 | 9.798 | 0.484 | 0.539 | 358.871 | 359.420 | 176.263 | 152.169 | 1.320 | 0.000 | 5.591 | 1.078 |
+
+Memory and I/O use decimal MB. Summed RSS may count shared pages more than once. Logical I/O includes pipes. VM disk counters include other processes. Physical SSD wear is unavailable. Only simultaneous requests with the same projection were verified here. [OI-067](OPEN_ITEMS.md#oi-067) tracks additional fields, precision, consumers, eight source families and client environments.
+
+<a id="post-080"></a>
+
+### 080 candidate and merged main · 2026-12-21 UTC
+
+[#88](https://github.com/zemeng5208/winstrata/pull/88) on `7110095b` with head `0f7558463518fab3a4ffe29c1d76c4a5af0134be`. Candidate `2b043ca0f334401615919840bb9f2efe5ded5077` and main `9ecc0d8e3fd94f9bf4a6f9b05d174dc70f852fea` share the same parents and tree `c08a5d39d1be7ff1746c9fd4d3e9745841710775`. Reviewed 63 paths, dependencies and threads. Under AG-24 the owner delegated [confirmation of the reviewed head](https://github.com/zemeng5208/winstrata/pull/88#issuecomment-7897513145) and [policy](https://github.com/zemeng5208/winstrata/actions/runs/50700313554) passed before a normal protected merge.
+
+- [Candidate](https://github.com/zemeng5208/winstrata/actions/runs/50214158090) · [10 jobs](https://github.com/zemeng5208/winstrata/actions/runs/50214262366) · [9 jobs](https://github.com/zemeng5208/winstrata/actions/runs/50214289006) · [9 sharing jobs](https://github.com/zemeng5208/winstrata/actions/runs/50214272157).
+- [Main](https://github.com/zemeng5208/winstrata/actions/runs/50700415430) · [10 jobs](https://github.com/zemeng5208/winstrata/actions/runs/50700506994) · [9 jobs](https://github.com/zemeng5208/winstrata/actions/runs/50700530446) · [9 sharing jobs](https://github.com/zemeng5208/winstrata/actions/runs/50700559689).
+
+Both sets of 31 jobs passed, including 413 Windows tests, 385 Linux tests and the aggregate. First WebView2 attachments on main took 5.996, 5.442 and 5.594 s. Keep the earlier [ERR-147](modules/desktop.md#err-147) failure and pending client coverage. Ubuntu font downloads took 523 s within the existing limit. A separate [timing check](https://github.com/zemeng5208/winstrata/actions/runs/50701710967) passed. Main verified 10,043 history values in each direction and two mixed runs across 21 series after reopening and unlocking.
+
+[Main measurements](https://github.com/zemeng5208/winstrata/actions/runs/50700559689/job/156448188101) on Windows Server 2022, EPYC 9V74, 4 logical CPUs and 17,174.36 MB. Each 60 s phase tracked 45 processes and checked all 25 plugins running 66 times. Across 48 requests, 192 rows, 48 out-of-scope exclusions and zero partial results. Median 252.028 ms and P95 371.496 ms. Exit took 771.693 ms. Reopen verified 604 memory samples.
+
+| Phase | Mean cores | Mean RSS | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| regular | 0.316 | 357.222 | 152.614 | 1.138 | 0.172 | 6.930 | 1.006 |
+| shared | 0.307 | 357.783 | 154.256 | 1.317 | 339.126 | 122.410 | 1.076 |
+
+Sizes use decimal MB. Logical I/O includes pipes. VM disk counters include unrelated work. In second 26 of shared sampling, the VM wrote 84.558 MB while tracked logical writes were 0.00209 MB. The spike cannot be attributed to WinStrata. Physical SSD wear is unknown.
+
 <a id="pr-080"></a>
 
 ## 2026-12-18 · Plan 080 · Process and Apps share one sample
