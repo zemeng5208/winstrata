@@ -42,13 +42,17 @@ struct Shared {
 // 缓存只属于实时摘要。历史、峰值和计数只接收采样器交出的原始帧。
 #[derive(Default)]
 struct LiveReadings {
+    ordinal: u64,
+    sampled_ns: i64,
     frame: Vec<Reading>,
     #[cfg(target_os = "linux")]
     temperatures: Option<(String, Vec<Reading>)>,
 }
 
 impl LiveReadings {
-    fn update(&mut self, sample: &Sample) {
+    fn update(&mut self, ordinal: u64, sample: &Sample) {
+        self.ordinal = ordinal;
+        self.sampled_ns = sample.unix_ns;
         self.frame.clone_from(&sample.readings);
         #[cfg(target_os = "linux")]
         {
@@ -66,6 +70,11 @@ impl LiveReadings {
     }
 
     fn summary(&self) -> String {
+        self.encode(None).unwrap_or_else(|| "[]".into())
+    }
+
+    // 序号、时间与行在同一把锁下读取。保存状态仅说明查询时的进度。
+    fn encode(&self, storage: Option<&str>) -> Option<String> {
         let mut rows = Vec::with_capacity(8);
         for r in &self.frame {
             if matches!(
@@ -97,10 +106,12 @@ impl LiveReadings {
                 rows.push((r.id, status, r.value, r.unit, r.source, detail));
             }
         }
-        serde_json::to_string(&rows)
-            .ok()
-            .filter(|s| s.len() <= 1024)
-            .unwrap_or_else(|| "[]".into())
+        match storage {
+            Some(mode) => serde_json::to_string(&(self.ordinal, self.sampled_ns, mode, &rows)),
+            None => serde_json::to_string(&rows),
+        }
+        .ok()
+        .filter(|s| s.len() <= 1024)
     }
 }
 
@@ -177,6 +188,14 @@ impl Session {
             .lock()
             .map(|readings| readings.summary())
             .unwrap_or_else(|_| "[]".into())
+    }
+
+    pub fn live_frame(&self) -> String {
+        let mode = self.storage();
+        match self.shared.readings.lock() {
+            Ok(live) => live.encode(Some(mode)).unwrap_or_else(|| "too_wide".into()),
+            Err(_) => "unavailable".into(),
+        }
     }
 
     pub fn archive(&self, command: &str) -> Option<String> {
@@ -272,6 +291,8 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
             }
             Some(Command::Pause(ack)) => {
                 pending.writer = None;
+                // 暂停前的帧和慢速读数不能在恢复时重新显示。计数和已提交历史独立保留。
+                *shared.readings.lock().unwrap_or_else(|e| e.into_inner()) = LiveReadings::default();
                 // 超时请求不能让仍显示运行中的采集器永久挂起。
                 if ack.send(()).is_ok() {
                     command = Some(receiver.recv().unwrap_or(Command::Stop));
@@ -321,8 +342,10 @@ fn accept_frame(
             .filter(|r| r.status == status)
             .count() as u64
     };
+    // 只有采样线程发布帧，实时序号与原批次序号共用同一个计数器。
+    let ordinal = shared.samples.load(Ordering::Relaxed) + 1;
     if let Ok(mut readings) = shared.readings.lock() {
-        readings.update(&sample);
+        readings.update(ordinal, &sample);
     }
     shared
         .measured
@@ -330,7 +353,7 @@ fn accept_frame(
     shared
         .unsupported
         .store(count(Status::Unsupported), Ordering::Release);
-    let ordinal = shared.samples.fetch_add(1, Ordering::Release) + 1;
+    shared.samples.store(ordinal, Ordering::Release);
     if let Some(archive) = shared.protected.get() {
         archive
             .lock()
@@ -560,6 +583,29 @@ mod tests {
     use super::*;
     use winstrata_core::Core;
 
+    #[test]
+    fn live_identity_belongs_to_a_sample_even_when_time_and_values_repeat() {
+        let mut live = LiveReadings::default();
+        assert_eq!(live.encode(Some("pending")).unwrap(), r#"[0,0,"pending",[]]"#);
+        let sample = Sample {
+            unix_ns: 1_735_000_000_000_000_003,
+            readings: vec![
+                Reading::measured(CPU_USAGE, 0, "ppm", "test"),
+                Reading::measured(crate::sample::PROCESS_COUNT, 99, "count", "test"),
+            ],
+            processes: crate::sample::Processes::failed(),
+        };
+        live.update(41, &sample);
+        let first = live.encode(Some("live_only")).unwrap();
+        assert_eq!(live.encode(Some("live_only")).unwrap(), first);
+        assert_eq!(first, format!(r#"[41,{},"live_only",{}]"#, sample.unix_ns, live.summary()));
+        assert!(!first.contains(crate::sample::PROCESS_COUNT));
+        live.update(42, &sample);
+        let second = live.encode(Some("saved")).unwrap();
+        assert_eq!(second, format!(r#"[42,{},"saved",{}]"#, sample.unix_ns, live.summary()));
+        assert!(live.encode(Some(&"x".repeat(1024))).is_none());
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn cached_temperatures_never_become_measurements_and_failures_replace_them() {
@@ -574,13 +620,13 @@ mod tests {
         let measured = Reading::measured(SENSOR_TEMPERATURE, 0, "millic", "test");
         let cpu = Reading::unsupported(CPU_TEMPERATURE, "millic", "absent", "no_cpu_zone");
         let sample = frame(123, vec![cpu.clone(), measured.clone()]);
-        live.update(&sample);
+        live.update(1, &sample);
         let rows = |live: &LiveReadings| {
             serde_json::from_str::<Vec<serde_json::Value>>(&live.summary()).unwrap()
         };
         assert_eq!(rows(&live)[1][1], "measured");
         let fast = frame(456, vec![Reading::measured(CPU_USAGE, 17, "ppm", "test")]);
-        live.update(&fast);
+        live.update(2, &fast);
         for _ in 0..2 {
             let summary = rows(&live);
             assert_eq!(summary.len(), 3);
@@ -595,13 +641,13 @@ mod tests {
         update_peaks(&mut peaks, &fast.readings);
         assert!(!sample_document(&fast, &peaks, "committed", 2).contains("temperature"));
         let same_value = frame(789, vec![cpu.clone(), measured]);
-        live.update(&same_value);
+        live.update(3, &same_value);
         assert_eq!(rows(&live)[1][1], "measured");
-        live.update(&fast);
+        live.update(4, &fast);
         assert_eq!(rows(&live)[2][5], "789");
         let failed = Reading::failed(SENSOR_TEMPERATURE, "millic", "test", "sensor_worker");
-        live.update(&frame(900, vec![cpu, failed]));
-        live.update(&fast);
+        live.update(5, &frame(900, vec![cpu, failed]));
+        live.update(6, &fast);
         let summary = rows(&live);
         assert_eq!(summary[2][1], "failed");
         assert!(summary[2][2].is_null());

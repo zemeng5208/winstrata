@@ -195,6 +195,10 @@ fn handle(
                     );
                 }
                 let detail = if capability == "pulse.observe"
+                    && request.payload.as_deref() == Some("live-v1")
+                {
+                    session.live_frame()
+                } else if capability == "pulse.observe"
                     && request.payload.as_deref() == Some("summary")
                 {
                     session.summary()

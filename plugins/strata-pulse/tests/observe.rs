@@ -55,6 +55,18 @@ fn live_samples(host: &mut PluginHost) -> u64 {
         .unwrap()
 }
 
+fn live_frame(host: &mut PluginHost) -> (u64, i64, String, Vec<serde_json::Value>) {
+    let raw = host.call("strata.pulse", "pulse.observe", "live-v1").unwrap();
+    assert!(raw.len() <= 1024);
+    let frame: (u64, i64, String, Vec<serde_json::Value>) = serde_json::from_str(&raw).unwrap();
+    assert!(frame.0 > 0 && frame.1 > 0);
+    assert!(!frame.3.is_empty() && frame.3.len() <= 8);
+    assert!(frame.3.iter().all(|row| row.as_array().unwrap().len() == 6));
+    assert!(frame.3.iter().any(|row| row[0] == "memory.total.bytes"));
+    assert!(frame.3.iter().all(|row| !row[0].as_str().unwrap().starts_with("process.")));
+    frame
+}
+
 fn samples(state: &Path) -> u64 {
     fs::read_to_string(state.join("samples"))
         .ok()
@@ -267,7 +279,10 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     if std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1") {
         wait_until(Duration::from_secs(10), || samples(&state) >= 12);
     }
+    let (original, _, mode, _) = live_frame(&mut host);
+    assert_eq!(mode, "saved");
     let before_pause = live_samples(&mut host);
+    assert!(before_pause >= original);
     host.pause("strata.pulse").unwrap();
     let at_ack = samples(&state);
     assert!(
@@ -275,6 +290,7 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
         "pause must drain before acknowledging"
     );
     assert_eq!(host.report("strata.pulse").unwrap().phase, "paused");
+    assert!(host.call("strata.pulse", "pulse.observe", "live-v1").is_err());
     let paused = settle(&state, Duration::from_millis(450));
     assert_eq!(at_ack, paused);
     thread::sleep(Duration::from_millis(450));
@@ -295,6 +311,7 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
 
     host.resume("strata.pulse").unwrap();
     wait_until(Duration::from_secs(3), || samples(&state) > paused);
+    assert!(live_frame(&mut host).0 > paused);
     let last_commit = samples(&state);
     wait_until(Duration::from_secs(3), || {
         live_samples(&mut host) > last_commit
@@ -381,6 +398,9 @@ fn protected_workspace_keeps_pulse_live_without_plaintext_history() {
             .call("strata.pulse", "pulse.observe", "summary")
             .unwrap();
         assert!(readings.contains("memory.total.bytes"));
+        let (sequence, _, current_mode, _) = live_frame(&mut host);
+        assert!(sequence >= 9);
+        assert_eq!(current_mode, "live_only");
         let mode = host
             .call("strata.pulse", "pulse.observe", "storage")
             .unwrap();
