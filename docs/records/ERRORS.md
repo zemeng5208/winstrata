@@ -124,7 +124,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | First WebView2 attachment timed out, 080 retest and four comparisons passed, client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | Two first-attachment timeouts after 083. Original job and comparisons passed. Client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -137,6 +137,8 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-157 | Isolated UI probe lost the digit escape. Literal range matches on both targets | [Desktop](modules/desktop.md#err-157)<a id="err-157"></a> |
 | ERR-158 | Telemetry tables and actions exceeded narrow windows. Shared wrapping passed both targets | [Desktop](modules/desktop.md#err-158)<a id="err-158"></a> |
 | ERR-159 | Standalone GUI rerun omitted a script. Both targets passed with both inputs restored | [Desktop](modules/desktop.md#err-159)<a id="err-159"></a> |
+| ERR-160 | Manual refresh missed the first frame after resume. Both views passed preflight. Candidate and main pending | [Desktop](modules/desktop.md#err-160)<a id="err-160"></a> |
+| ERR-161 | WebView2 page missing during one 084 startup. Same deadline passed on repeat. Cause unknown | [Desktop](modules/desktop.md#err-161)<a id="err-161"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
