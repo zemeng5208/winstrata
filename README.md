@@ -47,4 +47,7 @@ After building, run `cargo dev verify` on a [suitable test host](docs/architectu
 - [Product scope and official plugins](docs/architecture/PRODUCT.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security reporting](SECURITY.md)
-- [Apache License 2.0](LICENSE)
+
+## License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) applies to WinStrata’s own material that its rights holders have authorized under this license. It does not apply to vendored code or upstream material, including items in the [GUI source register](docs/records/GUI_SOURCES.md); their upstream licenses and notices remain in effect. Previously distributed releases retain the terms under which they were distributed. The [prior Apache-2.0 text](LICENSES/Apache-2.0-prior-releases.txt) is kept for reference, not as an alternative license for newly licensed material.

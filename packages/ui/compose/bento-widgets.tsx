@@ -11,7 +11,7 @@ import {
 import { formatBytes, implemented, normalizeDashboard, pluginChecked, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
-import { type Reading, measuredNumber, temperatureReading, useCpuTrend, usePluginQuery } from './telemetry-page'
+import { measuredNumber, temperatureReading, useLivePulse, usePluginQuery } from './telemetry-page'
 import { SparkAreaSvg } from './data-viz'
 
 type DiskVolume = {
@@ -21,7 +21,6 @@ type DiskVolume = {
   fs?: string
 }
 
-const PULSE_QUERY = { command: 'pulse-query' }
 const DISK_QUERY = { command: 'disk-query', capability: 'disk.observe' }
 const NET_QUERY = { command: 'net-query', capability: 'net.observe' }
 
@@ -153,12 +152,10 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
   const copy = copyFor(state.language, state.systemLocale)
   const kind = dark ? 'dark' : 'light'
 
-  const pulse = usePluginQuery('strata.pulse', PULSE_QUERY)
+  const { pulse, readings, cpuPct, cpuHistory, sample } = useLivePulse()
   const disk = usePluginQuery('strata.disk', DISK_QUERY)
   const net = usePluginQuery('strata.net', NET_QUERY)
 
-  const readings = Array.isArray(pulse.result?.readings) ? (pulse.result.readings as Reading[]) : []
-  const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
   const memUsed = measuredNumber(readings, 'memory.used.bytes')
   const memTotal = measuredNumber(readings, 'memory.total.bytes')
   const memPct = memUsed !== null && memTotal && memTotal > 0 ? Number(((memUsed / memTotal) * 100).toFixed(1)) : null
@@ -271,7 +268,9 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                 <span>{zh ? 'CPU 处理器（全机型通用）' : 'CPU Processor (Agnostic)'}</span>
               </div>
               <div className='ws-bento-sub'>
-                {zh ? 'C1 实时面积波 · 宿主进程 / 运行模式 / 采样状态' : 'C1 Live Area Wave · Host & Monitor Load'}
+                {sample
+                  ? (zh ? `Pulse 采样 #${sample.sequence}` : `Pulse sample #${sample.sequence}`)
+                  : (zh ? 'C1 实时面积波 · 宿主进程 / 运行模式 / 采样状态' : 'C1 Live Area Wave · Host & Monitor Load')}
               </div>
             </div>
             <div className='ws-bento-big' style={{ color: '#0ea5e9' }}>
