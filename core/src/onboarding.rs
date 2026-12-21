@@ -183,6 +183,7 @@ impl Core {
                 chosen.push(id.clone());
             }
         }
+        if record.opted_in != chosen { self.activity.cancel(); }
         record.opted_in = chosen;
         record.mcp = record.opted_in.iter().any(|id| id == MCP);
         // 批量选择不能更改独立的救援意向，也不能启动插件。
@@ -408,6 +409,7 @@ impl Core {
         }
         let marker = self.record_gap(GapReason::Paused, "paused", "pause", false)?;
         self.stop_collectors();
+        self.activity.cancel();
         self.paused = true;
         Ok(marker)
     }
