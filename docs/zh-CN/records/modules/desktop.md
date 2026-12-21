@@ -529,3 +529,29 @@
 - `a8844f65` 按实际数量选择两个名称的单复数。增加两个平台从四个进程到一个、零个及重新启动的桌面测试，逐次检查行、文案与清除。
 
 - 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035)、[Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) 均通过 4→1→0→1 的真实进程变化、单复数文案及撤权清屏。[080 最终候选与主线](../STATUS.md#post-080)均已通过。
+
+<a id="err-157"></a>
+
+## ERR-157
+
+- 2026-12-21 01:11:23 UTC · [083](../STATUS.md#pr-083) · [全局记录](../ERRORS.md#err-157) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464428989) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464429265).
+- 独立脚本 `205f597e` 在市场启用 Pulse、Health 和 Budget，进入实时监控再回总览，等待新序号失败。嵌套表达式经 JavaScript 字符串解析后，数字匹配变成了字母。两份日志都显示三个插件正在运行。
+- 在 `2bf6a2db` 的诊断脚本中用 `[0-9]+`，保持断言、页面操作与超时。[两个目标](https://github.com/zemeng5208/winstrata/actions/runs/50705953611)均识别总览与遥测页序号，连续 24 次快速读取各只见一帧，同一帧的时间与读数逐项相等。后续布局失败见 [ERR-158](#err-158)。
+
+<a id="err-158"></a>
+
+## ERR-158
+
+- 2026-12-21 01:13:56 UTC · [083](../STATUS.md#pr-083) · [全局记录](../ERRORS.md#err-158) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465373439) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465372987).
+- 在英文黑色亚克力主题下走通总览、遥测、诊断和预算。展开侧栏，Ubuntu 780 px 视口的 546 px 表格超过 510 px 主区。Windows 761 px 视口的 482 px 表格在主区内边距后越界。共享表格默认不换行，来源列需横向滚动。
+- 复用历史页的固定表格布局，在三张遥测表的标题、实测、来源和诊断字段使用现有换行工具类。保留所有列。复跑双语、三主题、侧栏、14 宽度、暂停与撤权。
+- [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551477) 已通过。[Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551563) 于 06:22:04 UTC 通过表格检查后，在 561 px 发现页头按钮组固定不收缩，主区 467 px 内需要 487 px。“评估当前预算”超出边界。移除按钮组禁止收缩的限制，让原有弹性布局换行。[重建](https://github.com/zemeng5208/winstrata/actions/runs/50742656168) 通过 12 项测试，核对全部 8 个资源文件。
+- [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878586) 和 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878968) 通过中英文、三套主题、两种侧栏状态、480 至 1590 px 共 14 个宽度的原越界断言，诊断、预算、暂停、恢复和停用均通过。抽查 480 和 1340 px 实际截图。修复复测通过。
+
+<a id="err-159"></a>
+
+## ERR-159
+
+- 2026-12-21 06:25:48 UTC · [083](../STATUS.md#pr-083) · [全局记录](../ERRORS.md#err-159) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747436) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747825).
+- 在独立验证提交 `688d470e` 单独运行两个界面任务，复制 `pulse-view.mjs` 时失败。筛选脚本名只匹配到 `view-seed.rs`。两端均未执行产品测试。
+- 明确带上两份原始脚本，用 `ddcfcf9f` 复跑同一工作流和全部断言。[两项任务](https://github.com/zemeng5208/winstrata/actions/runs/50742858724)均完成真实界面、布局和退出检查。修复复测通过。

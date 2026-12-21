@@ -2,8 +2,27 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
-import { pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
+import { appendCpu, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
+
+test('live CPU points follow actual frames, including equal values and repeated timestamps', () => {
+  const sample = { sequence: '9007199254740992', sampledNs: '1735000000000000003' }
+  const one = appendCpu(undefined, 101, sample, 0)
+  assert.equal(appendCpu(one, 101, { ...sample }, 0), one)
+  const two = appendCpu(one, 101, { ...sample, sequence: '9007199254740993' }, 0)
+  assert.deepEqual(two.points, [0, 0])
+  assert.deepEqual(appendCpu(two, 102, sample, 50).points, [50])
+  assert.deepEqual(appendCpu(two, 101, sample, 25).points, [25])
+  const legacy = appendCpu(two, 101, undefined, 15)
+  assert.deepEqual(legacy.points, [15])
+  assert.deepEqual(appendCpu(legacy, 101, undefined, 10).points, [15, 10])
+  assert.deepEqual(appendCpu(legacy, 101, sample, 20).points, [20])
+  let trend
+  for (let i = 1; i <= 40; i++) {
+    trend = appendCpu(trend, 101, { ...sample, sequence: String(i) }, i)
+  }
+  assert.deepEqual(trend.points, Array.from({ length: 24 }, (_, i) => i + 17))
+})
 
 test('only a blank retention field requests indefinite storage', () => {
   assert.equal(retentionDays('  '), null)

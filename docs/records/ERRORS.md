@@ -132,6 +132,11 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-152 | Shared view kept stale results after provider exit. Fixed and retested on both platforms | [Apps](modules/strata-apps.md#err-152)<a id="err-152"></a> |
 | ERR-153 | Shared view could present fallback length as allocation. Report handle measurement or unknown | [Apps](modules/strata-apps.md#err-153)<a id="err-153"></a> |
 | ERR-154 | Shared view used English plurals for a single item. Fixed and retested on both hosts | [Desktop](modules/desktop.md#err-154)<a id="err-154"></a> |
+| ERR-155 | 083 live query acknowledged a paused session. Fixed and retested on both hosts | [Core](modules/core.md#err-155)<a id="err-155"></a> |
+| ERR-156 | Post-081 policy could not verify concurrent PR #90 against the new base. Original job passed after the parallel PR closed | [This file](#err-156) |
+| ERR-157 | Isolated UI probe lost the digit escape. Literal range matches on both targets | [Desktop](modules/desktop.md#err-157)<a id="err-157"></a> |
+| ERR-158 | Telemetry tables and actions exceeded narrow windows. Shared wrapping passed both targets | [Desktop](modules/desktop.md#err-158)<a id="err-158"></a> |
+| ERR-159 | Standalone GUI rerun omitted a script. Both targets passed with both inputs restored | [Desktop](modules/desktop.md#err-159)<a id="err-159"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -293,6 +298,14 @@ On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zeme
 ## ERR-102
 
 2026-12-13 20:29 UTC, [068](STATUS.md#pr-068), Windows Server 2022, WebView2. The [first UI check](https://github.com/zemeng5208/winstrata/actions/runs/49159817381) assumed the desktop would be first in a ranked table. This produced a false failure after opening Settings → Self-monitoring. The isolated test branch now selects the host by name. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/49159989730) found it in row 6 of 7 and passed including reopen. No product code or gate change.
+
+<a id="err-156"></a>
+
+## ERR-156
+
+- 2026-12-21 01:07:08 UTC · [081 / #89](STATUS.md#post-081) · GitHub Actions · [Main policy](https://github.com/zemeng5208/winstrata/actions/runs/50705229353/job/156463116889).
+- After the merge, `main` advanced to `c5303f35` and the existing policy checked all open PRs targeting main. The log identified concurrent [#90](https://github.com/zemeng5208/winstrata/pull/90). API and Git refs still reported candidate `8934470d` with parents `9ecc0d8e` and `518aeb05`. Its first parent differed from main. No matching candidate appeared inside the existing retry window. GitHub refresh timing is unknown.
+- The post-merge repository policy failed to establish a candidate for #90 on the new base. #89 had already [passed its own policy](https://github.com/zemeng5208/winstrata/actions/runs/50704971114) before merge. #90 closed and [#91](https://github.com/zemeng5208/winstrata/pull/91) superseded it. The [new main policy](https://github.com/zemeng5208/winstrata/actions/runs/50714650733) and the [original job rerun](https://github.com/zemeng5208/winstrata/actions/runs/50705229353/job/156578560644) passed after #91 merged. The rerun fetched protected main `f95ee21c` at that time. It did not reproduce the earlier timing of two concurrent heads. Retain the initial failure.
 
 <a id="err-132"></a>
 

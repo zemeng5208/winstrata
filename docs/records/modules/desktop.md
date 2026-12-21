@@ -529,3 +529,29 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - `a8844f65` selects each noun by its actual count. Extend both desktop runs to cover four, one and zero processes, then a new instance. Check rows, text and clearing each time.
 
 - 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035) and [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) passed the four, one, zero and one process sequence, singular and plural counts and clearing on revocation. [Final 080 candidate and main](../STATUS.md#post-080) passed.
+
+<a id="err-157"></a>
+
+## ERR-157
+
+- 2026-12-21 01:11:23 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-157) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464428989) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464429265).
+- The isolated `205f597e` probe selected Pulse, Health and Budget in Plugins, started live monitoring and returned to Overview, then missed the frame label. The nested JavaScript string consumed the digit escape. Both logs reported all three plugins running.
+- Use `[0-9]+` in the `2bf6a2db` diagnostic while keeping the assertions, navigation and deadlines. [Both targets](https://github.com/zemeng5208/winstrata/actions/runs/50705953611) identified the Overview and Telemetry sequences. Each saw one frame across 24 rapid reads, with identical time and values. The later layout failure is [ERR-158](#err-158).
+
+<a id="err-158"></a>
+
+## ERR-158
+
+- 2026-12-21 01:13:56 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-158) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465373439) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465372987).
+- Open Overview and Telemetry, query Health and evaluate Budget in English with Black Acrylic. With the sidebar expanded on Ubuntu at 780 px the 546 px table exceeded the 510 px main area. On Windows at 761 px the 482 px table extended past the padded boundary. The shared table defaults to no wrapping and forced scrolling to reach the source column.
+- Reuse the fixed layout from History and existing wrapping utilities on headers, readings, sources and diagnostic fields in all three telemetry tables. Retain every column. Rerun both languages, three themes, sidebar states, 14 widths, pause and revocation.
+- [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551477) passed. On [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551563) at 06:22:04 UTC the tables fit but the fixed action group pushed Evaluate current budget beyond the heading at 561 px. Content measured 487 px in a 467 px main area. Let the existing flex container shrink and wrap. The [rebuild](https://github.com/zemeng5208/winstrata/actions/runs/50742656168) passed 12 tests and all eight asset hashes matched.
+- [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878586) and [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878968) passed the original checks in Chinese and English, all three themes, both sidebar states and 14 widths from 480 to 1590 px. Diagnostics, Budget, pause, resume and disable passed. Inspected real screenshots at 480 and 1340 px. Fixed and retested.
+
+<a id="err-159"></a>
+
+## ERR-159
+
+- 2026-12-21 06:25:48 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-159) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747436) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747825).
+- Run the two view jobs alone at `688d470e`. Both stopped while copying `pulse-view.mjs` because the file selector included only `view-seed.rs`. Neither exercised the product.
+- Include both original scripts explicitly at `ddcfcf9f` and repeat the workflow with every assertion intact. [Both jobs](https://github.com/zemeng5208/winstrata/actions/runs/50742858724) exercised the real interface, layout and shutdown. Fixed and retested.

@@ -1,3 +1,21 @@
+// 只保留界面实际见到的帧。采样序号来自同一个 Pulse 实例，时间和值都可能相同。
+export type LiveSample = { sequence: string; sampledNs: string }
+export type CpuTrend = { pid: number; sample?: LiveSample; points: number[] }
+
+export function appendCpu(previous: CpuTrend | undefined, pid: number, sample: LiveSample | undefined, value: number): CpuTrend {
+  let points: number[] = []
+  if (previous?.pid === pid && !!previous.sample === !!sample) {
+    if (sample && previous.sample) {
+      if (previous.sample.sequence === sample.sequence && previous.sample.sampledNs === sample.sampledNs) return previous
+      if (BigInt(sample.sequence) > BigInt(previous.sample.sequence)) points = previous.points
+    } else {
+      // 旧采集器只支持按界面刷新作图，不构造序号或采样时间。
+      points = previous.points
+    }
+  }
+  return { pid, sample, points: [...points, value].slice(-24) }
+}
+
 // 总览和实时查询仅展示现有八项。历史可按序列检索全部指标。
 export const pulseMetrics = [
   ['cpu.usage.ppm', 'CPU usage', 'CPU 使用率'],
