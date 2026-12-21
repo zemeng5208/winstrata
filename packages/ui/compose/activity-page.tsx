@@ -219,6 +219,7 @@ function categoryMeta(cat: string, zh: boolean): { label: string; color: string;
 type SharedSample = {
   sourcePid: number
   appsPid: number
+  requests: number
   sequence: string
   sampledNs: string
   precisionNs: string | null
@@ -391,6 +392,7 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
         <p role='alert' className='text-sm text-destructive'>
           {error === 'resource_limit'
             ? (zh ? '选择范围过大，请在设置中缩小范围后再试。' : 'Narrow the monitoring scope in Settings and try again.')
+            : error === 'busy' ? (zh ? '同时查看的请求较多，请稍后再试。' : 'Several requests are in progress. Try again shortly.')
             : error === 'host_unavailable' ? copy.stateFailed
             : (zh ? '无法读取本次采样。请检查授权范围和插件状态，然后重试。' : 'Could not read this sample. Check the scope and plugin status, then try again.')}
         </p>
@@ -400,6 +402,11 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
           <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
             <Badge variant='secondary'>{zh ? '样本' : 'Sample'} #{sample.sequence}</Badge>
             <span>{time(sample.sampledNs)}</span>
+            <span>
+              {zh
+                ? `本次采样供 ${sample.requests} 个请求使用`
+                : sample.requests === 1 ? '1 request' : `Shared by ${sample.requests} requests`}
+            </span>
             <span>{sample.programs.length} {zh ? '个程序文件' : sample.programs.length === 1 ? 'program file' : 'program files'}</span>
             <span>{processCount} {zh ? '个进程' : processCount === 1 ? 'process' : 'processes'}</span>
             {sample.precisionNs ? (

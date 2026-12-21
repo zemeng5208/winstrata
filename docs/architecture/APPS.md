@@ -24,6 +24,6 @@
 
 ## 080 · Running apps in scope
 
-The [shared view](PLUGINS.md#shared-activity) groups processes by canonical executable path for this sample. Inspect only program files verified by the host. No second process or directory scan. View mode skips saved installation inventory and leaves software sessions untouched. Show namesakes at distinct paths separately. Running a program alone does not establish installation ownership. Hard-link aliases can form separate groups.
+The [shared view](PLUGINS.md#shared-activity) groups processes by canonical executable path for this sample. Inspect only program files verified by the host. No second process or directory scan. View mode skips saved installation inventory and leaves software sessions untouched. Show namesakes at distinct paths separately. Running a program alone does not establish installation ownership. Hard-link aliases can form separate groups. All requests in a group use this single file inspection.
 
 On Windows reuse read-only attribute handles, reject reparse points and query [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info) for file length and allocation. Show unknown if allocation is unavailable. The Linux reserve reuses reported block counts. These measurements describe current file space. They cannot establish process writes or SSD wear.

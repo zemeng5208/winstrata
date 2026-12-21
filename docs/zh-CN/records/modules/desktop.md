@@ -508,6 +508,8 @@
 - [同一任务复测](https://github.com/zemeng5208/winstrata/actions/runs/50212646038/job/154862432277)保持原候选、测试和截止时间。完整 24 项及另五轮均通过。首轮 4.736 秒，另两台原始首轮 9.873、6.247 秒。[正式 Windows 检查](https://github.com/zemeng5208/winstrata/actions/runs/50212545885/job/154860346372)在 6.248 秒观察到挂载。
 - [四台独立完整工作区](https://github.com/zemeng5208/winstrata/actions/runs/50213263673)在 Windows Server 2022、WebView2 131.0.2903.86 上通过。主线 `7110095b` 两台各 410 项，首次挂载 7.561、6.097 秒。候选两台各 413 项，首次挂载 6.146、5.846 秒。两组各一台 Xeon 8573C 和 EPYC 7763，均为 4 逻辑核、17,174.36 MB。以环境请求至启动记录的相交采样区间估算，系统盘各读 315–317 MB、写 6–9 MB，含其他进程。无法据此推断产品写入、SSD 磨损或首次失败原因。未发现该变更导致的稳定退化。仍保留 U01 客户端复验，后续提交重新核对窗口和原期限。
 
+- 2026-12-21 · [080 后续核验](../STATUS.md#post-080)的最终候选和合并主线各完成 18 次窗口挂载、认证、缩放、托盘和退出，均在原期限内通过。保留前次失败和 U01 客户端核验。
+
 <a id="err-148"></a>
 
 ## ERR-148
@@ -526,4 +528,4 @@
 - 2026-12-18 02:40:50 UTC · [080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-154) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636907)。在英文界面选择单个程序并启动四个实例，1340 像素截图出现 “1 program files”。进程计数也使用固定复数。影响英文可读性，计数正确。
 - `a8844f65` 按实际数量选择两个名称的单复数。增加两个平台从四个进程到一个、零个及重新启动的桌面测试，逐次检查行、文案与清除。
 
-- 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035)、[Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) 均通过 4→1→0→1 的真实进程变化、单复数文案及撤权清屏。待最终候选和主线。
+- 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035)、[Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) 均通过 4→1→0→1 的真实进程变化、单复数文案及撤权清屏。[080 最终候选与主线](../STATUS.md#post-080)均已通过。
