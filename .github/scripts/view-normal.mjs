@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
+  // AG-65 7eaab02877a75aa336bbf3d231f5e9f592425415. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -189,7 +189,27 @@ try {
     assert(Number(seq)>0)
     return Number(seq)
   }
-  let n=0
+  let n=0, grouped=0
+  async function simultaneous(zh) {
+    const command = JSON.stringify(JSON.stringify({command:"shared-activity",sourcePid:before[0],appsPid:before[1]}))
+    const button='Array.from(document.querySelectorAll("main button")).find(b=>b.innerText.trim()==='+JSON.stringify(zh?'重新取样':'Take another sample')+' && !b.disabled)'
+    await until('!!('+button+')','visible read action before concurrent requests')
+    const others = await evaluate('(async()=>{ const b='+button+'; b.click(); return await Promise.all(Array.from({length:5},async()=>{const res=await fetch("/command",{method:"POST",headers:{"Content-Type":"application/json"},body:'+command+'}); const row=await res.json(); return [res.status,row.sequence,row.requests,row.programs?.flatMap(p=>p.processes.map(x=>x.pid)).sort((a,b)=>a-b)]}))})()')
+    assert.equal(others?.length,5)
+    const visible=await verify()
+    const all = [String(visible),...others.map(x=>x[1])]
+    for(const [status,seq,requests,ids] of others) {
+      assert.equal(status,200)
+      assert.deepEqual(ids,expected)
+      assert.equal(all.filter(x=>x===seq).length,requests)
+    }
+    const count = all.filter(x=>x===String(visible)).length
+    if (count>1) grouped++
+    const label=zh?('本次采样供 '+count+' 个请求使用'):count===1?'1 request':('Shared by '+count+' requests')
+    assert.equal(await evaluate(has(label)),true,label)
+    console.log("PASS CONCURRENT",zh?"zh-CN":"en","requests",all.length,"samples",new Set(all).size,"visible",count)
+    return visible
+  }
   for(const language of ['en','zh-CN']){
     await command('set-language',{language})
     for(const theme of ['black-acrylic','white-acrylic','liquid-glass']){
@@ -204,8 +224,8 @@ try {
       const first=await verify()
       await wait(1100)
       assert.equal(await verify(),first)
-      await press(zh?'重新取样':'Take another sample')
-      const second=await verify()
+      assert.equal(await evaluate(has(zh?'本次采样供 1 个请求使用':'1 request')),true)
+      const second=await simultaneous(zh)
       assert(second>first)
       assert.deepEqual(pids(await state()),before)
       for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
@@ -276,6 +296,7 @@ try {
   await press('Stop')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.run==="stopped")','global stop')
   console.log('Console exception or warning events',JSON.stringify(errors))
+  assert(grouped>0, 'at least one desktop read must share the next sample')
   assert.equal(errors.length,0)
 } finally {
   for(const proc of children)proc.stdin.end()

@@ -13,7 +13,7 @@
 - 2026-12-17 00:12:28 UTC · [计划 080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-151) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921109024)。
 - 在当前账号主目录下选定程序目录，开启进程观察，授权 Process 和 Apps。运行目录内四个进程和另一目录下的同名程序。打开共享视图取样，预期四行，实际返回零行。[Windows 对照](https://github.com/zemeng5208/winstrata/actions/runs/49938797377/job/153921108482)通过。
 - Linux 原生子进程清空环境，缺少 `HOME`，原私有目录检查无法识别本账号，因而排除了已授权路径。原有临时目录用例未覆盖主目录。保留清空环境，只在变量缺失且实际与有效用户号相同时用[标准库](https://doc.rust-lang.org/std/env/fn.home_dir.html)读取本账号主目录。仍要求目录为绝对路径，按分量区分大小写，未知账号和其他用户目录继续拒绝。
-- 修复 `13064ea9` 增加空环境子进程、同名异大小写和其他用户用例。[原桌面流程](https://github.com/zemeng5208/winstrata/actions/runs/49940013398/job/153925301805)及[加密复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)通过。状态为已修复复测，待 080 实际候选和主线。
+- 修复 `13064ea9` 增加空环境子进程、同名异大小写和其他用户用例。[原桌面流程](https://github.com/zemeng5208/winstrata/actions/runs/49940013398/job/153925301805)及[加密复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)通过。状态为已修复复测，结果见[080 最终候选与主线](../STATUS.md#post-080)均已通过。
 
 <a id="err-152"></a>
 
@@ -22,7 +22,7 @@
 - 2026-12-18 01:17:15 UTC · [计划 080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-152) · [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304948) 与 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50199606649/job/154817304464)。
 - 提交 `ce3d6abd` 在加密工作区关闭仪表盘轮询，查看四个进程。8 秒自动锁定清屏与解锁恢复通过。仅结束已核对路径的测试 Apps 进程。2.35 秒后，宿主仍报告原 PID 正在运行，界面仍有四行。风险是用户误认已失效的结果仍可用。
 - 宿主只检查登记表，不检查子进程是否退出。`8a03dabc` 在读取状态和共享投递边界复用子进程句柄做非阻塞检查。确认退出后移除本实例、断开关联、回收线程、记录故障与审计，保留用户选择。状态核验失败时不返回旧视图，不启动替代进程。
-- [四项复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)覆盖两端分别退出 Apps 和 Process。原时限内结果清空，另一实例 PID 不变。按界面指引在插件中心关闭并重新启用故障项，恢复四行，随后全局停止。状态为已修复复测，待 080 实际候选和主线。
+- [四项复测](https://github.com/zemeng5208/winstrata/actions/runs/50203060128)覆盖两端分别退出 Apps 和 Process。原时限内结果清空，另一实例 PID 不变。按界面指引在插件中心关闭并重新启用故障项，恢复四行，随后全局停止。状态为已修复复测，结果见[080 最终候选与主线](../STATUS.md#post-080)均已通过。
 
 <a id="err-153"></a>
 

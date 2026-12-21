@@ -1,4 +1,4 @@
-// Windows benchmark, platform isolation standard reviewed at fbd6ba69efcfc36d400e57c97ca8aca1d837f57f.
+// Windows benchmark, platform isolation standard reviewed at 7eaab02877a75aa336bbf3d231f5e9f592425415.
 use std::{fs, path::PathBuf, process::Command, time::Duration};
 use winstrata_core::{CollectionScope, Core, EventBus, Limits, OFFICIAL};
 use winstrata_protocols::Id;
@@ -87,7 +87,8 @@ fn all_live() {
     let source_pid = host.report("strata.process").unwrap().pid.unwrap();
     let apps_pid = host.report("strata.apps").unwrap().pid.unwrap();
     let mut sequence = 0u64;
-    let phases = ["regular", "shared"];
+    let inbox = host.activity_requests();
+    let phases = ["regular", "shared", "readers"];
     let size = fs::metadata(&allowed).unwrap().len().to_string();
     let protected = root.join("data").join(core.current_user()).join("plugins/state/strata.process");
     let check_private = || {
@@ -133,9 +134,28 @@ fn all_live() {
             check_private();
             if key.exists() {
                 ticks+=1;
-                if phase == "shared" && times.len()<48 {
+                if matches!(phase, "shared" | "readers") && times.len()<48 {
                     let start=std::time::Instant::now();
-                    let view = host.shared_activity().unwrap();
+                    let view = if phase == "readers" {
+                        let tickets: Vec<_> = std::thread::scope(|threads| {
+                            let joins: Vec<_> = (0..6).map(|_| {
+                                threads.spawn(|| inbox.register(source_pid,apps_pid).unwrap())
+                            }).collect();
+                            joins.into_iter().map(|j| j.join().unwrap()).collect()
+                        });
+                        let mut deliveries = tickets.into_iter().map(|t|host.deliver_activity(t).unwrap());
+                        let first = deliveries.next().unwrap();
+                        assert_eq!(first.requests,6);
+                        for other in deliveries {
+                            assert!(std::sync::Arc::ptr_eq(&first, &other));
+                        }
+                        assert_eq!(std::sync::Arc::strong_count(&first),1);
+                        first
+                    } else {
+                        let first = host.shared_activity().unwrap();
+                        assert_eq!(first.requests,1);
+                        std::sync::Arc::new(first)
+                    };
                     times.push(start.elapsed().as_micros());
                     let seq = view.sequence.parse::<u64>().unwrap();
                     assert!(seq>sequence);
@@ -160,10 +180,12 @@ fn all_live() {
         }
         assert_eq!(codes.len(),25);
         assert!(codes.values().all(|count| *count>=60));
-        if phase=="shared" {
+        if matches!(phase, "shared" | "readers") {
+            assert_eq!(partial,0);
+            if phase=="readers" { println!("U04_READERS subscribers=288 batches=48 authorized_deliveries=1152 excluded=288 outstanding=0"); }
             assert_eq!(times.len(),48);
             times.sort_unstable();
-            println!("U04_ACTIVITY reads=48 authorized=192 excluded=48 images=48 partial={partial} median_us={} p95_us={} max_us={} max_observed_spacing_ms={gap} last_seq={sequence} active_providers=2", (times[23]+times[24])/2, times[45], times[47]);
+            println!("U04_ACTIVITY phase={phase} reads=48 authorized=192 excluded=48 images=48 partial={partial} median_us={} p95_us={} max_us={} max_observed_spacing_ms={gap} last_seq={sequence} active_providers=2", (times[23]+times[24])/2, times[45], times[47]);
         }
         println!("U04_ROUNDS {phase} ticks={ticks} reports={codes:?}");
         assert!(live_checks>=60);

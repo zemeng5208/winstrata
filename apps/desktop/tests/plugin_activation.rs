@@ -734,6 +734,34 @@ fn shared_activity_requires_both_selected_instances_and_current_scope() {
     let first = exchange(&bridge, request.clone(), 200);
     assert_eq!(first["sourcePid"], source);
     assert_eq!(first["appsPid"], apps);
+    assert_eq!(first["requests"], 1);
+    // 逐个核对同一批次的完整响应。调度较晚的请求应当等待新样本。
+    let records = std::thread::scope(|threads| {
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let tasks: Vec<_> = (0..6).map(|_| {
+            let gate = gate.clone();
+            let bridge = &bridge;
+            let body = request.clone();
+            threads.spawn(move || {
+                gate.wait();
+                exchange(bridge, body, 200)
+            })
+        }).collect();
+        tasks.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+    });
+    let mut batches = std::collections::BTreeMap::<&str, Vec<&Value>>::new();
+    for sample in &records {
+        assert_eq!(sample["sourcePid"], source);
+        assert_eq!(sample["appsPid"], apps);
+        let sequence = sample["sequence"].as_str().unwrap();
+        assert_ne!(first["sequence"], sequence);
+        batches.entry(sequence).or_default().push(sample);
+    }
+    for group in batches.values() {
+        assert_eq!(group[0]["requests"], group.len());
+        assert!(group.iter().all(|r| *r == group[0]));
+    }
+    eprintln!("activity requests={} samples={}", records.len(), batches.len());
     let rows = first["programs"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["logicalBytes"], fs::metadata(&exe).unwrap().len().to_string());
