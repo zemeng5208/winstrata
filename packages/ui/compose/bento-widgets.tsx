@@ -270,6 +270,11 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
               <div className='ws-bento-sub'>
                 {sample
                   ? (zh ? `Pulse 采样 #${sample.sequence}` : `Pulse sample #${sample.sequence}`)
+                  : pulse.first ? <Link to='/telemetry' className='underline'>
+                    {pulse.first === 'waiting'
+                      ? (zh ? '正在等候首次采样…' : 'Waiting for the first sample…')
+                      : (zh ? '打开性能页刷新' : 'Refresh in Telemetry')}
+                  </Link>
                   : (zh ? 'C1 实时面积波 · 宿主进程 / 运行模式 / 采样状态' : 'C1 Live Area Wave · Host & Monitor Load')}
               </div>
             </div>
@@ -279,7 +284,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
           </div>
 
           <div className='flex items-center justify-between text-[11px] font-semibold'>
-            <span className='ws-num'>{cpuPct !== null ? `${cpuPct.toFixed(1)}%` : zh ? '待机 · 未采样' : 'Idle · Standby'}</span>
+            <span className='ws-num'>{cpuPct !== null ? `${cpuPct.toFixed(1)}%` : pulse.first ? '—' : zh ? '待机 · 未采样' : 'Idle · Standby'}</span>
             <span className='text-muted-foreground font-normal'>
               {zh ? `${runningCount} / ${totalPlugins} 插件运行` : `${runningCount} / ${totalPlugins} Active`}
             </span>
