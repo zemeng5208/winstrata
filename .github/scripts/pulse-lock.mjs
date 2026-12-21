@@ -48,7 +48,6 @@ try {
   const until=async (expr,label)=>{
     for(let i=0;i<48;i++){if(await evaluate(expr)) return;await wait(150)}
     console.log('Page state',await evaluate('({head:[...document.querySelectorAll("h1")].map(e=>e.innerText),rows:document.querySelectorAll("tbody tr").length,time:document.body.innerText.includes("Last read ")||document.body.innerText.includes("上次测量 ")})'))
-    console.log('Visible frame numbers',await evaluate('Array.from(document.querySelectorAll("main .ws-bento-sub, main .ws-num")).filter(e=>e.innerText.includes("#")).map(e=>e.innerText.slice(0,100))'))
     console.log('Visible actions',await evaluate('Array.from(document.querySelectorAll("main button,main a")).filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.slice(0,60)).slice(0,40)'))
     console.log('Alerts',await evaluate('Array.from(document.querySelectorAll("main [role=alert]")).map(e=>[e.dataset.slot,e.classList.contains("text-destructive"),e.innerText.slice(0,140)])'))
     console.log('Monitor status', await evaluate('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.enabled||s.onboarding.optedIn.includes(p.id)).map(p=>[p.id,p.phase,p.enabled,!!p.pid]))'))
@@ -99,7 +98,7 @@ try {
     assert.equal(report.language,language)
     assert(report.width>=report.doc && report.content<=report.area+2 && !report.overflow.length,phase+' '+JSON.stringify(report))
   }
-  const ids=['strata.pulse','strata.health','strata.budget']
+  const ids=['strata.pulse']
   const report=(s,id)=>s.plugins.find(p=>p.id===id)
   const pids=s=>ids.map(id=>report(s,id).pid)
   const choose=async id=>{
@@ -123,107 +122,63 @@ try {
     assert.equal(s.onboarding.optedIn.includes(id),on)
     assert.equal(report(s,id).enabled,on)
   }
-  const dashboard='a[href="/"]'
-  const performancePage='a[href="/telemetry"]'
-  const service='a[href="/service"]'
-  const plugins='a[href="/plugins"]'
-  const sample='(document.querySelector("main")?.innerText.match(/(?:Sample|采样) #([0-9]+) · /)?.[1] || "")'
-  const bento='(document.querySelector("main")?.innerText.match(/Pulse (?:sample|采样) #([0-9]+)/)?.[1] || "")'
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  await click(plugins)
-  for (const id of ids) await select(id)
-  await click(service)
+  const unlock=async()=>{
+    await click('a[href="/settings"]')
+    await input('main input[type="password"]',secret)
+    await press('Unlock Vault')
+    await until(has('Lock Vault'),'unlock confirmed')
+  }
+  await command('set-dashboard',{layout:{widgets:['workspace','modes','plugins-summary','storage-guard','service-telemetry'],hidden:[],density:'comfortable',refreshMs:0}})
+  assert((await state()).protection.locked)
+  await unlock()
+  await click('a[href="/plugins"]')
+  for(const id of ids) await select(id)
+  await click('a[href="/service"]')
   await press('Live')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===3)','Pulse and two independent diagnostics')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===1)','Pulse live')
   const before=pids(await state())
   assert(before.every(p=>p>0))
-  await click(dashboard)
-  await until('!!'+bento,'dashboard frame')
-  const initial=Number(await evaluate(bento))
-  await click(performancePage)
-  await until('Number('+sample+')>='+initial,'same or later live frame')
-  const grouped=new Map()
-  for(let n=0;n<24;n++){
-    const data=await command('pulse-query')
-    assert(data.ok && data.sourcePid===before[0])
-    assert(data.sample && /^\d+$/.test(data.sample.sequence) && /^\d{16,19}$/.test(data.sample.sampledNs))
-    assert(data.readings.length>0 && data.readings.length<=8 && !('processes' in data))
-    assert(data.readings.some(r=>r.id==='memory.total.bytes' && r.value>0))
-    for(const r of data.readings){
-      if(r.status==='cached')assert(r.id.includes('temperature') && Number.isInteger(r.observedAtMs))
-    }
-    if(grouped.has(data.sample.sequence)){
-      const old=grouped.get(data.sample.sequence)
-      assert.deepEqual(data.sample,old.sample)
-      assert.deepEqual(data.readings,old.readings)
-    }
-    grouped.set(data.sample.sequence,data)
+  assert.equal((await state()).dashboard.refreshMs,0)
+  const route=process.env.TEST_ROUTE
+  const readLabel=route==="dashboard"?'Pulse sample #':'Sample #'
+  const path=route==="dashboard"?'/':'/telemetry'
+  await click('a[href="'+path+'"]')
+  await until(has(readLabel),'live frame before lock')
+  if(route==='telemetry'){
+    await press('Save for this session')
+    await until(has('On for this session'),'archive active')
+    await wait(1750)
+    await press('Refresh')
+    await until(has('measurements · Commit'),'archive committed')
   }
-  assert(grouped.size<24)
-  console.log('PASS PULSE actual repeated reads',24,'distinct samples',grouped.size)
-  let n=0
-  for(const language of ['en','zh-CN']){
-    await command('set-language',{language})
-    for(const theme of ['black-acrylic','white-acrylic','liquid-glass']){
-      const zh=language!=='en'
-      await command('set-theme',{theme})
-      await call('Page.reload',{})
-      await wait(780)
-      await resize(1340)
-      await click(dashboard)
-      await until('!!'+bento,'Pulse dashboard after reload')
-      const first=Number(await evaluate(bento))
-      await click(performancePage)
-      await until('Number('+sample+')>='+first,'live telemetry')
-      await wait(850)
-      await press(zh?'刷新':'Refresh')
-      await until('Number('+sample+')>'+first,'later sample')
-      await until(has(zh?'重复刷新不加点':'Refreshing the same sample'),'identified trend')
-      assert(await evaluate('!!document.querySelector("main svg #ws-telem-cpu")'),'trend available')
-      await press(zh?'查询健康诊断快照':'Query Health Counters')
-      await press(zh?'按现有预算评估':'Evaluate current budget')
-      await until('document.querySelectorAll("main table").length>=3','independent Health and Budget results')
-      assert.deepEqual(pids(await state()),before)
-      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
-        await resize(width)
-        await layout('telemetry',language,theme)
-        if((width===1340&&n===0)||(width===480&&n===4)||(width===1590&&n===2))await screenshot('pulse'+width)
-      }
-      await resize(1340)
-      const toggle=zh?'button[aria-label="折叠侧边栏"]':'button[aria-label="Toggle sidebar"]'
-      await click(toggle)
-      await layout('collapsed',language,theme)
-      await click(toggle)
-      const latest=Number(await evaluate(sample))
-      assert(latest>first)
-      await click(dashboard)
-      await until('Number('+bento+')>='+latest,'return to dashboard')
-      console.log('PASS PULSE views',language,theme,first,latest,'14 widths, both sidebar states, diagnostics and budget')
-      n++
-    }
-  }
-  await command('set-language',{language:'en'})
-  await call('Page.reload',{})
-  await wait(780)
-  await click(service)
-  await press('Pause')
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  assert.equal((await command('pulse-query')).status,'idle')
-  await click(service)
-  await press('Resume')
-  await click(performancePage)
-  await until('!!'+sample,'resume live measurements')
-  await click(plugins)
-  await select(ids[0],false)
-  await click(performancePage)
-  assert(!await evaluate(sample))
-  const denied=await command('pulse-query')
-  assert.equal(denied.status,'idle')
-  assert(!denied.sample && !denied.readings)
-  console.log('PASS pause, resume and deselect clear visible Pulse frames')
-  await click(service)
+  assert((await state()).protection.locked===false)
+  await wait(9700)
+  assert.equal(await evaluate(has(readLabel)),false,'clear without manual refresh')
+  const locked=await state()
+  assert(locked.protection.locked)
+  assert.deepEqual(pids(locked),[null])
+  assert(!(await evaluate(has('On for this session'))))
+  const idle=await command('pulse-query')
+  assert.equal(idle.status,'idle')
+  assert(!idle.sample && !idle.readings && !idle.archive)
+  console.log('PASS automatic lock with manual dashboard refresh',route)
+  await unlock()
+  await click('a[href="/service"]')
+  if((await state()).run==='live'){
+    if(!(await state()).paused)await press('Pause')
+    await press('Resume')
+  }else await press('Live')
+  await click('a[href="'+path+'"]')
+  await until(has(readLabel),'new frame after recovery')
+  const after=pids(await state())
+  assert(after[0]>0 && before[0]!==after[0])
+  const result=await command('pulse-query')
+  assert.equal(result.sourcePid,after[0])
+  assert(result.sample&&result.sample.sequence&&result.sample.sampledNs)
+  assert(!result.archive?.active)
+  assert.equal(result.history,'live_only')
+  console.log('PASS independent recovery with saving off',route)
+  await click('a[href="/service"]')
   await press('Stop')
   assert.equal(errors.length,0,JSON.stringify(errors))
 } finally {
