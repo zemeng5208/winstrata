@@ -81,7 +81,8 @@ export function usePluginQuery(id: string, automatic?: Query) {
       if (delay) {
         timer = window.setTimeout(() => void query(request, attempt + 1), delay)
       } else if (refreshMs > 0) {
-        timer = window.setTimeout(() => void query(request), refreshMs)
+        // 已到上限时只保留用户选择的刷新周期，直到收到真实帧。
+        timer = window.setTimeout(() => void query(request, delay === 0 ? attempt : 0), refreshMs)
       }
     }
 
