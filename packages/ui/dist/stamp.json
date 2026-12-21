@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "897e53f6fde403fcd40c98b44cf64a6311cc3aeb025079621d89c1897756975c"
+      "sha256": "9d1f38c7fb3105eb52a25b4485b6637ef18f99b94a74f71659d974c293c4c8f6"
     },
     {
       "path": "compose/api.ts",
