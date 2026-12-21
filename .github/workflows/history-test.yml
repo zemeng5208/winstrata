@@ -1,0 +1,334 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-pulse-candidate]
+permissions: {}
+jobs:
+  pulse_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-core --lib scope::tests::cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts -- --exact
+          export TMPDIR="$RUNNER_TEMP"
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
+          cargo test --locked -p winstrata-strata-pulse -- --nocapture
+  pulse_windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
+          cargo test --locked -p winstrata-strata-pulse -- --nocapture
+  pulse-view-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-083/"pulse-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-083/"view-seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  pulse-view-windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-083/"pulse-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-083/"view-seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
+  pulse-lock-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [dashboard, telemetry]
+    env:
+      TEST_ROUTE: ${{ matrix.route }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-083/"pulse-lock.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-083/"net_seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  pulse-lock-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [dashboard, telemetry]
+    env:
+      TEST_ROUTE: ${{ matrix.route }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-083/"pulse-lock.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-083/"net_seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
+  shared-release:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-083"
+          cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 23fe87af60db306987130cc4223d3f4b048fe7b6
+          git checkout --quiet --detach 23fe87af60db306987130cc4223d3f4b048fe7b6
+          test "$(git rev-parse HEAD)" = "23fe87af60db306987130cc4223d3f4b048fe7b6"
+          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
+          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
+          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare isolated probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          test ! -e core/tests/all_live.rs
+          cp "$RUNNER_TEMP/win-083/"activity-control.rs "$RUNNER_TEMP/all_live.rs"
+          cp "$RUNNER_TEMP/win-083/"activity-sample.py "$RUNNER_TEMP/sample.py"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Build the full locked release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          cargo build --locked --workspace --release
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/all_live.rs" -Destination core/tests/all_live.rs
+          cargo test --locked --release -p winstrata-core --test all_live --no-run
+      - name: Compare 60 s phases of regular operation, sharing, legacy and identified Pulse with all 25 plugins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PERF_OUT = "$env:RUNNER_TEMP/measure"
+          New-Item -ItemType Directory $env:PERF_OUT | Out-Null
+          $env:PERF_RUNTIME = "$PWD/target/release/winstrata-runtime.exe"
+          $env:PERF_SCRIPT = "$env:RUNNER_TEMP/sample.py"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_DiskDrive | Select-Object Model,Size | Format-List
+          $env:PERF_PROBE = "$env:RUNNER_TEMP/view-probe.exe"
+          rustc --crate-name view_probe plugins/strata-apps/tests/support/sample_app.rs -o "$env:PERF_PROBE"
+          cargo test --release --locked -p winstrata-core --test all_live -- --ignored all_live --exact --nocapture | ForEach-Object {
+            Write-Output $_
+            if ($_ -match '^U04_(ENV|SUMMARY|LIVE|ACTIVITY|COUNTERS|DRAIN|EMPTY|POINTS) ') { Write-Output "::notice title=25 plugins::$_" }
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code
