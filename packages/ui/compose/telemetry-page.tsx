@@ -303,7 +303,7 @@ export function TelemetryPage() {
           </div>
           <p className='text-xs text-muted-foreground mt-0.5'>{copy.telemetryBody}</p>
         </div>
-        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+        <div className='flex flex-wrap items-center gap-1.5 min-w-0'>
           <Button type='button' size='sm' disabled={!pulse.running || pulse.busy} onClick={() => pulse.query(pulseQuery)}>
             {copy.refresh}
           </Button>
