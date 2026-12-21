@@ -21,9 +21,9 @@ import {
 import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { SparkAreaSvg, StructuredDataView } from './data-viz'
-import { pulseMetrics } from './pulse-series'
+import { appendCpu, type LiveSample, pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
-import { cardSurface, useHost } from './shell'
+import { cardSurface, useHost, usePulseView } from './shell'
 import type { PluginQueryResult } from './types'
 
 type Query = { command: string; capability?: string }
@@ -70,6 +70,7 @@ export function usePluginQuery(id: string, automatic?: Query) {
       // Discovery status has its own enabled flag, independent of the process.
       if (ok && data?.enabled === false && data.status === 'idle') next.idle = true
       else if (!ok || data?.ok !== true) next.error = error ?? data?.code ?? 'invalid_record'
+      else if (id === 'strata.pulse' && data.sourcePid !== instance) next.error = 'instance_changed'
       else next.result = data
       setReply(next)
       if (request === automatic && refreshMs > 0 && !document.hidden && !next.idle) {
@@ -94,7 +95,7 @@ export function usePluginQuery(id: string, automatic?: Query) {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [pid, automatic, refreshMs, once])
+  }, [id, pid, automatic, refreshMs, once])
 
   const current = reply?.pid === pid ? reply : null
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
@@ -205,27 +206,28 @@ export function measuredNumber(readings: Reading[], id: string): number | null {
   return found.value
 }
 
-// 仅保留同一个 Pulse 实例最近 24 次界面刷新的 CPU 读数。曲线不参与保存和峰值统计。
-let visibleCpu: { pid: number; points: number[] } | undefined
-
-export function useCpuTrend(pulse: ReturnType<typeof usePluginQuery>, readings: Reading[]) {
+// 两个页面只用这一份查询与曲线。每次查询同时读取保存进度，不把实时曲线送回历史。
+export function useLivePulse() {
+  const pulse = usePluginQuery('strata.pulse', pulseQuery)
+  const view = usePulseView()
+  const readings = Array.isArray(pulse.result?.readings) ? pulse.result.readings as Reading[] : []
+  const sample = (pulse.result?.sample ?? undefined) as LiveSample | undefined
   const pid = pulse.running ? pulse.plugin?.pid : null
   const ppm = measuredNumber(readings, 'cpu.usage.ppm')
   const cpuPct = ppm !== null ? Number((ppm / 10000).toFixed(1)) : null
-  const [trend, setTrend] = useState(visibleCpu)
+  const [trend, setTrend] = useState(view.trend)
   useEffect(() => {
-    if (pid == null || pulse.failed || (pulse.result && cpuPct === null)) {
-      visibleCpu = undefined
+    if (pid == null || pulse.failed || document.hidden || (pulse.result && cpuPct === null)) {
+      view.trend = undefined
     } else if (cpuPct !== null) {
-      const prior = visibleCpu?.pid === pid ? visibleCpu.points : []
-      visibleCpu = { pid, points: [...prior, cpuPct].slice(-24) }
+      view.trend = appendCpu(view.trend, pid, sample, cpuPct)
     } else {
       return
     }
-    setTrend(visibleCpu)
-  }, [cpuPct, pid, pulse.failed, pulse.result])
-  const cpuHistory = cpuPct !== null && trend && trend.pid === pid ? trend.points : []
-  return { cpuPct, cpuHistory }
+    setTrend(view.trend)
+  }, [view, sample, cpuPct, pid, pulse.failed, pulse.result])
+  const cpuHistory = cpuPct !== null && trend && trend.pid === pid && trend === view.trend ? trend.points : []
+  return { pulse, readings, cpuPct, cpuHistory, sample }
 }
 
 export function temperatureReading(item: Reading | undefined, zh: boolean) {
@@ -262,13 +264,11 @@ export function TelemetryPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
-  const pulse = usePluginQuery('strata.pulse', pulseQuery)
+  const { pulse, readings, cpuPct, cpuHistory, sample } = useLivePulse()
   const healthQuery = usePluginQuery('strata.health')
   const budgetQuery = usePluginQuery('strata.budget')
   const health = healthQuery.result
   const budget = budgetQuery.result
-  const readings = Array.isArray(pulse.result?.readings) ? pulse.result.readings as Reading[] : []
-  const { cpuPct, cpuHistory } = useCpuTrend(pulse, readings)
   const measured = pulseMetrics.filter(([id]) => measuredNumber(readings, id) !== null).length
   const history = pulse.running && !pulse.failed ? pulse.result?.history : undefined
   const saveProblem = history === 'failed' || history === 'gap' || history === 'unknown' || history === 'halted'
@@ -350,7 +350,15 @@ export function TelemetryPage() {
               <Badge variant='secondary' className='ws-num'>{cpuPct === null ? '—' : cpuPct.toFixed(1) + '%'}</Badge>
             </div>
             <CardDescription className='text-xs'>
-              {pulse.running ? (zh ? '最近 24 次界面刷新，按刷新顺序显示。' : 'Up to 24 readings in display refresh order.') : copy.telemetryIdleHint}
+              {!pulse.running ? copy.telemetryIdleHint : sample
+                ? (zh ? '最多显示 24 次实测，重复刷新不加点。' : 'Up to 24 samples. Refreshing the same sample adds no point.')
+                : readings.length ? (zh ? '旧版采集器，按最近 24 次刷新显示。' : 'Legacy collector. Showing up to 24 refreshes.')
+                  : copy.unobserved}
+              {sample ? (
+                <span className='block ws-num'>
+                  {zh ? '采样' : 'Sample'} #{sample.sequence} · {eventTime(sample.sampledNs, zh ? 'zh-CN' : 'en')}
+                </span>
+              ) : null}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -358,7 +366,7 @@ export function TelemetryPage() {
               <SparkAreaSvg points={cpuHistory} gradId='ws-telem-cpu' height={84} live />
             ) : (
               <p role='status' className='text-xs text-muted-foreground'>
-                {cpuPct !== null ? (zh ? '等待下一次刷新' : 'Waiting for the next refresh') : copy.unobserved}
+                {cpuPct !== null ? (zh ? '等待下一次采样' : 'Waiting for the next sample') : copy.unobserved}
               </p>
             )}
           </CardContent>
