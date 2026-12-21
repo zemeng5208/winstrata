@@ -132,6 +132,11 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-152 | 共享视图在提供方退出后仍显示旧结果，双端修复复测通过 | [软件](modules/strata-apps.md#err-152)<a id="err-152"></a> |
 | ERR-153 | 共享视图误将回退长度显示为分配空间，已改为句柄实测或未知 | [软件](modules/strata-apps.md#err-153)<a id="err-153"></a> |
 | ERR-154 | 共享视图英文单数使用复数文案，已修复，双端实际复测通过 | [桌面](modules/desktop.md#err-154)<a id="err-154"></a> |
+| ERR-155 | 083 新实时接口在暂停时仍确认成功，已修复，双端原断言通过 | [Core](modules/core.md#err-155)<a id="err-155"></a> |
+| ERR-156 | 081 合并后的独立策略运行无法核对并行 PR #90 的候选，并行 PR 结束后原任务复验通过 | [本文件](#err-156) |
+| ERR-157 | 独立验证脚本丢失数字转义，改为显式范围后两端均识别采样序号 | [桌面](modules/desktop.md#err-157)<a id="err-157"></a> |
+| ERR-158 | 遥测表和按钮越过窄窗口边界，复用原布局换行后双端复验通过 | [桌面](modules/desktop.md#err-158)<a id="err-158"></a> |
+| ERR-159 | 界面单独复跑漏带测试脚本，补齐后双端通过 | [桌面](modules/desktop.md#err-159)<a id="err-159"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
@@ -293,6 +298,14 @@ ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进�
 ## ERR-102
 
 2026-12-13 20:29 UTC，[068](STATUS.md#pr-068)，Windows Server 2022、WebView2。[首轮检查](https://github.com/zemeng5208/winstrata/actions/runs/49159817381)打开设置 → 自身监控后误认为宿主一定是排序首行，导致误报。独立测试分支改为按名称定位宿主。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49159989730)在 7 行中的第 6 行找到宿主，重新进入等操作均通过。产品与合并门禁未调整。
+
+<a id="err-156"></a>
+
+## ERR-156
+
+- 2026-12-21 01:07:08 UTC · [081 / #89](STATUS.md#post-081) · GitHub Actions · [主线策略](https://github.com/zemeng5208/winstrata/actions/runs/50705229353/job/156463116889).
+- 合并后 `main` 变为 `c5303f35`，原策略重新检查所有指向主线的 PR。日志点名并行的 [#90](https://github.com/zemeng5208/winstrata/pull/90)。API 和原始引用仍指向候选 `8934470d`，两父为 `9ecc0d8e` 和 `518aeb05`。第一父提交与主线不符。原有重试窗口未获得匹配候选，GitHub 刷新时机未知。
+- 影响为合并后仓库策略任务失败，不能证明 #90 对新主线有效。#89 在合并前已经[通过独立策略](https://github.com/zemeng5208/winstrata/actions/runs/50704971114)。#90 已关闭，由 [#91](https://github.com/zemeng5208/winstrata/pull/91) 承接。后者合并后[新主线策略](https://github.com/zemeng5208/winstrata/actions/runs/50714650733)和[原任务复验](https://github.com/zemeng5208/winstrata/actions/runs/50705229353/job/156578560644)均通过。复跑读取当时受保护的主线 `f95ee21c`，未重现先前两个并行头的时序。保留初次失败。
 
 <a id="err-132"></a>
 

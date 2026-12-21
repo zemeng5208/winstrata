@@ -122,6 +122,7 @@ import {
   wholeNumber,
 } from './api'
 import { OverviewBentoCockpit } from './bento-widgets'
+import type { CpuTrend } from './pulse-series'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
 import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
@@ -129,13 +130,20 @@ import type { DashboardLayout, HostState, PluginInfo, ScopeState, ThemeName, UiS
 
 export type { ThemeName } from './types'
 
-const HostContext = createContext<{ state: HostState; refresh: () => Promise<void> }>({
+type PulseView = { trend?: CpuTrend }
+
+const HostContext = createContext<{ state: HostState; refresh: () => Promise<void>; pulseView: PulseView }>({
   state: emptyState,
+  pulseView: {},
   refresh: async () => undefined,
 })
 
 export function useHost() {
   return useContext(HostContext).state
+}
+
+export function usePulseView() {
+  return useContext(HostContext).pulseView
 }
 
 export function useRefreshState() {
@@ -520,10 +528,15 @@ export function Shell() {
   const uiStyle = useMemo(() => normalizeUiStyle(state.uiStyle), [state.uiStyle])
   const dark = isDarkAppearance(state.theme, uiStyle)
   const glass = glassSurface(state.theme, uiStyle)
-  // 单次共享结果可见时也要核对授权和锁定。GET /state 不会再次请求进程样本。
-  const refreshMs = pathname === '/activity/shared' ? 1000 : normalizeDashboard(state.dashboard).refreshMs
-
   const [unavailable, setUnavailable] = useState(false)
+  const pulsePage = pathname === '/' || pathname === '/telemetry'
+  const pulse = pulsePage && !unavailable && state.run === 'live' && !state.paused && !state.protection?.locked
+    ? state.plugins.find((item) => item.id === 'strata.pulse' && runningPhase(item) === 'running') : undefined
+  // 曲线的寿命不超过当前宿主、实例和查看范围。离开两个页面、锁定或停用即释放。
+  const pulseView = useMemo<PulseView>(() => ({}), [pulse?.pid])
+  const checkLock = pulse && state.protection?.encrypted && state.protection.autoLockSecs > 0
+  // 手动刷新时仍要识别锁定。GET /state 不发起新采样。
+  const refreshMs = pathname === '/activity/shared' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
   const request = useRef(0)
   const applied = useRef(0)
   const previous = useRef<string | null>(null)
@@ -751,7 +764,7 @@ export function Shell() {
   const isBentoHome = pathname === '/' && state.onboarding.complete
 
   return (
-    <HostContext.Provider value={{ state, refresh }}>
+    <HostContext.Provider value={{ state, refresh, pulseView }}>
       <div aria-hidden='true' className='ws-backdrop' />
       <div className={`ws-app${sidebarCollapsed ? ' collapsed' : ''}`}>
         <OfficialSidebar

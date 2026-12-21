@@ -1400,7 +1400,15 @@ fn command_response(
             let capability = command.get("capability").and_then(Value::as_str);
             let monitor = guard.monitor.as_mut().map(|m| m.host.as_mut());
             let body = match name {
-                "pulse-query" => pulse_query(monitor),
+                "pulse-query" => {
+                    let live = pulse_query(monitor);
+                    guard.check_monitor();
+                    if guard.monitor.is_none() {
+                        json!({"enabled":false, "status":"idle"})
+                    } else {
+                        live
+                    }
+                }
                 "disk-query" => {
                     let op = capability.unwrap_or("disk.observe");
                     if !matches!(op, "disk.observe" | "disk.smart" | "disk.io" | "disk.budget") {
@@ -1648,21 +1656,40 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
     Ok(body)
 }
 
+struct PulseFrame {
+    measured: Option<(u64, i64)>,
+    storage: String,
+    readings: Vec<Value>,
+}
+
 fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
-    let Some(host) = running_host(monitor, "strata.pulse") else {
-        return json!({"enabled":false, "status":"idle"});
-    };
-    let detail = match host.call("strata.pulse", "pulse.observe", "summary") {
-        Ok(detail) => detail,
+    let idle = || json!({"enabled":false, "status":"idle"});
+    let Some(host) = monitor else { return idle() };
+    let Some(pid) = host.report("strata.pulse").ok()
+        .filter(|plugin| plugin.phase == "running").and_then(|plugin| plugin.pid)
+    else { return idle() };
+    let mut read = |op: &str| host.call("strata.pulse", "pulse.observe", op);
+    let frame = match read("live-v1") {
+        // 旧版对未知请求返回计数。行本身能装入而加上帧头超长时，也保留原接口。
+        Ok(detail) if detail.starts_with("samples=") || detail == "too_wide" => {
+            let rows = match read("summary") {
+                Ok(rows) => rows,
+                Err(error) => return json!({"enabled":true,"ok":false,"code":error.code()}),
+            };
+            pulse_readings(&rows).map(|readings| PulseFrame {
+                measured: None,
+                storage: read("storage").unwrap_or_default(),
+                readings,
+            })
+        }
+        Ok(detail) => pulse_frame(&detail),
         Err(error) => return json!({"enabled":true,"ok":false,"code":error.code()}),
     };
-    let Some(readings) = pulse_readings(&detail) else {
+    let Some(frame) = frame else {
         return json!({"enabled":true,"ok":false,"code":"invalid_record"});
     };
-    // 旧版采集器对未知请求会返回计数摘要。只转发白名单内的保存状态。
-    let storage = host.call("strata.pulse", "pulse.observe", "storage").ok();
-    let mode = match storage.as_deref() {
-        Some(value @ ("pending" | "saved" | "live_only" | "failed" | "gap")) => value,
+    let mode = match frame.storage.as_str() {
+        value @ ("pending" | "saved" | "live_only" | "failed" | "gap") => value,
         _ => "unknown",
     };
     let archive = host.pulse_archive_status();
@@ -1674,22 +1701,51 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
         Some(status) if status.active => "pending",
         _ => mode,
     };
-    json!({"enabled":true, "ok":true, "readings":readings, "history":history, "archive":archive})
+    // 在整数域解析。序号与纳秒不经过网页浮点数，旧响应不推测采样时间。
+    let sample = frame.measured.map(|(ordinal, ns)| json!({
+        "sequence": ordinal.to_string(), "sampledNs": ns.to_string()
+    }));
+    json!({"enabled":true, "ok":true, "sourcePid":pid, "sample":sample,
+        "readings":frame.readings, "history":history, "archive":archive})
+}
+
+type PulseRow<'a> = (&'a str, &'a str, Option<i64>, &'a str, &'a str, Option<&'a str>);
+
+fn pulse_frame(detail: &str) -> Option<PulseFrame> {
+    let (ordinal, ns, storage, rows): (u64, i64, String, Vec<PulseRow<'_>>) =
+        serde_json::from_str(detail).ok()?;
+    if ns < 0 || (ordinal == 0 && ns != 0) || (ordinal == 0) != rows.is_empty() {
+        return None;
+    }
+    Some(PulseFrame {
+        measured: (ordinal != 0).then_some((ordinal, ns)),
+        storage,
+        readings: pulse_rows(rows)?,
+    })
 }
 
 fn pulse_readings(detail: &str) -> Option<Vec<Value>> {
-    type Row<'a> = (
-        &'a str,
-        &'a str,
-        Option<i64>,
-        &'a str,
-        &'a str,
-        Option<&'a str>,
-    );
-    let rows = serde_json::from_str::<Vec<Row<'_>>>(detail).ok()?;
-    rows
-        .into_iter()
+    pulse_rows(serde_json::from_str(detail).ok()?)
+}
+
+fn pulse_rows(rows: Vec<PulseRow<'_>>) -> Option<Vec<Value>> {
+    if rows.len() > 8 { return None; }
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    rows.into_iter()
         .map(|(id, status, value, unit, source, detail)| {
+            let expected = match id {
+                "cpu.usage.ppm" | "gpu.usage.ppm" => "ppm",
+                "memory.total.bytes" | "memory.used.bytes"
+                    | "gpu.vram.total.bytes" | "gpu.vram.used.bytes" => "bytes",
+                "cpu.temperature.millic" | "sensor.temperature.max.millic" => "millic",
+                _ => return None,
+            };
+            if !seen.insert(id) || unit != expected
+                || !matches!(status, "measured" | "cached" | "baseline" | "failed" | "unsupported")
+                || value.is_some() != matches!(status, "measured" | "cached")
+            {
+                return None;
+            }
             let mut reading = json!({"id":id, "status":status, "unit":unit, "source":source});
             if status == "cached" {
                 // 缓存仅适用于温度。先在整数域转换成毫秒，避免纳秒转 JS 数字丢失精度。
@@ -2175,6 +2231,25 @@ pub const TOGGLE_MAXIMIZE: u8 = ACTION_TOGGLE_MAXIMIZE;
 pub const START_DRAG: u8 = ACTION_START_DRAG;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const SYNC_APPEARANCE: u8 = ACTION_SYNC_APPEARANCE;
+
+#[test]
+fn pulse_frame_preserves_identity_and_rejects_mixed_or_unknown_fields() {
+    let row = r#"["cpu.usage.ppm","measured",0,"ppm","test",null]"#;
+    let detail = format!(r#"[9007199254740993,1700000000000000009,"saved",[{row}]]"#);
+    let frame = pulse_frame(&detail).unwrap();
+    assert_eq!(frame.measured, Some((9_007_199_254_740_993, 1_700_000_000_000_000_009)));
+    assert_eq!(frame.readings[0]["value"], 0);
+    assert_eq!(frame.storage, "saved");
+    assert!(pulse_frame(r#"[0,0,"pending",[]]"#).unwrap().measured.is_none());
+    assert!(pulse_frame(r#"[0,1,"pending",[]]"#).is_none());
+    assert!(pulse_frame(r#"[1,1,"saved",[]]"#).is_none());
+    assert!(pulse_frame(&format!(r#"[0,0,"pending",[{row}]]"#)).is_none());
+    assert!(pulse_frame(&format!(r#"[1,-1,"saved",[{row}]]"#)).is_none());
+    assert!(pulse_frame(&format!(r#"[1,1,"saved",[{row},{row}]]"#)).is_none());
+    assert!(pulse_frame(&detail.replace("cpu.usage.ppm", "process.count")).is_none());
+    assert!(pulse_frame(&detail.replace("measured", "unsupported")).is_none());
+    assert!(pulse_frame(&detail.replace("\"ppm\"", "\"bytes\"")).is_none());
+}
 
 #[test]
 fn pulse_preserves_cached_observation_time_only_for_temperatures() {

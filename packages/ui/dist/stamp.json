@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "58c152ab5da12241a00fc59bb5ee864fb5ccc44a2708364fbb568ff426416b29"
+      "sha256": "0b4cfa64f17b79c96f14e32ecf49d3391cc128dc67f97a0b2a9c6e130cf10f0a"
     },
     {
       "path": "compose/copy.ts",
@@ -54,7 +54,7 @@
     },
     {
       "path": "compose/pulse-series.ts",
-      "sha256": "412a6762d2c6bf8e686c1b42bec841220da4547fb7be57331c5906cc8f707e33"
+      "sha256": "b6820c0fb21f2c3d78a563335f5c7e1b7b6b25c5255de0983bbd3e6ceec16f67"
     },
     {
       "path": "compose/script-page.tsx",
@@ -66,7 +66,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "50fc3e0b21ef726520d74ff94d46783eb3cd81484c3bc009ac8531a66744ab54"
+      "sha256": "1c7f9551154feae1c6e4bf8f8035835190e350ac65bb861a8028da20fcae6cea"
     },
     {
       "path": "compose/slots.tsx",
@@ -82,7 +82,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "fb2c27071aeafa992dabea91197281c0c2b5bc205aedb37a6cd881c3383dfeec"
+      "sha256": "858404afbfb3841083f9dfd1f48630b8bdd9223374bc6fd67942f304949dd520"
     },
     {
       "path": "compose/types.ts",
