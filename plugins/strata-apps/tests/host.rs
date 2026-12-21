@@ -834,7 +834,9 @@ fn shared_activity_only_combines_pending_requests_in_the_same_authorized_host() 
     assert!(sample.upgrade().is_none());
     let (sample, pending) = pair(&mut host);
     host.pause(PROCESS).unwrap();
+    let while_paused = request();
     host.resume(PROCESS).unwrap();
+    assert!(host.deliver_activity(while_paused).is_err());
     assert!(sample.upgrade().is_none());
     assert!(host.deliver_activity(pending).is_err());
     let (sample, pending) = pair(&mut host);
@@ -858,6 +860,14 @@ fn shared_activity_only_combines_pending_requests_in_the_same_authorized_host() 
     host.revoke(PLUGIN, "plugin.call").unwrap();
     assert!(sample.upgrade().is_none());
     assert!(host.deliver_activity(pending).is_err());
+    let while_revoked = request();
+    host.grant(PLUGIN, "plugin.call").unwrap();
+    assert!(host.deliver_activity(while_revoked).is_err());
+    let (sample, pending) = pair(&mut host);
+    drop(core);
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    assert!(inbox.register(source, apps).is_err());
     drop(host);
     assert!(inbox.register(source, apps).is_err());
 }

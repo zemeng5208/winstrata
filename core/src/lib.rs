@@ -258,7 +258,9 @@ impl Core {
         settings.validate()?;
         let (dir, mut config) = self.active(0)?;
         self.history = None;
-        self.activity.cancel();
+        if config.settings.monitored_roots != settings.monitored_roots {
+            self.activity.cancel();
+        }
         config.settings = settings.clone();
         if let Err(error) = config.save(&dir) {
             if error.kind() != ErrorKind::InvalidInput {

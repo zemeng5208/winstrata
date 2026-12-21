@@ -213,6 +213,7 @@ impl Core {
         let mut settings = self.settings()?;
         settings.monitored_roots = scope.roots.clone();
         self.update_settings(&settings)?;
+        if record.scope != scope { self.activity.cancel(); }
         record.scope = scope;
         record.skipped.retain(|step| step != "scope");
         if record.step == "scope" {
@@ -420,6 +421,7 @@ impl Core {
         }
         self.check_mode_access()?;
         self.collector_note = self.start_collectors();
+        self.activity.cancel();
         self.paused = false;
         self.record_marker("resumed", "resume", false).inspect_err(|_| {
             self.stop_collectors();

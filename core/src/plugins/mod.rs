@@ -1032,6 +1032,7 @@ impl PluginHost {
             return self.resume_trace();
         }
         self.confirm_transition(id, "resume")?;
+        self.invalidate_activity(id);
         self.subscribe(id)?;
         if let Some(live) = self.live.get_mut(id) {
             live.paused = false;
@@ -1221,13 +1222,13 @@ impl PluginHost {
         if !entry.grants.contains(&permission) {
             entry.grants.push(permission);
         }
+        self.invalidate_activity(id);
         self.save()?;
         self.audit(id, "grant", "ok", permission.as_str())?;
         Ok(())
     }
 
     pub fn revoke(&mut self, id: &str, permission: &str) -> Result<(), PluginError> {
-        self.invalidate_activity(id);
         self.absent(id)?;
         let permission = Permission::parse(permission).map_err(|_| {
             PluginError::new("undeclared_permission", "permission is not recognized")
@@ -1247,6 +1248,7 @@ impl PluginHost {
             }
             entry.grants.retain(|item| *item != permission);
         }
+        self.invalidate_activity(id);
         let declared = self
             .manifest_file(id)
             .ok()
@@ -1665,6 +1667,7 @@ impl PluginHost {
                 "plugin did not complete its startup handshake",
             ));
         }
+        self.invalidate_activity(id);
         self.live.insert(id.to_owned(), live);
         if let Err(error) = self.subscribe(id) {
             self.finish_process(id, "stop", "ready")?;
@@ -1770,6 +1773,7 @@ impl PluginHost {
     }
 
     fn adopt(&mut self, id: &str, manifest: &Manifest, live: Live) -> Result<(), PluginError> {
+        self.invalidate_activity(id);
         self.live.insert(id.to_owned(), live);
         self.subscribe(id)?;
         self.apply_manifest(id, manifest)
@@ -3413,6 +3417,7 @@ impl PluginHost {
             budget::Action::Keep => Ok(()),
             budget::Action::Hold | budget::Action::Resume => {
                 self.remember_budget_plugin(update.as_ref());
+                if self.budget_paused { self.activity_readers.clear(); }
                 self.budget_paused = false;
                 Ok(())
             }
