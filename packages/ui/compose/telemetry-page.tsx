@@ -424,12 +424,12 @@ export function TelemetryPage() {
           </div>
           {pulse.notice ? <p role={pulse.failed ? 'alert' : 'status'} className='text-sm'>{pulse.notice}</p> : null}
           {readings.length ? (
-            <Table>
+            <Table className='table-fixed'>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{copy.telemetryKey}</TableHead>
-                  <TableHead>{copy.telemetryValue}</TableHead>
-                  <TableHead>{zh ? '数据来源' : 'Source'}</TableHead>
+                  <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryKey}</TableHead>
+                  <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryValue}</TableHead>
+                  <TableHead className='whitespace-normal wrap-anywhere'>{zh ? '数据来源' : 'Source'}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -437,9 +437,9 @@ export function TelemetryPage() {
                   const item = readings.find((reading) => reading?.id === id)
                   return (
                     <TableRow key={id}>
-                      <TableCell>{zh ? cn : en}</TableCell>
-                      <TableCell className='ws-num'>{displayReading(item, zh, copy.unobserved)}</TableCell>
-                      <TableCell className='ws-mono text-xs'>{item?.source ?? '—'}</TableCell>
+                      <TableCell className='whitespace-normal wrap-anywhere'>{zh ? cn : en}</TableCell>
+                      <TableCell className='ws-num whitespace-normal wrap-anywhere'>{displayReading(item, zh, copy.unobserved)}</TableCell>
+                      <TableCell className='ws-mono text-xs whitespace-normal wrap-anywhere'>{item?.source ?? '—'}</TableCell>
                     </TableRow>
                   )
                 })}
@@ -533,18 +533,18 @@ export function TelemetryPage() {
               </Button>
             </div>
             {health?.fields && Object.keys(health.fields).length > 0 ? (
-              <Table>
+              <Table className='table-fixed'>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{copy.telemetryKey}</TableHead>
-                    <TableHead>{copy.telemetryValue}</TableHead>
+                    <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryKey}</TableHead>
+                    <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryValue}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {Object.entries(health.fields).map(([key, value]) => (
                     <TableRow key={key}>
-                      <TableCell className='ws-mono text-xs'>{key}</TableCell>
-                      <TableCell className='ws-mono text-xs'>{value}</TableCell>
+                      <TableCell className='ws-mono text-xs whitespace-normal wrap-anywhere'>{key}</TableCell>
+                      <TableCell className='ws-mono text-xs whitespace-normal wrap-anywhere'>{value}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -568,18 +568,18 @@ export function TelemetryPage() {
               </Button>
             </div>
             {budget?.fields && Object.keys(budget.fields).length > 0 ? (
-              <Table>
+              <Table className='table-fixed'>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{copy.telemetryKey}</TableHead>
-                    <TableHead>{copy.telemetryValue}</TableHead>
+                    <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryKey}</TableHead>
+                    <TableHead className='whitespace-normal wrap-anywhere'>{copy.telemetryValue}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {Object.entries(budget.fields).map(([key, value]) => (
                     <TableRow key={key}>
-                      <TableCell className='ws-mono text-xs'>{key}</TableCell>
-                      <TableCell className='ws-mono text-xs'>{value}</TableCell>
+                      <TableCell className='ws-mono text-xs whitespace-normal wrap-anywhere'>{key}</TableCell>
+                      <TableCell className='ws-mono text-xs whitespace-normal wrap-anywhere'>{value}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
