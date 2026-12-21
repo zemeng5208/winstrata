@@ -213,6 +213,8 @@ fn web_commands_cannot_expand_permissions_or_supply_executable_paths() {
         json!({"command":"review-plugin","id":"strata.health"}),
         json!({"command":"opt-in","ids":["strata.health"],"grant":true}),
         json!({"command":"pulse-query","path":"arbitrary"}),
+        json!({"command":"pulse-query","sample":{"sequence":"1"}}),
+        json!({"command":"pulse-query","sourcePid":1}),
         json!({"command":"pulse-query","payload":"{}"}),
         #[cfg(windows)]
         json!({"command":"pick-folder","path":"arbitrary"}),
@@ -530,6 +532,11 @@ fn onboarding_activates_once_and_live_queries_are_read_only() {
                     |r| r["id"] == "memory.total.bytes" && r["value"].as_u64().unwrap_or(0) > 0
                 )
             );
+            assert_eq!(reply["sourcePid"], pid);
+            let frame = &reply["sample"];
+            assert!(frame["sequence"].as_str().and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > 0));
+            assert!(frame["sampledNs"].as_str().and_then(|s| s.parse::<i64>().ok()).is_some_and(|n| n > 0));
+            assert!(reply.get("processes").is_none());
             assert!(rows.len() <= 8);
             for r in rows {
                 assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
@@ -554,6 +561,7 @@ fn onboarding_activates_once_and_live_queries_are_read_only() {
     let disk_pid = plugin(&bridge, "strata.disk")["pid"].as_u64().unwrap();
     choose(&bridge, &["strata.disk"]);
     assert_eq!(query()["status"], "idle");
+    assert!(query().get("sample").is_none());
     assert_eq!(plugin(&bridge, "strata.disk")["pid"], disk_pid);
     exchange(&bridge, json!({"command":"set-scope","roots":[]}), 200);
     assert!(plugin(&bridge, "strata.disk")["pid"].is_null());
@@ -734,6 +742,34 @@ fn shared_activity_requires_both_selected_instances_and_current_scope() {
     let first = exchange(&bridge, request.clone(), 200);
     assert_eq!(first["sourcePid"], source);
     assert_eq!(first["appsPid"], apps);
+    assert_eq!(first["requests"], 1);
+    // 逐个核对同一批次的完整响应。调度较晚的请求应当等待新样本。
+    let records = std::thread::scope(|threads| {
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let tasks: Vec<_> = (0..6).map(|_| {
+            let gate = gate.clone();
+            let bridge = &bridge;
+            let body = request.clone();
+            threads.spawn(move || {
+                gate.wait();
+                exchange(bridge, body, 200)
+            })
+        }).collect();
+        tasks.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+    });
+    let mut batches = std::collections::BTreeMap::<&str, Vec<&Value>>::new();
+    for sample in &records {
+        assert_eq!(sample["sourcePid"], source);
+        assert_eq!(sample["appsPid"], apps);
+        let sequence = sample["sequence"].as_str().unwrap();
+        assert_ne!(first["sequence"], sequence);
+        batches.entry(sequence).or_default().push(sample);
+    }
+    for group in batches.values() {
+        assert_eq!(group[0]["requests"], group.len());
+        assert!(group.iter().all(|r| *r == group[0]));
+    }
+    eprintln!("activity requests={} samples={}", records.len(), batches.len());
     let rows = first["programs"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["logicalBytes"], fs::metadata(&exe).unwrap().len().to_string());

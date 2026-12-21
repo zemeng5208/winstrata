@@ -10,17 +10,23 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [079 / #87](https://github.com/zemeng5208/winstrata/pull/87) merged at `7110095bc4bb2f3986ce3aec480cf6fcfc3316e1`, matching candidate `a499916e` by tree and parents. [Main verification](STATUS.md#post-079) passed 410 Windows and 381 Linux tests, the aggregate and 19 additional jobs. Closed #86 with evidence and kept its label.
 
-Continue [080](STATUS.md#pr-080) on `pr/080-shared-processes`. Reread AG-65 at `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`. Preserve existing local work and runtime directories. Use GitHub hosts for builds, GUI, native processes and stress. Keep isolated checks outside product history.
+[080 / #88](https://github.com/zemeng5208/winstrata/pull/88) merged at `9ecc0d8e3fd94f9bf4a6f9b05d174dc70f852fea`. [Candidate and main](STATUS.md#post-080) passed 31 jobs each with the same tree and parents.
 
-### Implementation checklist · 2026-12-18
+[081 / #89](https://github.com/zemeng5208/winstrata/pull/89) merged at `c5303f35396d41591f6df23fb831538c97755ec5`. [Candidate and main](STATUS.md#post-081) passed 31 jobs each. [082 / #91](https://github.com/zemeng5208/winstrata/pull/91) updated first-party licensing on main at `f95ee21ce9c15ea2271d1b6334798ca3e9b90b43`. Preserve third-party terms and earlier grants.
+
+Continue [083](STATUS.md#pr-083) on `pr/083-pulse-live-frame`. Reread AG-65 at `57abd3e82305f0660b225df2da72c3f85cc1f4a4`. Preserve existing local work and runtime directories. Use GitHub hosts for builds, GUI, native processes and stress. Keep isolated checks outside product history.
+
+### Implementation checklist · 2026-12-21
 
 Report each verified step as a share of its own checklist. Track acceptance separately in the [acceptance matrix](../roadmap/ACCEPTANCE.md) and [open items](OPEN_ITEMS.md).
 
 - 077 completed 10/10 (100%) on its incremental checklist. 078 repaired the Net conflict on main.
 - [078 and 079](STATUS.md#post-079) each completed 10/10 (100%), including corrected main shutdown regression.
-- [080](../roadmap/PLAN.md#pr-080) completed 8/10 (80%). Steps 1–7 cover existing paths, authorization, the next Process sample, Apps projection, the desktop bridge, two languages and three themes at 14 widths, automatic lock, unlock, exit isolation and recovery. Step 8 covers [all 25, records and review](STATUS.md#pr-080). Steps 9–10 require actual candidate gates and merged main.
+- [080](STATUS.md#post-080) completed 10/10 (100%), including protected merge and main verification.
+- [081](STATUS.md#post-081) completed 10/10 (100%), including protected merge and main verification.
+- [083](../roadmap/PLAN.md#pr-083) completed 8/10 (80%). Steps 1–7 cover source mapping, sample identity, bridge checks and compatibility, shared trend, native pause and resume, locking and grants, both languages and all three themes at 14 widths. Step 8 covers [all 25 plugins, records and review](STATUS.md#pr-083). Steps 9–10 require candidate gates and merged main.
 - U03 plans 072–077 merged. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). Continue U04 beyond the first two consumers across [eight source families](OPEN_ITEMS.md#oi-067).
-- Three of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (27.3%). They cover U01 self-monitoring, U02 write reductions and U03 history. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
+- Four of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (36.4%). They cover U01 self-monitoring, U02 write reductions, U03 history and U04 shared collection. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 
 ### Resume procedure
 

@@ -504,6 +504,12 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-17 · [Five Windows hosts](https://github.com/zemeng5208/winstrata/actions/runs/49936318779) exercised the same 10 s limit. In the isolated comparison, a read-only prefetch hint on the 283,060,800-byte WebView2 DLL took 1.80–4.21 s. Attachment took 4.63–7.36 s including the hint versus 4.98–6.25 s without it. System drive reads from the runtime marker through the startup log were about 308–312 MB. No demonstrated benefit. Do not ship the probe or change browser options.
 - [Four independent stock workspaces](https://github.com/zemeng5208/winstrata/actions/runs/49937272002) passed. Environment request to attachment on base `41cdf998` took 7.589 and 6.304 s (400 tests each). On `479896a4` it took 8.420 and 7.550 s (409 each). Approximate VM system drive reads through startup were 311–312 MB per host. The [original Windows job rerun](https://github.com/zemeng5208/winstrata/actions/runs/49809170403/job/153916493456) observed attachment at 7.055 s before [ERR-149](core.md#err-149). Cold loading varied across hosts. The exact cause of the missed callback remains unproven. Keep both deadlines for the new tree, merged main and [Windows clients](../OPEN_ITEMS.md).
 
+- 2026-12-18 02:53:23 UTC · [080](../STATUS.md#pr-080) [#88](https://github.com/zemeng5208/winstrata/pull/88) initial candidate `582da4a6` reproduced this on [Windows Server 2022 host 2](https://github.com/zemeng5208/winstrata/actions/runs/50212646038/job/154860677975) (`20261213.394.1`). The 24-test `official_gui` suite failed at line 1025. Environment requested at 02:53:13.454, controller creation returned 0 at 15.198. At 23.860 the window thread was live with no callback entry in the log. Authenticated state and tray checks were unreached. Five more attachments took 5.797, 0.303, 0.302, 0.303 and 0.303 seconds. The job preserved the original failure. Specific cause unknown. Keep both 10 s assertions and block merge for a repeat of the same job and independent main and candidate comparisons.
+- [Same job repeated](https://github.com/zemeng5208/winstrata/actions/runs/50212646038/job/154862432277) on the original candidate with identical tests and deadlines. All 24 tests and five further launches passed. First attachment took 4.736 s. The other two original hosts took 9.873 and 6.247 s. The [regular Windows check](https://github.com/zemeng5208/winstrata/actions/runs/50212545885/job/154860346372) observed attachment at 6.248 s.
+- [Four independent workspaces](https://github.com/zemeng5208/winstrata/actions/runs/50213263673) passed on Windows Server 2022 and WebView2 131.0.2903.86. Main `7110095b` passed 410 tests per host and took 7.561 and 6.097 s to attach. The candidate passed 413 tests per host and took 6.146 and 5.846 s. Each pair used one Xeon 8573C and one EPYC 7763 host, each with four logical CPUs and 17,174.36 MB. System disk intervals overlapping the environment request through startup logging show about 315–317 MB read and 6–9 MB written per VM, including other processes. This cannot establish product writes, SSD wear or the reason for the initial failure. No consistent regression attributable to this change was observed. Keep U01 client verification open and recheck the window with the original deadlines on the next commit.
+
+- 2026-12-21 · [080 follow-up](../STATUS.md#post-080) verified 18 window launches each on the final candidate and merged main. Attachment, authentication, resize, tray and exit passed with the original deadlines. Retain the previous failure and U01 client checks.
+
 <a id="err-148"></a>
 
 ## ERR-148
@@ -522,4 +528,30 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-18 02:40:50 UTC · [080](../STATUS.md#pr-080) · [Index](../ERRORS.md#err-154) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636907). Start four instances of one program. The English view at 1340 px displayed “1 program files”. Both file and process counts used constant plurals. The counts were correct.
 - `a8844f65` selects each noun by its actual count. Extend both desktop runs to cover four, one and zero processes, then a new instance. Check rows, text and clearing each time.
 
-- 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035) and [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) passed the four, one, zero and one process sequence, singular and plural counts and clearing on revocation. Candidate and main pending.
+- 2026-12-18 · [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593035) and [Linux](https://github.com/zemeng5208/winstrata/actions/runs/50211408258/job/154856593556) passed the four, one, zero and one process sequence, singular and plural counts and clearing on revocation. [Final 080 candidate and main](../STATUS.md#post-080) passed.
+
+<a id="err-157"></a>
+
+## ERR-157
+
+- 2026-12-21 01:11:23 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-157) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464428989) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705647993/job/156464429265).
+- The isolated `205f597e` probe selected Pulse, Health and Budget in Plugins, started live monitoring and returned to Overview, then missed the frame label. The nested JavaScript string consumed the digit escape. Both logs reported all three plugins running.
+- Use `[0-9]+` in the `2bf6a2db` diagnostic while keeping the assertions, navigation and deadlines. [Both targets](https://github.com/zemeng5208/winstrata/actions/runs/50705953611) identified the Overview and Telemetry sequences. Each saw one frame across 24 rapid reads, with identical time and values. The later layout failure is [ERR-158](#err-158).
+
+<a id="err-158"></a>
+
+## ERR-158
+
+- 2026-12-21 01:13:56 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-158) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465373439) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50705953611/job/156465372987).
+- Open Overview and Telemetry, query Health and evaluate Budget in English with Black Acrylic. With the sidebar expanded on Ubuntu at 780 px the 546 px table exceeded the 510 px main area. On Windows at 761 px the 482 px table extended past the padded boundary. The shared table defaults to no wrapping and forced scrolling to reach the source column.
+- Reuse the fixed layout from History and existing wrapping utilities on headers, readings, sources and diagnostic fields in all three telemetry tables. Retain every column. Rerun both languages, three themes, sidebar states, 14 widths, pause and revocation.
+- [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551477) passed. On [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742126736/job/156579551563) at 06:22:04 UTC the tables fit but the fixed action group pushed Evaluate current budget beyond the heading at 561 px. Content measured 487 px in a 467 px main area. Let the existing flex container shrink and wrap. The [rebuild](https://github.com/zemeng5208/winstrata/actions/runs/50742656168) passed 12 tests and all eight asset hashes matched.
+- [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878586) and [Windows](https://github.com/zemeng5208/winstrata/actions/runs/50742858724/job/156581878968) passed the original checks in Chinese and English, all three themes, both sidebar states and 14 widths from 480 to 1590 px. Diagnostics, Budget, pause, resume and disable passed. Inspected real screenshots at 480 and 1340 px. Fixed and retested.
+
+<a id="err-159"></a>
+
+## ERR-159
+
+- 2026-12-21 06:25:48 UTC · [083](../STATUS.md#pr-083) · [Register](../ERRORS.md#err-159) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747436) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50742817960/job/156581747825).
+- Run the two view jobs alone at `688d470e`. Both stopped while copying `pulse-view.mjs` because the file selector included only `view-seed.rs`. Neither exercised the product.
+- Include both original scripts explicitly at `ddcfcf9f` and repeat the workflow with every assertion intact. [Both jobs](https://github.com/zemeng5208/winstrata/actions/runs/50742858724) exercised the real interface, layout and shutdown. Fixed and retested.

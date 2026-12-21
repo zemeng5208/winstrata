@@ -195,6 +195,14 @@ fn handle(
                     );
                 }
                 let detail = if capability == "pulse.observe"
+                    && request.payload.as_deref() == Some("live-v1")
+                {
+                    // 暂停时进程仍存在，保留状态查询，但不能交付实时帧。
+                    if phase.as_str() != "running" {
+                        return (reply(manifest, false, "rejected", "sampling is paused", phase, pid), None);
+                    }
+                    session.live_frame()
+                } else if capability == "pulse.observe"
                     && request.payload.as_deref() == Some("summary")
                 {
                     session.summary()

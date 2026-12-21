@@ -48,6 +48,9 @@
 - 079 · 排查 [ERR-150](../records/modules/strata-startup.md#err-150) 前复读 `3e70881f51adc7a35a9e1e27444b192622d0e898`。只在 Windows 目标的 `strata-startup` 复用工作区锁定的 `windows-sys` 0.61.2 的 `Win32_Storage_FileSystem` 特性，检查打开的文件。复用 Rust 标准库限制首次并发读取。无新增依赖包、服务或常驻线程。Linux 路径保持原样，复验两端依赖树、产物与原生流程。
 
 - 080 · 复读 `fbd6ba69efcfc36d400e57c97ca8aca1d837f57f`。Process、Apps 与桌面沿用本平台的既有二进制、采样器、文件元数据和宿主子进程句柄。只在 Linux 的原生子进程环境缺少主目录时，在用户号一致的前提下复用标准库的账号查询。保留环境清空和 Windows 既有用户目录处理。范围检查、只读投递与界面交互不增加依赖、线程、服务或交付资源类型。两端分别验证依赖树、构建产物、程序退出与恢复。见[共享视图](../architecture/PLUGINS.md#shared-activity)和 [ERR-151](../records/modules/strata-apps.md#err-151)。 运行文件的分配量在 Windows 通过原有 windows-sys 文件句柄取得，Linux 复用原有块计数。文件系统不能提供时保留未知。
+
+- 081 · 复读 `7eaab02877a75aa336bbf3d231f5e9f592425415`。在原 `PluginHost` 和本机桌面连接上合并[同批请求](../architecture/PLUGINS.md#activity-readers)，只使用 Rust 标准库的互斥锁和强弱引用。采集仍由各目标已有的 Process 工作线程完成。无新增依赖、服务、常驻线程或平台资源。两个目标独立核验构建、产物、用户隔离、并发和界面。
+- 083 · 复读 `57abd3e82305f0660b225df2da72c3f85cc1f4a4`。沿用 [Pulse 实时帧](../architecture/PULSE.md#live-frame) 的原生通道与现有桌面桥接。Windows 继续使用本机计数器，Linux 保留低频传感器线程。无新增依赖、线程、设备访问或平台资源。逐目标验证实测标识、缓存标记、暂停、恢复、产物和 GUI。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 
