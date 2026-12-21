@@ -618,3 +618,11 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959388) 与 [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/49938459912/job/153919959598) 分别默认并发运行四轮 `regulate` 和 `workbench`，每端 20 项通过。另在独立诊断中固定时间戳，各组用 8 个线程分别创建 32 个目录，两端共 1,024 个目录均独占创建，组内无重名。已修复并复测，最终树再跑常规工作区。
 
 - 2026-12-18 · ERR-138、141、144–146、149 复验完成。[主线 25 插件](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)中 Process 用 87.501 毫秒确认，900 毫秒计数未变，同 PID 恢复。正常关闭重开保留计数，Budget 与 Script 并发通过。 [候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` 与[合并主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` 的树和父提交一致。两次均通过 Windows 410 项、Linux 381 项及汇总检查。详见[复验记录](../STATUS.md#post-079)。
+
+<a id="err-155"></a>
+
+## ERR-155
+
+- 2026-12-21 01:00:15 UTC · [083](../STATUS.md#pr-083) · [全局记录](../ERRORS.md#err-155) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50704409831/job/156460530599) · `d3c50bac`.
+- 用 `cargo test --locked -p winstrata-strata-pulse --test observe` 启用真实 Pulse，等待可见实测、暂停并确认，再调用 `pulse.observe` 的 `live-v1`。第 293 行的拒绝断言失败。宿主只检查子进程存活，暂停并不结束进程。采样线程已经清空实时行，插件仍将空帧作为成功答复。桌面原先只查询运行中的插件。
+- 在原生入口按运行阶段拒绝暂停时的新实时请求。保留原来的计数查询、尾批确认、时限和失败断言。同一断言在 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50704409831/job/156460530925) 复现。修复 `cdc26c88` 后[双端复验](https://github.com/zemeng5208/winstrata/actions/runs/50704696047)通过，Windows 49 项、Linux 55 项，包含原断言、桌面解码、权限、暂停和恢复。实际候选与主线另行验证。
