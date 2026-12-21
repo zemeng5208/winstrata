@@ -64,7 +64,8 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
-pub use activity::{ActivityProgram, ActivityProcess, SharedActivity};
+pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, SharedActivity};
+pub(crate) use activity::ActivitySessions;
 pub use language::LanguageRequirement;
 pub use pulse::PulseArchiveStatus;
 pub(crate) use pulse::SERIES as PULSE_SERIES;
@@ -435,6 +436,7 @@ pub struct PluginHost {
     trust_job: Option<trust::Active>,
     dependency_sample: Option<Box<dependency::Active>>,
     apps_caller: Option<String>,
+    activity_readers: activity::Readers,
     update_caller: Option<String>,
     security_caller: Option<String>,
     snapshot_caller: Option<String>,
@@ -496,7 +498,13 @@ impl Drop for PluginHost {
 }
 
 impl PluginHost {
-    pub(crate) fn open(dir: Anchor, runtime: &Path, user: &str, trust_storage: TrustStorage) -> Result<Self, PluginError> {
+    pub(crate) fn open(
+        dir: Anchor,
+        runtime: &Path,
+        user: &str,
+        trust_storage: TrustStorage,
+        activity_readers: activity::Readers,
+    ) -> Result<Self, PluginError> {
         let runtime = fs::canonicalize(runtime).map_err(|error| {
             PluginError::new(
                 "runtime_missing",
@@ -523,6 +531,7 @@ impl PluginHost {
             trust_job: None,
             dependency_sample: None,
             apps_caller: None,
+            activity_readers,
             update_caller: None,
             security_caller: None,
             snapshot_caller: None,
@@ -644,6 +653,7 @@ impl PluginHost {
             self.set_pulse_archive(false)?;
         }
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
+            self.activity_readers.clear();
             self.forget_dependencies()?;
             self.forget_apps()?;
             self.forget_updates()?;
@@ -992,6 +1002,7 @@ impl PluginHost {
             return self.pause_trace();
         }
         self.confirm_transition(id, "pause")?;
+        self.invalidate_activity(id);
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -1021,6 +1032,7 @@ impl PluginHost {
             return self.resume_trace();
         }
         self.confirm_transition(id, "resume")?;
+        self.invalidate_activity(id);
         self.subscribe(id)?;
         if let Some(live) = self.live.get_mut(id) {
             live.paused = false;
@@ -1077,6 +1089,7 @@ impl PluginHost {
         if self.live.contains_key(id) {
             match self.probe_staged(&manifest) {
                 Ok(candidate) => {
+                    self.invalidate_activity(id);
                     self.detach_dependency_caller(id);
                     self.detach_apps_caller(id);
                     self.detach_update_caller(id);
@@ -1128,6 +1141,7 @@ impl PluginHost {
     pub fn fault(&mut self, id: &str) -> Result<PluginReport, PluginError> {
         self.running(id)?;
         let live = self.live.remove(id).expect("running plugin");
+        self.invalidate_activity(id);
         let code = Self::stop_live(live, "fault");
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
@@ -1208,6 +1222,7 @@ impl PluginHost {
         if !entry.grants.contains(&permission) {
             entry.grants.push(permission);
         }
+        self.invalidate_activity(id);
         self.save()?;
         self.audit(id, "grant", "ok", permission.as_str())?;
         Ok(())
@@ -1233,6 +1248,7 @@ impl PluginHost {
             }
             entry.grants.retain(|item| *item != permission);
         }
+        self.invalidate_activity(id);
         let declared = self
             .manifest_file(id)
             .ok()
@@ -1651,6 +1667,7 @@ impl PluginHost {
                 "plugin did not complete its startup handshake",
             ));
         }
+        self.invalidate_activity(id);
         self.live.insert(id.to_owned(), live);
         if let Err(error) = self.subscribe(id) {
             self.finish_process(id, "stop", "ready")?;
@@ -1756,6 +1773,7 @@ impl PluginHost {
     }
 
     fn adopt(&mut self, id: &str, manifest: &Manifest, live: Live) -> Result<(), PluginError> {
+        self.invalidate_activity(id);
         self.live.insert(id.to_owned(), live);
         self.subscribe(id)?;
         self.apply_manifest(id, manifest)
@@ -1787,6 +1805,7 @@ impl PluginHost {
     }
 
     fn take_process(&mut self, id: &str) -> Option<Live> {
+        self.invalidate_activity(id);
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
         self.detach_apps_caller(id);
@@ -3398,6 +3417,7 @@ impl PluginHost {
             budget::Action::Keep => Ok(()),
             budget::Action::Hold | budget::Action::Resume => {
                 self.remember_budget_plugin(update.as_ref());
+                if self.budget_paused { self.activity_readers.clear(); }
                 self.budget_paused = false;
                 Ok(())
             }
@@ -3406,6 +3426,7 @@ impl PluginHost {
                     self.publish_budget_loss()?;
                 }
                 self.remember_budget_plugin(update.as_ref());
+                self.activity_readers.clear();
                 self.budget_paused = true;
                 Ok(())
             }

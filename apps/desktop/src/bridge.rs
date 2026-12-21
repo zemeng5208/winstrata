@@ -28,6 +28,12 @@ const ACTION_SYNC_APPEARANCE: u8 = 6;
 pub const APPEARANCE_DARK: u8 = 1;
 pub const APPEARANCE_DESKTOP_BACKDROP: u8 = 2;
 
+// 会话凭据在桥接生命周期内固定。认证和登记无需等待插件采样，也不延长宿主生命。
+struct BridgeSession {
+    token: String,
+    activity: Mutex<Option<winstrata_core::ActivityRequests>>,
+}
+
 struct Shared {
     directory: PathBuf,
     assets: PathBuf,
@@ -35,7 +41,6 @@ struct Shared {
     endpoint: Option<Endpoint>,
     preferences: Preferences,
     close_pending: bool,
-    token: String,
     core: Option<Core>,
     monitor: Option<Monitor>,
     drivers: String,
@@ -463,6 +468,7 @@ impl Bridge {
             "not_configured"
         };
         let appearance = Arc::new(AtomicU8::new(appearance_flags(&preferences)));
+        let session = Arc::new(BridgeSession { token: token.clone(), activity: Mutex::default() });
         let shared = Arc::new(Mutex::new(Shared {
             directory,
             assets,
@@ -470,7 +476,6 @@ impl Bridge {
             endpoint,
             preferences,
             close_pending: false,
-            token: token.clone(),
             core: None,
             monitor: None,
             drivers: drivers.to_owned(),
@@ -484,7 +489,7 @@ impl Bridge {
         let thread_action = Arc::clone(&action);
         let thread_appearance = Arc::clone(&appearance);
         let thread = thread::spawn(move || {
-            accept_loop(listener, shared, thread_stop, thread_action, thread_appearance)
+            accept_loop(listener, shared, session, thread_stop, thread_action, thread_appearance)
         });
         Ok(Self {
             address,
@@ -536,6 +541,7 @@ impl Drop for Bridge {
 fn accept_loop(
     listener: TcpListener,
     shared: Arc<Mutex<Shared>>,
+    session: Arc<BridgeSession>,
     stop: Arc<AtomicBool>,
     action: Arc<AtomicU8>,
     appearance: Arc<AtomicU8>,
@@ -556,13 +562,14 @@ fn accept_loop(
                     continue;
                 }
                 let shared = Arc::clone(&shared);
+                let session = Arc::clone(&session);
                 let action = Arc::clone(&action);
                 let appearance = Arc::clone(&appearance);
                 let socket = Arc::new(stream);
                 let weak = Arc::downgrade(&socket);
                 let stopping = Arc::clone(&stop);
                 if let Ok(worker) = thread::Builder::new().spawn(move || {
-                    let _ = handle(&socket, &shared, &action, &appearance, &stopping);
+                    let _ = handle(&socket, &shared, &session, &action, &appearance, &stopping);
                 }) {
                     workers.push((worker, weak));
                 }
@@ -588,6 +595,7 @@ fn accept_loop(
 fn handle(
     stream: &TcpStream,
     shared: &Mutex<Shared>,
+    session: &BridgeSession,
     action: &AtomicU8,
     appearance: &AtomicU8,
     stop: &AtomicBool,
@@ -654,12 +662,10 @@ fn handle(
     }
     body.truncate(length);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let cookie_ok = cookie_token(&head).is_some_and(|value| {
-        shared.lock().ok().is_some_and(|guard| guard.token == value)
-    });
+    let cookie_ok = cookie_token(&head).is_some_and(|value| value == session.token);
     if path == "/" && method == "GET" {
         let expected = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
-        let Some(token) = query_token(query).filter(|t| *t == expected.token) else {
+        let Some(token) = query_token(query).filter(|t| *t == session.token) else {
             return write_status(stream, 403, "application/json", b"{\"error\":\"forbidden\"}");
         };
         let file = expected.assets.join("index.html");
@@ -673,7 +679,7 @@ fn handle(
     match (method, path) {
         ("GET", "/state") => state_response(stream, shared),
         ("GET", "/close-request") => close_request(stream, shared),
-        ("POST", "/command") => command_response(stream, shared, action, appearance, stop, &body),
+        ("POST", "/command") => command_response(stream, shared, session, action, appearance, stop, &body),
         ("GET", "/shell.js") => file_response(stream, shared, "shell.js", "text/javascript; charset=utf-8"),
         ("GET", "/layout.css") => file_response(stream, shared, "layout.css", "text/css; charset=utf-8"),
         ("GET", "/glass.css") => file_response(stream, shared, "glass.css", "text/css; charset=utf-8"),
@@ -750,9 +756,54 @@ fn close_request(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
     }
 }
 
+fn activity_response(
+    stream: &TcpStream,
+    shared: &Mutex<Shared>,
+    session: &BridgeSession,
+    command: &Value,
+) -> io::Result<()> {
+    // 先校验固定形状。登记不读取状态、不授权，也不接收客户端指定的筛选条件。
+    if command.as_object().is_none_or(|args| args.len() != 3) { return denied(stream); }
+    let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok());
+    let (Some(source), Some(apps)) = (pid("sourcePid"), pid("appsPid")) else {
+        return denied(stream);
+    };
+    let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
+    let Some(intake) = intake else { return denied(stream); };
+    let request = match intake.register(source, apps) {
+        Ok(request) => request,
+        Err(error) if error.code() == "resource_limit" => {
+            return write_status(stream, 400, "application/json", br#"{"error":"busy"}"#);
+        }
+        Err(_) => return denied(stream),
+    };
+    // 登记锁已经释放。所有插件操作仍由当前用户的会话锁保护。
+    let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
+    let Some(active) = guard.monitor.as_mut() else { return denied(stream); };
+    for (id, expected) in ACTIVITY_PLUGINS.into_iter().zip([source, apps]) {
+        if !active.host.report(id).is_ok_and(|report| report.pid == Some(expected)) {
+            return denied(stream);
+        }
+    }
+    let result = active.host.deliver_activity(request);
+    guard.check_monitor();
+    if guard.monitor.is_none() { return denied(stream); }
+    let (status, bytes) = match result {
+        Ok(sample) => (200, serde_json::to_vec(sample.as_ref())?),
+        Err(error) if matches!(error.code(), "locked" | "permission_denied") => {
+            return denied(stream);
+        }
+        Err(error) => (400, serde_json::to_vec(&json!({"error": error.code()}))?),
+    };
+    drop(guard);
+    write_status(stream, status, "application/json", &bytes)
+}
+
 fn command_response(
     stream: &TcpStream,
     shared: &Mutex<Shared>,
+    session: &BridgeSession,
     action: &AtomicU8,
     appearance: &AtomicU8,
     stop: &AtomicBool,
@@ -799,11 +850,7 @@ fn command_response(
             if command.as_object().is_none_or(|args| args.len() != 1) {
                 return denied(stream);
             }
-            let token = shared
-                .lock()
-                .map_err(|_| io::Error::other("preference lock"))?
-                .token
-                .clone();
+            let token = session.token.clone();
             let path = match crate::host::pick_folder(&token, stop) {
                 Ok(path) => path,
                 Err(error) => return error_status(stream, &error),
@@ -811,6 +858,7 @@ fn command_response(
             let bytes = serde_json::to_vec(&json!({"ok":true, "path":path}))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "shared-activity" => return activity_response(stream, shared, session, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
         }
@@ -956,37 +1004,6 @@ fn command_response(
         "reset-dashboard" => {
             guard.preferences.dashboard = None;
         }
-        "shared-activity" => {
-            let Some(active) = guard.monitor.as_mut() else {
-                return denied(stream);
-            };
-            // 只接受界面刚核对过的两个运行实例，路径和授权由宿主读取。
-            if command.as_object().is_none_or(|args| args.len() != 3) {
-                return denied(stream);
-            }
-            for (id, key) in ACTIVITY_PLUGINS.into_iter().zip(["sourcePid", "appsPid"]) {
-                let Some(pid) = command[key].as_u64().and_then(|n| u32::try_from(n).ok()) else {
-                    return denied(stream);
-                };
-                if !active.host.report(id).is_ok_and(|report| report.pid == Some(pid)) {
-                    return denied(stream);
-                }
-            }
-            let result = active.host.shared_activity();
-            guard.check_monitor();
-            if guard.monitor.is_none() {
-                return denied(stream);
-            }
-            let (status, bytes) = match result {
-                Ok(sample) => (200, serde_json::to_vec(&sample)?),
-                Err(error) if matches!(error.code(), "locked" | "permission_denied") => {
-                    return denied(stream);
-                }
-                Err(error) => (400, serde_json::to_vec(&json!({"error": error.code()}))?),
-            };
-            drop(guard);
-            return write_status(stream, status, "application/json", &bytes);
-        }
         "sampler-status" | "pause-sampler" | "resume-sampler" => {
             let Shared { core: Some(core), monitor: Some(active), .. } = &mut *guard else {
                 return denied(stream);
@@ -1061,6 +1078,8 @@ fn command_response(
                 }
             };
             guard.check_monitor();
+            let intake = guard.monitor.as_ref().map(|active| active.host.activity_requests());
+            *session.activity.lock().map_err(|_| io::Error::other("activity lock"))? = intake;
             match follow {
                 Ok(FollowUp::None) => {}
                 Err(error) if name == "opt-in" && error.kind() == ErrorKind::PermissionDenied

@@ -777,3 +777,97 @@ fn shared_activity_joins_the_existing_process_worker_without_starting_another() 
     assert!(host.shared_activity().is_err());
     assert_eq!(host.report(PLUGIN).unwrap().pid, Some(unchanged));
 }
+
+#[test]
+fn shared_activity_only_combines_pending_requests_in_the_same_authorized_host() {
+    use std::sync::Arc;
+
+    const PROCESS: &str = "strata.process";
+    let dir = TestDir::new();
+    let (mut core, mut host, _) = dir.host(true);
+    let exe = compile_sample_app(&dir.chosen(), "SharedReaders");
+    let child = launch_app(&exe);
+    let scope = core.onboarding().unwrap().scope;
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    host.set_collection_scope(scope.clone()).unwrap();
+    let source = host.enable(PROCESS).unwrap().pid.unwrap();
+    let apps = host.report(PLUGIN).unwrap().pid.unwrap();
+    let inbox = host.activity_requests();
+    let request = || inbox.register(source, apps).unwrap();
+
+    // 第二个工作区不能领取本工作区的请求，错误实例也不能加入有效分组。
+    let foreign = TestDir::new();
+    let (_core, mut other, _) = foreign.host(false);
+    assert_eq!(other.deliver_activity(request()).unwrap_err().code(), "permission_denied");
+    let first = request();
+    let second = request();
+    let cancelled = request();
+    let stale = inbox.register(apps, source).unwrap();
+    drop(cancelled);
+    assert_eq!(host.deliver_activity(stale).unwrap_err().code(), "permission_denied");
+    let a = host.deliver_activity(first).unwrap();
+    let weak = Arc::downgrade(&a);
+    assert_eq!(a.requests, 2);
+    assert_eq!(a.programs[0].processes[0].pid, child.0.id());
+    let late = request();
+    let b = host.deliver_activity(second).unwrap();
+    assert!(Arc::ptr_eq(&a, &b));
+    let sequence = a.sequence.parse::<u64>().unwrap();
+    drop((a, b));
+    assert!(weak.upgrade().is_none());
+    let c = host.deliver_activity(late).unwrap();
+    assert_eq!(c.requests, 1);
+    assert!(c.sequence.parse::<u64>().unwrap() > sequence);
+
+    let full: Vec<_> = (0..16).map(|_| request()).collect();
+    assert!(matches!(inbox.register(source, apps), Err(e) if e.code() == "resource_limit"));
+    drop(full);
+    let pair = |host: &mut PluginHost| {
+        let a = request();
+        let b = request();
+        let result = host.deliver_activity(a).unwrap();
+        assert_eq!(result.requests, 2);
+        (Arc::downgrade(&result), b)
+    };
+    let (sample, pending) = pair(&mut host);
+    drop(pending);
+    assert!(sample.upgrade().is_none());
+    let (sample, pending) = pair(&mut host);
+    host.pause(PROCESS).unwrap();
+    let while_paused = request();
+    host.resume(PROCESS).unwrap();
+    assert!(host.deliver_activity(while_paused).is_err());
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    let (sample, pending) = pair(&mut host);
+    core.lock().unwrap();
+    assert!(sample.upgrade().is_none());
+    core.unlock("apps-test-passphrase-035").unwrap();
+    assert!(host.deliver_activity(pending).is_err());
+    let (sample, pending) = pair(&mut host);
+    core.opt_in(&[PROCESS.into()]).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    let (sample, pending) = pair(&mut host);
+    let mut narrower = scope.clone();
+    narrower.software = vec!["Unselected".into()];
+    host.set_collection_scope(narrower).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    let (sample, pending) = pair(&mut host);
+    host.revoke(PLUGIN, "plugin.call").unwrap();
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    let while_revoked = request();
+    host.grant(PLUGIN, "plugin.call").unwrap();
+    assert!(host.deliver_activity(while_revoked).is_err());
+    let (sample, pending) = pair(&mut host);
+    drop(core);
+    assert!(sample.upgrade().is_none());
+    assert!(host.deliver_activity(pending).is_err());
+    assert!(inbox.register(source, apps).is_err());
+    drop(host);
+    assert!(inbox.register(source, apps).is_err());
+}

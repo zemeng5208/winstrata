@@ -1,8 +1,13 @@
-//! 一次查看共用一次 Process 采样。宿主按授权路径向 Apps 发送去重后的镜像。
-//! 本次订阅只存在于同一用户工作区的同步调用中，不留跨请求的进程表或软件清单。
+//! 同一宿主的读者可共用一次实测。按授权路径向 Apps 发送去重后的镜像。
+
+mod readers;
+
+pub use readers::{ActivityRequest, ActivityRequests};
+pub(crate) use readers::{ActivitySessions, Readers};
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::Permission;
@@ -14,6 +19,7 @@ use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps};
 pub struct SharedActivity {
     pub source_pid: u32,
     pub apps_pid: u32,
+    pub requests: usize,
     pub sequence: String,
     pub sampled_ns: String,
     pub precision_ns: Option<String>,
@@ -71,6 +77,13 @@ struct Subscription {
     source_pid: u32,
     apps_pid: u32,
     scope: CollectionScope,
+}
+
+fn check_time(started: Instant) -> Result<(), PluginError> {
+    if started.elapsed() >= Duration::from_secs(3) {
+        return Err(PluginError::new("unavailable", "activity view budget exhausted"));
+    }
+    Ok(())
 }
 
 fn denied() -> PluginError {
@@ -134,7 +147,11 @@ impl PluginHost {
         self.invoke_raw(PROCESS_PLUGIN, "process.observe", &format!("activity-v1/{part}"))
     }
 
-    fn next_activity_sample(&mut self, scope: &CollectionScope) -> Result<Sample, PluginError> {
+    fn next_activity_sample(
+        &mut self,
+        scope: &CollectionScope,
+        reader: Option<&ActivityRequest>,
+    ) -> Result<(Sample, usize), PluginError> {
         let request = serde_json::to_string(&CollectionScope {
             roots: scope.roots.clone(),
             file_types: scope.file_types.clone(),
@@ -155,6 +172,11 @@ impl PluginHost {
             }
             remaining = rest;
         }
+        // 发出 take 前固定读者集合。其后到达的请求需要自己的下一次实测。
+        let readers = match reader {
+            Some(request) => self.activity_readers.seal(request)?,
+            None => 1,
+        };
         let mut body = String::new();
         for part in 0..384 {
             let frame = self.process_frame(if part == 0 { "take" } else { "next" })?;
@@ -167,7 +189,7 @@ impl PluginHost {
                 {
                     return Err(invalid());
                 }
-                return Ok(sample);
+                return Ok((sample, readers));
             }
             body.push_str(frame.strip_prefix('+').filter(|s| !s.is_empty()).ok_or_else(invalid)?);
         }
@@ -177,24 +199,26 @@ impl PluginHost {
     /// 一次用户操作，两个内置消费者。返回的时间和序号来自实际采样。
     pub fn shared_activity(&mut self) -> Result<SharedActivity, PluginError> {
         let access = self.activity_subscription()?;
+        self.collect_activity(&access, Instant::now(), None)
+    }
+
+    fn collect_activity(
+        &mut self,
+        access: &Subscription,
+        started: Instant,
+        reader: Option<&ActivityRequest>,
+    ) -> Result<SharedActivity, PluginError> {
         self.trust_unlocked()?;
         let scope = &access.scope;
-        // 同一宿主只允许一个同步调用。额外视图不得续命或在超时后发布半份结果。
-        let started = std::time::Instant::now();
-        let check_time = || {
-            if started.elapsed() >= std::time::Duration::from_secs(3) {
-                return Err(PluginError::new("unavailable", "activity view budget exhausted"));
-            }
-            Ok(())
-        };
-        let sample = match self.next_activity_sample(scope) {
+        check_time(started)?;
+        let (sample, requests) = match self.next_activity_sample(scope, reader) {
             Ok(sample) => sample,
             Err(error) => {
                 let _ = self.process_frame("clear");
                 return Err(error);
             }
         };
-        if self.activity_subscription()? != access {
+        if &self.activity_subscription()? != access {
             return Err(denied());
         }
         let mut groups = BTreeMap::<String, Vec<ActivityProcess>>::new();
@@ -221,7 +245,7 @@ impl PluginHost {
         // 先逐行核对进程，再按采样中的完整路径分组。同一路径只打开一次父目录。
         let mut programs = BTreeMap::<String, ActivityProgram>::new();
         for (path, processes) in groups {
-            check_time()?;
+            check_time(started)?;
             let Ok((target, _parent)) = self.inspection_path("process.observe", scope, true, Path::new(&path)) else {
                 partial = true;
                 continue;
@@ -269,13 +293,14 @@ impl PluginHost {
             }
             programs.get_mut(image).ok_or_else(invalid)?.processes.extend(processes);
         }
-        if self.activity_subscription()? != access {
+        if &self.activity_subscription()? != access {
             return Err(denied());
         }
-        check_time()?;
+        check_time(started)?;
         Ok(SharedActivity {
             source_pid: access.source_pid,
             apps_pid: access.apps_pid,
+            requests,
             sequence: sample.sequence,
             sampled_ns: sample.sampled_ns,
             precision_ns: sample.precision_ns,
