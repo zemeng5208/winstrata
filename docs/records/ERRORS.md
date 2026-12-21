@@ -115,19 +115,23 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-135 | Six busy-file checks passed with the correct locator | [Desktop](modules/desktop.md#err-135)<a id="err-135"></a> |
 | ERR-136 | Text-only guidance passed visual review and line bounds | [Desktop](modules/desktop.md#err-136)<a id="err-136"></a> |
 | ERR-137 | Idle checks start from authentication, native retests passed | [Core](modules/core.md#err-137)<a id="err-137"></a> |
-| ERR-138 | Late Process checkpoint, targeted retest passed on both hosts, candidate pending | [Core](modules/core.md#err-138)<a id="err-138"></a> |
-| ERR-139 | Stale Services count at pause, targeted retest passed on both hosts, candidate pending | [Services](modules/strata-services.md#err-139)<a id="err-139"></a> |
-| ERR-140 | Stale Startup count at pause, targeted retest passed on both hosts, candidate pending | [Startup](modules/strata-startup.md#err-140)<a id="err-140"></a> |
-| ERR-141 | Host accepted a negative reply, targeted retest passed on both hosts, candidate pending | [Core](modules/core.md#err-141)<a id="err-141"></a> |
+| ERR-138 | Late Process checkpoint, candidate and merged main passed on both targets | [Core](modules/core.md#err-138)<a id="err-138"></a> |
+| ERR-139 | Stale Services count at pause, candidate and merged main passed on both targets | [Services](modules/strata-services.md#err-139)<a id="err-139"></a> |
+| ERR-140 | Stale Startup count at pause, candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-140)<a id="err-140"></a> |
+| ERR-141 | Host accepted a negative reply, candidate and merged main passed on both targets | [Core](modules/core.md#err-141)<a id="err-141"></a> |
 | ERR-142 | Alert icon column restored, both hosts passed title checks | [Desktop](modules/desktop.md#err-142)<a id="err-142"></a> |
 | ERR-143 | Reused SVGs passed on all 24 tiles on both hosts | [Desktop](modules/desktop.md#err-143)<a id="err-143"></a> |
-| ERR-144 | Host shutdown skipped final sample checkpoints, shutdown and reopen passed on both targets, candidate pending | [Core](modules/core.md#err-144)<a id="err-144"></a> |
+| ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | Windows candidate did not attach WebView2 within 10 s, reproduced and retested, verify again on the final tree | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
-| ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, retests passed, verify on the final tree | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
+| ERR-147 | First WebView2 attachment timed out, 080 retest and four comparisons passed, client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
-| ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. Cold start retested, candidate pending | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
+| ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
+| ERR-151 | Linux child excluded authorized programs in the user's home. Fixed and retested | [Apps](modules/strata-apps.md#err-151)<a id="err-151"></a> |
+| ERR-152 | Shared view kept stale results after provider exit. Fixed and retested on both platforms | [Apps](modules/strata-apps.md#err-152)<a id="err-152"></a> |
+| ERR-153 | Shared view could present fallback length as allocation. Report handle measurement or unknown | [Apps](modules/strata-apps.md#err-153)<a id="err-153"></a> |
+| ERR-154 | Shared view used English plurals for a single item. Fixed and retested on both hosts | [Desktop](modules/desktop.md#err-154)<a id="err-154"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

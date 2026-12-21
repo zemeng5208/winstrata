@@ -230,6 +230,8 @@ function pluginRoute(id: string): string | null {
     case 'strata.health':
     case 'strata.budget':
       return '/telemetry'
+    case 'strata.apps':
+      return '/activity/shared'
     case 'strata.process':
     case 'strata.services':
     case 'strata.startup':
@@ -518,7 +520,8 @@ export function Shell() {
   const uiStyle = useMemo(() => normalizeUiStyle(state.uiStyle), [state.uiStyle])
   const dark = isDarkAppearance(state.theme, uiStyle)
   const glass = glassSurface(state.theme, uiStyle)
-  const refreshMs = normalizeDashboard(state.dashboard).refreshMs
+  // 单次共享结果可见时也要核对授权和锁定。GET /state 不会再次请求进程样本。
+  const refreshMs = pathname === '/activity/shared' ? 1000 : normalizeDashboard(state.dashboard).refreshMs
 
   const [unavailable, setUnavailable] = useState(false)
   const request = useRef(0)
@@ -667,6 +670,8 @@ export function Shell() {
         return copy.plugins
       case '/activity':
         return copy.activityNav
+      case '/activity/shared':
+        return copy.sharedActivity
       case '/telemetry':
         return copy.telemetryNav
       case '/network':
@@ -2236,7 +2241,9 @@ export function PluginsPage() {
                         })}
                       />
                     ) : action === 'scope' ? (
-                      <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
+                      <Link className='text-xs underline text-primary' to='/settings'>
+                        {selectedPlugin.id === 'strata.apps' && state.onboarding.scope.roots.length ? copy.watchProcesses : copy.pluginsScope}
+                      </Link>
                     ) : action === 'pending' || action === 'unavailable' ? (
                       <p className='text-xs text-muted-foreground'>
                         {action === 'pending'
@@ -2247,9 +2254,12 @@ export function PluginsPage() {
                       </p>
                     ) : null}
 
+                    {selectedPlugin.id === 'strata.process' ? (
+                      <Link className='text-xs underline text-primary' to='/activity/shared'>{copy.sharedActivity}</Link>
+                    ) : null}
                     <Separator />
 
-                    <div className='flex items-center justify-between gap-2'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
                       <label className='flex items-center gap-2 text-sm font-medium'>
                         <Checkbox
                           aria-label={selectedPlugin.name}

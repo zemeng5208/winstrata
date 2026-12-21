@@ -34,6 +34,11 @@ pub fn file_metrics(path: &Path) -> io::Result<FileMetrics> {
     imp::file_metrics(path)
 }
 
+/// 共享视图只显示当前文件可核验的长度和分配空间。文件系统不提供时保留未知。
+pub fn running_file_sizes(path: &Path) -> io::Result<(u64, Option<u64>)> {
+    imp::running_file_sizes(path)
+}
+
 pub fn os_installed_apps() -> (Vec<RegistryAppEntry>, bool) {
     imp::os_installed_apps()
 }

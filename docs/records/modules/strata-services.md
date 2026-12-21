@@ -55,3 +55,5 @@ Authoritative error records for `plugins/strata-services`.
 - Require the worker to finish in-flight work and its checkpoint before confirmation. Reject failure. [Targeted retest](https://github.com/zemeng5208/winstrata/actions/runs/49715988046) ran four rounds of the integration suite on each host with additional immediate checks. At the same delay the file showed two at reply, 450 ms and 900 ms. Original timeouts, events, resume and release assertions remain. Verify the actual candidate and main.
 
 See [ERR-144](core.md#err-144) for the related host shutdown defect.
+
+- 2026-12-18 · ERR-139 passed [on main with all plugins](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447). Services acknowledged in 21.030 ms. Persisted and live counts agreed through two 450 ms windows, with 24 peers still running. [Candidate](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` and [merged main](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` matched by tree and both parents. Both passed 410 Windows and 381 Linux tests and the aggregate check. See [retest evidence](../STATUS.md#post-079).
