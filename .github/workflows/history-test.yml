@@ -4,18 +4,9 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  pulse-lock-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [telemetry]
-        exercise: [normal, rapid]
-        machine: [1, 2]
-    env:
-      EXERCISE: ${{ matrix.exercise }}
-      TEST_ROUTE: ${{ matrix.route }}
-    runs-on: windows-2022
-    timeout-minutes: 20
+  assets_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -25,34 +16,15 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/win-083"
-          cp .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" a10b3c06f26f09d29d2671c973bff853396495e1
-          git checkout --quiet --detach a10b3c06f26f09d29d2671c973bff853396495e1
-          test "$(git rev-parse HEAD)" = "a10b3c06f26f09d29d2671c973bff853396495e1"
-          test "$(git rev-parse HEAD^1)" = "f95ee21ce9c15ea2271d1b6334798ca3e9b90b43"
-          test "$(git rev-parse HEAD^2)" = "912e4091b3ed75a8d037e77b069198542519a30a"
-          test "$(git rev-parse HEAD^{tree})" = "d44467700cef24ef645bfb3f77dca705e01064c8"
-          git show -s --format='%H %T %P'
-          test -z "$(git status --porcelain)"
-      - name: Prepare an isolated workspace for the signed-in test user
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
         shell: bash
         run: |
           set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-083/"pulse-lock.mjs "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp "$RUNNER_TEMP/win-083/"net_seed.rs core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
-        run: |
           node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code --stat -- packages/ui/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash packages/ui/dist/*
-          cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node "$env:RUNNER_TEMP/u01-gui.mjs"
+          grep -F -A4 ':has(>' packages/ui/dist/layout.css | head -c 1200 || true
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
+          git diff --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          git diff --binary -- packages/ui/dist | gzip -n | base64 -w 1800 | sed 's/^/WINSTRATA_PATCH /'

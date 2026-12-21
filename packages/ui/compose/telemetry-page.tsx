@@ -21,13 +21,13 @@ import {
 import { formatBytes, normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { SparkAreaSvg, StructuredDataView } from './data-viz'
-import { appendCpu, type LiveSample, pulseMetrics } from './pulse-series'
+import { appendCpu, firstFrameDelay, type LiveSample, pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
 import { cardSurface, useHost, usePulseView } from './shell'
 import type { PluginQueryResult } from './types'
 
 type Query = { command: string; capability?: string }
-type Reply = { pid: number; busy: boolean; result?: PluginQueryResult; error?: string; idle?: boolean }
+type Reply = { pid: number; busy: boolean; result?: PluginQueryResult; error?: string; idle?: boolean; first?: 'waiting' | 'retry' }
 
 // Only a fixed read-only request may poll. Manual queries suspend that poll so
 // the next tick cannot replace the user's selected result.
@@ -53,7 +53,7 @@ export function usePluginQuery(id: string, automatic?: Query) {
     let stopped = false
     let settled = false
 
-    async function query(request: Query) {
+    async function query(request: Query, attempt = 0) {
       if (pending || document.hidden || stopped) return
       window.clearTimeout(timer)
       const controller = new AbortController()
@@ -61,6 +61,7 @@ export function usePluginQuery(id: string, automatic?: Query) {
       settled = false
       setReply((last) => ({
         pid: instance, busy: true, result: request === automatic ? last?.result : undefined,
+        first: request === automatic ? last?.first : undefined,
       }))
       const { ok, data, error } = await postCommand<PluginQueryResult>(request, controller.signal)
       if (stopped || controller.signal.aborted) return
@@ -72,8 +73,14 @@ export function usePluginQuery(id: string, automatic?: Query) {
       else if (!ok || data?.ok !== true) next.error = error ?? data?.code ?? 'invalid_record'
       else if (id === 'strata.pulse' && data.sourcePid !== instance) next.error = 'instance_changed'
       else next.result = data
+      const delay = id === 'strata.pulse' && next.result && request === automatic
+        ? firstFrameDelay(next.result.sample, next.result.readings, attempt) : null
+      if (delay !== null) next.first = delay ? 'waiting' : 'retry'
       setReply(next)
-      if (request === automatic && refreshMs > 0 && !document.hidden && !next.idle) {
+      if (request !== automatic || document.hidden || next.idle) return
+      if (delay) {
+        timer = window.setTimeout(() => void query(request, attempt + 1), delay)
+      } else if (refreshMs > 0) {
         timer = window.setTimeout(() => void query(request), refreshMs)
       }
     }
@@ -104,9 +111,12 @@ export function usePluginQuery(id: string, automatic?: Query) {
   const busy = running && (current?.busy ?? !!automatic)
   const notice = !running ? (zh ? '没有运行中的插件实例' : 'No running plugin instance')
     : current?.error ? (zh ? '查询失败' : 'Query failed') + ' · ' + current.error
+    : current?.first === 'waiting' ? (zh ? '正在等候首次采样…' : 'Waiting for the first sample…')
+    : current?.first === 'retry' ? (zh ? '尚未收到读数，请点击刷新。' : 'No reading yet. Select Refresh to try again.')
     : busy && !current?.result ? copy.loading : null
   return {
     plugin, running, busy, notice, failed: !!current?.error, result: current?.result,
+    first: current?.first,
     query: (request: Query) => send.current(request),
   }
 }
@@ -353,7 +363,7 @@ export function TelemetryPage() {
               {!pulse.running ? copy.telemetryIdleHint : sample
                 ? (zh ? '最多显示 24 次实测，重复刷新不加点。' : 'Up to 24 samples. Refreshing the same sample adds no point.')
                 : readings.length ? (zh ? '旧版采集器，按最近 24 次刷新显示。' : 'Legacy collector. Showing up to 24 refreshes.')
-                  : copy.unobserved}
+                  : pulse.first ? pulse.notice : copy.unobserved}
               {sample ? (
                 <span className='block ws-num'>
                   {zh ? '采样' : 'Sample'} #{sample.sequence} · {eventTime(sample.sampledNs, zh ? 'zh-CN' : 'en')}
@@ -445,7 +455,7 @@ export function TelemetryPage() {
                 })}
               </TableBody>
             </Table>
-          ) : pulse.result ? <p role='status'>{copy.unobserved}</p> : null}
+          ) : pulse.result && !pulse.first ? <p role='status'>{copy.unobserved}</p> : null}
         </CardContent>
       </Card>
 
