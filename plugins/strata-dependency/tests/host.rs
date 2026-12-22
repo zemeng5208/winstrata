@@ -449,7 +449,16 @@ fn scope_authorization_and_pages_are_bound_to_the_same_live_session() {
             .code(),
         "invalid_input"
     );
+    let different = temp.chosen().join("other.bin");
+    fs::write(&different, b"other").unwrap();
+    let changed = [different.clone()];
+    let other = call(&mut host, trace(&changed)).unwrap();
+    // 旧路径仍在时和已经消失时，都只能拒绝旧页，不能清掉当前结果。
+    assert_eq!(call(&mut host, old.clone()).unwrap_err().code(), "missing");
+    assert_eq!(call(&mut host, page(&changed, &other, 0)).unwrap(), other);
+    fs::remove_file(&different).unwrap();
     let fresh = call(&mut host, trace(&paths)).unwrap();
+    assert_eq!(call(&mut host, page(&changed, &other, 0)).unwrap_err().code(), "missing");
     assert_ne!(first["sample"], fresh["sample"]);
     assert_eq!(call(&mut host, old).unwrap_err().code(), "missing");
     let cursor = page(&paths, &fresh, 0);

@@ -83,12 +83,20 @@ pub(super) struct Active {
     images: Vec<Identity>,
     providers: Option<(u32, u32)>,
     frame: Option<Frame>,
+    sample: String,
 }
 
 struct Frame {
     sequence: String,
     sampled_ns: String,
-    sample: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageIdentity<'a> {
+    sample: &'a str,
+    sampled_ns: &'a str,
+    process_sequence: Option<&'a str>,
 }
 
 fn stale() -> PluginError {
@@ -180,7 +188,7 @@ impl PluginHost {
     ) -> Result<(), PluginError> {
         if self.dependency_sample.as_ref().is_some_and(|a| {
             a.providers == Some((source_pid, dependency_pid))
-                && a.frame.as_ref().is_some_and(|f| f.sample == sample)
+                && !sample.is_empty() && a.sample == sample
         }) {
             self.forget_dependencies()?;
         }
@@ -213,7 +221,6 @@ impl PluginHost {
         Ok(Frame {
             sequence: projection.sequence.to_string(),
             sampled_ns: projection.sampled_unix_ns.to_string(),
-            sample: String::new(),
         })
     }
 
@@ -256,6 +263,16 @@ impl PluginHost {
             self.trust_unlocked()?;
         }
         let scope = self.trust_scope()?;
+        let providers = access.map(|a| (a.source_pid, a.consumer_pid));
+        // 先拒绝旧图的续页。旧路径不匹配或已删除，也不能清除之后的选择。
+        if let Some((sample, _)) = &cursor
+            && !self.dependency_sample.as_ref().is_some_and(|a| {
+                a.providers == providers && a.selection.caller == caller
+                    && !sample.is_empty() && a.sample == *sample
+            })
+        {
+            return Err(stale());
+        }
         let mut targets = Vec::new();
         #[cfg(windows)]
         let mut aliases = Vec::new();
@@ -298,7 +315,6 @@ impl PluginHost {
             aliases,
         };
         let stamp = generation(&selection.paths)?;
-        let providers = access.map(|a| (a.source_pid, a.consumer_pid));
         let same = self.dependency_sample.as_ref().is_some_and(|a| {
             a.selection == selection && a.images == stamp && a.providers == providers
         });
@@ -308,11 +324,6 @@ impl PluginHost {
                 if self.owns_dependency_sample(caller) {
                     self.forget_dependencies()?;
                 }
-                return Err(stale());
-            }
-            if access.is_some() && !self.dependency_sample.as_ref()
-                .and_then(|a| a.frame.as_ref()).is_some_and(|f| f.sample == sample)
-            {
                 return Err(stale());
             }
             json!({"op":"page", "caller":caller, "sample":sample, "offset":offset})
@@ -335,6 +346,7 @@ impl PluginHost {
                 images: stamp,
                 providers,
                 frame: None,
+                sample: String::new(),
             }));
         }
         if let (Some(access), Some(request)) = (access, request) {
@@ -344,18 +356,19 @@ impl PluginHost {
         let result = self.invoke_raw(PLUGIN, INSPECT, &body)?;
         if access.is_some() {
             self.trust_access(false)?;
-            let page: serde_json::Value = serde_json::from_str(&result).map_err(|_| invalid_frame())?;
-            let frame = self.dependency_sample.as_mut().and_then(|a| a.frame.as_mut())
-                .ok_or_else(invalid_frame)?;
-            let sample = page["sample"].as_str().filter(|s| !s.is_empty()).ok_or_else(invalid_frame)?;
-            if page["processSequence"] != frame.sequence || page["sampledNs"] != frame.sampled_ns
-                || !fresh && sample != frame.sample
-            {
-                return Err(invalid_frame());
-            }
-            if fresh { frame.sample = sample.to_owned(); }
         } else {
             self.trust_unlocked()?;
+        }
+        let page: PageIdentity<'_> = serde_json::from_str(&result).map_err(|_| invalid_frame())?;
+        let active = self.dependency_sample.as_mut().ok_or_else(invalid_frame)?;
+        if page.sample.is_empty() || !fresh && page.sample != active.sample
+            || page.process_sequence != active.frame.as_ref().map(|f| f.sequence.as_str())
+            || active.frame.as_ref().is_some_and(|f| page.sampled_ns != f.sampled_ns)
+        {
+            return Err(invalid_frame());
+        }
+        if fresh {
+            active.sample = page.sample.to_owned();
         }
         if self.trust_scope()? != scope {
             return Err(PluginError::new(
