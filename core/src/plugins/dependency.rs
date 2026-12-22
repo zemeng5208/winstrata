@@ -265,11 +265,11 @@ impl PluginHost {
         let scope = self.trust_scope()?;
         let providers = access.map(|a| (a.source_pid, a.consumer_pid));
         // 先拒绝旧图的续页。旧路径不匹配或已删除，也不能清除之后的选择。
+        // 若范围变更已清空当前图，仍按新范围检查路径，保留拒绝访问的既有语义。
         if let Some((sample, _)) = &cursor
-            && !self.dependency_sample.as_ref().is_some_and(|a| {
-                a.providers == providers && a.selection.caller == caller
-                    && !sample.is_empty() && a.sample == *sample
-            })
+            && let Some(active) = &self.dependency_sample
+            && (active.providers != providers || active.selection.caller != caller
+                || sample.is_empty() || active.sample != *sample)
         {
             return Err(stale());
         }
