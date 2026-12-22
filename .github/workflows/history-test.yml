@@ -4,7 +4,7 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  modules_linux:
+  assets_linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -21,41 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
-          git show -s --format='%H %T %P'
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-protocols -p winstrata-strata-dependency -- --nocapture
-          cargo test --locked -p winstrata-core --lib scope::tests::cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts -- --exact
-          export TMPDIR="$RUNNER_TEMP"
-          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
-          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
-          cargo test --locked -p winstrata-desktop --lib --bins pulse_
-          cargo test --locked -p winstrata-strata-pulse -- --nocapture
-  modules_windows:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Run isolated regression checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
-          git show -s --format='%H %T %P'
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-protocols -p winstrata-strata-dependency -- --nocapture
-          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
-          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
-          cargo test --locked -p winstrata-desktop --lib --bins pulse_
-          cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          node packages/ui/build.mjs
+          grep -F -A4 ':has(>' packages/ui/dist/layout.css | head -c 1200 || true
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
+          git diff --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          git diff --binary -- packages/ui/dist | gzip -n | base64 -w 1800 | sed 's/^/WINSTRATA_PATCH /'

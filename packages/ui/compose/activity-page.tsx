@@ -22,6 +22,7 @@ import {
 import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { cardSurface, useHost, useRefreshState } from './shell'
+import { DependencyReading } from './dependency-reading'
 
 const systemPluginIds = [
   'strata.process',
@@ -234,21 +235,30 @@ type SharedSample = {
 }
 
 export function SharedActivityPage() {
+  return <ActivitySourcePage dependencies={false} />
+}
+
+export function DependencyPage() {
+  return <ActivitySourcePage dependencies />
+}
+
+function ActivitySourcePage({ dependencies }: { dependencies: boolean }) {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
   const { scope, complete, optedIn } = state.onboarding
   const source = state.plugins.find((p) => p.id === 'strata.process')
-  const apps = state.plugins.find((p) => p.id === 'strata.apps')
-  const ready = [source, apps].every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
+  const consumer = state.plugins.find((p) => p.id === (dependencies ? 'strata.dependency' : 'strata.apps'))
+  const plugin = dependencies ? 'StrataDependency' : 'StrataApps'
+  const ready = [source, consumer].every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
   const live = state.run === 'live' && !state.paused
   const locked = !state.protection || state.protection.locked
   const missingScope = !scope.roots.length || (!scope.watchProcesses && !scope.processes.length)
-  const paused = runningPhase(source) === 'paused' || runningPhase(apps) === 'paused'
-  const running = [source, apps].every((p) => runningPhase(p) === 'running')
+  const paused = runningPhase(source) === 'paused' || runningPhase(consumer) === 'paused'
+  const running = [source, consumer].every((p) => runningPhase(p) === 'running')
   const identity = JSON.stringify([
-    state.user, state.storage, state.selectedRoot, state.protection, scope, source, apps,
+    state.user, state.storage, state.selectedRoot, state.protection, scope, source, consumer,
   ])
 
   let step: [string, string, string] | null = null
@@ -262,15 +272,15 @@ export function SharedActivityPage() {
       : `Choose the program folder. Select “${copy.watchProcesses}” or enter process names, then save.`]
   } else if (!ready) {
     step = ['/plugins', copy.plugins, zh
-      ? '在插件中心分别启用 StrataProcess 和 StrataApps。查看详情可核对所需权限。'
-      : 'Enable StrataProcess and StrataApps in Plugins. Check their details for required permissions.']
+      ? `在插件中心分别启用 StrataProcess 和 ${plugin}。查看详情可核对所需权限。`
+      : `Enable StrataProcess and ${plugin} in Plugins. Check their details for required permissions.`]
   } else if (!live) {
     step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
-  } else if (!source?.pid && !apps?.pid && !state.plugins.some((p) => p.pid)) {
+  } else if (!source?.pid && !consumer?.pid && !state.plugins.some((p) => p.pid)) {
     step = ['/service', copy.service, zh
       ? `监控已开启，采集器尚未连接。请在“${copy.service}”中依次选择“${copy.pause}”和“${copy.resume}”，重新连接已启用的插件。`
       : `Monitoring is on. To reconnect enabled plugins, go to ${copy.service} and select ${copy.pause}, then ${copy.resume}.`]
-  } else if (paused || !running || !source?.pid || !apps?.pid) {
+  } else if (paused || !running || !source?.pid || !consumer?.pid) {
     step = ['/plugins', copy.plugins, paused
       ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
       : (zh ? '采集器已停止。请在插件中心关闭已停止的插件，再重新启用。' : 'In Plugins, turn the stopped plugin off and back on.')]
@@ -281,13 +291,16 @@ export function SharedActivityPage() {
       <Card className={surface.className} data-kind={surface.kind}>
         <CardHeader>
           <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h1 className='text-lg font-bold tracking-tight'>{copy.sharedActivity}</h1>
+            <h1 className='text-lg font-bold tracking-tight'>{dependencies ? copy.dependencyView : copy.sharedActivity}</h1>
             <Button size='sm' variant='outline' asChild>
               <Link to='/activity'>{copy.activityNav}</Link>
             </Button>
           </div>
           <CardDescription>
-            {zh
+            {dependencies ? (zh
+              ? '选择 1 至 8 个程序，查看进程实际加载的库和关联服务。关闭程序后保留选择，再检查一次即可对比。'
+              : 'Choose 1 to 8 programs to see the libraries they load and related services. Keep the selection and check again after closing a program to compare.')
+              : zh
               ? '每次查看只取下一次进程采样。相同程序文件的进程合并显示，文件大小只统计一次。结果只在本页显示。'
               : 'Each view uses the next process sample. Processes that run the same file are grouped together and its size is counted once. Results stay on this page.'}
           </CardDescription>
@@ -298,8 +311,10 @@ export function SharedActivityPage() {
               <p className='text-sm'>{step[2]}</p>
               <Button size='sm' asChild><Link to={step[0]}>{step[1]}</Link></Button>
             </div>
-          ) : source?.pid && apps?.pid ? (
-            <SharedReading key={identity} sourcePid={source.pid} appsPid={apps.pid} />
+          ) : source?.pid && consumer?.pid ? (
+            dependencies
+              ? <DependencyReading key={identity} sourcePid={source.pid} dependencyPid={consumer.pid} />
+              : <SharedReading key={identity} sourcePid={source.pid} appsPid={consumer.pid} />
           ) : null}
         </CardContent>
       </Card>
@@ -712,6 +727,9 @@ export function ActivityPage() {
             </h1>
             <Button type='button' size='sm' variant='outline' asChild>
               <Link to='/activity/shared'>{copy.sharedActivity}</Link>
+            </Button>
+            <Button type='button' size='sm' variant='outline' asChild>
+              <Link to='/activity/dependencies'>{copy.dependencyView}</Link>
             </Button>
             {snap ? (
               <>

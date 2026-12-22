@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { RefreshCw } from 'lucide-react'
+import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
+import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../vendor/shadcn-admin/src/components/ui/card'
+import { Checkbox } from '../vendor/shadcn-admin/src/components/ui/checkbox'
+import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../vendor/shadcn-admin/src/components/ui/table'
+import { postCommand } from './api'
+import { copyFor, resolveLanguage } from './copy'
+import { appendPage, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
+import { cardSurface, useHost, useRefreshState } from './shell'
+
+type Providers = { sourcePid: number; dependencyPid: number }
+type Choices = Providers & { paths: string[]; partial: boolean; sequence: string; sampledNs: string }
+
+const basename = (path: string) => path.split(/[\\/]/).at(-1) ?? path
+
+export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
+  const state = useHost()
+  const refresh = useRefreshState()
+  const locale = resolveLanguage(state.language, state.systemLocale)
+  const zh = locale === 'zh-CN'
+  const copy = copyFor(state.language, state.systemLocale)
+  const [choices, setChoices] = useState<Choices | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [input, setInput] = useState('')
+  const [result, setResult] = useState<DependencyPage | null>(null)
+  const [progress, setProgress] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const pending = useRef<AbortController | null>(null)
+  const displayed = useRef<string | null>(null)
+  const busy = !!progress
+  const request = useMemo(() => ({ command: 'shared-dependencies', sourcePid, dependencyPid }), [sourcePid, dependencyPid])
+
+  const release = useCallback((sample: string | null) => {
+    if (sample) void postCommand({ ...request, op: 'clear', sample })
+  }, [request])
+  const discard = useCallback(() => {
+    pending.current?.abort()
+    pending.current = null
+    release(displayed.current)
+    displayed.current = null
+  }, [release])
+  const reset = useCallback(() => {
+    discard()
+    setInput('')
+    setChoices(null)
+    setSelected([])
+    setResult(null)
+    setProgress('')
+    setError(null)
+  }, [discard])
+
+  useEffect(() => {
+    const hide = () => { if (document.hidden) reset() }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', reset)
+    return () => {
+      discard()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', reset)
+    }
+  }, [discard, reset])
+
+  function select(path: string) {
+    if (pending.current || !path) return
+    const chosen = selected.includes(path)
+    if (!chosen && selected.length >= 8) return
+    discard()
+    setError(null)
+    setResult(null)
+    setSelected(chosen ? selected.filter((item) => item !== path) : [...selected, path])
+  }
+
+  async function inspect(list: boolean) {
+    if (document.hidden || pending.current || (!list && !selected.length)) return
+    const task = new AbortController()
+    pending.current = task
+    const current = () => !task.signal.aborted && !document.hidden && pending.current === task
+    setError(null)
+    setProgress(zh ? '等待进程采样…' : 'Waiting for a process sample…')
+    if (!list) setResult(null)
+    let graph: DependencyPage | null = null
+    let received: string | null = null
+    try {
+      if (list) {
+        setChoices(null)
+        const reply = await postCommand<Choices>({ ...request, op: 'programs' }, task.signal)
+        if (!current()) return
+        await refresh()
+        if (!current()) return
+        const data = reply.data
+        if (!reply.ok || data.sourcePid !== sourcePid || data.dependencyPid !== dependencyPid ||
+            !Array.isArray(data.paths) || data.paths.length > 128) throw new Error(reply.error ?? 'invalid_record')
+        setChoices(data)
+        return
+      }
+      // 即使用户在首个响应前离开，也要用返回的精确游标释放迟到的结果。
+      const first = await postCommand<DependencyPage>({ ...request, op: 'trace', paths: selected })
+      received = first.data?.sample ?? null
+      if (!current()) return
+      if (!first.ok) throw new Error(first.error ?? 'unavailable')
+      graph = appendPage(null, first.data)
+      while (graph && graph.next !== null) {
+        setProgress(zh ? `已核对 ${graph.next} / ${graph.total} 行` : `Checked ${graph.next} of ${graph.total} rows`)
+        const reply: Awaited<ReturnType<typeof postCommand<DependencyPage>>> = await postCommand<DependencyPage>({
+          ...request, op: 'page', paths: selected, sample: graph.sample, offset: graph.next,
+        }, task.signal)
+        if (!current()) return
+        if (!reply.ok) throw new Error(reply.error ?? 'unavailable')
+        graph = appendPage(graph, reply.data)
+      }
+      if (!graph) throw new Error('invalid_record')
+      await refresh()
+      if (!current()) return
+      displayed.current = graph.sample
+      received = null
+      setResult(graph)
+    } catch (reason) {
+      if (current()) {
+        release(displayed.current)
+        displayed.current = null
+        setResult(null)
+        setError(reason instanceof Error ? reason.message : 'unavailable')
+        await refresh()
+      }
+    } finally {
+      release(received)
+      if (pending.current === task) {
+        pending.current = null
+        setProgress('')
+      }
+    }
+  }
+
+  const typed = input.trim()
+  const available = [...selected, ...(choices?.paths ?? []).filter((path) => !selected.includes(path))]
+  const manual = zh ? '本机程序完整路径' : 'Full local program path'
+  return (
+    <>
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button size='sm' variant={selected.length ? 'outline' : 'default'} disabled={busy} onClick={() => void inspect(true)}>
+          <RefreshCw className='size-3.5' />
+          {zh ? '列出运行程序' : 'List running programs'}
+        </Button>
+        <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
+      </div>
+      <p className='text-xs text-muted-foreground'>
+        {zh
+          ? '仅列出所选范围内的程序，最多核对 128 个进程。程序已关闭时，也可添加文件路径。检查不会运行程序。'
+          : 'The list covers up to 128 processes in scope. You can also add a stopped program by path. Checking a file never launches it.'}
+      </p>
+      <form className='flex min-w-0 flex-wrap items-center gap-2' onSubmit={(event) => {
+        event.preventDefault()
+        if (typed && !selected.includes(typed) && selected.length < 8 && !busy) {
+          select(typed)
+          setInput('')
+        }
+      }}>
+        <Input className='min-w-0 flex-1' aria-label={manual} placeholder={manual} autoComplete='off'
+          value={input} disabled={busy} onChange={(event) => setInput(event.target.value)} />
+        <Button size='sm' type='submit' variant='outline' disabled={busy || !typed || selected.includes(typed) || selected.length >= 8}>
+          {zh ? '添加路径' : 'Add path'}
+        </Button>
+      </form>
+      {choices ? (
+        <p role='status' className='break-words text-xs text-muted-foreground'>
+          {zh ? '程序列表' : 'Program list'} #{choices.sequence} · {choices.paths.length} {zh ? '个程序' : 'programs'}
+          {choices.partial ? (zh ? ' · 仅列出可核对的部分' : ' · Partial list') : null}
+          {!choices.paths.length ? (zh ? ' · 请核对范围或启动所选目录中的程序。' : ' · Check the scope or start a program in the chosen folder.') : null}
+        </p>
+      ) : null}
+      {available.length > 0 ? (
+        <div className='max-h-64 min-w-0 divide-y overflow-auto rounded-md border'>
+          {available.map((path) => {
+            const index = selected.indexOf(path)
+            return (
+              <label key={path} className='flex min-w-0 cursor-pointer items-center gap-3 p-3 text-sm'>
+                <Checkbox checked={index >= 0} disabled={busy || (index < 0 && selected.length >= 8)}
+                  aria-label={path} onCheckedChange={() => select(path)} />
+                <span className='min-w-0 break-all'>
+                  <span className='font-medium'>{index >= 0 ? `${index + 1} · ` : ''}{basename(path)}</span>
+                  <span className='block text-xs text-muted-foreground'>{path}</span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      ) : null}
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button size='sm' disabled={busy || !selected.length} onClick={() => void inspect(false)}>
+          {result ? (zh ? '重新检查并对比' : 'Check again and compare') : (zh ? '检查依赖' : 'Check dependencies')}
+        </Button>
+        <Badge variant='secondary'>{zh ? '已选' : 'Selected'} {selected.length}/8</Badge>
+        {busy || available.length || input || error || choices ? (
+          <Button size='sm' variant='outline' onClick={reset}>
+            {busy ? (zh ? '取消并清除' : 'Cancel and clear') : (zh ? '清除选择和结果' : 'Clear selection and results')}
+          </Button>
+        ) : null}
+        {busy ? <span role='status' className='text-xs'>{progress}</span> : null}
+      </div>
+      {error ? (
+        <p role='alert' className='break-words text-sm text-destructive'>
+          {error === 'resource_limit' || error === 'invalid_input'
+            ? (zh ? '请选择不重复的本机程序。路径过长或结果过大时，请减少选择。' : 'Choose distinct local programs. Select fewer if the paths or results are too large.')
+            : error === 'missing' || error === 'changed_during_inspection'
+              ? (zh ? '文件或本次采样已变化，请核对路径并重新检查。' : 'The file or sample changed. Check the paths and try again.')
+              : (zh ? '未能读取依赖。请核对文件是否存在、监测范围和插件状态，再重试。' : 'Check that the files exist, are in scope and both plugins are running. Then try again.')}
+        </p>
+      ) : null}
+      {result ? <DependencyResults key={result.sample} result={result} paths={selected} /> : null}
+    </>
+  )
+}
+
+function DependencyResults({ result, paths }: { result: DependencyPage; paths: string[] }) {
+  const state = useHost()
+  const locale = resolveLanguage(state.language, state.systemLocale)
+  const zh = locale === 'zh-CN'
+  const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
+  const [search, setSearch] = useState('')
+  const [sharedOnly, setSharedOnly] = useState(false)
+  const time = (ns: string) => new Date(Number(BigInt(ns) / 1000000n)).toLocaleString(locale)
+  const programs = result.rows.filter((r) => r.kind === 'image')
+  const processes = result.rows.filter((r) => r.kind === 'process')
+  const libraries = result.rows.filter((r) => r.kind === 'module')
+  const prior = result.rows.filter((r) => r.kind === 'prior_mapping')
+  const services = result.rows.filter((r) => r.kind === 'service' || r.kind === 'driver')
+  const program = (index: number) => `${index + 1} · ${basename(paths[index] ?? '—')}`
+  const byProcess = new Map(processes.map((r) => [r.id, r]))
+  const pids = (ids: number[]) => ids.map((id) => byProcess.get(id)?.pid ?? '—').join(', ')
+  const file = (s: FileState) => {
+    if (s === 'present') return zh ? '同目录文件仍在' : 'File present beside program'
+    if (s === 'missing') return zh ? '同目录文件已缺失' : 'File missing beside program'
+    if (s === 'unknown') return zh ? '文件状态未知' : 'File state unknown'
+    return null
+  }
+  const coverage = {
+    complete: zh ? '已核对配置' : 'Configuration checked',
+    partial: zh ? '部分配置' : 'Partial configuration',
+    active_only: zh ? '仅活动服务' : 'Active services only',
+    unavailable: zh ? '暂不可用' : 'Unavailable',
+  }
+  const match = search.trim().toLocaleLowerCase(locale)
+  const matches = (r: DependencyRow) => 'name' in r && r.name.toLocaleLowerCase(locale).includes(match)
+  const filtered = libraries.filter((r) => (!sharedOnly || r.shared) && matches(r))
+  const cell = 'whitespace-normal break-all align-top'
+  const hint = zh ? '按库文件名筛选' : 'Filter by library name'
+  return (
+    <>
+      <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
+        <Badge variant='secondary'>{zh ? '进程样本' : 'Process sample'} #{result.processSequence}</Badge>
+        <span>{time(result.sampledNs)} · {result.source}</span>
+        <span>{zh ? '服务' : 'Services'} · {coverage[result.services]}</span>
+      </div>
+      {result.partial ? (
+        <p className='text-sm text-muted-foreground' role='alert'>
+          {zh ? '仅显示部分结果。采样可能达到上限，或有进程无法完整读取。可减少选择并重试。' : 'Partial results. A limit was reached or a process could not be read in full. Try fewer programs.'}
+        </p>
+      ) : null}
+      <div className='grid min-w-0 gap-3 md:grid-cols-2'>
+        {paths.map((path, app) => {
+          const image = programs.find((r) => r.app === app)
+          return (
+            <Card className={`${surface.className} min-w-0 gap-2 py-3`} data-kind={surface.kind} key={path}>
+              <CardHeader className='min-w-0 px-3'>
+                <CardTitle role='heading' aria-level={2} className='break-all text-sm'>{program(app)}</CardTitle>
+                <CardDescription className='break-all text-xs'>{path}</CardDescription>
+              </CardHeader>
+              <CardContent className='flex min-w-0 flex-col gap-1 px-3 text-xs'>
+                {image?.nameCollision ? <span>{zh ? '有同名程序，请核对目录。' : 'Same name in another folder. Check the path.'}</span> : null}
+                {image?.observed === 0 ? <span>{zh ? '本次未观察到运行实例' : 'No running instance observed in this sample'}</span> : null}
+                {processes.filter((r) => r.app === app).map((r) => (
+                  <div key={r.id} className='flex flex-wrap gap-2'>
+                    <span className='ws-mono'>PID {r.pid}</span>
+                    <span>{zh ? '启动' : 'Started'} {r.startedNs ? time(r.startedNs) : (zh ? '未知' : 'Unknown')}</span>
+                    {r.partial ? <span>{zh ? '部分可见' : 'Partial'}</span> : null}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+      {prior.length ? (
+        <>
+          <h2 className='text-sm font-semibold'>{zh ? '与上次检查对比' : 'Changes since the last check'}</h2>
+          <p className='text-xs text-muted-foreground'>
+            {zh ? '先前加载的同目录文件现在未被该程序使用。其他程序仍可能需要它们，不能据此判断可以删除。'
+              : 'These files were previously loaded from the program folder. Other programs may still need them. This check cannot determine whether removal is safe.'}
+          </p>
+          {prior.map((r, i) => (
+            <div className='flex flex-wrap items-center gap-2 break-all text-sm' key={i}>
+              <span>{program(r.app)}</span><span className='font-medium'>{r.name}</span>
+              <Badge variant='outline'>{file(r.localFile)}</Badge>
+              {r.stillObserved ? <span>{zh ? '其他所选程序仍在使用' : 'Still used by another selected program'}</span>
+                : r.remnantCandidate ? <span>{zh ? '疑似残留，需进一步核实' : 'Possible remnant. Verify separately.'}</span> : null}
+            </div>
+          ))}
+        </>
+      ) : null}
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h2 className='text-sm font-semibold'>{zh ? '已加载的库' : 'Loaded libraries'} · {filtered.length}/{libraries.length}</h2>
+        <Badge variant='secondary'>{zh ? '多程序共享' : 'Shared by programs'} · {libraries.filter((r) => r.shared).length}</Badge>
+      </div>
+      <div className='flex min-w-0 flex-wrap items-center gap-3'>
+        <Input className='min-w-0 flex-1' value={search} placeholder={hint} aria-label={hint} onChange={(e) => setSearch(e.target.value)} />
+        <label className='flex items-center gap-2 text-sm'>
+          <Checkbox checked={sharedOnly} onCheckedChange={(checked) => setSharedOnly(checked === true)} />
+          {zh ? '仅看共享' : 'Shared only'}
+        </label>
+      </div>
+      <p className='text-xs text-muted-foreground'>
+        {zh ? '共享表示不同程序加载了同一路径的库。同名文件可能不同。运行时提示不能证明版本、兼容性或安装归属。'
+          : 'Shared means different programs loaded the same library path. Names can repeat. Runtime hints do not prove version, compatibility or ownership.'}
+      </p>
+      {filtered.length ? (
+        <Table className='w-full table-fixed' aria-label={zh ? '已加载的库' : 'Loaded libraries'}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={cell}>{zh ? '库文件' : 'Library'}</TableHead>
+              <TableHead className={cell}>{zh ? '使用程序' : 'Loaded by'}</TableHead>
+              <TableHead className={cell}>{zh ? '观察结果' : 'Evidence'}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell className={cell}>
+                  <span className='font-medium'>{r.name}</span>
+                  {r.runtimeHint ? <div className='text-xs text-muted-foreground'>{zh ? '运行时提示' : 'Runtime hint'} · {r.runtimeHint}</div> : null}
+                </TableCell>
+                <TableCell className={cell}>
+                  {r.users.map((i) => <div key={i}>{program(i)}</div>)}
+                  <div className='text-xs text-muted-foreground'>PID {pids(r.processes)}</div>
+                </TableCell>
+                <TableCell className={cell}>
+                  <div className='flex flex-wrap gap-1'>
+                    <Badge variant={r.shared ? 'secondary' : 'outline'}>{r.shared ? (zh ? '已共享' : 'Shared') : (zh ? '单个程序' : 'One program')}</Badge>
+                    {r.nameCollision ? <Badge variant='outline'>{zh ? '同名异址' : 'Same name'}</Badge> : null}
+                  </div>
+                  {r.localFile ? <div className='mt-1 text-xs text-muted-foreground'>{file(r.localFile)}</div> : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : <p className='text-sm'>{libraries.length ? (zh ? '没有匹配的库，请更改筛选条件。' : 'No matches. Change the filters.')
+        : (zh ? '本次未观察到已加载的库。请在程序运行时再检查。' : 'No loaded libraries observed. Check again while a program is running.')}</p>}
+      <h2 className='text-sm font-semibold'>{zh ? '关联服务与驱动' : 'Related services and drivers'} · {services.length}</h2>
+      {!services.length ? <p className='text-xs text-muted-foreground'>{zh ? '本次可见范围内没有关联记录。' : 'No links were visible in this sample.'}</p> : null}
+      {services.map((r, i) => (
+        <div key={i} className='flex flex-wrap items-center gap-2 break-all text-sm'>
+          <Badge variant='outline'>{r.kind === 'driver' ? (zh ? '驱动' : 'Driver') : (zh ? '服务' : 'Service')}</Badge>
+          <span className='font-medium'>{r.name}</span>
+          {r.via === 'pid'
+            ? <span>{zh ? '同次采样' : 'Same sample'} · PID {pids([r.process])}</span>
+            : <span>{zh ? '配置路径' : 'Configured path'} · {program(r.app)} · {r.state} · {time(r.sampledNs)}</span>}
+        </div>
+      ))}
+    </>
+  )
+}
