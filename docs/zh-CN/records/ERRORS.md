@@ -124,7 +124,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | WebView2 首次挂载超时，080 原任务和四台对照通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 083 WebView2 首次挂载两次超时，原检查和独立对照通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -137,6 +137,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-157 | 独立验证脚本丢失数字转义，改为显式范围后两端均识别采样序号 | [桌面](modules/desktop.md#err-157)<a id="err-157"></a> |
 | ERR-158 | 遥测表和按钮越过窄窗口边界，复用原布局换行后双端复验通过 | [桌面](modules/desktop.md#err-158)<a id="err-158"></a> |
 | ERR-159 | 界面单独复跑漏带测试脚本，补齐后双端通过 | [桌面](modules/desktop.md#err-159)<a id="err-159"></a> |
+| ERR-160 | 恢复后手动刷新漏读首帧，084 双页预检通过，待候选和主线 | [桌面](modules/desktop.md#err-160)<a id="err-160"></a> |
+| ERR-161 | 084 一次未发现 WebView2 页面，原时限复测通过，原因未知 | [桌面](modules/desktop.md#err-161)<a id="err-161"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

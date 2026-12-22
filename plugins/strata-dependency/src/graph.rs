@@ -4,17 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use winstrata_kernel::SystemSnapshot;
+use super::module_sample::{key, observed_key, project, targets};
+use winstrata_protocols::process_modules::Sample;
 #[cfg(windows)]
 use winstrata_strata_services::{Coverage, Kind};
 
 use super::Selection;
 
 const MAX_ROWS: usize = 512;
-const MAX_PROCESSES: usize = 64;
+
 const MAX_LIBRARIES: usize = 256;
 const MAX_NAME: usize = 160;
-const MAX_PATH: usize = 1024;
+
 
 pub(super) struct Graph {
     pub sample: String,
@@ -23,7 +24,8 @@ pub(super) struct Graph {
     local: BTreeMap<(usize, String), PathBuf>,
     limited: bool,
     service_coverage: &'static str,
-    source: &'static str,
+    source: String,
+    process_sequence: Option<String>,
     time: i64,
 }
 
@@ -34,44 +36,7 @@ struct Library {
     local: Option<PathBuf>,
 }
 
-fn key(path: &Path) -> Option<String> {
-    let s = path.to_str()?;
-    if !path.is_absolute() || s.len() >= MAX_PATH || s.chars().any(char::is_control) {
-        return None;
-    }
-    #[cfg(windows)]
-    {
-        // 不访问服务配置或模块报告的远程地址，不展开任意环境变量。
-        let s = s.strip_prefix(r"\\?\").unwrap_or(s).replace('/', "\\");
-        if !s.as_bytes().get(1..3).is_some_and(|x| x == b":\\") {
-            return None;
-        }
-        Some(s.to_ascii_lowercase())
-    }
-    #[cfg(not(windows))]
-    Some(s.to_owned())
-}
 
-// 主程序和 DLL 可能分别报告原始短路径及展开后的长路径。只合并宿主核验过的
-// 完整程序路径和它的直接同目录项。绝不为分辨别名而访问其他进程报告的路径。
-impl Selection {
-    fn observed_key(&self, path: &Path) -> Option<String> {
-        let observed = key(path)?;
-        #[cfg(windows)]
-        for (index, alias) in &self.aliases {
-            let target = self.paths.get(*index)?;
-            let original = key(alias)?;
-            if observed == original {
-                return key(target);
-            }
-            let record = Path::new(&observed);
-            if record.parent() == Path::new(&original).parent() {
-                return key(&target.parent()?.join(record.file_name()?));
-            }
-        }
-        Some(observed)
-    }
-}
 
 fn leaf(path: &Path) -> Option<&str> {
     path.file_name()?.to_str().filter(|name| {
@@ -176,15 +141,33 @@ impl Graph {
     }
 
     pub fn capture(select: &Selection, old: Option<&Self>, seq: u64) -> Result<Self, &'static str> {
-        let targets: Vec<_> = select
-            .paths
-            .iter()
-            .map(|p| key(p).ok_or("invalid_input"))
-            .collect::<Result<_, _>>()?;
-        if targets.iter().collect::<BTreeSet<_>>().len() != targets.len() {
-            return Err("invalid_input");
-        }
+        let paths = targets(select)?;
         let snapshot = winstrata_kernel::capture().map_err(|_| "unavailable")?;
+        let sample = project(snapshot, seq, select, &paths, &[]);
+        Self::build(select, old, seq, paths, sample, false)
+    }
+
+    pub fn shared(
+        select: &Selection,
+        old: Option<&Self>,
+        seq: u64,
+        sample: Sample,
+    ) -> Result<Self, &'static str> {
+        let paths = targets(select)?;
+        if !sample.valid_for(paths.len()) {
+            return Err("invalid_record");
+        }
+        Self::build(select, old, seq, paths, sample, true)
+    }
+
+    fn build(
+        select: &Selection,
+        old: Option<&Self>,
+        seq: u64,
+        targets: Vec<String>,
+        snapshot: Sample,
+        shared: bool,
+    ) -> Result<Self, &'static str> {
         let time = snapshot.sampled_unix_ns;
         let mut graph = Self {
             sample: format!("{time:x}-{:x}-{seq:x}", std::process::id()),
@@ -192,7 +175,8 @@ impl Graph {
             local: BTreeMap::new(),
             limited: snapshot.processes_truncated,
             service_coverage: "unavailable",
-            source: snapshot.evidence,
+            source: snapshot.evidence.clone(),
+            process_sequence: shared.then(|| snapshot.sequence.to_string()),
             time,
         };
         graph.observe(&targets, select, &snapshot, old);
@@ -207,7 +191,7 @@ impl Graph {
         &mut self,
         targets: &[String],
         select: &Selection,
-        snapshot: &SystemSnapshot,
+        snapshot: &Sample,
         old: Option<&Self>,
     ) {
         let mut counts = vec![0usize; targets.len()];
@@ -215,34 +199,22 @@ impl Graph {
         let mut names = BTreeMap::<String, usize>::new();
         let mut seen = BTreeMap::new();
         for p in &snapshot.processes {
-            let Some(image) = p
-                .image
-                .as_deref()
-                .and_then(|s| select.observed_key(Path::new(s)))
-            else {
-                continue;
-            };
-            let Some(app) = targets.iter().position(|t| t == &image) else {
-                continue;
-            };
-            if seen.len() == MAX_PROCESSES {
-                self.limited = true;
-                break;
-            }
+            let app = p.app;
+            let image = &targets[app];
             let process = seen.len();
             seen.insert(p.pid, process);
             counts[app] += 1;
-            let partial = p.limited || p.modules_truncated || p.start_unix_ns.is_none();
+            let partial = p.partial;
             self.limited |= partial;
             self.push(json!({"kind":"process","id":process,"app":app,"pid":p.pid,
                 "startedNs":p.start_unix_ns.map(|v|v.to_string()),"partial":partial}));
-            for m in &p.modules {
-                let path = Path::new(&m.name);
-                let Some(module) = select.observed_key(path) else {
+            for &index in &p.modules {
+                let path = Path::new(&snapshot.modules[index]);
+                let Some(module) = observed_key(select, path) else {
                     self.limited = true;
                     continue;
                 };
-                if module == image {
+                if &module == image {
                     continue;
                 }
                 if leaf(Path::new(&module)).is_none() {
@@ -323,10 +295,10 @@ impl Graph {
                 "active_only"
             };
         }
-        for service in &snapshot.services {
-            if let Some(process) = seen.get(&service.pid) {
+        for (pid, name) in &snapshot.services {
+            if let Some(process) = seen.get(pid) {
                 self.push(
-                    json!({"kind":"service","via":"pid","name":service.name,"process":process}),
+                    json!({"kind":"service","via":"pid","name":name,"process":process}),
                 );
             }
         }
@@ -356,7 +328,7 @@ impl Graph {
                 .binary
                 .as_deref()
                 .and_then(configured_path)
-                .and_then(|p| select.observed_key(Path::new(&p)))
+                .and_then(|p| observed_key(select, Path::new(&p)))
             else {
                 continue;
             };
@@ -399,9 +371,12 @@ impl Graph {
             end += 1;
             len += row.len() + 1;
         }
-        let header = json!({"sample":self.sample,"sampledNs":self.time.to_string(),
+        let mut header = json!({"sample":self.sample,"sampledNs":self.time.to_string(),
             "source":self.source,"services":self.service_coverage,"partial":self.limited,
             "total":self.rows.len(),"next":(end<self.rows.len()).then_some(end)});
+        if let Some(sequence) = &self.process_sequence {
+            header["processSequence"] = json!(sequence);
+        }
         let mut text = header.to_string();
         text.pop();
         text.reserve(len + 12);

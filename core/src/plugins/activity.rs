@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::Permission;
 
-use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps};
+use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps, dependency};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,10 +73,10 @@ struct Program {
 }
 
 #[derive(PartialEq, Eq)]
-struct Subscription {
-    source_pid: u32,
-    apps_pid: u32,
-    scope: CollectionScope,
+pub(super) struct Subscription {
+    pub(super) source_pid: u32,
+    pub(super) consumer_pid: u32,
+    pub(super) scope: CollectionScope,
 }
 
 fn check_time(started: Instant) -> Result<(), PluginError> {
@@ -101,7 +101,7 @@ fn positive(text: &str) -> bool {
 impl PluginHost {
     /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
     pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
-        for id in [PROCESS_PLUGIN, apps::PLUGIN] {
+        for id in [PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN] {
             let Some(live) = self.live.get_mut(id) else { continue };
             let Some(code) = live.exit_status()? else { continue };
             self.take_process(id).expect("observed activity provider").join_exited();
@@ -112,6 +112,11 @@ impl PluginHost {
     }
 
     fn activity_subscription(&mut self) -> Result<Subscription, PluginError> {
+        self.activity_pair(apps::PLUGIN)
+    }
+
+    // 两个进程必须在本用户同一工作区被显式选择并在运行。独立复核各自清单权限。
+    pub(super) fn activity_pair(&mut self, consumer: &str) -> Result<Subscription, PluginError> {
         self.trust_access(false)?;
         self.reap_activity_providers()?;
         let scope = self.trust_scope()?;
@@ -123,9 +128,15 @@ impl PluginHost {
         {
             return Err(denied());
         }
-        self.require_grant(apps::PLUGIN, Permission::PluginCall)?;
-        self.require_grant(apps::PLUGIN, Permission::HistoryRead)?;
-        self.require_grant(apps::PLUGIN, Permission::StoragePrivate)?;
+        match consumer {
+            apps::PLUGIN => {
+                self.require_grant(consumer, Permission::PluginCall)?;
+                self.require_grant(consumer, Permission::StoragePrivate)?;
+            }
+            dependency::PLUGIN => {}
+            _ => return Err(denied()),
+        }
+        self.require_grant(consumer, Permission::HistoryRead)?;
         let provider = |id: &str| {
             let report = self.monitor_candidate(id)?;
             if !saved.opted_in.iter().any(|p| p == id) || !report.enabled {
@@ -138,7 +149,7 @@ impl PluginHost {
         };
         Ok(Subscription {
             source_pid: provider(PROCESS_PLUGIN)?,
-            apps_pid: provider(apps::PLUGIN)?,
+            consumer_pid: provider(consumer)?,
             scope,
         })
     }
@@ -160,6 +171,33 @@ impl PluginHost {
             watch_processes: scope.watch_processes,
             ..CollectionScope::default()
         }).map_err(|_| denied())?;
+        let (body, readers) = self.process_transfer(request, "take", reader)?;
+        let sample: Sample = serde_json::from_str(&body).map_err(|_| invalid())?;
+        if sample.rows.len() > 128 || !positive(&sample.sequence)
+            || !positive(&sample.sampled_ns)
+            || sample.precision_ns.as_deref().is_some_and(|p| !positive(p))
+        {
+            return Err(invalid());
+        }
+        Ok((sample, readers))
+    }
+
+    pub(super) fn process_modules(&mut self, request: String) -> Result<String, PluginError> {
+        match self.process_transfer(request, "modules", None) {
+            Ok((body, _)) => Ok(body),
+            Err(error) => {
+                let _ = self.process_frame("clear");
+                Err(error)
+            }
+        }
+    }
+
+    fn process_transfer(
+        &mut self,
+        request: String,
+        operation: &str,
+        reader: Option<&ActivityRequest>,
+    ) -> Result<(String, usize), PluginError> {
         if request.len() > 64 * 1024 {
             return Err(PluginError::new("resource_limit", "activity scope exceeds transfer limit"));
         }
@@ -179,17 +217,10 @@ impl PluginHost {
         };
         let mut body = String::new();
         for part in 0..384 {
-            let frame = self.process_frame(if part == 0 { "take" } else { "next" })?;
+            let frame = self.process_frame(if part == 0 { operation } else { "next" })?;
             if let Some(last) = frame.strip_prefix('=') {
                 body.push_str(last);
-                let sample: Sample = serde_json::from_str(&body).map_err(|_| invalid())?;
-                if sample.rows.len() > 128 || !positive(&sample.sequence)
-                    || !positive(&sample.sampled_ns)
-                    || sample.precision_ns.as_deref().is_some_and(|p| !positive(p))
-                {
-                    return Err(invalid());
-                }
-                return Ok((sample, readers));
+                return Ok((body, readers));
             }
             body.push_str(frame.strip_prefix('+').filter(|s| !s.is_empty()).ok_or_else(invalid)?);
         }
@@ -299,7 +330,7 @@ impl PluginHost {
         check_time(started)?;
         Ok(SharedActivity {
             source_pid: access.source_pid,
-            apps_pid: access.apps_pid,
+            apps_pid: access.consumer_pid,
             requests,
             sequence: sample.sequence,
             sampled_ns: sample.sampled_ns,

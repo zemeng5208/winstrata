@@ -816,6 +816,10 @@ impl PluginHost {
                 collector_beside(&self.runtime, "winstrata-strata-startup"),
             ),
             apps::PLUGIN => (apps::MANIFEST, collector_beside(&self.runtime, apps::PROGRAM)),
+            dependency::PLUGIN => (
+                dependency::MANIFEST,
+                collector_beside(&self.runtime, dependency::PROGRAM),
+            ),
             PULSE_PLUGIN => (PULSE_MANIFEST, pulse_beside(&self.runtime)),
             health::PLUGIN => (health::MANIFEST, health::beside(&self.runtime)),
             budget::PLUGIN => (budget::MANIFEST, budget::beside(&self.runtime)),
@@ -1263,8 +1267,9 @@ impl PluginHost {
         if permission == Permission::EventSubscribe {
             self.drop_subscriptions(id);
         }
-        if matches!(permission, Permission::HistoryRead | Permission::PluginCall)
-            && (id == dependency::PLUGIN || self.owns_dependency_sample(id))
+        if (matches!(permission, Permission::HistoryRead | Permission::PluginCall)
+            && (id == dependency::PLUGIN || self.owns_dependency_sample(id)))
+            || (id == PROCESS_PLUGIN && self.has_shared_dependencies())
         {
             self.forget_dependencies()?;
         }

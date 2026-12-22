@@ -6,6 +6,8 @@
 //! 禁用和停止会先结束采样线程，再以 0 退出。
 
 mod activity;
+#[path = "../../module_sample.rs"]
+mod module_sample;
 #[path = "../../sampler_control.rs"]
 mod sampler_control;
 mod session;
