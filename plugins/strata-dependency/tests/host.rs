@@ -217,12 +217,17 @@ fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
             serde_json::from_str::<Value>(&s).unwrap()
         })
     };
+    let listed = host.dependency_programs(source, consumer).unwrap();
+    assert_eq!(listed.paths.len(), 2);
+    assert!(listed.paths.iter().all(|p| !p.contains("not-chosen")));
+    assert_eq!(listed.source_pid, source);
+    assert_eq!(listed.dependency_pid, consumer);
     let query = trace(&paths);
     assert!(host.shared_dependencies(consumer, source, &query.to_string()).is_err());
     assert!(read(&mut host, trace(&[other])).is_err());
     let first = read(&mut host, query.clone()).unwrap();
     let seq = |v: &Value| v["processSequence"].as_str().unwrap().parse::<u64>().unwrap();
-    assert!(seq(&first) > 0 && first["next"].as_u64().is_some());
+    assert!(seq(&first) > listed.sequence.parse::<u64>().unwrap() && first["next"].as_u64().is_some());
     let mut result = first.clone();
     let mut rows = Vec::new();
     loop {

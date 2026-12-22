@@ -83,6 +83,7 @@ fn in_isolated_layout(test: &str) -> bool {
         "runtime",
         "strata-process",
         "strata-apps",
+        "strata-dependency",
         "strata-services",
         "strata-startup",
         "strata-health",
@@ -709,6 +710,62 @@ fn dropping_the_regular_host_finishes_all_sampler_checkpoints() {
         assert!(persisted >= minimum, "{id} lost its last count: {persisted} < {minimum}");
         assert!(host.report(id).unwrap().pid.is_none());
     }
+}
+
+#[test]
+fn dependency_selection_is_scoped_and_pages_end_when_the_source_pauses() {
+    if !in_isolated_layout("dependency_selection_is_scoped_and_pages_end_when_the_source_pauses") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let exe = std::env::current_exe().unwrap();
+    let ids = ["strata.process", "strata.dependency"];
+    exchange(&bridge, json!({"command":"opt-in","ids":ids}), 400);
+    exchange(&bridge, json!({
+        "command":"set-scope","roots":[exe.parent().unwrap()],"watchProcesses":true,
+        "software":["monitor-integration-test"]
+    }), 200);
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let [source, consumer] = ids.map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap());
+    let mut request = json!({"command":"shared-dependencies","sourcePid":source,
+        "dependencyPid":consumer,"op":"programs"});
+    for (key, value) in [("caller", json!(ids[0])), ("op", json!("shared")),
+        ("sourcePid", json!(consumer)), ("dependencyPid", json!(source))]
+    {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+    let list = exchange(&bridge, request.clone(), 200);
+    assert_eq!(list["paths"].as_array().unwrap().len(), 1);
+    assert_eq!(list["sourcePid"], source);
+    assert_eq!(list["dependencyPid"], consumer);
+    request["op"] = json!("trace");
+    request["paths"] = list["paths"].clone();
+    let first = exchange(&bridge, request.clone(), 200);
+    let seq = |v: &Value| v.as_str().unwrap().parse::<u64>().unwrap();
+    assert!(seq(&first["processSequence"]) > seq(&list["sequence"]));
+    assert!(first["rows"].as_array().unwrap().iter().any(|r| r["pid"] == std::process::id()));
+    let mut page = request.clone();
+    page["op"] = json!("page");
+    page["sample"] = first["sample"].clone();
+    page["offset"] = json!(0);
+    assert_eq!(exchange(&bridge, page.clone(), 200), first);
+    exchange(&bridge, json!({"command":"pause-sampler","plugin":ids[0],"pid":source}), 200);
+    assert_eq!(exchange(&bridge, request.clone(), 400)["error"], "paused");
+    exchange(&bridge, json!({"command":"resume-sampler","plugin":ids[0],"pid":source}), 200);
+    assert_eq!(exchange(&bridge, page, 400)["error"], "missing");
+    let second = exchange(&bridge, request.clone(), 200);
+    assert!(seq(&second["processSequence"]) > seq(&first["processSequence"]));
+    exchange(&bridge, json!({"command":"shared-dependencies","op":"clear","sourcePid":source,
+        "dependencyPid":consumer,"sample":second["sample"]}), 200);
+    choose(&bridge, &ids[..1]);
+    exchange(&bridge, request, 403);
+    assert_eq!(plugin(&bridge, ids[0])["pid"], source);
+    command(&bridge, "stop");
 }
 
 #[test]

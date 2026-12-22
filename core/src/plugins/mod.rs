@@ -64,7 +64,7 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
-pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, SharedActivity};
+pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, DependencyPrograms, SharedActivity};
 pub(crate) use activity::ActivitySessions;
 pub use language::LanguageRequirement;
 pub use pulse::PulseArchiveStatus;

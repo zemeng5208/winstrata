@@ -45,6 +45,23 @@ pub struct ActivityProcess {
     pub name: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DependencyPrograms {
+    pub source_pid: u32,
+    pub dependency_pid: u32,
+    pub sequence: String,
+    pub sampled_ns: String,
+    pub partial: bool,
+    pub paths: Vec<String>,
+}
+
+struct SelectedImages {
+    sample: Sample,
+    requests: usize,
+    groups: BTreeMap<String, Vec<ActivityProcess>>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Sample {
@@ -233,29 +250,57 @@ impl PluginHost {
         self.collect_activity(&access, Instant::now(), None)
     }
 
-    fn collect_activity(
+    /// 仅返回当前可选的镜像。既不查询文件大小也不要求用户额外启用 Apps。
+    pub fn dependency_programs(
+        &mut self,
+        source_pid: u32,
+        dependency_pid: u32,
+    ) -> Result<DependencyPrograms, PluginError> {
+        let access = self.activity_pair(dependency::PLUGIN)?;
+        if access.source_pid != source_pid || access.consumer_pid != dependency_pid {
+            return Err(denied());
+        }
+        let started = Instant::now();
+        let SelectedImages { sample, groups, .. } =
+            self.selected_images(&access, dependency::PLUGIN, started, None)?;
+        if self.activity_pair(dependency::PLUGIN)? != access {
+            return Err(denied());
+        }
+        check_time(started)?;
+        Ok(DependencyPrograms {
+            source_pid,
+            dependency_pid,
+            sequence: sample.sequence,
+            sampled_ns: sample.sampled_ns,
+            partial: sample.partial,
+            paths: groups.into_keys().collect(),
+        })
+    }
+
+    fn selected_images(
         &mut self,
         access: &Subscription,
+        consumer: &str,
         started: Instant,
         reader: Option<&ActivityRequest>,
-    ) -> Result<SharedActivity, PluginError> {
+    ) -> Result<SelectedImages, PluginError> {
         self.trust_unlocked()?;
         let scope = &access.scope;
         check_time(started)?;
-        let (sample, requests) = match self.next_activity_sample(scope, reader) {
+        let (mut sample, requests) = match self.next_activity_sample(scope, reader) {
             Ok(sample) => sample,
             Err(error) => {
                 let _ = self.process_frame("clear");
                 return Err(error);
             }
         };
-        if &self.activity_subscription()? != access {
+        if &self.activity_pair(consumer)? != access {
             return Err(denied());
         }
         let mut groups = BTreeMap::<String, Vec<ActivityProcess>>::new();
         let mut partial = sample.partial;
         let mut seen = HashSet::new();
-        for row in sample.rows {
+        for row in std::mem::take(&mut sample.rows) {
             if row.pid == 0 || !seen.insert(row.pid) || !positive(&row.started_ns)
                 || row.name.is_empty() || row.name.len() > 240 || row.name.chars().any(char::is_control)
                 || row.image.chars().any(char::is_control)
@@ -274,7 +319,7 @@ impl PluginHost {
             });
         }
         // 先逐行核对进程，再按采样中的完整路径分组。同一路径只打开一次父目录。
-        let mut programs = BTreeMap::<String, ActivityProgram>::new();
+        let mut images = BTreeMap::<String, Vec<ActivityProcess>>::new();
         for (path, processes) in groups {
             check_time(started)?;
             let Ok((target, _parent)) = self.inspection_path("process.observe", scope, true, Path::new(&path)) else {
@@ -293,36 +338,52 @@ impl PluginHost {
                 partial = true;
                 continue;
             };
-            if !programs.contains_key(image) {
-                let payload = format!("activity-v1/image/{image}");
-                if payload.len() > 1024 {
+            images.entry(image.to_owned()).or_default().extend(processes);
+        }
+        sample.partial = partial;
+        Ok(SelectedImages { sample, requests, groups: images })
+    }
+
+    fn collect_activity(
+        &mut self,
+        access: &Subscription,
+        started: Instant,
+        reader: Option<&ActivityRequest>,
+    ) -> Result<SharedActivity, PluginError> {
+        let SelectedImages { sample, requests, groups } =
+            self.selected_images(access, apps::PLUGIN, started, reader)?;
+        let mut partial = sample.partial;
+        let mut programs = Vec::with_capacity(groups.len());
+        for (image, processes) in groups {
+            check_time(started)?;
+            let stem = Path::new(&image).file_stem().and_then(|s| s.to_str()).ok_or_else(invalid)?;
+            let payload = format!("activity-v1/image/{image}");
+            if payload.len() > 1024 {
+                partial = true;
+                continue;
+            }
+            self.trust_access(false)?;
+            let body = match self.invoke_raw(apps::PLUGIN, "apps.observe", &payload) {
+                Err(e) if e.code() == "unavailable" => {
                     partial = true;
                     continue;
                 }
-                self.trust_access(false)?;
-                let body = match self.invoke_raw(apps::PLUGIN, "apps.observe", &payload) {
-                    Err(e) if e.code() == "unavailable" => {
-                        partial = true;
-                        continue;
-                    }
-                    other => other?,
-                };
-                let info: Program = serde_json::from_str(&body).map_err(|_| invalid())?;
-                if info.name.is_empty() || info.name != stem[..stem.floor_char_boundary(80)]
-                    || info.logical_bytes.parse::<u64>().is_err()
-                    || info.allocated_bytes.as_ref().is_some_and(|n| n.parse::<u64>().is_err())
-                {
-                    return Err(invalid());
-                }
-                programs.insert(image.to_owned(), ActivityProgram {
-                    image: image.to_owned(),
-                    name: info.name,
-                    logical_bytes: info.logical_bytes,
-                    allocated_bytes: info.allocated_bytes,
-                    processes: Vec::new(),
-                });
+                other => other?,
+            };
+            let info: Program = serde_json::from_str(&body).map_err(|_| invalid())?;
+            if info.name.is_empty() || info.name != stem[..stem.floor_char_boundary(80)]
+                || info.logical_bytes.parse::<u64>().is_err()
+                || info.allocated_bytes.as_ref().is_some_and(|n| n.parse::<u64>().is_err())
+            {
+                return Err(invalid());
             }
-            programs.get_mut(image).ok_or_else(invalid)?.processes.extend(processes);
+            programs.push(ActivityProgram {
+                image,
+                name: info.name,
+                logical_bytes: info.logical_bytes,
+                allocated_bytes: info.allocated_bytes,
+                processes,
+            });
         }
         if &self.activity_subscription()? != access {
             return Err(denied());
@@ -336,7 +397,7 @@ impl PluginHost {
             sampled_ns: sample.sampled_ns,
             precision_ns: sample.precision_ns,
             partial,
-            programs: programs.into_values().collect(),
+            programs,
         })
     }
 }

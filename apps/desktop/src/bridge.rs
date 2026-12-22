@@ -70,10 +70,11 @@ fn can_monitor(core: &mut Core) -> bool {
 
 const SAMPLERS: [&str; 3] = ["strata.process", "strata.services", "strata.startup"];
 
-const ACTIVITY_PLUGINS: [&str; 2] = ["strata.process", "strata.apps"];
+const ACTIVITY_PLUGINS: [&str; 3] = ["strata.process", "strata.apps", "strata.dependency"];
 
-const MONITORS: [&str; 11] = [
+const MONITORS: [&str; 12] = [
     "strata.apps",
+    "strata.dependency",
     "strata.process",
     "strata.services",
     "strata.startup",
@@ -781,7 +782,7 @@ fn activity_response(
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream); };
-    for (id, expected) in ACTIVITY_PLUGINS.into_iter().zip([source, apps]) {
+    for (id, expected) in [("strata.process", source), ("strata.apps", apps)] {
         if !active.host.report(id).is_ok_and(|report| report.pid == Some(expected)) {
             return denied(stream);
         }
@@ -798,6 +799,54 @@ fn activity_response(
     };
     drop(guard);
     write_status(stream, status, "application/json", &bytes)
+}
+
+// 只受理有界选择和宿主发布的游标。调用方、传输分块与权限判断全部留在宿主。
+fn dependency_response(stream: &TcpStream, shared: &Mutex<Shared>, command: &Value) -> io::Result<()> {
+    let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0);
+    let (Some(source), Some(consumer)) = (pid("sourcePid"), pid("dependencyPid")) else {
+        return denied(stream);
+    };
+    let op = command["op"].as_str().unwrap_or_default();
+    let size = command.as_object().map_or(0, |args| args.len());
+    let request = match (op, size) {
+        ("programs", 4) => None,
+        ("clear", 5) if command["sample"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 80) => None,
+        ("trace", 5) if command["paths"].is_array() => Some(json!({"op":op,"paths":command["paths"]})),
+        ("page", 7) if command["paths"].is_array() && command["sample"].is_string()
+            && command["offset"].is_u64() => Some(json!({
+                "op":op,"paths":command["paths"],"sample":command["sample"],"offset":command["offset"]
+            })),
+        _ => return denied(stream),
+    };
+    let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
+    let Some(active) = guard.monitor.as_mut() else { return denied(stream) };
+    let host = &mut active.host;
+    for (id, expected) in [("strata.process", source), ("strata.dependency", consumer)] {
+        if !host.report(id).is_ok_and(|p| p.pid == Some(expected)) { return denied(stream); }
+    }
+    let result = if let Some(request) = request {
+        host.shared_dependencies(source, consumer, &request.to_string()).map(String::into_bytes)
+    } else if op == "programs" {
+        match host.dependency_programs(source, consumer) {
+            Ok(data) => Ok(serde_json::to_vec(&data)?),
+            Err(error) => Err(error),
+        }
+    } else {
+        host.release_shared_dependencies(source, consumer, command["sample"].as_str().unwrap_or_default())
+            .map(|()| br#"{"ok":true}"#.to_vec())
+    };
+    guard.check_monitor();
+    if guard.monitor.is_none() { return denied(stream); }
+    drop(guard);
+    match result {
+        Ok(bytes) => write_status(stream, 200, "application/json", &bytes),
+        Err(error) if matches!(error.code(), "locked" | "permission_denied" | "not_running") => denied(stream),
+        Err(error) => write_status(stream, 400, "application/json", &serde_json::to_vec(&json!({
+            "error": error.code()
+        }))?),
+    }
 }
 
 fn command_response(
@@ -859,6 +908,7 @@ fn command_response(
             return write_status(stream, 200, "application/json", &bytes);
         }
         "shared-activity" => return activity_response(stream, shared, session, &command),
+        "shared-dependencies" => return dependency_response(stream, shared, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
         }
