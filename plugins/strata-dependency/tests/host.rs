@@ -255,6 +255,10 @@ fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
     assert_eq!(read(&mut host, page(&paths, &newer, 0)).unwrap(), newer);
     host.release_shared_dependencies(source, consumer, newer["sample"].as_str().unwrap()).unwrap();
     assert!(read(&mut host, page(&paths, &newer, 0)).is_err());
+    // 切换选择后迟到的旧续页不能释放新图，即使旧路径与当前选择不同。
+    let narrowed = read(&mut host, trace(&paths[1..])).unwrap();
+    assert_eq!(read(&mut host, page(&paths, &newer, 0)).unwrap_err().code(), "missing");
+    assert_eq!(read(&mut host, page(&paths[1..], &narrowed, 0)).unwrap(), narrowed);
     let before_pause = read(&mut host, query.clone()).unwrap();
     host.pause(PROCESS).unwrap();
     assert!(read(&mut host, query.clone()).is_err());
