@@ -338,7 +338,10 @@ impl PluginHost {
                 partial = true;
                 continue;
             };
-            images.entry(image.to_owned()).or_default().extend(processes);
+            // 程序选择器要把路径交回原始范围核验。Windows 短根目录与展开路径可能不同。
+            // Apps 仍按规范路径合并文件。Dependency 保留已经过两套路径核验的原始名称。
+            let key = if consumer == dependency::PLUGIN { path } else { image.to_owned() };
+            images.entry(key).or_default().extend(processes);
         }
         sample.partial = partial;
         Ok(SelectedImages { sample, requests, groups: images })

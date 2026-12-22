@@ -249,7 +249,12 @@ impl PluginHost {
         if paths.is_empty() || paths.len() > 8 {
             return Err(invalid());
         }
-        self.trust_unlocked()?;
+        if access.is_some() && cursor.is_some() {
+            // 同一次查看的自动续页不能推迟空闲锁定。
+            self.trust_access(false)?;
+        } else {
+            self.trust_unlocked()?;
+        }
         let scope = self.trust_scope()?;
         let mut targets = Vec::new();
         #[cfg(windows)]

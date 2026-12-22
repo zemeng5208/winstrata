@@ -111,6 +111,11 @@ fn in_isolated_layout(test: &str) -> bool {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&result.stdout);
+    if String::from_utf8_lossy(&result.stderr).lines().any(|line| {
+        line == "returned path admitted, expanded path admitted=false"
+    }) {
+        eprintln!("verified authorized path round trip across different root spellings");
+    }
     assert!(
         result.status.success() && stdout.contains("1 passed"),
         "{stdout} {}",
@@ -743,6 +748,18 @@ fn dependency_selection_is_scoped_and_pages_end_when_the_source_pauses() {
     assert_eq!(list["paths"].as_array().unwrap().len(), 1);
     assert_eq!(list["sourcePid"], source);
     assert_eq!(list["dependencyPid"], consumer);
+    let selected = PathBuf::from(list["paths"][0].as_str().unwrap());
+    let scope = CollectionScope {
+        roots: vec![exe.parent().unwrap().to_owned()],
+        watch_processes: true,
+        ..Default::default()
+    };
+    assert!(scope.admits_file(&selected));
+    assert_eq!(selected.canonicalize().unwrap(), exe.canonicalize().unwrap());
+    let expanded = selected.canonicalize().unwrap();
+    let name = expanded.to_str().unwrap();
+    let long = name.strip_prefix(r"\\?\").unwrap_or(name);
+    eprintln!("returned path admitted, expanded path admitted={}", scope.admits_file(std::path::Path::new(long)));
     request["op"] = json!("trace");
     request["paths"] = list["paths"].clone();
     let first = exchange(&bridge, request.clone(), 200);
