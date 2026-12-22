@@ -2,8 +2,19 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
-import { appendCpu, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
+import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
+
+test('manual Pulse reads stop at the first frame or after bounded startup checks', () => {
+  assert.deepEqual(Array.from({ length: 6 }, (_, i) => firstFrameDelay(null, [], i)), [200, 400, 800, 1000, 0, 0])
+  const sample = { sequence: '1', sampledNs: '1735000000000000003' }
+  const baseline = [{ id: 'cpu.usage.ppm', status: 'baseline' }]
+  assert.equal(firstFrameDelay(sample, baseline, 1), null)
+  assert.equal(firstFrameDelay(sample, [], 0), null)
+  assert.equal(firstFrameDelay(null, baseline, 0), null)
+  assert.equal(firstFrameDelay(undefined, [], 0), null)
+  assert.equal(firstFrameDelay(null, undefined, 1), null)
+})
 
 test('live CPU points follow actual frames, including equal values and repeated timestamps', () => {
   const sample = { sequence: '9007199254740992', sampledNs: '1735000000000000003' }

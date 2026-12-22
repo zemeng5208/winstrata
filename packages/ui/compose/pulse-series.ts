@@ -1,4 +1,13 @@
 // 只保留界面实际见到的帧。采样序号来自同一个 Pulse 实例，时间和值都可能相同。
+// 采集器启动和恢复都是异步的。只有实测尚未就绪的空帧需要短暂补读。
+// null 表示无需等待，0 表示已达上限。手动刷新拿到第一帧后不再轮询。
+const firstFrameDelays = [200, 400, 800, 1000]
+
+export function firstFrameDelay(sample: unknown, readings: unknown, attempt: number): number | null {
+  if (sample !== null || !Array.isArray(readings) || readings.length) return null
+  return firstFrameDelays[attempt] ?? 0
+}
+
 export type LiveSample = { sequence: string; sampledNs: string }
 export type CpuTrend = { pid: number; sample?: LiveSample; points: number[] }
 
