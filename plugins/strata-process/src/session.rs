@@ -25,12 +25,18 @@ const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
 type Reply = SyncSender<(u64, SystemSnapshot)>;
 
+struct Waiting {
+    reply: Reply,
+    after: Option<i64>,
+    _ticket: Arc<()>,
+}
+
 // 只有一个等待位置，不缓存已完成的快照。普通读取仍在开始枚举前取走。
 #[derive(Default)]
-struct Readers(Mutex<Option<(Reply, Option<i64>)>>);
+struct Readers(Mutex<Option<Waiting>>);
 
 impl Readers {
-    fn request(&self, modules: bool) -> Result<(u64, SystemSnapshot), &'static str> {
+    fn request(&self, modules: Option<&Control>) -> Result<(u64, SystemSnapshot), &'static str> {
         let (reply, result) = sync_channel(1);
         {
             let mut slot = self.0.lock().map_err(|_| "unavailable")?;
@@ -38,21 +44,25 @@ impl Readers {
                 return Err("busy");
             }
             // 与内核的完成时间使用同一时钟。时钟不可用时只允许下一轮。
-            let after = if modules {
+            let after = if modules.is_some() {
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                     .ok().and_then(|d| i64::try_from(d.as_nanos()).ok())
             } else {
                 None
             };
-            *slot = Some((reply, after));
+            let ticket = Arc::new(());
+            if let Some(control) = modules {
+                control.notify(None, Arc::downgrade(&ticket));
+            }
+            *slot = Some(Waiting { reply, after, _ticket: ticket });
         }
         result.recv_timeout(Duration::from_secs(2)).map_err(|_| "unavailable")
     }
 
     fn take(&self, completed: Option<i64>) -> Option<Reply> {
-        self.0.lock().ok()?.take_if(|(_, after)| {
-            completed.is_none_or(|end| after.is_some_and(|start| start < end))
-        }).map(|(reply, _)| reply)
+        self.0.lock().ok()?.take_if(|reader| {
+            completed.is_none_or(|end| reader.after.is_some_and(|start| start < end))
+        }).map(|reader| reader.reply)
     }
 
     fn sample(&self) -> io::Result<(SystemSnapshot, Option<Reply>)> {
@@ -122,11 +132,11 @@ impl Session {
     }
 
     pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(false)
+        self.shared.readers.request(None)
     }
 
     pub fn module_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(true)
+        self.shared.readers.request(Some(&self.control))
     }
 
     pub fn status(&self) -> String {
@@ -392,8 +402,8 @@ mod tests {
         let readers = Readers::default();
         for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
             let (reply, _result) = sync_channel(1);
-            *readers.0.lock().unwrap() = Some((reply, after));
-            assert!(matches!(readers.request(true), Err("busy")));
+            *readers.0.lock().unwrap() = Some(Waiting { reply, after, _ticket: Arc::new(()) });
+            assert!(matches!(readers.request(None), Err("busy")));
             assert_eq!(readers.take(Some(10)).is_some(), joins);
             assert_eq!(readers.take(None).is_some(), !joins);
             assert!(readers.take(None).is_none());

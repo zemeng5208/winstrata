@@ -1,37 +1,61 @@
 //! 原生采样线程的暂停与恢复。与 Pulse 一样，写完本次检查点才确认暂停。
 //! 只编译进使用它的插件，不启动线程，不传输采样数据。
 use std::io;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
-struct SetPaused(bool, SyncSender<()>);
+pub(super) struct SetPaused(bool, SyncSender<()>);
 
-pub struct Control(Option<SyncSender<SetPaused>>);
+// 通道只作唤醒。暂停始终优先，一次最多挂起一条控制命令。
+// 读取方在采样线程接手请求后立即释放凭据，过期的唤醒不再触发采样。
+#[derive(Default)]
+struct Pending {
+    change: Option<SetPaused>,
+    read: Weak<()>,
+}
+
+pub struct Control {
+    signal: Option<SyncSender<()>>,
+    pending: Arc<Mutex<Pending>>,
+}
 
 pub struct Worker {
-    commands: Receiver<SetPaused>,
-    delay: Duration,
+    commands: Receiver<()>,
+    pending: Arc<Mutex<Pending>>,
+    started: Option<Instant>,
     paused: bool,
 }
 
 pub fn channel() -> (Control, Worker) {
     let (send, commands) = mpsc::sync_channel(1);
-    let worker = Worker { commands, delay: Duration::ZERO, paused: false };
-    (Control(Some(send)), worker)
+    let pending = Arc::new(Mutex::new(Pending::default()));
+    let worker = Worker { commands, pending: Arc::clone(&pending), started: None, paused: false };
+    (Control { signal: Some(send), pending }, worker)
 }
 
 impl Control {
+    pub(super) fn notify(&self, change: Option<SetPaused>, read: Weak<()>) -> bool {
+        let Some(signal) = &self.signal else { return false };
+        let Ok(mut slot) = self.pending.lock() else { return false };
+        if slot.change.is_some() {
+            return false;
+        }
+        *slot = Pending { change, read };
+        // 通道中尚有信号时，接收方同样会看到更新后的请求。
+        !matches!(signal.try_send(()), Err(mpsc::TrySendError::Disconnected(())))
+    }
+
     pub fn set_paused(&self, paused: bool) -> bool {
         // 沿用 Pulse 的确认预算，在宿主既有的 3 秒期限前返回。
         let (ack, reply) = mpsc::sync_channel(0);
-        self.0.as_ref().is_some_and(|tx| tx.try_send(SetPaused(paused, ack)).is_ok())
+        self.notify(Some(SetPaused(paused, ack)), Weak::new())
             && reply.recv_timeout(Duration::from_millis(2600)).is_ok()
     }
 
     pub fn stop(&mut self) {
         // 即使上条命令超时仍在队列里，关闭唯一发送端也无需等待队列腾空。
-        self.0.take();
+        self.signal.take();
     }
 }
 
@@ -42,20 +66,32 @@ impl Worker {
         interval: Duration,
         mut checkpoint: impl FnMut() -> io::Result<()>,
     ) -> io::Result<bool> {
-        let due = Instant::now() + self.delay;
-        self.delay = interval;
+        let mut due = Instant::now();
+        if self.started.is_some() {
+            due += interval;
+        }
         loop {
-            let SetPaused(paused, ack) = if self.paused {
-                let Ok(command) = self.commands.recv() else {
+            if self.paused {
+                if self.commands.recv().is_err() {
                     return Ok(false);
-                };
-                command
+                }
             } else {
                 match self.commands.recv_timeout(due.saturating_duration_since(Instant::now())) {
-                    Ok(command) => command,
-                    Err(RecvTimeoutError::Timeout) => return Ok(true),
+                    Ok(()) => {}
+                    Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => return Ok(false),
                 }
+            }
+            let Pending { change, read } = {
+                let Ok(mut slot) = self.pending.lock() else { return Ok(false) };
+                std::mem::take(&mut *slot)
+            };
+            let Some(SetPaused(paused, ack)) = change else {
+                if !self.paused && read.upgrade().is_some() && let Some(start) = self.started {
+                    // 只提前下一轮，连续点击也不能让两次采样的开始间隔低于正常周期。
+                    due = due.min(start + interval);
+                }
+                continue;
             };
             if paused && !self.paused {
                 checkpoint()?;
@@ -64,10 +100,12 @@ impl Worker {
             if ack.send(()).is_ok() && self.paused != paused {
                 self.paused = paused;
                 if !paused {
-                    return Ok(true);
+                    break;
                 }
             }
         }
+        self.started = Some(Instant::now());
+        Ok(true)
     }
 }
 
@@ -113,7 +151,7 @@ mod tests {
         let (mut control, mut worker) = channel();
         let (ack, wait) = mpsc::sync_channel(0);
         drop(wait);
-        control.0.as_ref().unwrap().send(SetPaused(true, ack)).unwrap();
+        assert!(control.notify(Some(SetPaused(true, ack)), Weak::new()));
         control.stop();
         control.stop();
         assert!(!control.set_paused(false));
@@ -125,7 +163,7 @@ mod tests {
         let (control, mut worker) = channel();
         let (ack, wait) = mpsc::sync_channel(0);
         drop(wait);
-        control.0.as_ref().unwrap().send(SetPaused(true, ack)).unwrap();
+        assert!(control.notify(Some(SetPaused(true, ack)), Weak::new()));
         let mut saved = false;
         assert!(worker.next(Duration::ZERO, || {
             saved = true;
