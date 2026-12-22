@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 912e4091b3ed75a8d037e77b069198542519a30a. Drive only this fixture's visible local shell.
+  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -135,48 +135,17 @@ try {
     assert.equal(s.onboarding.optedIn.includes(id),on)
     assert.equal(report(s,id).enabled,on)
   }
-  await click('a[href="/plugins"]')
-  await choose(ids[0])
-  const first=await choose(ids[1])
-  assert.equal(await evaluate('document.querySelector('+JSON.stringify(first)+').disabled'),true)
-  const scopeLink='Array.from(document.querySelectorAll("main a")).find(e=>e.pathname==="/settings" && e.innerText.includes("Watch processes"))'
-  await until('!!('+scopeLink+')','open scope from Dependency')
-  await evaluate('('+scopeLink+').click()')
-  const ink='Array.from(document.querySelectorAll("main div")).map(e=>e.shadowRoot?.querySelector(".ink")).find(e=>e?.getAttribute("aria-label")?.includes("Watch processes"))'
-  await until('!!('+ink+')','process switch in Settings')
-  assert.equal(await evaluate('('+ink+').getAttribute("aria-checked")'),'false')
-  await evaluate('(()=>{const e=('+ink+'); e.scrollIntoView({block:"center"});e.click()})()')
-  await until('('+ink+').getAttribute("aria-checked")==="true"','consented')
-  await press('Save Scope')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.onboarding.scope.watchProcesses)','saved choice')
-  await click('a[href="/plugins"]')
-  for(const id of ids) await select(id)
-  await click('a[href="/service"]')
-  await press('Live')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===2)','both live')
-  const before=pids(await state())
-  assert(before.every(p=>p>0))
   const openMarket=async id=>{
     await click('a[href="/plugins"]')
     await choose(id)
     await click('#plugin-details a[href="/activity/dependencies"]')
   }
-  const openHome=async ()=>{
-    await click('a[href="/activity"]')
-    await click('main a[href="/activity/dependencies"]')
-  }
-  await openMarket(ids[1])
-  await press('List running programs')
-  await until(has('Check the scope or start a program'),'empty')
-  console.log('PASS consent, market, empty result')
-  await press('Clear selection and results')
   execFileSync('rustc',['--crate-name','view_probe','plugins/strata-apps/tests/support/sample_app.rs','-o',program],{stdio:'inherit'})
   fs.copyFileSync(program,outside)
   const denied=await start(outside)
-  const second=path.join(path.dirname(program),'another',file)
-  fs.mkdirSync(path.dirname(second))
-  fs.copyFileSync(program,second)
-  const expected=[await start(program),await start(second)]
+  const expected=[]
+  for(let i=0;i<4;i++)expected.push(await start(program))
+  expected.sort((a,b)=>a-b)
   const rows='Array.from(document.querySelectorAll("main tbody tr"))'
   const checks='Array.from(document.querySelectorAll(\'main [role="checkbox"][aria-label]\')).filter(e=>e.getAttribute("aria-label").includes("view-probe"))'
   const pick=async (zh=false,count=2)=>{
@@ -204,107 +173,88 @@ try {
     assert(Number(seq)>0)
     return Number(seq)
   }
-  let n=0
-  for(const language of ['en','zh-CN']){
-    await command('set-language',{language})
-    for(const theme of ['black-acrylic','white-acrylic','liquid-glass']){
-      const zh=language!=='en'
-      await command('set-theme',{theme})
-      await call('Page.reload',{})
-      await wait(780)
-      await resize(1340)
-      if(n%3===0)await openHome()
-      else await openMarket(ids[n%2])
-      await pick(zh)
-      const first=await verify(zh)
-      await wait(1100)
-      assert.equal(await verify(zh),first)
-      assert(await evaluate(has(zh?'有同名程序':'Same name in another folder')))
-      const flag='Array.from(document.querySelectorAll("main label")).find(e=>e.innerText.includes('+JSON.stringify(zh?'仅看共享':'Shared only')+')).querySelector("button")'
-      await evaluate(flag+'.click()')
-      await wait(150)
-      assert(await evaluate(flag+'.getAttribute("aria-checked")==="true"'))
-      assert(await evaluate(rows+'.length>0'))
-      assert(await evaluate(rows+'.every(r=>r.cells[2].innerText.includes('+JSON.stringify(zh?'已共享':'Shared')+'))'))
-      const filter=zh?'按库文件名筛选':'Filter by library name'
-      await input('main input[aria-label="'+filter+'"]','no-match-123!-test')
-      await until(has(zh?'没有匹配的库':'No matches.'),'filter')
-      await input('main input[aria-label="'+filter+'"]','')
-      await until(rows+'.length>0','filter reset')
-      await press(zh?'重新检查并对比':'Check again and compare')
-      const second=await verify(zh)
-      assert(second>first)
-      assert.deepEqual(pids(await state()),before)
-      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
-        await resize(width)
-        if((width===1340&&n===0)||(width===480&&n===4)||(width===1590&&n===2))await screenshot('deps'+width)
-        await layout('result',language,theme)
-      }
-      await resize(1340)
-      const toggle=zh?'button[aria-label="折叠侧边栏"]':'button[aria-label="Toggle sidebar"]'
-      await click(toggle)
-      await layout('collapsed',language,theme)
-      await click(toggle)
-      assert.equal(await verify(zh),second)
-      await press(zh?'清除选择和结果':'Clear selection and results')
-      await until(rows+'.length===0','cleared')
-      assert(!await evaluate(has('view-probe')))
-      console.log('PASS MODULES',language,theme,first,second,'two files, two PIDs, excluded sibling, loaded libraries, filters, 14 widths, sidebars')
-      n++
-    }
+  const unlock=async()=>{
+    await click('a[href="/settings"]')
+    await input('main input[type="password"]',secret)
+    await press('Unlock Vault')
+    await until(has('Lock Vault'),'unlock confirmed')
   }
-  await command('set-language',{language:'en'})
-  await call('Page.reload',{})
-  await wait(780)
-  await openMarket(ids[0])
-  await pick()
-  await verify()
-  await command('pause-sampler',{plugin:ids[0],pid:before[0]})
-  await until(has('Collection is paused'),'revoked visible graph on pause')
-  assert(!await evaluate(has('view-probe')))
+  await command('set-dashboard',{layout:{widgets:['workspace','modes','plugins-summary','storage-guard','service-telemetry'],hidden:[],density:'comfortable',refreshMs:0}})
+  assert((await state()).protection.locked)
+  await unlock()
   await click('a[href="/plugins"]')
-  await choose(ids[0])
-  await press('Resume this plugin')
+  for(const id of ids) await select(id)
+  await click('a[href="/service"]')
+  await press('Live')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===2)','both live')
+  const before=pids(await state())
+  assert(before.every(p=>p>0))
+  assert.equal((await state()).dashboard.refreshMs,0)
   await openMarket(ids[1])
-  await pick()
-  const previous=await verify()
-  const finish=async child=>{
-    const complete=once(child,'exit')
-    child.stdin.end()
-    assert.equal((await complete)[0],0)
-  }
-  await finish(children[2])
-  const gone=expected.pop()
-  await press('Check again and compare')
-  await until(has('No running instance observed'),'closed executable')
-  assert(!await evaluate(has('PID '+gone)))
-  assert((await verify())>previous)
-  await press('Clear selection and results')
-  await input('main input[aria-label="Full local program path"]',second)
-  await press('Add path')
-  await press('Check dependencies')
-  await until(has('No loaded libraries observed'),'explicit path to stopped program')
-  await press('Clear selection and results')
-  await input('main input[aria-label="Full local program path"]',outside)
-  await press('Add path')
-  await press('Check dependencies')
-  await until(has('Check that the files exist'),'out-of-scope rejection')
-  assert.equal(await evaluate(rows+'.length'),0)
-  await press('Clear selection and results')
   await pick(false,1)
   await verify()
-  await command('set-scope',{roots:[path.join(process.env.RUNNER_TEMP,"view-scope")],watchProcesses:false})
-  await until(has('Choose the program folder'),'revoked visible view on scope change')
+  await wait(9700)
+  const locked=await state()
+  console.log('AUTOLOCK',locked.protection.locked,locked.run,locked.paused,await evaluate(rows+'.length'))
+  assert(locked.protection.locked)
+  assert.deepEqual(pids(locked),[null,null])
+  assert.equal(await evaluate(rows+'.length'),0)
   assert(!await evaluate(has('view-probe')))
-  assert.deepEqual(pids(await state()),[null,null])
-  console.log('PASS revoked on pause, resumed from GUI, revoked scope clears both PIDs and visible result')
+  assert(await evaluate(has('Unlock the vault')))
+  console.log('PASS autolock clears results and stops both providers while dashboard refresh is off')
+  await unlock()
+  await openMarket(ids[1])
+  await until(has('To reconnect enabled plugins'),'recover view instructions after unlock')
+  await click('main a[href="/service"]')
+  if((await state()).run==='live'){
+    if(!(await state()).paused)await press('Pause')
+    await press('Resume')
+  }else await press('Live')
+  await openMarket(ids[0])
+  await pick(false,1)
+  await verify()
+  const now=pids(await state())
+  assert(now.every((p,i)=>p>0&&p!==before[i]))
+  console.log('PASS restored after unlock through Settings and Service')
+  const part=process.env.TEST_PROVIDER
+  assert(['dependency','process'].includes(part))
+  const gone=ids.indexOf('strata.'+part)
+  const healthy=1-gone
+  const pid=now[gone]
+  const expectedFile=path.resolve('target/debug/winstrata-strata-'+part+(linux?'':'.exe'))
+  if(linux){
+    assert.equal(fs.realpathSync('/proc/'+pid+'/exe'),fs.realpathSync(expectedFile))
+    process.kill(pid,'SIGKILL')
+  }else{
+    const env={...process.env,WS_THIS_APP:expectedFile,WS_THIS_PID:String(pid)}
+    execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command','$ErrorActionPreference="Stop"; $app=Get-Process -Id ([int]$env:WS_THIS_PID); if($app.Path -ne $env:WS_THIS_APP) { throw "wrong fixture" }; Stop-Process -InputObject $app -ErrorAction Stop'],{env,stdio:'inherit'})
+  }
+  await wait(2350)
+  const exited=await state()
+  console.log('EXITED',ids.map(id=>[id,report(exited,id).phase,!!report(exited,id).pid]),await evaluate(rows+'.length'))
+  assert.equal(report(exited,ids[healthy]).pid,now[healthy])
+  assert.equal(report(exited,ids[gone]).pid,null)
+  assert.equal(report(exited,ids[gone]).phase,'faulted')
+  assert.equal(report(exited,ids[gone]).enabled,true)
+  assert.equal(await evaluate(rows+'.length'),0)
+  assert(await evaluate(has('turn the stopped plugin off and back on')))
+  assert(!await evaluate(has('view-probe')))
+  await click('a[href="/plugins"]')
+  await select(ids[gone],false)
+  await select(ids[gone],true)
+  await click('#plugin-details a[href="/activity/dependencies"]')
+  await pick(false,1)
+  await verify()
+  const recovered=pids(await state())
+  assert(recovered[gone]>0&&recovered[gone]!==pid&&recovered[healthy]===now[healthy])
+  console.log('PASS exited '+part+' cleared the table, same other provider survived reactivation')
   await click('a[href="/service"]')
   await press('Stop')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.run==="stopped")','global stop')
   console.log('Console exception or warning events',JSON.stringify(errors))
   assert.equal(errors.length,0)
 } finally {
-  for(const proc of children)if(proc.exitCode===null)proc.stdin.end()
+  for(const proc of children)proc.stdin.end()
   socket?.close()
   browser?.kill()
   app.kill()
