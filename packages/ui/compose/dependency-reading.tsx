@@ -252,9 +252,13 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
     <>
       <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
         <Badge variant='secondary'>{zh ? '进程样本' : 'Process sample'} #{result.processSequence}</Badge>
-        <span>{time(result.sampledNs)} · {result.source}</span>
+        <span>{zh ? '采样完成于' : 'Sample completed'} {time(result.sampledNs)} · {result.source}</span>
         <span>{zh ? '服务' : 'Services'} · {coverage[result.services]}</span>
       </div>
+      <p className='text-xs text-muted-foreground'>
+        {zh ? '检查可使用正在采集的进程样本。如果刚启动或关闭了程序，请再检查一次。'
+          : 'A scan may already be in progress when you check. If you just started or closed a program, check again.'}
+      </p>
       {result.partial ? (
         <p className='text-sm text-muted-foreground' role='alert'>
           {zh ? '仅显示部分结果。采样可能达到上限，或有进程无法完整读取。可减少选择并重试。' : 'Partial results. A limit was reached or a process could not be read in full. Try fewer programs.'}
