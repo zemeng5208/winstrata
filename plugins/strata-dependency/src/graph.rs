@@ -3,19 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use super::Selection;
 use super::module_sample::{key, observed_key, project, targets};
+use serde_json::{Value, json};
 use winstrata_protocols::process_modules::Sample;
 #[cfg(windows)]
 use winstrata_strata_services::{Coverage, Kind};
 
-use super::Selection;
-
 const MAX_ROWS: usize = 512;
-
 const MAX_LIBRARIES: usize = 256;
 const MAX_NAME: usize = 160;
-
 
 pub(super) struct Graph {
     pub sample: String,
@@ -35,8 +32,6 @@ struct Library {
     processes: Vec<usize>,
     local: Option<PathBuf>,
 }
-
-
 
 fn leaf(path: &Path) -> Option<&str> {
     path.file_name()?.to_str().filter(|name| {
@@ -411,6 +406,27 @@ mod tests {
         assert!(leaf(Path::new(&"库".repeat(MAX_NAME))).is_none());
         assert_eq!(runtime_hint("not-runtime.txt"), None);
         assert_eq!(runtime_hint("VCRUNTIME140.dll"), Some("c/c++"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exact_program_aliases_take_priority_over_a_sibling_in_either_order() {
+        let base = std::env::temp_dir();
+        let dir = base.join("Selected programs");
+        let short = base.join("SELECT~1");
+        let mut selection = Selection {
+            caller: "strata.dependency".into(),
+            paths: vec![dir.join("Observed first.exe"), dir.join("Observed second.exe")],
+            siblings: true,
+            aliases: vec![(0, short.join("OBSERV~1.EXE")), (1, short.join("OBSERV~2.EXE"))],
+        };
+        for _ in 0..2 {
+            for (index, alias) in &selection.aliases {
+                assert_eq!(observed_key(&selection, alias), key(&selection.paths[*index]));
+            }
+            assert_eq!(observed_key(&selection, &short.join("helper.dll")), key(&dir.join("helper.dll")));
+            selection.aliases.reverse();
+        }
     }
 
     #[cfg(windows)]

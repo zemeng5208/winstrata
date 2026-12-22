@@ -9,11 +9,10 @@ use std::path::PathBuf;
 
 use graph::Graph;
 use serde::Deserialize;
+use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 use winstrata_protocols::{Manifest, PluginFrame, Startup, read_plugin_frame, write_plugin_frame};
 
 const MANIFEST: &str = include_str!("../manifest.json");
-
-use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]

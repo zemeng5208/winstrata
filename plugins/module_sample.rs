@@ -30,15 +30,22 @@ pub(crate) fn key(path: &Path) -> Option<String> {
 pub(crate) fn observed_key(_select: &Selection, path: &Path) -> Option<String> {
     let observed = key(path)?;
     #[cfg(windows)]
-    for (index, alias) in &_select.aliases {
-        let target = _select.paths.get(*index)?;
-        let original = key(alias)?;
-        if observed == original {
-            return key(target);
-        }
+    {
         let record = Path::new(&observed);
-        if record.parent() == Path::new(&original).parent() {
-            return key(&target.parent()?.join(record.file_name()?));
+        let mut sibling_dir = None;
+        for (index, alias) in &_select.aliases {
+            let target = _select.paths.get(*index)?;
+            let original = key(alias)?;
+            if observed == original {
+                return key(target);
+            }
+            // 同目录可有多个短文件名。先找完精确别名，再按 DLL 所在目录回退。
+            if sibling_dir.is_none() && record.parent() == Path::new(&original).parent() {
+                sibling_dir = target.parent();
+            }
+        }
+        if let Some(parent) = sibling_dir {
+            return key(&parent.join(record.file_name()?));
         }
     }
     Some(observed)
