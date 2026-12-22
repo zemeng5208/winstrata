@@ -41,7 +41,7 @@ impl Transfer {
                 serde_json::from_str(&mem::take(&mut self.scope))
                 .map_err(|_| "invalid_input")?;
             let paths = super::module_sample::targets(&selection)?;
-            let (sequence, snapshot) = session.next_sample()?;
+            let (sequence, snapshot) = session.module_sample()?;
             let view = super::module_sample::project(snapshot, sequence, &selection, &paths, &allowed);
             if !view.valid_for(paths.len()) {
                 return Err("invalid_record");

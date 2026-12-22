@@ -8,8 +8,8 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -23,10 +23,49 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
-// 仅在有调用方等待时传递下一次实测。队列和回复均有上限，不保留快照缓存。
-type WaitingReader = SyncSender<(u64, SystemSnapshot)>;
+type Reply = SyncSender<(u64, SystemSnapshot)>;
+
+// 只有一个等待位置，不缓存已完成的快照。普通读取仍在开始枚举前取走。
+#[derive(Default)]
+struct Readers(Mutex<Option<(Reply, Option<i64>)>>);
+
+impl Readers {
+    fn request(&self, modules: bool) -> Result<(u64, SystemSnapshot), &'static str> {
+        let (reply, result) = sync_channel(1);
+        {
+            let mut slot = self.0.lock().map_err(|_| "unavailable")?;
+            if slot.is_some() {
+                return Err("busy");
+            }
+            // 与内核的完成时间使用同一时钟。时钟不可用时只允许下一轮。
+            let after = if modules {
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .ok().and_then(|d| i64::try_from(d.as_nanos()).ok())
+            } else {
+                None
+            };
+            *slot = Some((reply, after));
+        }
+        result.recv_timeout(Duration::from_secs(2)).map_err(|_| "unavailable")
+    }
+
+    fn take(&self, completed: Option<i64>) -> Option<Reply> {
+        self.0.lock().ok()?.take_if(|(_, after)| {
+            completed.is_none_or(|end| after.is_some_and(|start| start < end))
+        }).map(|(reply, _)| reply)
+    }
+
+    fn sample(&self) -> io::Result<(SystemSnapshot, Option<Reply>)> {
+        let waiting = self.take(None);
+        let snapshot = capture()?;
+        // 在跟踪、检查点和投递前关闭本轮。模块读取允许加入尚未完成的实测。
+        let reader = waiting.or_else(|| self.take(Some(snapshot.sampled_unix_ns)));
+        Ok((snapshot, reader))
+    }
+}
 
 struct Shared {
+    readers: Readers,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -34,7 +73,6 @@ struct Shared {
 
 pub struct Session {
     pub control: Control,
-    requests: SyncSender<WaitingReader>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     state: PathBuf,
@@ -43,12 +81,12 @@ pub struct Session {
 impl Session {
     pub fn start(state: &Path, view_only: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared {
+            readers: Readers::default(),
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
             progress: view_only.then(sampler_control::Progress::default),
         });
         let (control, commands) = sampler_control::channel();
-        let (requests, pending) = sync_channel::<WaitingReader>(1);
         let worker = Arc::clone(&shared);
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
@@ -57,8 +95,7 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let waiting = pending.try_recv().ok();
-                        let snapshot = capture()?;
+                        let (snapshot, waiting) = worker.readers.sample()?;
                         sequence += 1;
                         let partial = snapshot.processes_truncated
                             || snapshot.processes.iter().any(|p| p.limited || p.threads_truncated || p.modules_truncated);
@@ -68,13 +105,12 @@ impl Session {
                         Ok(partial)
                     });
                 } else {
-                    sample_loop(worker, directory, commands, pending);
+                    sample_loop(worker, directory, commands);
                 }
             })
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
             control,
-            requests,
             shared,
             thread: Some(thread),
             state: state.to_path_buf(),
@@ -86,9 +122,11 @@ impl Session {
     }
 
     pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        let (reader, result) = sync_channel(1);
-        self.requests.try_send(reader).map_err(|_| "busy")?;
-        result.recv_timeout(Duration::from_secs(2)).map_err(|_| "unavailable")
+        self.shared.readers.request(false)
+    }
+
+    pub fn module_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
+        self.shared.readers.request(true)
     }
 
     pub fn status(&self) -> String {
@@ -130,7 +168,6 @@ fn sample_loop(
     shared: Arc<Shared>,
     state: PathBuf,
     mut commands: Worker,
-    pending: Receiver<WaitingReader>,
 ) {
     let mut tracker = ProcessTracker::new();
     let mut checkpoint = Checkpoint::default();
@@ -146,11 +183,10 @@ fn sample_loop(
                 return;
             }
         }
-        let waiting = pending.try_recv().ok();
-        match capture().and_then(|snapshot| {
-            tracker.observe(&snapshot).map(|events| (snapshot, events))
+        match shared.readers.sample().and_then(|(snapshot, waiting)| {
+            tracker.observe(&snapshot).map(|events| (snapshot, waiting, events))
         }) {
-            Ok((snapshot, events)) => {
+            Ok((snapshot, waiting, events)) => {
                 // 每次采样立即追加事件。完整树只是兼容旧读取方的检查点。
                 if let Err(error) = append_events(&state.join("events.jsonl"), &events) {
                     let _ = write_error(&state, &error);
@@ -350,6 +386,19 @@ mod tests {
     use super::*;
     use std::time::SystemTime;
     use winstrata_kernel::{ProcessRow, SystemSnapshot};
+
+    #[test]
+    fn only_module_readers_can_join_a_scan_completed_after_registration() {
+        let readers = Readers::default();
+        for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
+            let (reply, _result) = sync_channel(1);
+            *readers.0.lock().unwrap() = Some((reply, after));
+            assert!(matches!(readers.request(true), Err("busy")));
+            assert_eq!(readers.take(Some(10)).is_some(), joins);
+            assert_eq!(readers.take(None).is_some(), !joins);
+            assert!(readers.take(None).is_none());
+        }
+    }
 
     #[test]
     fn unchanged_tree_survives_ticks_and_reopen_but_real_changes_are_checkpointed() {
