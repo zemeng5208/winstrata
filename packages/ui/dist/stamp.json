@@ -26,7 +26,7 @@
     },
     {
       "path": "compose/dependency-reading.tsx",
-      "sha256": "c9ebd42b06b850fc6d4ce7655d2d1b35e850b5caa0895bf403b56eb8b49c8201"
+      "sha256": "bc1ebc3ef426fed76465f8a195e0577970529de4d145d1da52aa363d58a7d601"
     },
     {
       "path": "compose/disks-page.tsx",
