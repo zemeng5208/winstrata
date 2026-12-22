@@ -28,7 +28,7 @@ type Reply = SyncSender<(u64, SystemSnapshot)>;
 struct Waiting {
     reply: Reply,
     after: Option<i64>,
-    _ticket: Arc<()>,
+    ticket: Arc<()>,
 }
 
 // 只有一个等待位置，不缓存已完成的快照。普通读取仍在开始枚举前取走。
@@ -38,6 +38,8 @@ struct Readers(Mutex<Option<Waiting>>);
 impl Readers {
     fn request(&self, modules: Option<&Control>) -> Result<(u64, SystemSnapshot), &'static str> {
         let (reply, result) = sync_channel(1);
+        let ticket = Arc::new(());
+        let read = Arc::downgrade(&ticket);
         {
             let mut slot = self.0.lock().map_err(|_| "unavailable")?;
             if slot.is_some() {
@@ -50,13 +52,18 @@ impl Readers {
             } else {
                 None
             };
-            let ticket = Arc::new(());
+            *slot = Some(Waiting { reply, after, ticket });
             if let Some(control) = modules {
-                control.notify(None, Arc::downgrade(&ticket));
+                control.notify(None, read.clone());
             }
-            *slot = Some(Waiting { reply, after, _ticket: ticket });
         }
-        result.recv_timeout(Duration::from_secs(2)).map_err(|_| "unavailable")
+        result.recv_timeout(Duration::from_secs(2)).map_err(|_| {
+            // 超时只撤销自己的等候，不能误删已接手后的新请求。
+            if let Ok(mut slot) = self.0.lock() {
+                slot.take_if(|reader| read.ptr_eq(&Arc::downgrade(&reader.ticket)));
+            }
+            "unavailable"
+        })
     }
 
     fn take(&self, completed: Option<i64>) -> Option<Reply> {
@@ -402,7 +409,7 @@ mod tests {
         let readers = Readers::default();
         for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
             let (reply, _result) = sync_channel(1);
-            *readers.0.lock().unwrap() = Some(Waiting { reply, after, _ticket: Arc::new(()) });
+            *readers.0.lock().unwrap() = Some(Waiting { reply, after, ticket: Arc::new(()) });
             assert!(matches!(readers.request(None), Err("busy")));
             assert_eq!(readers.take(Some(10)).is_some(), joins);
             assert_eq!(readers.take(None).is_some(), !joins);

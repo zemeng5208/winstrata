@@ -60,6 +60,14 @@ impl Control {
 }
 
 impl Worker {
+    fn next_read(&self, due: Instant, interval: Duration, read: Weak<()>) -> Instant {
+        if !self.paused && read.upgrade().is_some() && let Some(start) = self.started {
+            // 只提前下一轮，连续点击也不能让两次采样的开始间隔低于正常周期。
+            return due.min(start + interval);
+        }
+        due
+    }
+
     /// 首次直接采样。常规间隔从上次工作结束算起，暂停时阻塞等候控制消息。
     pub fn next(
         &mut self,
@@ -87,10 +95,7 @@ impl Worker {
                 std::mem::take(&mut *slot)
             };
             let Some(SetPaused(paused, ack)) = change else {
-                if !self.paused && read.upgrade().is_some() && let Some(start) = self.started {
-                    // 只提前下一轮，连续点击也不能让两次采样的开始间隔低于正常周期。
-                    due = due.min(start + interval);
-                }
+                due = self.next_read(due, interval, read);
                 continue;
             };
             if paused && !self.paused {
@@ -145,6 +150,45 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_reads_respect_the_interval_pause_and_cancellation() {
+        let (_, mut worker) = channel();
+        let start = Instant::now();
+        let interval = Duration::from_millis(200);
+        let earliest = start + interval;
+        let due = earliest + Duration::from_millis(80);
+        let ticket = Arc::new(());
+        let read = Arc::downgrade(&ticket);
+        assert_eq!(worker.next_read(due, interval, read.clone()), due);
+        worker.started = Some(start);
+        assert_eq!(worker.next_read(due, interval, read.clone()), earliest);
+        assert_eq!(worker.next_read(earliest, interval, read.clone()), earliest);
+        worker.paused = true;
+        assert_eq!(worker.next_read(due, interval, read.clone()), due);
+        worker.paused = false;
+        drop(ticket);
+        assert_eq!(worker.next_read(due, interval, read), due);
+    }
+
+    #[test]
+    fn a_pending_read_never_blocks_a_pause_or_replaces_its_acknowledgement() {
+        let (control, mut worker) = channel();
+        let ticket = Arc::new(());
+        assert!(control.notify(None, Arc::downgrade(&ticket)));
+        let (ack, wait) = mpsc::sync_channel(1);
+        assert!(control.notify(Some(SetPaused(true, ack)), Weak::new()));
+        assert!(!control.notify(None, Arc::downgrade(&ticket)));
+        let mut saved = 0;
+        drop(control);
+        assert!(!worker.next(Duration::ZERO, || {
+            saved += 1;
+            Ok(())
+        }).unwrap());
+        assert_eq!(saved, 1);
+        wait.try_recv().unwrap();
+        assert!(worker.paused);
+    }
 
     #[test]
     fn shutdown_with_an_abandoned_request_does_not_wait_for_queue_space() {
