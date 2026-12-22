@@ -88,7 +88,7 @@ fn all_live() {
     let apps_pid = host.report("strata.apps").unwrap().pid.unwrap();
     let mut sequence = 0u64;
     let inbox = host.activity_requests();
-    let phases = ["regular", "direct", "modules", "modules2", "direct2", "legacy", "frame"];
+    let phases = ["regular", "direct", "modules", "modules2", "direct2", "legacy", "frame", "mix", "mix2"];
     let consumer = host.report("strata.dependency").unwrap().pid.unwrap();
     let mut template: Option<Vec<String>> = None;
     let mut observed = 0u64;
@@ -144,9 +144,9 @@ fn all_live() {
             check_private();
             if key.exists() {
                 ticks+=1;
-                if matches!(phase,"direct"|"direct2"|"modules"|"modules2") && times.len() < 48 {
+                if matches!(phase,"direct"|"direct2"|"modules"|"modules2"|"mix"|"mix2") && times.len() < 48 {
                     assert_eq!(host.report("strata.dependency").unwrap().pid, Some(consumer));
-                    let shared = phase.starts_with("modules");
+                    let shared = phase.starts_with("modules") || phase=="mix" && times.len()%2==1 || phase=="mix2" && times.len()%2==0;
                     let read = |h: &mut winstrata_core::PluginHost, v: serde_json::Value| -> serde_json::Value {
                         let request = v.to_string();
                         let result = if shared {
@@ -188,7 +188,7 @@ fn all_live() {
                     }
                     times.push(start.elapsed().as_micros());
                     let to_frame=(u128::from(at).saturating_sub(before))/1000;
-                    stages.push((to_frame,times_first.last().copied().unwrap().saturating_sub(to_frame),times.last().copied().unwrap(),observed));
+                    stages.push((to_frame,times_first.last().copied().unwrap().saturating_sub(to_frame),times.last().copied().unwrap(),if shared {observed} else {0}));
                     assert_eq!(first["total"],rows.len());
                     let mut subset:Vec<_>=rows.iter().filter(|r|r["kind"]=="process").map(|r|r["pid"].as_u64().unwrap() as u32).collect();
                     subset.sort_unstable();
@@ -281,7 +281,7 @@ fn all_live() {
             times.sort_unstable();
             println!("U04_ACTIVITY phase={phase} reads=48 authorized=192 excluded=48 images=48 partial={partial} median_us={} p95_us={} max_us={} max_observed_spacing_ms={gap} last_seq={sequence} active_providers=2", (times[23]+times[24])/2, times[45], times[47]);
         }
-        if matches!(phase,"direct"|"direct2"|"modules"|"modules2") {
+        if matches!(phase,"direct"|"direct2"|"modules"|"modules2"|"mix"|"mix2") {
             assert_eq!(times.len(),48);
             assert_eq!(times_first.len(),48);
             assert_eq!(stages.len(),48);
@@ -290,9 +290,15 @@ fn all_live() {
             assert_eq!(partial,0);
             times.sort_unstable();
             times_first.sort_unstable();
-            let source=if phase.starts_with("modules"){48}else{0};
+            let source=stages.iter().filter(|r|r.3>0).count();
+            if phase.starts_with("mix") {
+                assert_eq!(source,24);
+                println!("U04_PAIRS phase={phase} direct=24 shared=24 pages={pages} real_pids=192 excluded=48 modules={module_count} partial={partial}");
+            } else {
+            assert_eq!(source,if phase.starts_with("modules"){48}else{0});
             println!("U04_DEPENDENCY phase={phase} requests=48 pages={pages} real_pids=192 excluded=48 modules={module_count} partial={partial} shared_source={source} first_median_us={} median_us={} p95_us={} max_us={} last_shared_sequence={observed}",(times_first[23]+times_first[24])/2,(times[23]+times[24])/2,times[45],times[47]);
-            if source>0 { host.release_shared_dependencies(source_pid,consumer,&last_page).unwrap(); }
+            }
+            if stages[47].3>0 { host.release_shared_dependencies(source_pid,consumer,&last_page).unwrap(); }
         }
         if matches!(phase,"legacy"|"frame") {
             assert_eq!(times.len(),48);
