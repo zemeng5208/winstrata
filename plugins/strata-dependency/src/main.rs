@@ -21,6 +21,10 @@ enum Request {
         compare: bool,
         selection: Selection,
     },
+    #[cfg(windows)]
+    Prepare {
+        selection: Selection,
+    },
     Shared {
         compare: bool,
         selection: Selection,
@@ -33,18 +37,29 @@ enum Request {
     Forget,
 }
 
+#[cfg(windows)]
+struct ServiceQuery {
+    selection: Selection,
+    targets: Vec<String>,
+    result: Option<graph::Configuration>,
+}
+
 #[derive(Default)]
 struct Session {
     paused: bool,
     cache: Option<(Selection, Graph)>,
     sequence: u64,
     pending: String,
+    #[cfg(windows)]
+    services: Option<ServiceQuery>,
 }
 
 impl Session {
     fn cancel(&mut self) {
         self.cache = None;
         self.pending = String::new();
+        #[cfg(windows)]
+        self.services.take();
     }
 
     fn dispatch(&mut self, payload: &str) -> Result<String, &'static str> {
@@ -57,6 +72,8 @@ impl Session {
             return Ok("accepted".into());
         }
         let pending = std::mem::take(&mut self.pending);
+        #[cfg(windows)]
+        let services = self.services.take();
         let request: Request = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
         let shared = matches!(&request, Request::Shared { .. });
         match request {
@@ -65,6 +82,15 @@ impl Session {
                 Ok("cleared".into())
             }
             _ if self.paused => Err("paused"),
+            #[cfg(windows)]
+            Request::Prepare { selection } => {
+                if !pending.is_empty() {
+                    return Err("invalid_input");
+                }
+                let targets = module_sample::targets(&selection)?;
+                self.services = Some(ServiceQuery { selection, targets, result: None });
+                Ok("accepted".into())
+            }
             Request::Trace { selection, compare } | Request::Shared { selection, compare } => {
                 let mut old = self.cache.take();
                 if let Some((_, graph)) = old.as_mut() {
@@ -83,7 +109,14 @@ impl Session {
                 self.sequence = self.sequence.checked_add(1).ok_or("unavailable")?;
                 let graph = if shared {
                     let frame: Sample = serde_json::from_str(&pending).map_err(|_| "invalid_record")?;
-                    Graph::shared(&selection, previous, self.sequence, frame)?
+                    #[cfg(windows)]
+                    let config = services.filter(|query| query.selection == selection)
+                        .and_then(|query| query.result).ok_or("invalid_record")?;
+                    Graph::shared(
+                        &selection, previous, self.sequence, frame,
+                        #[cfg(windows)]
+                        config,
+                    )?
                 } else {
                     Graph::capture(&selection, previous, self.sequence)?
                 };
@@ -181,6 +214,13 @@ fn main() -> io::Result<()> {
         reply.detail = Some(detail);
         write_plugin_frame(&mut output, &reply.to_json().map_err(io::Error::other)?)?;
         output.flush()?;
+        // 先确认已登记，让宿主立即向 Process 请求实测。仍在当前线程读取一次 SCM。
+        #[cfg(windows)]
+        if let Some(query) = &mut session.services
+            && query.result.is_none()
+        {
+            query.result = Some(graph::Configuration::read(&query.targets, &query.selection));
+        }
         if let Some(code) = exit {
             // 由宿主确认进程退出。同步系统调用也随进程终止，系统回收所有文件句柄。
             if code != 0 {

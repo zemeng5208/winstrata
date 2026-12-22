@@ -121,6 +121,64 @@ fn presence(path: &Path) -> &'static str {
     }
 }
 
+// 只保留这次选择匹配的配置行。SCM 原清单在读取函数返回时释放。
+#[cfg(windows)]
+#[derive(Default)]
+pub(super) struct Configuration {
+    coverage: Option<&'static str>,
+    rows: Vec<Value>,
+    truncated: bool,
+}
+
+#[cfg(windows)]
+impl Configuration {
+    pub(super) fn read(targets: &[String], select: &Selection) -> Self {
+        let Ok(services) = winstrata_strata_services::capture() else {
+            return Self::default();
+        };
+        let mut result = Self::default();
+        let coverage = if services.permission_denied
+            || services.driver_permission_denied
+            || services.services_unreadable
+            || services.truncated
+            || services.source_failure.is_some()
+            || services.facts.iter().any(|f| f.config_error.is_some())
+        {
+            "partial"
+        } else if services.coverage == Coverage::ActiveOnly {
+            "active_only"
+        } else {
+            "complete"
+        };
+        // SCM 先提供服务后提供驱动，逆序让被大量服务共用的宿主不会挤掉选定驱动。
+        for fact in services.facts.into_iter().rev() {
+            let Some(binary) = fact
+                .binary
+                .as_deref()
+                .and_then(configured_path)
+                .and_then(|p| observed_key(select, Path::new(&p)))
+            else {
+                continue;
+            };
+            let Some(app) = targets.iter().position(|p| p == &binary) else {
+                continue;
+            };
+            let kind = match fact.kind {
+                Kind::Service => "service",
+                Kind::Driver => "driver",
+            };
+            if result.rows.len() == MAX_ROWS {
+                result.truncated = true;
+                break;
+            }
+            result.rows.push(json!({"kind":kind,"name":fact.name,"via":"configured_path","app":app,
+                "sampledNs":services.sampled_unix_ns.to_string(),"state":format!("{:?}",fact.state)}));
+        }
+        result.coverage = Some(coverage);
+        result
+    }
+}
+
 impl Graph {
     pub fn release_pages(&mut self) {
         self.rows = Vec::new();
@@ -139,7 +197,11 @@ impl Graph {
         let paths = targets(select)?;
         let snapshot = winstrata_kernel::capture().map_err(|_| "unavailable")?;
         let sample = project(snapshot, seq, select, &paths, &[]);
-        Self::build(select, old, seq, paths, sample, false)
+        Self::build(
+            select, old, seq, paths, sample, false,
+            #[cfg(windows)]
+            None,
+        )
     }
 
     pub fn shared(
@@ -147,12 +209,17 @@ impl Graph {
         old: Option<&Self>,
         seq: u64,
         sample: Sample,
+        #[cfg(windows)] config: Configuration,
     ) -> Result<Self, &'static str> {
         let paths = targets(select)?;
         if !sample.valid_for(paths.len()) {
             return Err("invalid_record");
         }
-        Self::build(select, old, seq, paths, sample, true)
+        Self::build(
+            select, old, seq, paths, sample, true,
+            #[cfg(windows)]
+            Some(config),
+        )
     }
 
     fn build(
@@ -162,6 +229,7 @@ impl Graph {
         targets: Vec<String>,
         snapshot: Sample,
         shared: bool,
+        #[cfg(windows)] config: Option<Configuration>,
     ) -> Result<Self, &'static str> {
         let time = snapshot.sampled_unix_ns;
         let mut graph = Self {
@@ -175,10 +243,19 @@ impl Graph {
             time,
         };
         graph.observe(&targets, select, &snapshot, old);
-        // 释放全局进程、线程与模块快照后再采集配置，避免同时保留两份系统清单。
+        // 独立查询仍先释放进程快照。共享查询只合入本次已筛选的配置行。
         drop(snapshot);
         #[cfg(windows)]
-        graph.services(&targets, select);
+        {
+            let links = config.unwrap_or_else(|| Configuration::read(&targets, select));
+            if let Some(coverage) = links.coverage {
+                graph.service_coverage = coverage;
+            }
+            graph.limited |= links.truncated;
+            for row in links.rows {
+                graph.push(row);
+            }
+        }
         Ok(graph)
     }
 
@@ -296,46 +373,6 @@ impl Graph {
                     json!({"kind":"service","via":"pid","name":name,"process":process}),
                 );
             }
-        }
-    }
-
-    #[cfg(windows)]
-    fn services(&mut self, targets: &[String], select: &Selection) {
-        let Ok(services) = winstrata_strata_services::capture() else {
-            return;
-        };
-        self.service_coverage = if services.permission_denied
-            || services.driver_permission_denied
-            || services.services_unreadable
-            || services.truncated
-            || services.source_failure.is_some()
-            || services.facts.iter().any(|f| f.config_error.is_some())
-        {
-            "partial"
-        } else if services.coverage == Coverage::ActiveOnly {
-            "active_only"
-        } else {
-            "complete"
-        };
-        // SCM 先提供服务后提供驱动，逆序让被大量服务共用的宿主不会挤掉选定驱动。
-        for fact in services.facts.into_iter().rev() {
-            let Some(binary) = fact
-                .binary
-                .as_deref()
-                .and_then(configured_path)
-                .and_then(|p| observed_key(select, Path::new(&p)))
-            else {
-                continue;
-            };
-            let Some(app) = targets.iter().position(|p| p == &binary) else {
-                continue;
-            };
-            let kind = match fact.kind {
-                Kind::Service => "service",
-                Kind::Driver => "driver",
-            };
-            self.push(json!({"kind":kind,"name":fact.name,"via":"configured_path","app":app,
-                "sampledNs":services.sampled_unix_ns.to_string(),"state":format!("{:?}",fact.state)}));
         }
     }
 

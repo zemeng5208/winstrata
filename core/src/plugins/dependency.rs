@@ -350,6 +350,15 @@ impl PluginHost {
             }));
         }
         if let (Some(access), Some(request)) = (access, request) {
+            #[cfg(windows)]
+            {
+                // 同一授权选择并行核对 SCM 配置。普通调用不能发出该内部命令。
+                let active = self.dependency_sample.as_ref().ok_or_else(stale)?;
+                let prepare = json!({"op":"prepare", "selection":active.selection}).to_string();
+                if prepare.len() > 1024 || self.invoke_raw(PLUGIN, INSPECT, &prepare)? != "accepted" {
+                    return Err(invalid_frame());
+                }
+            }
             let frame = self.transfer_modules(access, request, count)?;
             self.dependency_sample.as_mut().ok_or_else(stale)?.frame = Some(frame);
         }
