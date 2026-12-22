@@ -62,6 +62,15 @@ impl Session {
         self.services.take();
     }
 
+    #[cfg(windows)]
+    fn collect_services(&mut self) {
+        if let Some(query) = &mut self.services
+            && query.result.is_none()
+        {
+            query.result = Some(graph::Configuration::read(&query.targets, &query.selection));
+        }
+    }
+
     fn dispatch(&mut self, payload: &str) -> Result<String, &'static str> {
         if let Some(part) = payload.strip_prefix("modules-v1/") {
             if self.paused || part.is_empty() || self.pending.len() + part.len() > MAX_TRANSFER {
@@ -216,11 +225,7 @@ fn main() -> io::Result<()> {
         output.flush()?;
         // 先确认已登记，让宿主立即向 Process 请求实测。仍在当前线程读取一次 SCM。
         #[cfg(windows)]
-        if let Some(query) = &mut session.services
-            && query.result.is_none()
-        {
-            query.result = Some(graph::Configuration::read(&query.targets, &query.selection));
-        }
+        session.collect_services();
         if let Some(code) = exit {
             // 由宿主确认进程退出。同步系统调用也随进程终止，系统回收所有文件句柄。
             if code != 0 {

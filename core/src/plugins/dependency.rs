@@ -171,8 +171,11 @@ impl PluginHost {
             }
             Ok(result)
         })();
-        if self.has_shared_dependencies()
-            && result.as_ref().is_err_and(|e| e.code() != "missing")
+        if self.dependency_sample.as_ref().is_some_and(|active| {
+            active.providers.is_some() && result.as_ref().is_err_and(|e| {
+                e.code() != "missing" || active.sample.is_empty()
+            })
+        })
         {
             self.forget_dependencies()?;
         }
@@ -350,6 +353,8 @@ impl PluginHost {
             }));
         }
         if let (Some(access), Some(request)) = (access, request) {
+            // 一旦准备新图，失败时连同已登记的配置一起清空。迟到的旧页不会走到这里。
+            self.dependency_sample.as_mut().ok_or_else(stale)?.sample.clear();
             #[cfg(windows)]
             {
                 // 同一授权选择并行核对 SCM 配置。普通调用不能发出该内部命令。

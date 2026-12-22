@@ -211,6 +211,9 @@ fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
     assert!(host.call(PROCESS, "process.observe", "activity-v1/modules").is_err());
     assert!(host.call(PLUGIN, "dependency.inspect", "modules-v1/forged").is_err());
     assert!(call(&mut host, json!({"op":"shared","paths":paths})).is_err());
+    assert!(call(&mut host, json!({"op":"prepare","selection":{
+        "caller":PLUGIN, "paths":paths, "siblings":true
+    }})).is_err());
     let read = |host: &mut PluginHost, request: Value| {
         host.shared_dependencies(source, consumer, &request.to_string()).map(|s| {
             assert!(s.len() <= 1024 && !s.contains("first-private") && !s.contains("not-chosen"));

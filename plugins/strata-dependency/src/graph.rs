@@ -516,5 +516,52 @@ mod tests {
             && r["via"] == "configured_path"
             && r["app"] == 1
             && r["name"] == name));
+
+        // 同一真实 SCM、服务与驱动也必须通过共享路径，保留准备时的配置时间。
+        let mut session = crate::Session::default();
+        let prepare = json!({"op":"prepare","selection":selection}).to_string();
+        let shared = json!({"op":"shared","selection":selection,"compare":false}).to_string();
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        let configured = session.services.as_ref().unwrap().result.as_ref().unwrap();
+        let driver = configured.rows.iter().find(|r| r["kind"] == "driver" && r["name"] == name)
+            .expect("selected driver in SCM projection").clone();
+        let snapshot = winstrata_kernel::capture().unwrap();
+        let keys = targets(&selection).unwrap();
+        let frame = project(snapshot, 7, &selection, &keys, &[]);
+        let body = serde_json::to_string(&frame).unwrap();
+        let send = |session: &mut crate::Session| {
+            let mut rest = body.as_str();
+            while !rest.is_empty() {
+                let (part, tail) = rest.split_at(rest.floor_char_boundary(1024 - "modules-v1/".len()));
+                assert_eq!(session.dispatch(&format!("modules-v1/{part}")).unwrap(), "accepted");
+                session.collect_services();
+                rest = tail;
+            }
+        };
+        send(&mut session);
+        session.dispatch(&shared).unwrap();
+        assert!(session.services.is_none());
+        let graph = &session.cache.as_ref().unwrap().1;
+        assert!(graph.rows.contains(&driver.to_string()));
+        assert!(graph.rows.iter().any(|r| {
+            let row: Value = serde_json::from_str(r).unwrap();
+            row["kind"] == "service" && row["app"] == 0 && row["via"] == "configured_path"
+        }));
+        assert_eq!(graph.process_sequence.as_deref(), Some("7"));
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        session.cancel();
+        assert!(session.services.is_none() && session.cache.is_none());
+        send(&mut session);
+        assert_eq!(session.dispatch(&shared), Err("invalid_record"));
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        send(&mut session);
+        let mut other = selection;
+        other.paths.reverse();
+        let mismatch = json!({"op":"shared","selection":other,"compare":false});
+        assert_eq!(session.dispatch(&mismatch.to_string()), Err("invalid_record"));
+        assert!(session.services.is_none() && session.cache.is_none());
     }
 }
