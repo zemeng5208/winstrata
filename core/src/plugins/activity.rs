@@ -50,7 +50,6 @@ pub struct ActivityProcess {
 pub struct DependencyPrograms {
     pub source_pid: u32,
     pub dependency_pid: u32,
-    pub requests: usize,
     pub sequence: String,
     pub sampled_ns: String,
     pub partial: bool,
@@ -97,7 +96,7 @@ pub(super) struct Subscription {
     pub(super) scope: CollectionScope,
 }
 
-pub(super) fn check_time(started: Instant) -> Result<(), PluginError> {
+fn check_time(started: Instant) -> Result<(), PluginError> {
     if started.elapsed() >= Duration::from_secs(3) {
         return Err(PluginError::new("unavailable", "activity view budget exhausted"));
     }
@@ -119,7 +118,6 @@ fn positive(text: &str) -> bool {
 impl PluginHost {
     /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
     pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
-        self.release_idle_graph()?;
         for id in [PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN] {
             let Some(live) = self.live.get_mut(id) else { continue };
             let Some(code) = live.exit_status()? else { continue };
@@ -262,25 +260,16 @@ impl PluginHost {
         if access.source_pid != source_pid || access.consumer_pid != dependency_pid {
             return Err(denied());
         }
-        self.collect_programs(&access, Instant::now(), None)
-    }
-
-    fn collect_programs(
-        &mut self,
-        access: &Subscription,
-        started: Instant,
-        reader: Option<&ActivityRequest>,
-    ) -> Result<DependencyPrograms, PluginError> {
-        let SelectedImages { sample, groups, requests } =
-            self.selected_images(access, dependency::PLUGIN, started, reader)?;
-        if &self.activity_pair(dependency::PLUGIN)? != access {
+        let started = Instant::now();
+        let SelectedImages { sample, groups, .. } =
+            self.selected_images(&access, dependency::PLUGIN, started, None)?;
+        if self.activity_pair(dependency::PLUGIN)? != access {
             return Err(denied());
         }
         check_time(started)?;
         Ok(DependencyPrograms {
-            source_pid: access.source_pid,
-            dependency_pid: access.consumer_pid,
-            requests,
+            source_pid,
+            dependency_pid,
             sequence: sample.sequence,
             sampled_ns: sample.sampled_ns,
             partial: sample.partial,

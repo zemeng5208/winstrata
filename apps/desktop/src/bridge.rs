@@ -802,29 +802,14 @@ fn activity_response(
 }
 
 // 只受理有界选择和宿主发布的游标。调用方、传输分块与权限判断全部留在宿主。
-fn dependency_response(
-    stream: &TcpStream,
-    shared: &Mutex<Shared>,
-    session: &BridgeSession,
-    command: &Value,
-) -> io::Result<()> {
+fn dependency_response(stream: &TcpStream, shared: &Mutex<Shared>, command: &Value) -> io::Result<()> {
     let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0);
     let (Some(source), Some(consumer)) = (pid("sourcePid"), pid("dependencyPid")) else {
         return denied(stream);
     };
     let op = command["op"].as_str().unwrap_or_default();
     let size = command.as_object().map_or(0, |args| args.len());
-    // 读者号仅随续页和释放返回。首次登记不接受客户端指定的组或授权信息。
-    let reader = match command.get("reader") {
-        None => None,
-        Some(value) if matches!(op, "page" | "clear") => {
-            let Some(id) = value.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0)
-                else { return denied(stream) };
-            Some(id)
-        }
-        _ => return denied(stream),
-    };
-    let mut request = match (op, size - usize::from(reader.is_some())) {
+    let request = match (op, size) {
         ("programs", 4) => None,
         ("clear", 5) if command["sample"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 80) => None,
         ("trace", 5) if command["paths"].is_array() => Some(json!({"op":op,"paths":command["paths"]})),
@@ -834,23 +819,6 @@ fn dependency_response(
             })),
         _ => return denied(stream),
     };
-    if let (Some(request), Some(id)) = (&mut request, reader) { request["reader"] = json!(id); }
-    let ticket = if matches!(op, "programs" | "trace") {
-        let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
-        let Some(intake) = intake else { return denied(stream) };
-        let pending = match &request {
-            Some(body) => intake.register_dependencies(source, consumer, &body.to_string()),
-            None => intake.register_programs(source, consumer),
-        };
-        match pending {
-            Ok(ticket) => Some(ticket),
-            Err(error) if error.code() == "resource_limit" => {
-                return write_status(stream, 400, "application/json", br#"{"error":"busy"}"#);
-            }
-            Err(error) => return write_status(stream, 400, "application/json",
-                &serde_json::to_vec(&json!({"error":error.code()}))?),
-        }
-    } else { None };
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream) };
@@ -858,19 +826,15 @@ fn dependency_response(
     for (id, expected) in [("strata.process", source), ("strata.dependency", consumer)] {
         if !host.report(id).is_ok_and(|p| p.pid == Some(expected)) { return denied(stream); }
     }
-    let result = if let Some(ticket) = ticket {
-        if op == "programs" {
-            match host.deliver_programs(ticket) {
-                Ok(data) => Ok(serde_json::to_vec(data.as_ref())?),
-                Err(error) => Err(error),
-            }
-        } else {
-            host.deliver_dependencies(ticket).map(String::into_bytes)
-        }
-    } else if let Some(request) = request {
+    let result = if let Some(request) = request {
         host.shared_dependencies(source, consumer, &request.to_string()).map(String::into_bytes)
+    } else if op == "programs" {
+        match host.dependency_programs(source, consumer) {
+            Ok(data) => Ok(serde_json::to_vec(&data)?),
+            Err(error) => Err(error),
+        }
     } else {
-        host.release_dependency_reader(source, consumer, command["sample"].as_str().unwrap_or_default(), reader)
+        host.release_shared_dependencies(source, consumer, command["sample"].as_str().unwrap_or_default())
             .map(|()| br#"{"ok":true}"#.to_vec())
     };
     guard.check_monitor();
@@ -944,7 +908,7 @@ fn command_response(
             return write_status(stream, 200, "application/json", &bytes);
         }
         "shared-activity" => return activity_response(stream, shared, session, &command),
-        "shared-dependencies" => return dependency_response(stream, shared, session, &command),
+        "shared-dependencies" => return dependency_response(stream, shared, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
         }
