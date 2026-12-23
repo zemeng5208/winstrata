@@ -1,12 +1,13 @@
 //! 只转发已经授权的程序路径。依赖图沿用原插件，桌面可按次订阅 Process 的下一次实测。
 //! 读取下一页仍要检查目录、插件权限、进程选择、工作区和密钥。
 use std::path::PathBuf;
+use std::time::Instant;
 
 use serde::Deserialize;
 use serde_json::json;
 use winstrata_protocols::Permission;
 
-use super::{PROCESS_PLUGIN, PluginError, PluginHost, activity::Subscription};
+use super::{PROCESS_PLUGIN, PluginError, PluginHost, activity::{Subscription, check_time}};
 use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 
 pub(super) const PLUGIN: &str = "strata.dependency";
@@ -24,7 +25,16 @@ enum Request {
         paths: Vec<PathBuf>,
         sample: String,
         offset: usize,
+        reader: Option<u8>,
     },
+}
+
+pub(super) fn check_trace(payload: &str) -> Result<(), PluginError> {
+    if payload.len() > 1024 { return Err(invalid()); }
+    match serde_json::from_str::<Request>(payload) {
+        Ok(Request::Trace { paths }) if (1..=8).contains(&paths.len()) => Ok(()),
+        _ => Err(invalid()),
+    }
 }
 
 fn invalid() -> PluginError {
@@ -83,7 +93,46 @@ pub(super) struct Active {
     images: Vec<Identity>,
     providers: Option<(u32, u32)>,
     frame: Option<Frame>,
+    readers: Option<GraphReaders>,
     sample: String,
+}
+
+// 同一张图最多 16 位读者。序号只在当前图有效，释放后不再分配。
+struct GraphReaders {
+    group: u64,
+    count: usize,
+    issued: u8,
+    live: Vec<u8>,
+}
+
+impl GraphReaders {
+    fn accepts(&self, reader: Option<u8>) -> bool {
+        match reader {
+            Some(id) => self.count > 1 && self.live.contains(&id),
+            None => self.count == 1 && self.live.contains(&1),
+        }
+    }
+
+    fn issue(&mut self, page: String) -> Result<String, PluginError> {
+        if usize::from(self.issued) >= self.count { return Err(stale()); }
+        let id = self.issued + 1;
+        let response = if self.count == 1 {
+            page
+        } else {
+            self.identify(&page, id)?
+        };
+        self.issued = id;
+        self.live.push(id);
+        Ok(response)
+    }
+
+    // 只给桌面追加读者信息。插件页及原生调用仍保持原有尺寸和字段。
+    fn identify(&self, page: &str, id: u8) -> Result<String, PluginError> {
+        let mut value: serde_json::Value = serde_json::from_str(page).map_err(|_| invalid_frame())?;
+        value["reader"] = json!(id);
+        value["requests"] = json!(self.count);
+        Ok(value.to_string())
+    }
 }
 
 struct Frame {
@@ -139,7 +188,7 @@ impl PluginHost {
         caller: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
-        let result = self.authorized_dependencies(caller, payload, None);
+        let result = self.authorized_dependencies(caller, payload, None, None);
         if let Err(e) = &result
             && (e.code() == "locked"
                 || self.owns_dependency_sample(caller)
@@ -165,12 +214,44 @@ impl PluginHost {
             if (access.source_pid, access.consumer_pid) != (source_pid, dependency_pid) {
                 return Err(stale());
             }
-            let result = self.authorized_dependencies(PLUGIN, payload, Some(&access))?;
-            if self.activity_pair(PLUGIN)? != access {
-                return Err(PluginError::new("permission_denied", "dependency source changed"));
-            }
-            Ok(result)
+            self.dependency_result(&access, payload, None)
         })();
+        self.clear_failed_graph(result)
+    }
+
+    fn dependency_result(
+        &mut self,
+        access: &Subscription,
+        payload: &str,
+        joining: Option<u64>,
+    ) -> Result<String, PluginError> {
+        let result = self.authorized_dependencies(PLUGIN, payload, Some(access), joining)?;
+        if &self.activity_pair(PLUGIN)? != access {
+            return Err(PluginError::new("permission_denied", "dependency source changed"));
+        }
+        Ok(result)
+    }
+
+    pub(super) fn read_grouped_graph(
+        &mut self,
+        access: &Subscription,
+        payload: &str,
+        group: u64,
+        first: Option<usize>,
+        opened: Instant,
+    ) -> Result<String, PluginError> {
+        let joining = first.is_none().then_some(group);
+        let result = self.dependency_result(access, payload, joining);
+        let page = self.clear_failed_graph(result)?;
+        let active = self.dependency_sample.as_mut().ok_or_else(stale)?;
+        if let Some(count) = first {
+            active.readers = Some(GraphReaders { group, count, issued: 0, live: Vec::new() });
+        }
+        check_time(opened)?;
+        active.readers.as_mut().filter(|r| r.group == group).ok_or_else(stale)?.issue(page)
+    }
+
+    fn clear_failed_graph(&mut self, result: Result<String, PluginError>) -> Result<String, PluginError> {
         if self.dependency_sample.as_ref().is_some_and(|active| {
             active.providers.is_some() && result.as_ref().is_err_and(|e| {
                 e.code() != "missing" || active.sample.is_empty()
@@ -189,10 +270,45 @@ impl PluginHost {
         dependency_pid: u32,
         sample: &str,
     ) -> Result<(), PluginError> {
-        if self.dependency_sample.as_ref().is_some_and(|a| {
+        self.release_dependency_reader(source_pid, dependency_pid, sample, None)
+    }
+
+    pub fn release_dependency_reader(
+        &mut self,
+        source_pid: u32,
+        dependency_pid: u32,
+        sample: &str,
+        reader: Option<u8>,
+    ) -> Result<(), PluginError> {
+        let Some(active) = self.dependency_sample.as_mut().filter(|a| {
             a.providers == Some((source_pid, dependency_pid))
                 && !sample.is_empty() && a.sample == sample
-        }) {
+        }) else { return Ok(()) };
+        if let Some(readers) = &mut active.readers {
+            if readers.accepts(reader) {
+                readers.live.retain(|&id| id != reader.unwrap_or(1));
+            }
+            return self.release_idle_graph();
+        }
+        if reader.is_none() { self.forget_dependencies()?; }
+        Ok(())
+    }
+
+    pub(super) fn discard_graph_group(&mut self, group: u64) -> Result<(), PluginError> {
+        if self.dependency_sample.as_ref().and_then(|a| a.readers.as_ref())
+            .is_some_and(|r| r.group == group)
+        {
+            self.forget_dependencies()?;
+        }
+        Ok(())
+    }
+
+    // 一位读者可以先关闭。其他已登记的请求仍有权在原时限内按各自权限领取。
+    // 最后一张未领取的票直接丢弃时，沿用下次宿主状态检查清理，不增加线程。
+    pub(super) fn release_idle_graph(&mut self) -> Result<(), PluginError> {
+        if self.dependency_sample.as_ref().and_then(|a| a.readers.as_ref())
+            .is_some_and(|r| r.live.is_empty() && !self.activity_readers.pending(r.group))
+        {
             self.forget_dependencies()?;
         }
         Ok(())
@@ -232,6 +348,7 @@ impl PluginHost {
         caller: &str,
         payload: &str,
         access: Option<&Subscription>,
+        joining: Option<u64>,
     ) -> Result<String, PluginError> {
         self.require_grant(caller, Permission::HistoryRead)?;
         self.require_grant(PLUGIN, Permission::HistoryRead)?;
@@ -248,13 +365,20 @@ impl PluginHost {
             return Err(invalid());
         }
         let request: Request = serde_json::from_str(payload).map_err(|_| invalid())?;
-        let (paths, cursor) = match request {
-            Request::Trace { paths } => (paths, None),
-            Request::Page {
-                paths,
-                sample,
-                offset,
-            } => (paths, Some((sample, offset))),
+        let (paths, cursor, reader) = match request {
+            Request::Trace { paths } => {
+                let cursor = if let Some(group) = joining {
+                    let active = self.dependency_sample.as_ref().filter(|a| {
+                        a.readers.as_ref().is_some_and(|r| r.group == group)
+                    }).ok_or_else(stale)?;
+                    Some((active.sample.clone(), 0))
+                } else { None };
+                (paths, cursor, None)
+            }
+            Request::Page { paths, sample, offset, reader } => {
+                if reader.is_some() && access.is_none() { return Err(invalid()); }
+                (paths, Some((sample, offset)), reader)
+            }
         };
         if paths.is_empty() || paths.len() > 8 {
             return Err(invalid());
@@ -272,7 +396,9 @@ impl PluginHost {
         if let Some((sample, _)) = &cursor
             && let Some(active) = &self.dependency_sample
             && (active.providers != providers || active.selection.caller != caller
-                || sample.is_empty() || active.sample != *sample)
+                || sample.is_empty() || active.sample != *sample
+                || joining.is_none() && !active.readers.as_ref()
+                    .map_or(reader.is_none(), |r| r.accepts(reader)))
         {
             return Err(stale());
         }
@@ -349,12 +475,15 @@ impl PluginHost {
                 images: stamp,
                 providers,
                 frame: None,
+                readers: None,
                 sample: String::new(),
             }));
         }
         if let (Some(access), Some(request)) = (access, request) {
             // 一旦准备新图，失败时连同已登记的配置一起清空。迟到的旧页不会走到这里。
-            self.dependency_sample.as_mut().ok_or_else(stale)?.sample.clear();
+            let active = self.dependency_sample.as_mut().ok_or_else(stale)?;
+            active.sample.clear();
+            active.readers = None;
             #[cfg(windows)]
             {
                 // 同一授权选择并行核对 SCM 配置。普通调用不能发出该内部命令。
@@ -399,6 +528,10 @@ impl PluginHost {
                 "changed_during_inspection",
                 "selected image changed",
             ));
+        }
+        if let Some(id) = reader {
+            let readers = self.dependency_sample.as_ref().and_then(|a| a.readers.as_ref()).ok_or_else(stale)?;
+            return readers.identify(&result, id);
         }
         Ok(result)
     }
