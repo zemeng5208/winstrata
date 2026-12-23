@@ -1,4 +1,4 @@
-//! 034 仅转发已经授权的程序路径。图的判断和采样由独立插件负责。
+//! 只转发已经授权的程序路径。依赖图沿用原插件，桌面可按次订阅 Process 的下一次实测。
 //! 读取下一页仍要检查目录、插件权限、进程选择、工作区和密钥。
 use std::path::PathBuf;
 
@@ -6,7 +6,8 @@ use serde::Deserialize;
 use serde_json::json;
 use winstrata_protocols::Permission;
 
-use super::{PluginError, PluginHost};
+use super::{PROCESS_PLUGIN, PluginError, PluginHost, activity::Subscription};
+use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 
 pub(super) const PLUGIN: &str = "strata.dependency";
 pub(super) const PROGRAM: &str = "winstrata-strata-dependency";
@@ -77,19 +78,33 @@ fn generation(targets: &[PathBuf]) -> Result<Vec<Identity>, PluginError> {
 
 // 宿主保留一次已授权的有序选择，避免每页重复向子进程发送长路径。
 // 比较时还要核对路径和别名，因为不同路径可能指向同一文件。
-#[derive(PartialEq, serde::Serialize)]
-struct Selection {
-    caller: String,
-    paths: Vec<PathBuf>,
-    siblings: bool,
-    #[cfg(windows)]
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    aliases: Vec<(usize, PathBuf)>,
-}
-
 pub(super) struct Active {
     selection: Selection,
     images: Vec<Identity>,
+    providers: Option<(u32, u32)>,
+    frame: Option<Frame>,
+    sample: String,
+}
+
+struct Frame {
+    sequence: String,
+    sampled_ns: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageIdentity<'a> {
+    sample: &'a str,
+    sampled_ns: &'a str,
+    process_sequence: Option<&'a str>,
+}
+
+fn stale() -> PluginError {
+    PluginError::new("missing", "no matching dependency sample")
+}
+
+fn invalid_frame() -> PluginError {
+    PluginError::new("invalid_record", "invalid dependency source")
 }
 
 impl PluginHost {
@@ -99,9 +114,15 @@ impl PluginHost {
             .is_some_and(|a| a.selection.caller == id)
     }
 
-    // 当前插件退出时不等待其他进程。移除授权后下一次查询只能创建新基线。
+    pub(super) fn has_shared_dependencies(&self) -> bool {
+        self.dependency_sample.as_ref().is_some_and(|a| a.providers.is_some())
+    }
+
+    // 来源消失时先撤销宿主游标，再通知仍在运行的消费者清空缓存。
     pub(super) fn detach_dependency_caller(&mut self, id: &str) {
-        if id == PLUGIN || self.owns_dependency_sample(id) {
+        if id == PROCESS_PLUGIN && self.has_shared_dependencies() {
+            let _ = self.forget_dependencies();
+        } else if id == PLUGIN || self.owns_dependency_sample(id) {
             self.dependency_sample = None;
         }
     }
@@ -118,7 +139,7 @@ impl PluginHost {
         caller: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
-        let result = self.authorized_dependencies(caller, payload);
+        let result = self.authorized_dependencies(caller, payload, None);
         if let Err(e) = &result
             && (e.code() == "locked"
                 || self.owns_dependency_sample(caller)
@@ -132,10 +153,85 @@ impl PluginHost {
         result
     }
 
+    /// 可信桌面只提交有序路径或该次查询的游标。普通插件调用没有模块传输入口。
+    pub fn shared_dependencies(
+        &mut self,
+        source_pid: u32,
+        dependency_pid: u32,
+        payload: &str,
+    ) -> Result<String, PluginError> {
+        let result = (|| {
+            let access = self.activity_pair(PLUGIN)?;
+            if (access.source_pid, access.consumer_pid) != (source_pid, dependency_pid) {
+                return Err(stale());
+            }
+            let result = self.authorized_dependencies(PLUGIN, payload, Some(&access))?;
+            if self.activity_pair(PLUGIN)? != access {
+                return Err(PluginError::new("permission_denied", "dependency source changed"));
+            }
+            Ok(result)
+        })();
+        if self.dependency_sample.as_ref().is_some_and(|active| {
+            active.providers.is_some() && result.as_ref().is_err_and(|e| {
+                e.code() != "missing" || active.sample.is_empty()
+            })
+        })
+        {
+            self.forget_dependencies()?;
+        }
+        result
+    }
+
+    /// 页面离开时只释放自己的图。旧页面的迟到请求不能清除新样本。
+    pub fn release_shared_dependencies(
+        &mut self,
+        source_pid: u32,
+        dependency_pid: u32,
+        sample: &str,
+    ) -> Result<(), PluginError> {
+        if self.dependency_sample.as_ref().is_some_and(|a| {
+            a.providers == Some((source_pid, dependency_pid))
+                && !sample.is_empty() && a.sample == sample
+        }) {
+            self.forget_dependencies()?;
+        }
+        Ok(())
+    }
+
+    fn transfer_modules(
+        &mut self,
+        access: &Subscription,
+        request: String,
+        count: usize,
+    ) -> Result<Frame, PluginError> {
+        let body = self.process_modules(request)?;
+        if body.len() > MAX_TRANSFER {
+            return Err(invalid_frame());
+        }
+        let projection: Sample = serde_json::from_str(&body).map_err(|_| invalid_frame())?;
+        if !projection.valid_for(count) || &self.activity_pair(PLUGIN)? != access {
+            return Err(invalid_frame());
+        }
+        let mut remaining = body.as_str();
+        while !remaining.is_empty() {
+            let end = remaining.floor_char_boundary(1024 - "modules-v1/".len());
+            let (part, rest) = remaining.split_at(end);
+            if self.invoke_raw(PLUGIN, INSPECT, &format!("modules-v1/{part}"))? != "accepted" {
+                return Err(invalid_frame());
+            }
+            remaining = rest;
+        }
+        Ok(Frame {
+            sequence: projection.sequence.to_string(),
+            sampled_ns: projection.sampled_unix_ns.to_string(),
+        })
+    }
+
     fn authorized_dependencies(
         &mut self,
         caller: &str,
         payload: &str,
+        access: Option<&Subscription>,
     ) -> Result<String, PluginError> {
         self.require_grant(caller, Permission::HistoryRead)?;
         self.require_grant(PLUGIN, Permission::HistoryRead)?;
@@ -163,8 +259,23 @@ impl PluginHost {
         if paths.is_empty() || paths.len() > 8 {
             return Err(invalid());
         }
-        self.trust_unlocked()?;
+        if access.is_some() && cursor.is_some() {
+            // 同一次查看的自动续页不能推迟空闲锁定。
+            self.trust_access(false)?;
+        } else {
+            self.trust_unlocked()?;
+        }
         let scope = self.trust_scope()?;
+        let providers = access.map(|a| (a.source_pid, a.consumer_pid));
+        // 先拒绝旧图的续页。旧路径不匹配或已删除，也不能清除之后的选择。
+        // 若范围变更已清空当前图，仍按新范围检查路径，保留拒绝访问的既有语义。
+        if let Some((sample, _)) = &cursor
+            && let Some(active) = &self.dependency_sample
+            && (active.providers != providers || active.selection.caller != caller
+                || sample.is_empty() || active.sample != *sample)
+        {
+            return Err(stale());
+        }
         let mut targets = Vec::new();
         #[cfg(windows)]
         let mut aliases = Vec::new();
@@ -180,6 +291,11 @@ impl PluginHost {
             }
             let (canonical, parent) = checked?;
             let target = crate::drive_path(&canonical);
+            if access.is_some() && !scope.software.is_empty()
+                && !target.file_stem().and_then(|s| s.to_str()).is_some_and(|s| scope.admits_software(s))
+            {
+                return Err(PluginError::new("permission_denied", "program outside software scope"));
+            }
             if targets.contains(&target) {
                 return Err(invalid());
             }
@@ -202,34 +318,72 @@ impl PluginHost {
             aliases,
         };
         let stamp = generation(&selection.paths)?;
-        let same = self
-            .dependency_sample
-            .as_ref()
-            .is_some_and(|a| a.selection == selection && a.images == stamp);
+        let same = self.dependency_sample.as_ref().is_some_and(|a| {
+            a.selection == selection && a.images == stamp && a.providers == providers
+        });
+        let fresh = cursor.is_none();
         let body = if let Some((sample, offset)) = cursor {
             if !same {
                 if self.owns_dependency_sample(caller) {
                     self.forget_dependencies()?;
                 }
-                return Err(PluginError::new("missing", "no matching dependency sample"));
+                return Err(stale());
             }
             json!({"op":"page", "caller":caller, "sample":sample, "offset":offset})
         } else {
-            json!({"op":"trace", "compare":same, "selection":selection})
+            let op = if access.is_some() { "shared" } else { "trace" };
+            json!({"op":op, "compare":same, "selection":selection})
         }
         .to_string();
         if body.len() > 1024 {
             return Err(invalid());
         }
         // 先记录当前身份，让采样后的锁定、范围变化或失败也能清理子进程缓存。
+        let count = selection.paths.len();
+        let request = access.filter(|_| fresh)
+            .map(|a| serde_json::to_string(&(&selection, &a.scope.processes)))
+            .transpose().map_err(|_| invalid())?;
         if !same {
             self.dependency_sample = Some(Box::new(Active {
                 selection,
                 images: stamp,
+                providers,
+                frame: None,
+                sample: String::new(),
             }));
         }
+        if let (Some(access), Some(request)) = (access, request) {
+            // 一旦准备新图，失败时连同已登记的配置一起清空。迟到的旧页不会走到这里。
+            self.dependency_sample.as_mut().ok_or_else(stale)?.sample.clear();
+            #[cfg(windows)]
+            {
+                // 同一授权选择并行核对 SCM 配置。普通调用不能发出该内部命令。
+                let active = self.dependency_sample.as_ref().ok_or_else(stale)?;
+                let prepare = json!({"op":"prepare", "selection":active.selection}).to_string();
+                if prepare.len() > 1024 || self.invoke_raw(PLUGIN, INSPECT, &prepare)? != "accepted" {
+                    return Err(invalid_frame());
+                }
+            }
+            let frame = self.transfer_modules(access, request, count)?;
+            self.dependency_sample.as_mut().ok_or_else(stale)?.frame = Some(frame);
+        }
         let result = self.invoke_raw(PLUGIN, INSPECT, &body)?;
-        self.trust_unlocked()?;
+        if access.is_some() {
+            self.trust_access(false)?;
+        } else {
+            self.trust_unlocked()?;
+        }
+        let page: PageIdentity<'_> = serde_json::from_str(&result).map_err(|_| invalid_frame())?;
+        let active = self.dependency_sample.as_mut().ok_or_else(invalid_frame)?;
+        if page.sample.is_empty() || !fresh && page.sample != active.sample
+            || page.process_sequence != active.frame.as_ref().map(|f| f.sequence.as_str())
+            || active.frame.as_ref().is_some_and(|f| page.sampled_ns != f.sampled_ns)
+        {
+            return Err(invalid_frame());
+        }
+        if fresh {
+            active.sample = page.sample.to_owned();
+        }
         if self.trust_scope()? != scope {
             return Err(PluginError::new(
                 "permission_denied",

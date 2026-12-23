@@ -4,7 +4,9 @@
 
 ## What a result means
 
-Select one or more local executables and opt into their process activity. Enable the installed plugin through the host. A trace takes one snapshot on demand. It never starts the selected programs. Run the programs normally and request a second trace after they close to compare local library files. The official desktop inventory lists availability. The graph is currently consumed through the host.
+Open Program dependencies from Processes & Activity or from StrataProcess or StrataDependency details in Plugins. Choose the program folder and process scope, enable both plugins and start live monitoring. Select List running programs, choose 1 to 8 files or add a stopped local program by full path. Select Check dependencies. The check never launches these programs.
+
+Use Shared only or enter a library name. Program numbers and paths distinguish files with the same name. Close one program normally without changing the selection. Select Check again and compare to inspect loaded links and changes to previous same-folder files. The page distinguishes access problems, missing running instances and incomplete coverage. Clear the selection and results at any time.
 
 | Evidence | Interpretation |
 |---|---|
@@ -33,4 +35,16 @@ Losing a required grant on the caller or provider ends the sample. Changing an u
 
 Reuse [kernel process samples](SERVICE-KERNEL.md) with at most 64 modules per process. Keep up to 64 matching processes, 256 unique module paths, 256 local associations and 512 rows. Names over 160 bytes and oversized rows are omitted with the partial flag. Consult both the partial flag and the service coverage field before drawing conclusions. Paths are compared exactly on Linux and with local drive prefix normalization and ASCII case folding on Windows. Windows also matches the original short path validated by the host and its direct siblings. Other aliases and non-ASCII case variants can remain distinct.
 
-Linux reuses the cgroup mapping from procfs for active service units. It cannot derive configured driver paths. Windows releases the process snapshot before reading service and driver configuration with [StrataServices](SERVICES.md). Ambiguous unquoted paths are skipped. No elevated helper, service registration, driver load, persistence, network request or background polling is involved.
+Linux reuses the cgroup mapping from procfs for active service units. It cannot derive configured driver paths. On Windows the standalone path releases its process snapshot before reading service and driver configuration with [StrataServices](SERVICES.md). Ambiguous unquoted paths are skipped. No elevated helper, service registration, driver load, persistence, network request or background polling is involved.
+
+<a id="shared-modules"></a>
+
+## 085 · Read the next Process sample
+
+The desktop requests only selected Process and Dependency instances through the current user's host. Existing native callers retain standalone capture. The desktop no longer asks Dependency for a second machine snapshot. Listing programs and checking dependencies are separate user actions, with a new scan for the list and the option to join an [in-flight scan](PROCESS.md#module-projection) completing after the check starts. The graph identifies its actual snapshot by `processSequence` and `sampledNs`. Windows configuration evidence keeps its own timestamp.
+
+The Windows shared path uses an [internal preparation request](PROTOCOLS.md) to overlap configuration reading with process sampling. Dependency acknowledges the selection and the host immediately requests modules from Process. Dependency reads SCM once on its existing thread via StrataServices, retains bounded matching rows and coverage, then releases the full catalog. It never receives the full process table. Configuration time can precede process scan completion. Discard staged results on mismatch, failure, clear, pause or replacement. See [ERR-163](../records/modules/core.md#err-163).
+
+- [Authorization and commands](PLUGINS.md#shared-dependencies) require the same user, workspace, monitoring scope, accepted manifests and two running instances. File types, software names and real process names apply. Preserve the verified original spelling under short roots. Recheck the original and expanded targets on inspection. See [ERR-162](../records/modules/desktop.md#err-162). Match complete aliases before using a sibling directory for libraries. See [ERR-166](../records/modules/strata-dependency.md#err-166).
+- The [projection](PROCESS.md#module-projection) gives the analyzer selected processes, module references and associated services. Ordinary plugins cannot supply snapshots, callers, comparison flags or transfer chunks. Dependency still computes shared use, name collisions, runtime hints, same-folder changes and configuration links. The table shows library names without exposing arbitrary module paths.
+- Every page checks providers, file identity, scope, lock, sequence, time and graph cursor. Paging neither samples nor renews the idle lock. Display only a fully received graph with its original partial-coverage flag. Discard responses after navigation, hiding, cancellation, lock or replacement. Clear by graph identity so an old page cannot clear a newer sample. Compare only files selected in the same order with matching identities. A changed selection starts a new baseline.

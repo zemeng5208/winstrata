@@ -161,7 +161,7 @@ impl PluginHost {
     pub fn deliver_activity(&mut self, request: ActivityRequest) -> Result<Arc<SharedActivity>, PluginError> {
         let (providers, opened) = self.activity_readers.access(&request, |g| Ok((g.providers, g.opened)))?;
         let access = self.activity_subscription().inspect_err(|_| self.activity_readers.clear())?;
-        if providers != (access.source_pid, access.apps_pid) { return Err(denied()); }
+        if providers != (access.source_pid, access.consumer_pid) { return Err(denied()); }
         let existing = self.activity_readers.access(&request, |g| match &g.state {
             State::Open => Ok(None),
             State::Ready(original, sample) if original == &access => Ok(Some(Arc::clone(sample))),
