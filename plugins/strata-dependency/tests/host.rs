@@ -186,6 +186,104 @@ fn read_all(host: &mut PluginHost, paths: &[PathBuf]) -> Vec<Value> {
 }
 
 #[test]
+fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
+    const PROCESS: &str = "strata.process";
+    let temp = TestDir::new();
+    let (one, lib) = build(&temp.chosen().join("first-private"));
+    let (two, _) = build(&temp.chosen().join("second-private"));
+    let (other, _) = build(&temp.0.join("not-chosen"));
+    let (a, b, outside) = (launch(&one), launch(&two), launch(&other));
+    let paths = [one, two];
+    let (mut core, mut host) = temp.host();
+    let mut scope = core.onboarding().unwrap().scope;
+    scope.software = vec!["observed".into()];
+    scope.processes = vec![paths[0].file_name().unwrap().to_str().unwrap().to_owned()];
+    for n in 0..30 {
+        scope.processes.push(format!("分帧传输时仍需核对实际进程名称-{n:02}"));
+    }
+    core.set_collection_scope(scope.clone()).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    host.set_collection_scope(scope.clone()).unwrap();
+    let provision = host.monitor_candidate(PROCESS).unwrap();
+    host.set_monitor_enabled(&provision, true).unwrap();
+    let source = host.start_activity_view(PROCESS).unwrap().pid.unwrap();
+    let consumer = host.monitor_candidate(PLUGIN).unwrap().pid.unwrap();
+    assert!(host.call(PROCESS, "process.observe", "activity-v1/modules").is_err());
+    assert!(host.call(PLUGIN, "dependency.inspect", "modules-v1/forged").is_err());
+    assert!(call(&mut host, json!({"op":"shared","paths":paths})).is_err());
+    assert!(call(&mut host, json!({"op":"prepare","selection":{
+        "caller":PLUGIN, "paths":paths, "siblings":true
+    }})).is_err());
+    let read = |host: &mut PluginHost, request: Value| {
+        host.shared_dependencies(source, consumer, &request.to_string()).map(|s| {
+            assert!(s.len() <= 1024 && !s.contains("first-private") && !s.contains("not-chosen"));
+            serde_json::from_str::<Value>(&s).unwrap()
+        })
+    };
+    let listed = host.dependency_programs(source, consumer).unwrap();
+    assert_eq!(listed.paths.len(), 2);
+    assert!(listed.paths.iter().all(|p| !p.contains("not-chosen")));
+    assert_eq!(listed.source_pid, source);
+    assert_eq!(listed.dependency_pid, consumer);
+    let query = trace(&paths);
+    assert!(host.shared_dependencies(consumer, source, &query.to_string()).is_err());
+    assert!(read(&mut host, trace(&[other])).is_err());
+    let first = read(&mut host, query.clone()).unwrap();
+    let seq = |v: &Value| v["processSequence"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(seq(&first) > listed.sequence.parse::<u64>().unwrap() && first["next"].as_u64().is_some());
+    let mut result = first.clone();
+    let mut rows = Vec::new();
+    loop {
+        assert_eq!(result["sample"], first["sample"]);
+        assert_eq!(result["sampledNs"], first["sampledNs"]);
+        assert_eq!(seq(&result), seq(&first));
+        rows.extend(result["rows"].as_array().unwrap().iter().cloned());
+        let Some(next) = result["next"].as_u64() else { break };
+        assert_eq!(next as usize, rows.len());
+        assert!(next < 512);
+        result = read(&mut host, page(&paths, &first, rows.len())).unwrap();
+    }
+    assert_eq!(first["total"], rows.len());
+    let has = |pid: u32| rows.iter().any(|r| r["kind"] == "process" && r["pid"] == pid);
+    assert!(has(a.0.id()) && has(b.0.id()) && !has(outside.0.id()));
+    let name = lib.file_name().unwrap().to_str().unwrap();
+    assert_eq!(rows.iter().filter(|r| r["kind"] == "module" && r["name"] == name
+        && r["shared"] == false && r["nameCollision"] == true).count(), 2);
+    assert!(rows.iter().any(|r| r["kind"] == "module" && r["shared"] == true));
+    drop(a);
+    let newer = read(&mut host, query.clone()).unwrap();
+    assert!(seq(&newer) > seq(&first));
+    assert!(read(&mut host, page(&paths, &first, 0)).is_err());
+    host.release_shared_dependencies(source, consumer, first["sample"].as_str().unwrap()).unwrap();
+    assert_eq!(read(&mut host, page(&paths, &newer, 0)).unwrap(), newer);
+    host.release_shared_dependencies(source, consumer, newer["sample"].as_str().unwrap()).unwrap();
+    assert!(read(&mut host, page(&paths, &newer, 0)).is_err());
+    // 切换选择后迟到的旧续页不能释放新图，即使旧路径与当前选择不同。
+    let narrowed = read(&mut host, trace(&paths[1..])).unwrap();
+    assert_eq!(read(&mut host, page(&paths, &newer, 0)).unwrap_err().code(), "missing");
+    assert_eq!(read(&mut host, page(&paths[1..], &narrowed, 0)).unwrap(), narrowed);
+    let before_pause = read(&mut host, query.clone()).unwrap();
+    host.pause(PROCESS).unwrap();
+    assert!(read(&mut host, query.clone()).is_err());
+    host.resume(PROCESS).unwrap();
+    assert!(read(&mut host, page(&paths, &before_pause, 0)).is_err());
+    let before_scope = read(&mut host, query.clone()).unwrap();
+    let mut restricted = scope.clone();
+    restricted.software = vec!["another".into()];
+    core.set_collection_scope(restricted.clone()).unwrap();
+    assert!(read(&mut host, page(&paths, &before_scope, 0)).is_err());
+    host.set_collection_scope(restricted).unwrap();
+    assert!(read(&mut host, query.clone()).is_err());
+    core.set_collection_scope(scope.clone()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(read(&mut host, page(&paths, &before_scope, 0)).is_err());
+    let before_revoke = read(&mut host, query.clone()).unwrap();
+    host.revoke(PLUGIN, "history.read").unwrap();
+    assert!(read(&mut host, page(&paths, &before_revoke, 0)).is_err());
+    assert!(read(&mut host, query).is_err());
+}
+
+#[test]
 fn real_programs_keep_distinct_private_libraries_and_share_the_platform_runtime() {
     let temp = TestDir::new();
     let (first, lib1) = build(&temp.chosen().join("private-one"));
@@ -354,7 +452,16 @@ fn scope_authorization_and_pages_are_bound_to_the_same_live_session() {
             .code(),
         "invalid_input"
     );
+    let different = temp.chosen().join("other.bin");
+    fs::write(&different, b"other").unwrap();
+    let changed = [different.clone()];
+    let other = call(&mut host, trace(&changed)).unwrap();
+    // 旧路径仍在时和已经消失时，都只能拒绝旧页，不能清掉当前结果。
+    assert_eq!(call(&mut host, old.clone()).unwrap_err().code(), "missing");
+    assert_eq!(call(&mut host, page(&changed, &other, 0)).unwrap(), other);
+    fs::remove_file(&different).unwrap();
     let fresh = call(&mut host, trace(&paths)).unwrap();
+    assert_eq!(call(&mut host, page(&changed, &other, 0)).unwrap_err().code(), "missing");
     assert_ne!(first["sample"], fresh["sample"]);
     assert_eq!(call(&mut host, old).unwrap_err().code(), "missing");
     let cursor = page(&paths, &fresh, 0);

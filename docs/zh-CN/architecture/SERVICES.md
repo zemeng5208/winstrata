@@ -26,6 +26,8 @@ Windows 上的提供者是 `windows.scm`，Linux 上的提供者是 `procfs`。�
 
 Windows 使用 `EnumServicesStatusExW` 读取 `SERVICE_WIN32` 和 `SERVICE_DRIVER`，并使用 `QueryServiceConfigW`。管理器拒绝访问时，记一条 `SourceFailure` 缺口，再加一条 `service.permission` 事件，并且不删除先前的行。单个服务的配置失败时保留状态，并把该事件标成部分，原因是 `config-unavailable`。
 
+[085 程序依赖](DEPENDENCY.md#shared-modules)按用户查询复用这份只读实现，保留原始配置时间与权限缺口。不会启动新的服务监视任务，也不会写入服务事件。
+
 Linux 读取正在运行且以 `.service` 结尾的 cgroup 单元，跳过 `user@*.service`，并读取 `/proc/modules`。它不调用 `systemctl`，也不把单元文件当作正在运行。空列表是成功的空观察。cgroup 不可读时跳过服务差异。`/proc/modules` 返回 `EACCES` 时不发出 `driver.unloaded`。这台编写主机的 pid 1 是 `tini`。这不是权限拒绝。
 
 ## 事件

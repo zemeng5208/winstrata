@@ -169,3 +169,29 @@ At `4d0a82b`, [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48918
 - Fix plan: End the current caller’s sample on observed file loss. Distinguish this from a stale page token, which must leave the newer sample available.
 - Retest result: The original cursor stays invalid after restoration and a new trace works. A separate assertion reads the newer page after rejecting an older token.
 - Current state: Fixed and retested locally
+
+<a id="err-164"></a>
+
+## ERR-164
+
+- 2026-12-22 07:56:48 UTC · [085](../STATUS.md#pr-085) · [Register](../ERRORS.md#err-164) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51005117528/job/157467342145) · `4e27a8b7`.
+- Check two real programs, select only the second, request the old first page and read the new page. The old page was rejected as intended. The new page incorrectly returned `missing` at `host.rs:261`. [ERR-089](#err-089) covered the same selection and loss of the current file.
+- The host compared files and selection before checking the graph ID. A different or missing old path could clear the current graph and interrupt reading. After grants and lock state, verify caller, instances and graph ID before checking paths and file identity. Keep invalidation on loss of the current file, lock, scope changes and revocation.
+- [Shared and standalone regression tests](https://github.com/zemeng5208/winstrata/actions/runs/51005679735) covered old files present and absent. Windows 116 and Ubuntu 115 passed including the original [ERR-165](#err-165) assertion. Candidate and main pending.
+
+<a id="err-165"></a>
+
+## ERR-165
+
+- 2026-12-22 07:57:59 UTC · [085](../STATUS.md#pr-085) · [Register](../ERRORS.md#err-165) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51005304413/job/157467969720) · `f6555bd6`.
+- After the first [ERR-164](#err-164) fix, trace a program, narrow the process scope through Core and request the current page. At `host.rs:488`, expected `permission_denied` and got `missing`. No data was returned. Callers could no longer distinguish denial from expiration. [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51005304413/job/157467970524) reproduced the same failure.
+- `trust_scope` clears the active graph on changes. The early check also treated absence as a mismatched token. Reject other tokens early only with an active graph. Otherwise check the path against the new scope before rejecting an expired page. Retain the original assertion and deadlines. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/51005679735/job/157469234780) and [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51005679735/job/157469235068) passed. Candidate and main pending.
+
+<a id="err-166"></a>
+
+## ERR-166
+
+- 2026-12-22 08:04 UTC · [085](../STATUS.md#pr-085) · [Register](../ERRORS.md#err-166) · Windows x64.
+- Review of the path handling inherited from 034 identified a missing second program when two short names shared a directory. `observed_key` returned on the first parent match before considering later exact aliases. Select both short names in both orders and verify file identity and the sibling DLL.
+- Keep only a verified sibling directory as fallback. Check all exact aliases first. Do not access paths reported by unrelated processes.
+- [Before the fix on Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51006859023/job/157473110597), `28ff0558` copied two actual executables, queried `GetShortPathNameW`, verified canonical identity for each alias and invoked the resolver. The second alias mismatched at 08:06:59 UTC. [After the fix](https://github.com/zemeng5208/winstrata/actions/runs/51006970164/job/157473486988), `9472bd78` passed the same test in both orders. Rerun on the candidate and main.

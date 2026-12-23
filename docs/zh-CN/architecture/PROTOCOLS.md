@@ -57,6 +57,12 @@ Core、采集器和插件可使用同一组事件、对象引用和诊断类型�
 
 根据实际原因选择 `filtered`（过滤）、`sampled`（采样）、`paused`（暂停）、`source_failure`（来源故障）或 `lost`（丢失）。区间未知则省略 `range`。一个标记只能说明本来源实例的覆盖情况，解码器不会因时钟回退而补造丢失记录。Core 运行时在接受事件时核对开放的序号空洞并执行有界背压。见 [Core 运行时](CORE-RUNTIME.md)。
 
+## 085 · 内部进程模块消息
+
+[程序依赖](DEPENDENCY.md#shared-modules)复用原生调用的 1,024 字节载荷。[选择与投影](../../../protocols/src/process_modules.rs)只在已授权的官方宿主与两个原生实例间传送。宿主验证有序的 1 至 8 个文件，Process 用 `activity-v1/modules` 返回含序号、完成时间和覆盖信息的实测，传输上限为 384 × 1,023 字节。宿主验证后用 `modules-v1/` 按 UTF-8 边界分块投递。拒绝越界索引、重复 PID、无引用的模块和无关服务。每页附原序号、时间和图标识。消息不授予能力，不写入事件或历史格式。
+
+Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序选择。收到 `accepted` 代表请求已登记，配置结果另行核对。`shared` 必须提供相同的选择及本次 Process 数据。每份配置只使用一次。普通 `dependency.inspect` 不接受 `prepare`、`shared` 或模块分块。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)

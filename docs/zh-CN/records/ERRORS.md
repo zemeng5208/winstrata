@@ -137,8 +137,14 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-157 | 独立验证脚本丢失数字转义，改为显式范围后两端均识别采样序号 | [桌面](modules/desktop.md#err-157)<a id="err-157"></a> |
 | ERR-158 | 遥测表和按钮越过窄窗口边界，复用原布局换行后双端复验通过 | [桌面](modules/desktop.md#err-158)<a id="err-158"></a> |
 | ERR-159 | 界面单独复跑漏带测试脚本，补齐后双端通过 | [桌面](modules/desktop.md#err-159)<a id="err-159"></a> |
-| ERR-160 | 恢复后手动刷新漏读首帧，084 双页预检通过，待候选和主线 | [桌面](modules/desktop.md#err-160)<a id="err-160"></a> |
-| ERR-161 | 084 一次未发现 WebView2 页面，原时限复测通过，原因未知 | [桌面](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-160 | 084 已修复恢复后漏读首帧，候选及主线均通过 | [桌面](modules/desktop.md#err-160)<a id="err-160"></a> |
+| ERR-161 | 084 调试页未发现现象未再出现，保留启动跟踪 | [桌面](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-162 | 085 修正选择器路径往返，两端已复测，待候选和主线 | [桌面](modules/desktop.md#err-162)<a id="err-162"></a> |
+| ERR-163 | 085 已修正采样等待及服务串行读取，两台托管机复测通过，待候选和主线 | [Core](modules/core.md#err-163)<a id="err-163"></a> |
+| ERR-164 | 085 旧页清掉后来改选的依赖图，双端已复测，待候选及主线 | [StrataDependency](modules/strata-dependency.md#err-164)<a id="err-164"></a> |
+| ERR-165 | 085 已恢复范围收窄后的拒绝访问，双端通过，待候选及主线 | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
+| ERR-166 | 085 Windows 同目录短名匹配已复测，待候选与主线 | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
+| ERR-167 | 085 提交分支前缀不符合计划识别规则，改用 pr/085-process-modules，待新候选和主线复核 | [本文件](#err-167) |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
@@ -300,6 +306,14 @@ ERR-005 是 main `a2471d5fc13f0a307ee39d2629c454aea4537809` 上的 Windows 进�
 ## ERR-102
 
 2026-12-13 20:29 UTC，[068](STATUS.md#pr-068)，Windows Server 2022、WebView2。[首轮检查](https://github.com/zemeng5208/winstrata/actions/runs/49159817381)打开设置 → 自身监控后误认为宿主一定是排序首行，导致误报。独立测试分支改为按名称定位宿主。[复测](https://github.com/zemeng5208/winstrata/actions/runs/49159989730)在 7 行中的第 6 行找到宿主，重新进入等操作均通过。产品与合并门禁未调整。
+
+<a id="err-167"></a>
+
+## ERR-167
+
+- 2026-12-23 06:47:51 UTC · [085](STATUS.md#pr-085) · [#94](https://github.com/zemeng5208/winstrata/pull/94) · GitHub Actions · [策略日志](https://github.com/zemeng5208/winstrata/actions/runs/51269326010/job/158370055696).
+- 用 `codex/085-process-modules` 提交标题以 `PR 085` 开头的变更。提交前只核对了计划顺序和标题，漏查了主线 `b5f403ae` 的 `planId` 对分支前缀的要求。策略任务正常结束并将该 PR 的 `winstrata/merge-policy` 标为失败，阻止合并。
+- 已转回草稿，保留 `15d74ebe` 和全部验证。按同一计划从该提交建立 `pr/085-process-modules`，仅追加双语记录。提交前将标题编号、分支编号与路线图逐项比对。保留原策略和全部保护，待新候选、合并策略和实际主线复验。
 
 <a id="err-156"></a>
 
