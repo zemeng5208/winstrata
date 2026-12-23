@@ -138,3 +138,9 @@ The desktop registers only requests with the session cookie and exact command sh
 At most 16 requests may be outstanding per host. Keep the registry lock separate from the desktop session lock and release it before IPC or path checks. The first reader validates access and scope and fixes the `requests` count immediately before sending `take`. Each waiting reader must independently pass the original authorization checks to receive the same read-only result. Later requests require a new sample, sequence and time. The 3 s budget starts at the first registration in a group. Errors remain distinct from empty samples.
 
 Lock, grant changes, scope changes, pause, provider exit and workspace closure invalidate pending deliveries. Restoring permission cannot replay an old ticket. Release pending data on completion or cancellation of the last ticket. The browser discards late responses after cancellation. An issued synchronous read stays under the original deadline. Ordinary state reads never trigger sampling.
+
+<a id="shared-dependencies"></a>
+
+## 085 · Desktop dependency requests
+
+Authenticated `shared-dependencies` accepts only `sourcePid`, `dependencyPid`, `op` and operation-specific fields. Use `programs` without arguments for an on-demand list. Supply `paths` for `trace`, plus `sample` and `offset` for `page`. Only `sample` accompanies `clear`. Return the [dependency graph](DEPENDENCY.md#shared-modules) or an explicit error. Replacement or revocation invalidates old pages. Both providers need opt-in. No Apps requirement or new grant. Ordinary plugins retain `dependency.inspect`. Only the host can transfer modules. The 081 grouping contract remains specific to fixed Apps fields. Track concurrent graph reads under [OI-067](../records/OPEN_ITEMS.md#oi-067).
