@@ -18,7 +18,7 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [084 / #93](https://github.com/zemeng5208/winstrata/pull/93) merged normally at `b5f403ae28d902e50c3d3957c5dc0e4aace320c2`. Tree and parents matched. [Candidate and main passed 46 jobs each](STATUS.md#post-084), including the first frame after manual recovery. Keep tracking WebView2 startup.
 
-Continue [085](STATUS.md#pr-085) on `codex/085-process-modules`. Reread AG-65 at `912e4091b3ed75a8d037e77b069198542519a30a`. Preserve existing local work and runtime directories. Use GitHub hosts for builds, GUI, native processes and stress. Keep isolated checks outside product history.
+Continue [085](STATUS.md#pr-085) on `pr/085-process-modules`. Reread AG-65 at `912e4091b3ed75a8d037e77b069198542519a30a`. Preserve existing local work and runtime directories. Use GitHub hosts for builds, GUI, native processes and stress. Keep isolated checks outside product history. Recheck the new candidate after the [branch prefix rejection](ERRORS.md#err-167).
 
 ### Implementation checklist · 2026-12-23
 
