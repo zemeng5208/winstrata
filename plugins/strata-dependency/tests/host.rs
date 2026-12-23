@@ -277,6 +277,11 @@ fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
     core.set_collection_scope(scope.clone()).unwrap();
     host.set_collection_scope(scope).unwrap();
     assert!(read(&mut host, page(&paths, &before_scope, 0)).is_err());
+    let before_opt_out = read(&mut host, query.clone()).unwrap();
+    core.opt_in(&[PROCESS.into()]).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    assert!(read(&mut host, page(&paths, &before_opt_out, 0)).is_err(),
+        "reselecting a provider revived an earlier graph");
     let before_revoke = read(&mut host, query.clone()).unwrap();
     host.revoke(PLUGIN, "history.read").unwrap();
     assert!(read(&mut host, page(&paths, &before_revoke, 0)).is_err());
@@ -407,6 +412,14 @@ fn concurrent_program_lists_and_graphs_keep_independent_readers() {
     host.reap_activity_providers().unwrap();
     assert!(read(&mut host, &old, 0).is_err());
 
+    let (a_read, b_read) = (graph(), graph());
+    let a_page = first_page(&mut host, a_read);
+    let b_page = first_page(&mut host, b_read);
+    assert_eq!(read(&mut host, &a_page, 512).unwrap_err().code(), "invalid_input");
+    assert_eq!(read(&mut host, &b_page, 0).expect("one invalid page removed the other reader"), b_page);
+    release(&mut host, &a_page);
+    release(&mut host, &b_page);
+
     let (active, pending, pick) = (graph(), graph(), programs());
     let old = first_page(&mut host, active);
     host.pause(PLUGIN).unwrap();
@@ -414,11 +427,14 @@ fn concurrent_program_lists_and_graphs_keep_independent_readers() {
     assert!(host.deliver_dependencies(pending).is_err());
     assert!(host.deliver_programs(pick).is_err());
     assert!(read(&mut host, &old, 0).is_err());
-    let (pending, pick) = (graph(), programs());
+    let (active, pending, pick) = (graph(), graph(), programs());
+    let published = first_page(&mut host, active);
     core.opt_in(&[PROCESS.into()]).unwrap();
     core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
     assert!(host.deliver_dependencies(pending).is_err());
     assert!(host.deliver_programs(pick).is_err());
+    let revoked = read(&mut host, &published, 0);
+    assert!(revoked.is_err(), "reselecting a provider revived the released reader");
     let (pending, pick) = (graph(), programs());
     host.revoke(PLUGIN, "history.read").unwrap();
     let denied = graph();
