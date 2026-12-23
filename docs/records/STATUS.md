@@ -151,6 +151,12 @@ The two alternating phases (mix and mix2) each used 24 direct and 24 shared requ
 
 In the last run, each separate path used two 60 s phases. Phase means changed from 0.503 to 0.456 CPU cores and 360.671 to 360.432 MB RSS for direct and shared respectively. Logical reads rose from 151.065 to 152.259 MB and logical writes from 1.421 to 1.619 MB. The two shared phases recorded 103.544 and 8.547 MB of VM disk writes. Other processes contribute, so attribution to the application and physical SSD wear remain unknown. Pulse stopped in 44.180 ms and all processes in 1056.171 ms. Reopened settings and verified 2,800 real memory observations. Remaining coverage is tracked in [OI-066](OPEN_ITEMS.md#oi-066) and [OI-067](OPEN_ITEMS.md#oi-067).
 
+### 085 · First candidate and corrected branch
+
+[#94](https://github.com/zemeng5208/winstrata/pull/94) · `15d74ebe4ee47640aa2958a78652fd80ecf677cd` · `e3a784f7af3e1b0f05f5a127bfd3bee63ef4eb8c` · 54/54 · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51266670564) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51266868423) · [Native and GUI](https://github.com/zemeng5208/winstrata/actions/runs/51266907088) · [Shared readers](https://github.com/zemeng5208/winstrata/actions/runs/51266943769) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51266825359) · [Program dependencies](https://github.com/zemeng5208/winstrata/actions/runs/51266779510).
+
+Windows passed 426 tests and Ubuntu passed 397. Alternating complete reads improved from 267 to 176 ms median and 293 to 223 ms p95. Returned the PR to draft under [ERR-167](ERRORS.md#err-167). Reread AG-65 at `15d74ebe4ee47640aa2958a78652fd80ecf677cd`. Continue from that commit on `pr/085-process-modules` with identical product and tests. Independently verify the new parents, tree and all checks.
+
 <a id="post-084"></a>
 
 ### 084 candidate and merged main · 2026-12-22 UTC
