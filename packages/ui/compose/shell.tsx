@@ -240,6 +240,8 @@ function pluginRoute(id: string): string | null {
       return '/telemetry'
     case 'strata.apps':
       return '/activity/shared'
+    case 'strata.dependency':
+      return '/activity/dependencies'
     case 'strata.process':
     case 'strata.services':
     case 'strata.startup':
@@ -536,7 +538,7 @@ export function Shell() {
   const pulseView = useMemo<PulseView>(() => ({}), [pulse?.pid])
   const checkLock = pulse && state.protection?.encrypted && state.protection.autoLockSecs > 0
   // 手动刷新时仍要识别锁定。GET /state 不发起新采样。
-  const refreshMs = pathname === '/activity/shared' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
+  const refreshMs = pathname === '/activity/shared' || pathname === '/activity/dependencies' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
   const request = useRef(0)
   const applied = useRef(0)
   const previous = useRef<string | null>(null)
@@ -685,6 +687,8 @@ export function Shell() {
         return copy.activityNav
       case '/activity/shared':
         return copy.sharedActivity
+      case '/activity/dependencies':
+        return copy.dependencyView
       case '/telemetry':
         return copy.telemetryNav
       case '/network':
@@ -2255,7 +2259,7 @@ export function PluginsPage() {
                       />
                     ) : action === 'scope' ? (
                       <Link className='text-xs underline text-primary' to='/settings'>
-                        {selectedPlugin.id === 'strata.apps' && state.onboarding.scope.roots.length ? copy.watchProcesses : copy.pluginsScope}
+                        {(selectedPlugin.id === 'strata.apps' || selectedPlugin.id === 'strata.dependency') && state.onboarding.scope.roots.length ? copy.watchProcesses : copy.pluginsScope}
                       </Link>
                     ) : action === 'pending' || action === 'unavailable' ? (
                       <p className='text-xs text-muted-foreground'>
@@ -2268,7 +2272,10 @@ export function PluginsPage() {
                     ) : null}
 
                     {selectedPlugin.id === 'strata.process' ? (
-                      <Link className='text-xs underline text-primary' to='/activity/shared'>{copy.sharedActivity}</Link>
+                      <>
+                        <Link className='text-xs underline text-primary' to='/activity/shared'>{copy.sharedActivity}</Link>
+                        <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
+                      </>
                     ) : null}
                     <Separator />
 

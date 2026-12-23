@@ -72,6 +72,16 @@ Plan 018 ran that sampler from `plugins/strata-process` on this Linux x86_64 hos
 
 ## 080 · One request on the existing worker
 
-The [shared view](PLUGINS.md#shared-activity) uses the next successful sample from the existing 200 ms worker. A one-slot channel transfers a snapshot only to a waiting reader. No second enumeration, worker, timer or history point. Regular background operation preserves events and checkpoints. Desktop view mode retains counts and quality. [Pending requests](PLUGINS.md#activity-readers) in one group occupy one channel slot.
+The [shared view](PLUGINS.md#shared-activity) uses the next successful sample from the existing 200 ms worker. A single pending slot delivers a snapshot only to a waiting reader. No second enumeration, worker, timer or history point. Regular background operation preserves events and checkpoints. Desktop view mode retains counts and quality. [Pending requests](PLUGINS.md#activity-readers) in one group occupy one slot.
 
 Only roots, file types, processes, software and the process observation flag travel from the host. Split at UTF-8 boundaries with a 64 KiB selection limit. Wait at most 2 s for a sample and return at most 128 rows in up to 384 frames with payloads of at most 1,024 bytes. Return verified program images, process names, PIDs and start times. Flag limits, potentially truncated paths and missing start times as partial. The last frame, a clear request and state changes release transfer data.
+
+<a id="module-projection"></a>
+
+## 085 · Deliver modules on request
+
+[Program dependencies](DEPENDENCY.md#shared-modules) reuses the worker, pending slot and next real observation. The host sends the authorized selection and process conditions in chunks and issues the internal `activity-v1/modules` request. Match full verified images and local aliases. Retain up to 64 selected instances with at most 64 modules each. Send each distinct path once and use indices in process rows. Include only services associated with the selected PIDs in that sample. Report limits or missing start times as partial. Reject oversized transfers without assembling a result from history or a stale graph.
+
+[ERR-163](../records/modules/core.md#err-163) · The program picker and Apps still register before enumeration starts. A module check can join an active scan only if the kernel completion time strictly follows registration. On equality, rollback or unavailable time, wait for a new scan. Preserve the original completion time and sequence. The UI suggests another check after starting or stopping a program. A two-second timeout cancels only that wait. No snapshot cache or new history point.
+
+A pending check can advance the existing worker's next scan when idle. Starts stay at least 200 ms apart under demand. Without demand the worker waits 200 ms from completion. Taking the request releases its wake token. One signal can be pending on the shared control channel. Pause takes priority and reads cannot trigger a scan while paused. Services and Startup use pause and resume only.

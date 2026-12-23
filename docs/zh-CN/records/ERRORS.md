@@ -137,8 +137,13 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-157 | 独立验证脚本丢失数字转义，改为显式范围后两端均识别采样序号 | [桌面](modules/desktop.md#err-157)<a id="err-157"></a> |
 | ERR-158 | 遥测表和按钮越过窄窗口边界，复用原布局换行后双端复验通过 | [桌面](modules/desktop.md#err-158)<a id="err-158"></a> |
 | ERR-159 | 界面单独复跑漏带测试脚本，补齐后双端通过 | [桌面](modules/desktop.md#err-159)<a id="err-159"></a> |
-| ERR-160 | 恢复后手动刷新漏读首帧，084 双页预检通过，待候选和主线 | [桌面](modules/desktop.md#err-160)<a id="err-160"></a> |
-| ERR-161 | 084 一次未发现 WebView2 页面，原时限复测通过，原因未知 | [桌面](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-160 | 084 已修复恢复后漏读首帧，候选及主线均通过 | [桌面](modules/desktop.md#err-160)<a id="err-160"></a> |
+| ERR-161 | 084 调试页未发现现象未再出现，保留启动跟踪 | [桌面](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-162 | 085 修正选择器路径往返，两端已复测，待候选和主线 | [桌面](modules/desktop.md#err-162)<a id="err-162"></a> |
+| ERR-163 | 085 已修正采样等待及服务串行读取，两台托管机复测通过，待候选和主线 | [Core](modules/core.md#err-163)<a id="err-163"></a> |
+| ERR-164 | 085 旧页清掉后来改选的依赖图，双端已复测，待候选及主线 | [StrataDependency](modules/strata-dependency.md#err-164)<a id="err-164"></a> |
+| ERR-165 | 085 已恢复范围收窄后的拒绝访问，双端通过，待候选及主线 | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
+| ERR-166 | 085 Windows 同目录短名匹配已复测，待候选与主线 | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

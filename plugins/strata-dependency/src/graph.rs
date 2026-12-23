@@ -3,18 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use super::Selection;
+use super::module_sample::{key, observed_key, project, targets};
 use serde_json::{Value, json};
-use winstrata_kernel::SystemSnapshot;
+use winstrata_protocols::process_modules::Sample;
 #[cfg(windows)]
 use winstrata_strata_services::{Coverage, Kind};
 
-use super::Selection;
-
 const MAX_ROWS: usize = 512;
-const MAX_PROCESSES: usize = 64;
 const MAX_LIBRARIES: usize = 256;
 const MAX_NAME: usize = 160;
-const MAX_PATH: usize = 1024;
 
 pub(super) struct Graph {
     pub sample: String,
@@ -23,7 +21,8 @@ pub(super) struct Graph {
     local: BTreeMap<(usize, String), PathBuf>,
     limited: bool,
     service_coverage: &'static str,
-    source: &'static str,
+    source: String,
+    process_sequence: Option<String>,
     time: i64,
 }
 
@@ -32,45 +31,6 @@ struct Library {
     users: BTreeSet<usize>,
     processes: Vec<usize>,
     local: Option<PathBuf>,
-}
-
-fn key(path: &Path) -> Option<String> {
-    let s = path.to_str()?;
-    if !path.is_absolute() || s.len() >= MAX_PATH || s.chars().any(char::is_control) {
-        return None;
-    }
-    #[cfg(windows)]
-    {
-        // 不访问服务配置或模块报告的远程地址，不展开任意环境变量。
-        let s = s.strip_prefix(r"\\?\").unwrap_or(s).replace('/', "\\");
-        if !s.as_bytes().get(1..3).is_some_and(|x| x == b":\\") {
-            return None;
-        }
-        Some(s.to_ascii_lowercase())
-    }
-    #[cfg(not(windows))]
-    Some(s.to_owned())
-}
-
-// 主程序和 DLL 可能分别报告原始短路径及展开后的长路径。只合并宿主核验过的
-// 完整程序路径和它的直接同目录项。绝不为分辨别名而访问其他进程报告的路径。
-impl Selection {
-    fn observed_key(&self, path: &Path) -> Option<String> {
-        let observed = key(path)?;
-        #[cfg(windows)]
-        for (index, alias) in &self.aliases {
-            let target = self.paths.get(*index)?;
-            let original = key(alias)?;
-            if observed == original {
-                return key(target);
-            }
-            let record = Path::new(&observed);
-            if record.parent() == Path::new(&original).parent() {
-                return key(&target.parent()?.join(record.file_name()?));
-            }
-        }
-        Some(observed)
-    }
 }
 
 fn leaf(path: &Path) -> Option<&str> {
@@ -161,6 +121,64 @@ fn presence(path: &Path) -> &'static str {
     }
 }
 
+// 只保留这次选择匹配的配置行。SCM 原清单在读取函数返回时释放。
+#[cfg(windows)]
+#[derive(Default)]
+pub(super) struct Configuration {
+    coverage: Option<&'static str>,
+    rows: Vec<Value>,
+    truncated: bool,
+}
+
+#[cfg(windows)]
+impl Configuration {
+    pub(super) fn read(targets: &[String], select: &Selection) -> Self {
+        let Ok(services) = winstrata_strata_services::capture() else {
+            return Self::default();
+        };
+        let mut result = Self::default();
+        let coverage = if services.permission_denied
+            || services.driver_permission_denied
+            || services.services_unreadable
+            || services.truncated
+            || services.source_failure.is_some()
+            || services.facts.iter().any(|f| f.config_error.is_some())
+        {
+            "partial"
+        } else if services.coverage == Coverage::ActiveOnly {
+            "active_only"
+        } else {
+            "complete"
+        };
+        // SCM 先提供服务后提供驱动，逆序让被大量服务共用的宿主不会挤掉选定驱动。
+        for fact in services.facts.into_iter().rev() {
+            let Some(binary) = fact
+                .binary
+                .as_deref()
+                .and_then(configured_path)
+                .and_then(|p| observed_key(select, Path::new(&p)))
+            else {
+                continue;
+            };
+            let Some(app) = targets.iter().position(|p| p == &binary) else {
+                continue;
+            };
+            let kind = match fact.kind {
+                Kind::Service => "service",
+                Kind::Driver => "driver",
+            };
+            if result.rows.len() == MAX_ROWS {
+                result.truncated = true;
+                break;
+            }
+            result.rows.push(json!({"kind":kind,"name":fact.name,"via":"configured_path","app":app,
+                "sampledNs":services.sampled_unix_ns.to_string(),"state":format!("{:?}",fact.state)}));
+        }
+        result.coverage = Some(coverage);
+        result
+    }
+}
+
 impl Graph {
     pub fn release_pages(&mut self) {
         self.rows = Vec::new();
@@ -176,15 +194,43 @@ impl Graph {
     }
 
     pub fn capture(select: &Selection, old: Option<&Self>, seq: u64) -> Result<Self, &'static str> {
-        let targets: Vec<_> = select
-            .paths
-            .iter()
-            .map(|p| key(p).ok_or("invalid_input"))
-            .collect::<Result<_, _>>()?;
-        if targets.iter().collect::<BTreeSet<_>>().len() != targets.len() {
-            return Err("invalid_input");
-        }
+        let paths = targets(select)?;
         let snapshot = winstrata_kernel::capture().map_err(|_| "unavailable")?;
+        let sample = project(snapshot, seq, select, &paths, &[]);
+        Self::build(
+            select, old, seq, paths, sample, false,
+            #[cfg(windows)]
+            None,
+        )
+    }
+
+    pub fn shared(
+        select: &Selection,
+        old: Option<&Self>,
+        seq: u64,
+        sample: Sample,
+        #[cfg(windows)] config: Configuration,
+    ) -> Result<Self, &'static str> {
+        let paths = targets(select)?;
+        if !sample.valid_for(paths.len()) {
+            return Err("invalid_record");
+        }
+        Self::build(
+            select, old, seq, paths, sample, true,
+            #[cfg(windows)]
+            Some(config),
+        )
+    }
+
+    fn build(
+        select: &Selection,
+        old: Option<&Self>,
+        seq: u64,
+        targets: Vec<String>,
+        snapshot: Sample,
+        shared: bool,
+        #[cfg(windows)] config: Option<Configuration>,
+    ) -> Result<Self, &'static str> {
         let time = snapshot.sampled_unix_ns;
         let mut graph = Self {
             sample: format!("{time:x}-{:x}-{seq:x}", std::process::id()),
@@ -192,14 +238,24 @@ impl Graph {
             local: BTreeMap::new(),
             limited: snapshot.processes_truncated,
             service_coverage: "unavailable",
-            source: snapshot.evidence,
+            source: snapshot.evidence.clone(),
+            process_sequence: shared.then(|| snapshot.sequence.to_string()),
             time,
         };
         graph.observe(&targets, select, &snapshot, old);
-        // 释放全局进程、线程与模块快照后再采集配置，避免同时保留两份系统清单。
+        // 独立查询仍先释放进程快照。共享查询只合入本次已筛选的配置行。
         drop(snapshot);
         #[cfg(windows)]
-        graph.services(&targets, select);
+        {
+            let links = config.unwrap_or_else(|| Configuration::read(&targets, select));
+            if let Some(coverage) = links.coverage {
+                graph.service_coverage = coverage;
+            }
+            graph.limited |= links.truncated;
+            for row in links.rows {
+                graph.push(row);
+            }
+        }
         Ok(graph)
     }
 
@@ -207,7 +263,7 @@ impl Graph {
         &mut self,
         targets: &[String],
         select: &Selection,
-        snapshot: &SystemSnapshot,
+        snapshot: &Sample,
         old: Option<&Self>,
     ) {
         let mut counts = vec![0usize; targets.len()];
@@ -215,34 +271,22 @@ impl Graph {
         let mut names = BTreeMap::<String, usize>::new();
         let mut seen = BTreeMap::new();
         for p in &snapshot.processes {
-            let Some(image) = p
-                .image
-                .as_deref()
-                .and_then(|s| select.observed_key(Path::new(s)))
-            else {
-                continue;
-            };
-            let Some(app) = targets.iter().position(|t| t == &image) else {
-                continue;
-            };
-            if seen.len() == MAX_PROCESSES {
-                self.limited = true;
-                break;
-            }
+            let app = p.app;
+            let image = &targets[app];
             let process = seen.len();
             seen.insert(p.pid, process);
             counts[app] += 1;
-            let partial = p.limited || p.modules_truncated || p.start_unix_ns.is_none();
+            let partial = p.partial;
             self.limited |= partial;
             self.push(json!({"kind":"process","id":process,"app":app,"pid":p.pid,
                 "startedNs":p.start_unix_ns.map(|v|v.to_string()),"partial":partial}));
-            for m in &p.modules {
-                let path = Path::new(&m.name);
-                let Some(module) = select.observed_key(path) else {
+            for &index in &p.modules {
+                let path = Path::new(&snapshot.modules[index]);
+                let Some(module) = observed_key(select, path) else {
                     self.limited = true;
                     continue;
                 };
-                if module == image {
+                if &module == image {
                     continue;
                 }
                 if leaf(Path::new(&module)).is_none() {
@@ -323,52 +367,12 @@ impl Graph {
                 "active_only"
             };
         }
-        for service in &snapshot.services {
-            if let Some(process) = seen.get(&service.pid) {
+        for (pid, name) in &snapshot.services {
+            if let Some(process) = seen.get(pid) {
                 self.push(
-                    json!({"kind":"service","via":"pid","name":service.name,"process":process}),
+                    json!({"kind":"service","via":"pid","name":name,"process":process}),
                 );
             }
-        }
-    }
-
-    #[cfg(windows)]
-    fn services(&mut self, targets: &[String], select: &Selection) {
-        let Ok(services) = winstrata_strata_services::capture() else {
-            return;
-        };
-        self.service_coverage = if services.permission_denied
-            || services.driver_permission_denied
-            || services.services_unreadable
-            || services.truncated
-            || services.source_failure.is_some()
-            || services.facts.iter().any(|f| f.config_error.is_some())
-        {
-            "partial"
-        } else if services.coverage == Coverage::ActiveOnly {
-            "active_only"
-        } else {
-            "complete"
-        };
-        // SCM 先提供服务后提供驱动，逆序让被大量服务共用的宿主不会挤掉选定驱动。
-        for fact in services.facts.into_iter().rev() {
-            let Some(binary) = fact
-                .binary
-                .as_deref()
-                .and_then(configured_path)
-                .and_then(|p| select.observed_key(Path::new(&p)))
-            else {
-                continue;
-            };
-            let Some(app) = targets.iter().position(|p| p == &binary) else {
-                continue;
-            };
-            let kind = match fact.kind {
-                Kind::Service => "service",
-                Kind::Driver => "driver",
-            };
-            self.push(json!({"kind":kind,"name":fact.name,"via":"configured_path","app":app,
-                "sampledNs":services.sampled_unix_ns.to_string(),"state":format!("{:?}",fact.state)}));
         }
     }
 
@@ -399,9 +403,12 @@ impl Graph {
             end += 1;
             len += row.len() + 1;
         }
-        let header = json!({"sample":self.sample,"sampledNs":self.time.to_string(),
+        let mut header = json!({"sample":self.sample,"sampledNs":self.time.to_string(),
             "source":self.source,"services":self.service_coverage,"partial":self.limited,
             "total":self.rows.len(),"next":(end<self.rows.len()).then_some(end)});
+        if let Some(sequence) = &self.process_sequence {
+            header["processSequence"] = json!(sequence);
+        }
         let mut text = header.to_string();
         text.pop();
         text.reserve(len + 12);
@@ -436,6 +443,27 @@ mod tests {
         assert!(leaf(Path::new(&"库".repeat(MAX_NAME))).is_none());
         assert_eq!(runtime_hint("not-runtime.txt"), None);
         assert_eq!(runtime_hint("VCRUNTIME140.dll"), Some("c/c++"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exact_program_aliases_take_priority_over_a_sibling_in_either_order() {
+        let base = std::env::temp_dir();
+        let dir = base.join("Selected programs");
+        let short = base.join("SELECT~1");
+        let mut selection = Selection {
+            caller: "strata.dependency".into(),
+            paths: vec![dir.join("Observed first.exe"), dir.join("Observed second.exe")],
+            siblings: true,
+            aliases: vec![(0, short.join("OBSERV~1.EXE")), (1, short.join("OBSERV~2.EXE"))],
+        };
+        for _ in 0..2 {
+            for (index, alias) in &selection.aliases {
+                assert_eq!(observed_key(&selection, alias), key(&selection.paths[*index]));
+            }
+            assert_eq!(observed_key(&selection, &short.join("helper.dll")), key(&dir.join("helper.dll")));
+            selection.aliases.reverse();
+        }
     }
 
     #[cfg(windows)]
@@ -488,5 +516,52 @@ mod tests {
             && r["via"] == "configured_path"
             && r["app"] == 1
             && r["name"] == name));
+
+        // 同一真实 SCM、服务与驱动也必须通过共享路径，保留准备时的配置时间。
+        let mut session = crate::Session::default();
+        let prepare = json!({"op":"prepare","selection":selection}).to_string();
+        let shared = json!({"op":"shared","selection":selection,"compare":false}).to_string();
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        let configured = session.services.as_ref().unwrap().result.as_ref().unwrap();
+        let driver = configured.rows.iter().find(|r| r["kind"] == "driver" && r["name"] == name)
+            .expect("selected driver in SCM projection").clone();
+        let snapshot = winstrata_kernel::capture().unwrap();
+        let keys = targets(&selection).unwrap();
+        let frame = project(snapshot, 7, &selection, &keys, &[]);
+        let body = serde_json::to_string(&frame).unwrap();
+        let send = |session: &mut crate::Session| {
+            let mut rest = body.as_str();
+            while !rest.is_empty() {
+                let (part, tail) = rest.split_at(rest.floor_char_boundary(1024 - "modules-v1/".len()));
+                assert_eq!(session.dispatch(&format!("modules-v1/{part}")).unwrap(), "accepted");
+                session.collect_services();
+                rest = tail;
+            }
+        };
+        send(&mut session);
+        session.dispatch(&shared).unwrap();
+        assert!(session.services.is_none());
+        let graph = &session.cache.as_ref().unwrap().1;
+        assert!(graph.rows.contains(&driver.to_string()));
+        assert!(graph.rows.iter().any(|r| {
+            let row: Value = serde_json::from_str(r).unwrap();
+            row["kind"] == "service" && row["app"] == 0 && row["via"] == "configured_path"
+        }));
+        assert_eq!(graph.process_sequence.as_deref(), Some("7"));
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        session.cancel();
+        assert!(session.services.is_none() && session.cache.is_none());
+        send(&mut session);
+        assert_eq!(session.dispatch(&shared), Err("invalid_record"));
+        assert_eq!(session.dispatch(&prepare).unwrap(), "accepted");
+        session.collect_services();
+        send(&mut session);
+        let mut other = selection;
+        other.paths.reverse();
+        let mismatch = json!({"op":"shared","selection":other,"compare":false});
+        assert_eq!(session.dispatch(&mismatch.to_string()), Err("invalid_record"));
+        assert!(session.services.is_none() && session.cache.is_none());
     }
 }
