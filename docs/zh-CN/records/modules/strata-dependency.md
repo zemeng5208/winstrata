@@ -169,3 +169,29 @@ Debian x64，每种程序各启动 8 次。主分支 `ad4a14f` 可用插件 16 �
 - 修复计划: 发现文件缺失时结束当前调用方的采样。区分文件缺失和旧游标过期，后者须保留更新的采样。
 - 重测结果: 放回原文件后旧页仍然失效，新查询成功。另有断言验证拒绝过期游标后仍能读取新页。
 - 当前状态: 已修复并在本机复测
+
+<a id="err-164"></a>
+
+## ERR-164
+
+- 2026-12-22 07:56:48 UTC · [085](../STATUS.md#pr-085) · [全局记录](../ERRORS.md#err-164) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51005117528/job/157467342145) · `4e27a8b7`.
+- 依次查询两个真实程序、只查第二个程序、请求旧图的第一页，再读新图。旧页按预期被拒绝，新图在 `host.rs:261` 错误返回 `missing`。此前 [ERR-089](#err-089) 只覆盖选择相同和当前文件丢失的情形。
+- 宿主先比较文件和选择，后核对图标识。旧页的选择不同或文件已消失时会误清新图，导致当前用户无法完成阅读。先复核权限与锁定，再核对调用方、实例和图标识。仅有效游标才能继续核对路径和文件身份。保留当前文件丢失、锁定、范围改变和撤权后的失效逻辑。
+- [共享与独立查询回归](https://github.com/zemeng5208/winstrata/actions/runs/51005679735)验证旧文件存在和消失，Windows 116 项、Ubuntu 115 项通过，含 [ERR-165](#err-165) 原断言。待候选和主线。
+
+<a id="err-165"></a>
+
+## ERR-165
+
+- 2026-12-22 07:57:59 UTC · [085](../STATUS.md#pr-085) · [全局记录](../ERRORS.md#err-165) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51005304413/job/157467969720) · `f6555bd6`.
+- 首次修正 [ERR-164](#err-164) 后，先查询程序，通过 Core 收窄进程范围，再请求当前页。`host.rs:488` 期望 `permission_denied`，收到 `missing`。没有交付数据，调用者无法区分权限不足和图失效。 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51005304413/job/157467970524) 复现同一错误。
+- `trust_scope` 已在范围变化时清空图。提前检查将没有活动图也视为旧标识不匹配。仅在仍有图时提前拒绝其他标识。没有图时按新范围完成路径校验，通过后仍拒绝失效页。保留原断言和超时。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/51005679735/job/157469234780) 与 [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51005679735/job/157469235068) 复测通过，待候选和主线。
+
+<a id="err-166"></a>
+
+## ERR-166
+
+- 2026-12-22 08:04 UTC · [085](../STATUS.md#pr-085) · [全局记录](../ERRORS.md#err-166) · Windows x64.
+- 审查 034 沿用的短名处理，发现同目录下两个程序都用短名时，第二个程序可能被漏掉。`observed_key` 在看到首个同目录别名时直接返回，后续别名即使完整匹配也没机会生效。分别按正序和逆序选择两个短名，核对完整文件身份和同目录 DLL。
+- 只保留已核验的同目录候选。先核对全部完整别名，无精确匹配时才使用该目录。不访问其他程序上报的路径。
+- [Windows Server 2022 修复前](https://github.com/zemeng5208/winstrata/actions/runs/51006859023/job/157473110597)的 `28ff0558` 分别复制两个实际可执行文件，通过 `GetShortPathNameW` 取得短名，先验证规范文件身份相同，再调用匹配代码。第二个短名 08:06:59 UTC 误配。[修复后](https://github.com/zemeng5208/winstrata/actions/runs/51006970164/job/157473486988) `9472bd78` 同一测试正逆序均通过。候选及主线须重跑。

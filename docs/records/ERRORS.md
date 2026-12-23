@@ -137,8 +137,13 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-157 | Isolated UI probe lost the digit escape. Literal range matches on both targets | [Desktop](modules/desktop.md#err-157)<a id="err-157"></a> |
 | ERR-158 | Telemetry tables and actions exceeded narrow windows. Shared wrapping passed both targets | [Desktop](modules/desktop.md#err-158)<a id="err-158"></a> |
 | ERR-159 | Standalone GUI rerun omitted a script. Both targets passed with both inputs restored | [Desktop](modules/desktop.md#err-159)<a id="err-159"></a> |
-| ERR-160 | Manual refresh missed the first frame after resume. Both views passed preflight. Candidate and main pending | [Desktop](modules/desktop.md#err-160)<a id="err-160"></a> |
-| ERR-161 | WebView2 page missing during one 084 startup. Same deadline passed on repeat. Cause unknown | [Desktop](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-160 | 084 fixed missing first readings on resume. Candidate and main passed | [Desktop](modules/desktop.md#err-160)<a id="err-160"></a> |
+| ERR-161 | 084 discovery passed on repeat, candidate and main. Retain startup tracking | [Desktop](modules/desktop.md#err-161)<a id="err-161"></a> |
+| ERR-162 | 085 picker round trip corrected on both targets. Candidate and main pending | [Desktop](modules/desktop.md#err-162)<a id="err-162"></a> |
+| ERR-163 | 085 corrected scan waits and serial configuration reads. Passed on two hosts, candidate and main pending | [Core](modules/core.md#err-163)<a id="err-163"></a> |
+| ERR-164 | 085 late page invalidated a newer selection, retested on both targets, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-164)<a id="err-164"></a> |
+| ERR-165 | 085 scope denial restored on both targets, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
+| ERR-166 | 085 Windows short filename precedence retested, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

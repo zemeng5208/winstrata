@@ -626,3 +626,15 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-21 01:00:15 UTC · [083](../STATUS.md#pr-083) · [全局记录](../ERRORS.md#err-155) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/50704409831/job/156460530599) · `d3c50bac`.
 - 用 `cargo test --locked -p winstrata-strata-pulse --test observe` 启用真实 Pulse，等待可见实测、暂停并确认，再调用 `pulse.observe` 的 `live-v1`。第 293 行的拒绝断言失败。宿主只检查子进程存活，暂停并不结束进程。采样线程已经清空实时行，插件仍将空帧作为成功答复。桌面原先只查询运行中的插件。
 - 在原生入口按运行阶段拒绝暂停时的新实时请求。保留原来的计数查询、尾批确认、时限和失败断言。同一断言在 [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50704409831/job/156460530925) 复现。修复 `cdc26c88` 后[双端复验](https://github.com/zemeng5208/winstrata/actions/runs/50704696047)通过，Windows 49 项、Linux 55 项，包含原断言、桌面解码、权限、暂停和恢复。实际候选与主线另行验证。
+
+<a id="err-163"></a>
+## ERR-163
+
+- 2026-12-22 07:22 UTC · [085](../STATUS.md#pr-085) · [全局记录](../ERRORS.md#err-163) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50996325927/job/157438581982) · `c4f20dec`.
+- 同时启用 25 个官方插件，交替执行独立、共享、共享、独立四轮，每轮完整读取同一组四个进程的依赖图 48 次。进程与库一致。独立查询中位数 414 / 454 毫秒，共享 678 / 684 毫秒，P95 从 461 / 505 增至 931 / 957 毫秒。共享减少 CPU 占用，但交互变慢。
+- Process 只在枚举前取请求，中途到达的请求需等本轮结束、200 毫秒间隔和下轮采样。让模块查询接收请求后才完成的同一次实测。保留原始测量时间、原有严格读取、范围、采样间隔和超时，无快照缓存。按原负载复测前保持阻塞。
+- [加入进行中采样](https://github.com/zemeng5208/winstrata/actions/runs/51001623214)后仍有空闲等待，独立中位数 178 / 192 毫秒，共享 272 / 256 毫秒，P95 分别为 206 / 232 和 381 / 360 毫秒。[两端定向回归](https://github.com/zemeng5208/winstrata/actions/runs/51003373340)通过。接续验证[按需提前下一轮](../../architecture/PROCESS.md#module-projection)和控制命令优先级。
+- [首次提前采样](https://github.com/zemeng5208/winstrata/actions/runs/51004350889/job/157464800921)的同机对照中，共享中位数 256 / 236 毫秒，独立 272 / 288 毫秒，P95 分别为 273 / 256 和 312 / 335 毫秒。Process 四段计数为 176、193、197、172。提前下一轮会增加部分实测，未复用旧结果。没有第二个采集器。
+- [第二台机器](https://github.com/zemeng5208/winstrata/actions/runs/51005376830/job/157468212997)的 P95 又升至 582 / 578 毫秒，独立 518 / 471 毫秒。[分段验证](https://github.com/zemeng5208/winstrata/actions/runs/51008585802)显示采样完成到第一页中位仍有 80 / 85 毫秒。原来依赖插件在 Process 完成后再顺序读 SCM。[交错比较](https://github.com/zemeng5208/winstrata/actions/runs/51009916921)增加两段，每段 24 次独立和 24 次共享请求，轮换先后。
+- [并行只读配置](https://github.com/zemeng5208/winstrata/actions/runs/51011206478/job/157487709293)让采样完成至第一页中位降至 3 毫秒。交错完整查询中位 242 → 161 毫秒，P95 为 274 → 217 毫秒。[双平台](https://github.com/zemeng5208/winstrata/actions/runs/51011553574)核对真实服务、驱动名、配置时刻、取消和选择不符。仍需最终工作树、候选和主线。
+- 2026-12-23 UTC · [失败清理后复验](https://github.com/zemeng5208/winstrata/actions/runs/51263722696/job/158351669678)。全开 25 个插件，288 份完整图，四个目标 PID 和一个排除项均符合预期。交替请求的中位数从 364 降至 204 ms，P95 从 410 降至 286 ms，采样完成到首页中位从 97 降至 4 ms。见[两台机器的分项结果](../STATUS.md#pr-085)。候选与主线待复核。

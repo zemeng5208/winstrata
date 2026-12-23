@@ -57,6 +57,12 @@ The following illustrative marker reports that sequences 12 through 14 were lost
 
 Use `filtered`, `sampled`, `paused`, `source_failure` or `lost` according to the observed cause. Omit `range` if its bounds are unknown. A single marker cannot establish the coverage of another source, and the decoder does not invent missing records from a clock change. The Core runtime reconciles an open sequence hole and applies bounded backpressure when it accepts an event. See the [Core runtime](CORE-RUNTIME.md).
 
+## 085 · Internal process module messages
+
+[Program dependencies](DEPENDENCY.md#shared-modules) keeps the 1,024-byte native payload limit. Only the authorized official host and native pair exchange the [selection and projection](../../protocols/src/process_modules.rs). The host validates one to eight ordered files. Process returns an observation with sequence, completion time and coverage via `activity-v1/modules`, at most 384 × 1,023 bytes. The host validates it and forwards `modules-v1/` chunks at UTF-8 boundaries. Reject invalid indices, duplicate PIDs, unreferenced modules and unrelated services. Keep the original sequence, time and graph ID on every page. Messages grant no capabilities and introduce no event or history format.
+
+For a shared Windows query the host first sends internal `prepare` with the verified ordered selection. `accepted` acknowledges registration only. `shared` must match the selection and supply the current Process projection. Each configuration is consumed once. Ordinary `dependency.inspect` rejects `prepare`, `shared` and module chunks.
+
 ## Verification and dependencies
 
 Run `cargo test --locked -p winstrata-protocols` from the workspace with the pinned Rust and Node.js tools. A Rust observer launches a real Node peer and verifies its actual PID across the JSON round trip. Deterministic replay covers PID reuse, clock rollback and a new source epoch. The Windows-only test reads one live System log record and independently queries its record ID to check its provider and timestamp after serialization. The test uses a temporary device alias and logs no event message or user identity. [Interop tests](../../protocols/tests/interop.rs) · [Windows source test](../../protocols/tests/windows_event.rs)
