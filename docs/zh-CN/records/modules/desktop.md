@@ -571,6 +571,7 @@
 - [四台复现](https://github.com/zemeng5208/winstrata/actions/runs/50749270677)使用实际主线，控制器仅记录成功、锁定、进程状态、序号及行数。恢复后 109、123 和 180 ms 的三次首次查询均返回成功、空序号与零行，包括一次常规速度。新实例已运行，直到再次锁定前只有状态轮询。另一台 266 ms 后读到序号 1 和 8 行，通过。根因是采集线程首次实测晚于插件就绪。界面将成功空帧视为手动读取已完成，后续状态刷新不会读取 Pulse。
 - 084 复用两个页面的查询和现有定时器。仅为空帧补读，最多四次，收到实测即结束。没有新采样、写回、保存权限或延长断言。
 - [未修复主线复测](https://github.com/zemeng5208/winstrata/actions/runs/50747946279/job/156605659862)于 07:23:03 UTC 再次缺少恢复后的新帧。[084 预检](https://github.com/zemeng5208/winstrata/actions/runs/50750240647)中 Windows 和 Ubuntu 双页均通过原锁定场景。四台 Windows 主机按正常与快速路径分别返回两页。三台先见空帧，下一次取得序号 1 的 8 行实测，另一台首次即读取成功。随后观察 1.4 秒，无额外读取。保存保持关闭。待验证候选及合并后的主线。
+- [084 候选](https://github.com/zemeng5208/winstrata/actions/runs/50752721968)和[主线](https://github.com/zemeng5208/winstrata/actions/runs/50989135083)各通过六条双页恢复路径，分别四次和两次先见空帧。全部至多两次即读到实测，随后 1.4 秒无多余读取。新实例、保存关闭及原锁定断言均通过。已修复并在主线复验。
 
 <a id="err-161"></a>
 
@@ -579,3 +580,13 @@
 - 2026-12-21 07:22:54 UTC · [084](../STATUS.md#pr-084) · [全局记录](../ERRORS.md#err-161) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50750240647/job/156605279542) · `2b8f95f9`。
 - 启动独立桌面，准备以常规速度返回性能页。创建测试历史成功，桌面未退出，隔离控制器每 500 ms 检查一次本机调试页，60 次均未发现符合条件的页面。未进入解锁流程，无法判断是调试服务、窗口启动还是导航问题。与 [ERR-147](#err-147) 分开记录，不能据此判定控制器挂载时间。
 - 影响为当次无法核实常规返回。[同提交原样复跑](https://github.com/zemeng5208/winstrata/actions/runs/50750240647/job/156608213454)成功并走完恢复和停止轮询，另三条返回路径也通过。保留所有断言和时限。候选和主线继续验证页面与窗口，复现时仅保留分阶段状态和时间，不输出令牌、页面地址或个人信息。客户端冷启动仍待验。
+- [候选](https://github.com/zemeng5208/winstrata/actions/runs/50752721968)和[主线](https://github.com/zemeng5208/winstrata/actions/runs/50989135083)各四台 Windows 恢复测试机均找到了页面，分别用时 7,090 至 9,487 和 6,215 至 11,825 ms。发现调试页包含导航和测试端轮询，与 [ERR-147](#err-147) 的挂载计时分开。原失败阶段未知。
+
+<a id="err-162"></a>
+
+## ERR-162
+
+- 2026-12-22 06:40:21 UTC · [085](../STATUS.md#pr-085) · [全局记录](../ERRORS.md#err-162) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50992044928/job/157424671176) · `844cf19e`.
+- 在独立临时工作区启用 Process 和 Dependency，选择包含运行中测试程序的目录，打开进程监测，调用 `shared-dependencies` 的程序列表，再将唯一返回路径交给 `trace`。列表成功，检查返回 HTTP 403，用户无法直接查看选定程序。同期 [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50992044928/job/157424670864) 80 项通过。
+- 列表复用了 Apps 的规范路径。宿主必须先验证选择位于原始根目录内，再核对展开后的根与文件。排查 Windows 短目录到长目录的往返，保留两次授权检查并断言选择可重新通过原始范围且指向同一文件。复测前阻断合并。
+- 确认选择器给出了规范长路径，而用户授权的是短根目录。原路径通过范围校验，长名在原始范围内判定失败。现在保留已授权的原始路径，依赖检查仍核验原始和展开后的目标及文件身份。Apps 继续按规范路径去重。[Windows 76 项](https://github.com/zemeng5208/winstrata/actions/runs/50993768246/job/157430246220)和[Ubuntu 80 项](https://github.com/zemeng5208/winstrata/actions/runs/50993768246/job/157430245720)通过，含选择器、同一文件、原有依赖与活动、暂停和失效游标。待候选与主线。

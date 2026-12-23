@@ -26,6 +26,8 @@ The provider is `windows.scm` on Windows and `procfs` on Linux. The device is `s
 
 Windows uses `EnumServicesStatusExW` for `SERVICE_WIN32` and `SERVICE_DRIVER`, and `QueryServiceConfigW`. Access denied on the manager is a `SourceFailure` gap plus one `service.permission` event, and that failure does not delete prior rows. A per-service config failure keeps the status and marks the event partial with `config-unavailable`.
 
+[085 Program dependencies](DEPENDENCY.md#shared-modules) reuses this read-only implementation on demand and preserves configuration time and permission gaps. It starts no service monitoring task and writes no service events.
+
 Linux reads running cgroup units that end in `.service`, skipping `user@*.service`, and reads `/proc/modules`. It does not call `systemctl`, and it does not treat unit files as running. Empty lists are successful empty observations. Unreadable cgroups skip the service diff. `EACCES` on `/proc/modules` does not emit `driver.unloaded`. This authoring host's pid 1 is `tini`. That is not a permission denial.
 
 ## Events

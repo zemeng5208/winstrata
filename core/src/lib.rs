@@ -68,7 +68,7 @@ pub use onboarding::{ModeMarker, Onboarding};
 pub use plugins::ScriptChild;
 pub use plugins::{
     ActivityProcess, ActivityProgram, DependencyStatus, LanguageRequirement, OFFICIAL, OfficialPlugin,
-    ActivityRequest, ActivityRequests, PluginError, PluginHost, SharedActivity,
+    ActivityRequest, ActivityRequests, DependencyPrograms, PluginError, PluginHost, SharedActivity,
     PluginReport, PulseArchiveStatus,
 };
 pub use process::{

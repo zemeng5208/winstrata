@@ -203,7 +203,7 @@ export function pluginToggle(state: HostState, plugin: PluginInfo) {
   if (plugin.pending.length) return 'pending'
   if (!state.supportedMonitors.includes(plugin.id)) return 'unavailable'
   const { roots, interfaces, watchProcesses, processes } = state.onboarding.scope
-  if ((plugin.id === 'strata.process' || plugin.id === 'strata.apps') && !watchProcesses && !processes.length) return 'scope'
+  if ((plugin.id === 'strata.process' || plugin.id === 'strata.apps' || plugin.id === 'strata.dependency') && !watchProcesses && !processes.length) return 'scope'
   if (!roots.length || (plugin.id === 'strata.net' && !interfaces.length)) return 'scope'
   return 'enable'
 }

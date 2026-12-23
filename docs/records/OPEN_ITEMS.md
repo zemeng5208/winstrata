@@ -1301,10 +1301,10 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-066
 
 - Related requirement: [REQ-07.03, PL-21](../roadmap/REQUIREMENTS.md)
-- Source PR: [034](STATUS.md#pr-034)
-- Current state: Native host implemented. Client and software lifecycle acceptance open.
+- Source PR: [034](STATUS.md#pr-034) and [085](STATUS.md#pr-085)
+- Current state: Hosted runs cover native queries, filtering and comparison in the built-in GUI on both platforms. Client and software lifecycle acceptance remain open.
 - Reason it is incomplete: Linux observes loaded mappings. A hosted Windows Server job cannot establish client behavior, package ownership, unobserved imports or removal safety.
-- Responsible PR: 034 for host evidence, 035 for install sessions, 049 for client acceptance.
+- Responsible PR: 034 for host evidence, 035 for install sessions, 049 for client acceptance and 085 for shared queries and GUI.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: ordinary Windows 11 x64 account. Windows 10 remains a separate gap under [OI-001](#oi-001).
 - Acceptance criteria: run the [two-program test](modules/strata-dependency.md), verify SCM service and driver configuration without modifying either, compare before and after a normal software session, and repeat lock, revoke, pause and stop with process and resource evidence.
@@ -1314,11 +1314,11 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 ## OI-067
 
-- Related requirement: [U04](../roadmap/UPGRADE.md#collection), [PL-01, PL-04, PL-07, REQ-08.01 and REQ-20.02](../roadmap/REQUIREMENTS.md).
-- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081), [083](STATUS.md#pr-083) and [084](STATUS.md#pr-084).
-- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. 084 preflight verified first readings after resume on both pages under [ERR-160](modules/desktop.md#err-160). General subscriptions and acceptance for all eight families stay open.
+- Related requirement: [U04](../roadmap/UPGRADE.md#collection), [PL-01, PL-04, PL-07, PL-21, REQ-08.01 and REQ-20.02](../roadmap/REQUIREMENTS.md).
+- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081), [083](STATUS.md#pr-083), [084](STATUS.md#pr-084) and [085](STATUS.md#pr-085).
+- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. 084 main verified first readings after resume on both pages under [ERR-160](modules/desktop.md#err-160). 085 reuses Process measurements for dependencies. [ERR-163](modules/core.md#err-163) passed on two hosts. Candidate and main checks remain. General subscriptions and acceptance for all eight families stay open.
 - Reason it is incomplete: 081 applies to one user, workspace, provider pair, field set and next-sample contract. 083 shares existing live readings only. Machine totals cannot stand in for Health and Budget process counters. Different precision levels, projections and other sources remain. Hard-link aliases remain distinct. Existing event sources are unchanged. Hosted Windows Server cannot establish client event coverage or device wear. Unknown allocation needs verification on a volume without allocation reporting.
-- Responsible PR: 080 and 081 verify the first pair. 083 checks the two resource views. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
+- Responsible PR: 080 and 081 verify the first pair. 083 checks the two resource views. 085 checks shared dependencies. Next verify grouping with equal access and selection, independent paging and cancellation. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
 - Handoff owner: repository owner zemeng5208.
 - Verification environment: Windows 10/11 x64 standard users and separate workspaces, separate builds for each target. Run all 25 plugins for resource comparisons.
 - Acceptance criteria: compare multiple consumers of the same objects and multiple accounts. Record requests, subscriptions, samples, deliveries and gaps by source. Check field projection, permission generations, precision, revocation, disconnect, wake and release at zero demand. Verify each UI and recovery path.

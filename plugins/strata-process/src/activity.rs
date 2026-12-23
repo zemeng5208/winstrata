@@ -1,10 +1,11 @@
-//! 宿主按需取下一次采样。只转交本次选择的进程，不保存命令行、模块或系统服务。
+//! 只按宿主请求投影下一次采样。活动视图不传模块，依赖视图只传指定程序和关联服务。
 use std::mem;
 use std::path::Path;
 
 use serde_json::json;
 use winstrata_core::CollectionScope;
 use winstrata_kernel::SystemSnapshot;
+use winstrata_protocols::process_modules::{MAX_TRANSFER, Selection};
 
 use super::session::Session;
 
@@ -32,7 +33,24 @@ impl Transfer {
             self.scope.push_str(chunk);
             return Ok("accepted".to_owned());
         }
-        if command == "take" {
+        if command == "modules" {
+            if !self.result.is_empty() {
+                return Err("invalid_input");
+            }
+            let (selection, allowed): (Selection, Vec<String>) =
+                serde_json::from_str(&mem::take(&mut self.scope))
+                .map_err(|_| "invalid_input")?;
+            let paths = super::module_sample::targets(&selection)?;
+            let (sequence, snapshot) = session.module_sample()?;
+            let view = super::module_sample::project(snapshot, sequence, &selection, &paths, &allowed);
+            if !view.valid_for(paths.len()) {
+                return Err("invalid_record");
+            }
+            self.result = serde_json::to_string(&view).map_err(|_| "invalid_record")?;
+            if self.result.len() > MAX_TRANSFER {
+                return Err("resource_limit");
+            }
+        } else if command == "take" {
             let scope: CollectionScope = serde_json::from_str(&mem::take(&mut self.scope))
                 .map_err(|_| "invalid_input")?;
             if !self.result.is_empty() || !scope.watches_processes() || scope.roots.is_empty()

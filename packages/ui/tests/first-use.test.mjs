@@ -2,8 +2,27 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
+import { appendPage } from '../compose/dependency-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
+
+test('dependency pages cannot skip, mix samples, truncate or resume a completed graph', () => {
+  const row = { kind: 'image', app: 0, observed: 0, nameCollision: false }
+  const a = { sample: 'a', sampledNs: '1780000000000000001', processSequence: '9007199254740993',
+    source: 'procfs', services: 'active_only', partial: false, total: 2, next: 1, rows: [row] }
+  const b = { ...a, next: null, rows: [{ ...row, app: 1 }] }
+  const first = appendPage(null, a)
+  assert.ok(first)
+  for (const page of [a, { ...b, total: 513 }, { ...b, total: 1 }, { ...b, sample: 'b' },
+    { ...b, sampledNs: '1780000000000000002' }, { ...b, processSequence: '9007199254740992' },
+    { ...b, source: 'toolhelp' }, { ...b, partial: true }, { ...b, rows: [] }]) {
+    assert.equal(appendPage(first, page), null)
+  }
+  assert.equal(appendPage(null, b), null)
+  const complete = appendPage(first, b)
+  assert.equal(complete.rows.length, 2)
+  assert.equal(appendPage(complete, b), null)
+})
 
 test('manual Pulse reads stop at the first frame or after bounded startup checks', () => {
   assert.deepEqual(Array.from({ length: 6 }, (_, i) => firstFrameDelay(null, [], i)), [200, 400, 800, 1000, 0, 0])
@@ -75,7 +94,7 @@ test('the shipped layout retains the upstream alert icon column', () => {
   assert.match(css, /:has\(\s*>\s*svg\s*\)\s*\{\s*grid-template-columns:\s*[^;}]+\s+1fr\s*;/)
 })
 
-for (const id of ['strata.process', 'strata.apps']) {
+for (const id of ['strata.process', 'strata.apps', 'strata.dependency']) {
   test(`${id} needs a folder and a process choice, even when advertised`, () => {
     const plugin = { id, enabled: false, pending: [] }
     const scope = { roots: ['folder'], watchProcesses: false, processes: [] }
