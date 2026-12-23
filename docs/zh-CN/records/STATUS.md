@@ -151,6 +151,12 @@ mix、mix2 各做 24 次独立、24 次共享查询，逐次交替，第二轮�
 
 最后一轮的独立与共享两组各含两个 60 秒阶段。按阶段平均，CPU 从 0.503 降到 0.456 核，RSS 从 360.671 到 360.432 MB。逻辑读从 151.065 增至 152.259 MB，逻辑写从 1.421 增至 1.619 MB。共享两段整机磁盘写为 103.544 和 8.547 MB，包含其他进程，无法据此推算应用写入或 SSD 磨损。退出时 Pulse 用时 44.180 ms，全部进程用时 1056.171 ms。重开设置并核对 2,800 个真实内存点。未覆盖项见 [OI-066](OPEN_ITEMS.md#oi-066) 和 [OI-067](OPEN_ITEMS.md#oi-067)。
 
+### 085 · 首次候选与分支修正
+
+[#94](https://github.com/zemeng5208/winstrata/pull/94) · `15d74ebe4ee47640aa2958a78652fd80ecf677cd` · `e3a784f7af3e1b0f05f5a127bfd3bee63ef4eb8c` · 54/54 · [常规](https://github.com/zemeng5208/winstrata/actions/runs/51266670564) · [隔离与历史](https://github.com/zemeng5208/winstrata/actions/runs/51266868423) · [原生与界面](https://github.com/zemeng5208/winstrata/actions/runs/51266907088) · [共享查看](https://github.com/zemeng5208/winstrata/actions/runs/51266943769) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51266825359) · [程序依赖](https://github.com/zemeng5208/winstrata/actions/runs/51266779510).
+
+Windows 426 项、Ubuntu 397 项。交替完整查询的中位数从 267 降到 176 ms，P95 从 293 降到 223 ms。因 [ERR-167](ERRORS.md#err-167) 已转回草稿。复读 AG-65 `15d74ebe4ee47640aa2958a78652fd80ecf677cd`，从同一提交改用 `pr/085-process-modules`。产品及测试未变，单独核对新候选的父提交、树和全部检查。
+
 <a id="post-084"></a>
 
 ### 084 候选和合并后主线 · 2026-12-22 UTC
