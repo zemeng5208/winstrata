@@ -144,6 +144,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-164 | 085 late page invalidated a newer selection, retested on both targets, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-164)<a id="err-164"></a> |
 | ERR-165 | 085 scope denial restored on both targets, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
 | ERR-166 | 085 Windows short filename precedence retested, candidate and main pending | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
+| ERR-167 | 085 used the wrong PR branch prefix. Resubmitted on pr/085-process-modules, new candidate and main checks pending | [This file](#err-167) |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
@@ -305,6 +306,14 @@ On 2026-12-11 at 23:47 UTC [main policy run 48900621358](https://github.com/zeme
 ## ERR-102
 
 2026-12-13 20:29 UTC, [068](STATUS.md#pr-068), Windows Server 2022, WebView2. The [first UI check](https://github.com/zemeng5208/winstrata/actions/runs/49159817381) assumed the desktop would be first in a ranked table. This produced a false failure after opening Settings → Self-monitoring. The isolated test branch now selects the host by name. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/49159989730) found it in row 6 of 7 and passed including reopen. No product code or gate change.
+
+<a id="err-167"></a>
+
+## ERR-167
+
+- 2026-12-23 06:47:51 UTC · [085](STATUS.md#pr-085) · [#94](https://github.com/zemeng5208/winstrata/pull/94) · GitHub Actions · [Policy log](https://github.com/zemeng5208/winstrata/actions/runs/51269326010/job/158370055696).
+- Submitted a title starting with `PR 085` from `codex/085-process-modules`. Preflight checked plan order and title but missed the branch prefix required by `planId` on `b5f403ae`. The policy job ran successfully and set the PR status `winstrata/merge-policy` to failure, blocking the merge.
+- Returned the PR to draft, preserving `15d74ebe` and its evidence. Created `pr/085-process-modules` from that commit for the same plan with only bilingual record updates. Match title, branch and roadmap ID before submission. Retain the original policy and protections. Verify the new candidate, policy and actual main.
 
 <a id="err-156"></a>
 
