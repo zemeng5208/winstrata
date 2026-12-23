@@ -10,8 +10,6 @@ export type DependencyRow =
 
 export type DependencyPage = {
   sample: string
-  reader?: number
-  requests?: number
   sampledNs: string
   processSequence: string
   source: string
@@ -26,13 +24,7 @@ export function appendPage(previous: DependencyPage | null, page: DependencyPage
   if (!page?.sample || !/^[1-9]\d*$/.test(page.processSequence) || !/^[1-9]\d*$/.test(page.sampledNs) ||
       !Number.isInteger(page.total) || page.total < 1 || page.total > 512 ||
       !Array.isArray(page.rows) || !page.rows.length) return null
-  const { reader, requests } = page
-  if (reader !== undefined || requests !== undefined) {
-    if (typeof reader !== 'number' || !Number.isInteger(reader) ||
-        typeof requests !== 'number' || !Number.isInteger(requests) ||
-        requests < 2 || requests > 16 || reader < 1 || reader > requests) return null
-  }
-  if (previous && (previous.reader !== reader || previous.requests !== requests || previous.next === null || previous.next !== previous.rows.length ||
+  if (previous && (previous.next === null || previous.next !== previous.rows.length ||
       previous.sample !== page.sample || previous.processSequence !== page.processSequence ||
       previous.sampledNs !== page.sampledNs || previous.total !== page.total ||
       previous.source !== page.source || previous.services !== page.services || previous.partial !== page.partial)) return null

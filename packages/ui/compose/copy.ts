@@ -2,12 +2,6 @@ import type { Language } from './types'
 
 export type { Language }
 
-export function requestCount(zh: boolean, count: number): string {
-  return zh
-    ? `本次采样供 ${count} 个请求使用`
-    : count === 1 ? '1 request' : `Shared by ${count} requests`
-}
-
 export type Copy = {
   product: string
   subtitle: string

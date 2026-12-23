@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "a38d5b5c5313291778feb16b812deb5acc58e82f7ca053bf3fadfef9e6cd7627"
+      "sha256": "2fd6dfb4b00f2ea38e7679e8e385d6d379af0daf1faa5662ef09976c7e17aada"
     },
     {
       "path": "compose/api.ts",
@@ -14,7 +14,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "823b90e46bcc31579013bfc7ccf5696a3d09a6d43406602fc8dcf68aac0fbd4c"
+      "sha256": "a125d5356dc0e30b495237cc388dfc0899d5539e4a5140b522696bb9412bf680"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -22,11 +22,11 @@
     },
     {
       "path": "compose/dependency-query.ts",
-      "sha256": "61359b8917f1cf2c4b54abfdc2fc3ce29f2d7bd8c4eb231c1469a628fa291268"
+      "sha256": "73526005c0ee9e1a8cd80387242117bd7b8c4814a6e4cc61a52c1415ab5a6f9e"
     },
     {
       "path": "compose/dependency-reading.tsx",
-      "sha256": "6e4d028749fc3595891375a88294c4a552b345bb58c5f067548bca32b4f153c9"
+      "sha256": "bc1ebc3ef426fed76465f8a195e0577970529de4d145d1da52aa363d58a7d601"
     },
     {
       "path": "compose/disks-page.tsx",

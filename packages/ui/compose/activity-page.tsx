@@ -20,7 +20,7 @@ import {
   TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
-import { copyFor, requestCount, resolveLanguage } from './copy'
+import { copyFor, resolveLanguage } from './copy'
 import { cardSurface, useHost, useRefreshState } from './shell'
 import { DependencyReading } from './dependency-reading'
 
@@ -417,7 +417,11 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
           <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
             <Badge variant='secondary'>{zh ? '样本' : 'Sample'} #{sample.sequence}</Badge>
             <span>{time(sample.sampledNs)}</span>
-            <span>{requestCount(zh, sample.requests)}</span>
+            <span>
+              {zh
+                ? `本次采样供 ${sample.requests} 个请求使用`
+                : sample.requests === 1 ? '1 request' : `Shared by ${sample.requests} requests`}
+            </span>
             <span>{sample.programs.length} {zh ? '个程序文件' : sample.programs.length === 1 ? 'program file' : 'program files'}</span>
             <span>{processCount} {zh ? '个进程' : processCount === 1 ? 'process' : 'processes'}</span>
             {sample.precisionNs ? (
