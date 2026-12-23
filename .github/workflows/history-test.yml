@@ -24,7 +24,14 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-dependency --test host -- --nocapture
+          cargo test --locked -p winstrata-protocols -p winstrata-strata-dependency -- --nocapture
+          cargo test --locked -p winstrata-core --lib scope::tests::cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts -- --exact
+          export TMPDIR="$RUNNER_TEMP"
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-services -p winstrata-strata-startup
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
+          cargo test --locked -p winstrata-strata-pulse -- --nocapture
   modules_windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -46,4 +53,9 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-dependency --test host -- --nocapture
+          cargo test --locked -p winstrata-protocols -p winstrata-strata-dependency -- --nocapture
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-services -p winstrata-strata-startup
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
+          cargo test --locked -p winstrata-strata-pulse -- --nocapture
