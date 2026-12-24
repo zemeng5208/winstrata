@@ -379,13 +379,30 @@ fn security_shares_one_process_sample_and_filters_image_and_module_paths() {
     assert_eq!(second.requests, 1);
     let sequence = |s: &winstrata_core::SecurityReading| s.process_sequence.as_ref().unwrap().parse::<u64>().unwrap();
     assert!(sequence(&second) > sequence(&first));
+    // 独立检查不依赖 Process。只有实际订阅了它的请求在撤回和停止时失效。
+    let settings = || inbox.register_security(None, consumer, &[]).unwrap();
+    let (one, two, three) = (settings(), settings(), settings());
+    let system = host.deliver_security(one).unwrap();
+    assert_eq!(system.requests, 3);
+    assert!(system.source_pid.is_none());
     let pending = read();
     core.opt_in(&[PLUGIN.into()]).unwrap();
     core.opt_in(&[PLUGIN.into(), PROCESS.into()]).unwrap();
     assert!(host.deliver_security(pending).is_err());
+    let after_reselect = host.deliver_security(two).expect("independent settings after Process reselect");
+    assert!(Arc::ptr_eq(&system, &after_reselect));
+    let pending = read();
+    let independent = settings();
     host.stop(PROCESS).unwrap();
+    assert!(host.deliver_security(pending).is_err());
     assert!(host.deliver_security(read()).is_err());
-    host.deliver_security(inbox.register_security(None, consumer, &[]).unwrap()).unwrap();
+    assert!(Arc::ptr_eq(&system, &host.deliver_security(three).unwrap()));
+    assert_eq!(host.deliver_security(independent).unwrap().requests, 1);
+    let pending = settings();
+    core.opt_in(&[]).unwrap();
+    core.opt_in(&[PLUGIN.into(), PROCESS.into()]).unwrap();
+    assert!(host.deliver_security(pending).is_err());
+    host.deliver_security(settings()).unwrap();
     assert!(a.wait().unwrap().success());
     assert!(b.wait().unwrap().success());
 }
