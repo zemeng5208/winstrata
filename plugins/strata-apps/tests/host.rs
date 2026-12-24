@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 use winstrata_core::{CollectionScope, Core, EventBus, Filter, Limits, PluginError, PluginHost};
 use winstrata_protocols::Record;
 
+#[path = "support/program_pair.rs"]
+mod program_pair;
+use program_pair::{compile_pair, compile_sample_app};
+
 const PLUGIN: &str = "strata.apps";
 
 struct TestDir(PathBuf);
@@ -98,26 +102,6 @@ impl Drop for RunningApp {
         drop(self.0.stdin.take());
         let _ = self.0.wait();
     }
-}
-
-fn compile_sample_app(dest_dir: &Path, stem: &str) -> PathBuf {
-    fs::create_dir_all(dest_dir).unwrap();
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/sample_app.rs");
-    let exe = dest_dir.join(format!("{stem}{}", std::env::consts::EXE_SUFFIX));
-    let out = Command::new("rustc")
-        .args(["--edition=2024", "-C", "debuginfo=0"])
-        .arg(&src)
-        .arg("-o")
-        .arg(&exe)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "rustc failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(exe.is_file());
-    exe
 }
 
 fn launch_app(exe: &Path) -> RunningApp {
@@ -632,9 +616,7 @@ fn shared_activity_projects_one_fresh_sample_and_discards_revoked_access() {
     const PROCESS: &str = "strata.process";
     let dir = TestDir::new();
     let (mut core, mut host, _) = dir.host(true);
-    let exe = compile_sample_app(&dir.chosen(), "SharedApp");
-    let outside = dir.outside().join(exe.file_name().unwrap());
-    fs::copy(&exe, &outside).unwrap();
+    let (exe, outside) = compile_pair(&dir.chosen(), &dir.outside(), "SharedApp");
     let _foreign = launch_app(&outside);
     let mut children: Vec<_> = (0..8).map(|_| launch_app(&exe)).collect();
     let mut scope = core.onboarding().unwrap().scope;
