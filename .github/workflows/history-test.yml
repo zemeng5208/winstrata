@@ -4,13 +4,7 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  module-privacy-linux:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [security, process]
-    env:
-      TEST_PROVIDER: ${{ matrix.provider }}
+  module-view-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -27,9 +21,9 @@ jobs:
         run: |
           set -euo pipefail
           git show -s --format='%H %T %P'
-          cp .github/scripts/module-privacy.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
           test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
+          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
           node --check "$RUNNER_TEMP/u01-gui.mjs"
       - run: bash .github/scripts/install-ci-toolchain.sh
       - run: |
@@ -49,13 +43,7 @@ jobs:
           sha256sum packages/ui/dist/*
           cargo build --locked --workspace
           node "$RUNNER_TEMP/u01-gui.mjs"
-  module-privacy-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [security, process]
-    env:
-      TEST_PROVIDER: ${{ matrix.provider }}
+  module-view-windows:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -72,9 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           git show -s --format='%H %T %P'
-          cp .github/scripts/module-privacy.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
           test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
+          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
           node --check "$RUNNER_TEMP/u01-gui.mjs"
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
