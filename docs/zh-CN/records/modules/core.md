@@ -649,6 +649,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [085 / #95](../STATUS.md#pr-085) 合并后追加断言。在主线 `2a6d7db4` 仅增加验证工作流和上面的原生测试，产品文件一致。[Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51275541311/job/158390385668) 07:25:14 和 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/51275541311/job/158390385218) 07:26:02 UTC 复现。原界面测试涉及退出实例，未覆盖保留实例期间撤销再恢复。
 - 原有撤销操作清空等待读取的票。已发出的图只比较当下的权限、实例和文件身份。将图绑定到所属宿主的授权代次，变更后清除。无关插件不影响该图。复验直接和同批操作，确认旧页不能恢复。阻断下一次合并，待修正、候选及主线核对。
 - `97952054` 已在 [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438624) 和 [Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438998) 中通过。图绑定到授权代次。撤销再选择后，即使原进程仍在运行也拒绝旧页。无关选择不影响有效图。仍须在 [086 候选与主线](../STATUS.md#pr-086)核对。
+- [086 候选和主线](../STATUS.md#post-086)各 55/55 全过。双端执行相应回归，主线 `25ab95a4` 与实测候选的文件树和双亲一致。
 
 <a id="err-170"></a>
 
@@ -658,3 +659,13 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 用两个有效登记读取同一张图。第一人请求偏移 512，按预期收到 `invalid_input`，第二人重读第 0 页却收到 `missing`。双端复现。宿主在插件拒绝无效偏移后错误地释放整张已发布的图。
 - 保留已经发布且授权有效的图。参数错误仅拒绝当次读取。准备失败、身份变化、授权失效和撤权仍清理。核对其他读者的首页、完整分页及逐人退出。阻断 086，待双端复测、候选和主线。
 - `97952054` 已在 [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438624) 和 [Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438998) 中通过。越界请求只返回参数错误。另一个读者仍可取首页、续读和清理。仍须在 [086 候选与主线](../STATUS.md#pr-086)核对。
+- [086 候选和主线](../STATUS.md#post-086)各 55/55 全过。双端执行相应回归，主线 `25ab95a4` 与实测候选的文件树和双亲一致。
+
+<a id="err-172"></a>
+
+## ERR-172
+
+- 2026-12-24 06:12 UTC · [087](../STATUS.md#pr-087) · [全局记录](../ERRORS.md#err-172) · `d9beb495` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51524557167/job/159236017963).
+- 复查发现队列把所有消费者都视为依赖 Process。运行 `security_shares_one_process_sample_and_filters_image_and_module_paths`，三人同批只查系统配置，首人领取后仅撤销并重选 Process。保持 Security、宿主、范围和权限不变，第二人却收到 `permission_denied`。06:13:59 UTC 在 Ubuntu 复现。
+- Process 实例失效、选择变化和停止后的模块请求失败均可能清除无关请求。按实际使用的提供方取消，保留独立检查的每次授权复核，继续使旧的模块和依赖图失效。同步撤销 Security 时必须拒绝两类请求。等待双端复测、候选和主线核对。
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51524557167/job/159236018311) 于 06:14:51 UTC 同处复现。`5559a2bb` 在 [Windows 225 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273188)和 [Ubuntu 207 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273672)中通过。重选后和停止后独立读者分别领到同一份检查，已登记和新发起的模块读取都不能绕过停止。撤销两方时独立读取也会失效。
