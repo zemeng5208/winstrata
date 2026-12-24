@@ -124,7 +124,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | Two first-attachment timeouts after 083. Original job and comparisons passed. Client cold start open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | First attachment timeout in 088. Original deadline and separate comparisons passed. Client evidence remains open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -148,9 +148,11 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-168 | 086 equal provider PIDs returned 400 on denial. Restored 403, both targets passed, candidate and main each passed 55/55 | [Desktop](modules/desktop.md#err-168)<a id="err-168"></a> |
 | ERR-169 | Reselecting Dependency revives a page on 085 main on both systems. 086 retested on both systems, candidate and main each passed 55/55 | [Core](modules/core.md#err-169)<a id="err-169"></a> |
 | ERR-170 | 086 invalid offset clears another reader’s graph. Both retests passed, candidate and main each passed 55/55 | [Core](modules/core.md#err-170)<a id="err-170"></a> |
-| ERR-171 | 087 review found Security reporting definite states on failed reads. Configuration and actual state separated. Both retests passed, candidate and main pending | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
-| ERR-172 | 087 Process changes cancel independent Security reads. Reproduced and retested on both systems, candidate and main pending | [Core](modules/core.md#err-172)<a id="err-172"></a> |
+| ERR-171 | 087 unavailable settings reported accurately. Corresponding candidate and main checks passed | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
+| ERR-172 | 087 independent checks survive Process changes. Corresponding candidate and main checks passed | [Core](modules/core.md#err-172)<a id="err-172"></a> |
 | ERR-173 | 087 Windows concurrent test looked for the next action before readiness. Both retests passed with the original deadline | [Desktop](modules/desktop.md#err-173)<a id="err-173"></a> |
+| ERR-174 | WebView2 profile left on 087 main. Targeted 088 checks passed. Candidate and main pending | [Desktop](modules/desktop.md#err-174)<a id="err-174"></a> |
+| ERR-175 | 087 main Ubuntu font download exhausted job budget. Same commit and deadline passed on rerun | [Desktop](modules/desktop.md#err-175)<a id="err-175"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
