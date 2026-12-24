@@ -12,12 +12,13 @@ test('Security requires only its own opt-in for system settings and rejects unso
   const state = { supportedMonitors: [id], onboarding: { optedIn: [], scope: { roots: ['folder'], watchProcesses: false, processes: [] } } }
   assert.equal(pluginToggle(state, { id, enabled: false, pending: [] }), 'enable')
   const first = { sourcePid: null, securityPid: 11, requests: 2, observedNs: '300', processSequence: null,
-    sampledNs: null, partial: true, source: 'system', items: [
+    sampledNs: null, partial: true, source: 'windows_security_reg+token+fs', items: [
       { kind: 'posture', id: 'defender-rtp', title: 'Defender', state: 'inaccessible', detail: 'value_unavailable' },
     ] }
   const mapped = { kind: 'module', id: '123@100', title: 'Program', state: 'observed', detail: '/chosen/library' }
   assert.equal(validSecuritySample(first, 11, null, 0), true)
   assert.equal(validSecuritySample(first, 12, null, 0), false)
+  assert.equal(validSecuritySample({ ...first, source: 'unknown' }, 11, null, 0), false)
   assert.equal(validSecuritySample({ ...first, sampledNs: '101' }, 11, null, 0), false)
   assert.equal(validSecuritySample({ ...first, items: [mapped] }, 11, null, 0), false)
   const linked = { ...first, sourcePid: 22, processSequence: '7', sampledNs: '201', items: [mapped] }
@@ -37,7 +38,7 @@ test('Security compares full target paths and preserves evidence for an unreadab
   const a = { kind: 'acl', id: 'acl-test', title: '/one/test', state: 'readonly', detail: 'mode=0444' }
   const b = { ...a, title: '/two/test' }
   const first = { sourcePid: null, securityPid: 11, requests: 1, observedNs: '300', processSequence: null,
-    sampledNs: null, partial: false, source: 'system', items: [a, b] }
+    sampledNs: null, partial: false, source: 'windows_security_reg+token+fs', items: [a, b] }
   assert.equal(validSecuritySample(first, 11, null, 2), true)
   assert.equal(validSecuritySample(first, 11, null, 1), false)
   const after = { ...first, observedNs: '400', items: [b, { ...a, state: 'inaccessible', detail: 'metadata_unavailable' }] }

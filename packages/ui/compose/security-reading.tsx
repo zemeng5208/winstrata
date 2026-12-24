@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { RefreshCw } from 'lucide-react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -13,10 +13,10 @@ import { useHost, usePrivateView, useRefreshState } from './shell'
 
 const titles: Record<string, string> = {
   elevation: '安全插件的进程权限', 'defender-rtp': 'Defender 实时保护设置',
-  'defender-tamper': 'Defender 防篡改设置', 'firewall-domain': '域网络防火墙',
+  'defender-tamper': 'Defender 防篡改注册表值', 'firewall-domain': '域网络防火墙',
   'firewall-private': '专用网络防火墙', 'firewall-public': '公用网络防火墙',
   'uac-enable-lua': '用户账户控制', 'lsa-protection': '本地安全机构保护与身份验证',
-  'secure-boot': 'UEFI 安全启动', tpm: '可信平台模块', bitlocker: 'BitLocker 启动卷设置',
+  'secure-boot': 'UEFI 安全启动', tpm: '可信平台模块设备', bitlocker: 'BitLocker 启动状态注册表值',
   'store-hklm-root': '本机根证书库', 'store-hklm-ca': '本机中间证书库',
   'store-hkcu-root': '当前用户根证书库', 'store-linux-certs': '系统证书目录',
 }
@@ -40,7 +40,8 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
   const [selected, setSelected] = useState<string[]>([])
   const [input, setInput] = useState('')
   const [expanded, setExpanded] = useState(false)
-  const [modules, setModules] = useState(false)
+  const [boundSource, setBoundSource] = useState<number | null>(null)
+  const modules = boundSource !== null
   const [latest, setLatest] = useState<SecuritySample | null>(null)
   const [previous, setPrevious] = useState<SecuritySample | null>(null)
   const [busy, setBusy] = useState(false)
@@ -67,10 +68,14 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
     discard()
     setInput('')
     setSelected([])
-    setModules(false)
+    setBoundSource(null)
     setExpanded(false)
   }, [discard])
   usePrivateView(reset, cancel)
+  // 在浏览器绘制前清空失效实例的数据。只查系统设置的读者不依赖 Process。
+  useLayoutEffect(() => {
+    if (boundSource !== null && boundSource !== sourcePid) reset()
+  }, [boundSource, sourcePid, reset])
 
   function toggle(path: string) {
     if (busy || !path) return
@@ -81,12 +86,12 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
   }
 
   async function inspect() {
-    if (document.hidden || pending.current || (modules && sourcePid === null)) return
+    if (document.hidden || pending.current || (modules && sourcePid !== boundSource)) return
     const request = new AbortController()
     pending.current = request
     setBusy(true)
     setError('')
-    const source = modules ? sourcePid : null
+    const source = boundSource
     try {
       const reply = await postCommand<SecuritySample>({
         command: 'security-view', securityPid, sourcePid: source, paths: selected,
@@ -114,7 +119,11 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
 
   const categories = zh ? ['全部', '系统', '策略', '证书', '文件属性', '加载文件']
     : ['All', 'System', 'Policy', 'Certificates', 'Attributes', 'Loaded files']
-  const title = (row: SecurityItem) => zh ? titles[row.id] ?? row.title : row.title
+  const title = (row: SecurityItem) => {
+    if (!zh) return row.title
+    if (row.id === 'tpm' && latest?.source !== 'linux_reserve') return 'TPM 服务配置'
+    return titles[row.id] ?? row.title
+  }
   const state = (row: SecurityItem) => states[row.state]?.[zh ? 0 : 1] ?? row.state
   const time = (ns: string) => new Date(Number(BigInt(ns) / 1000000n)).toLocaleString(locale)
   const rows = latest ? compareSecurity(latest, previous) : []
@@ -182,7 +191,7 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
       <div className='flex min-w-0 flex-wrap items-center gap-2'>
         <label className='flex min-w-0 items-center gap-2 text-sm'>
           <Checkbox checked={modules} disabled={busy || sourcePid === null}
-            onCheckedChange={(value) => { discard(); setModules(value === true) }} />
+            onCheckedChange={(value) => { discard(); setBoundSource(value === true ? sourcePid : null) }} />
           {zh ? '包含范围内进程加载的文件' : 'Include files loaded by processes in scope'}
         </label>
         {sourcePid === null ? (
@@ -192,8 +201,8 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
         ) : <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>}
       </div>
       <p className='text-xs text-muted-foreground'>
-        {zh ? '结果只在本页保留。切换页面或隐藏窗口时清空。系统项显示读到的配置，无法据此判断设备是否安全。'
-          : 'Results clear when you leave or hide this page. System entries describe observed settings and cannot establish device safety.'}
+        {zh ? '结果只在本页保留。切换页面或隐藏窗口时清空。系统项仅显示读到的配置，无法确认防护是否生效。'
+          : 'Results clear when you leave or hide this page. System settings alone cannot confirm that protection is active.'}
         {modules && (zh ? ' 最多查看 32 条加载记录，文件和进程都须在监测范围内。'
           : ' Up to 32 loaded files. Both files and processes must be in scope.')}
       </p>
@@ -207,12 +216,12 @@ export function SecurityReading({ securityPid, sourcePid, needsProcessScope }: P
       {latest && (
         <>
           <div className='flex min-w-0 flex-wrap items-center gap-2 text-xs' role='status'>
-            <Badge variant='secondary'>{latest.items.length} {zh ? '项' : 'items'}</Badge>
+            <Badge variant='secondary'>{latest.items.length} {zh ? '项' : latest.items.length === 1 ? 'item' : 'items'}</Badge>
             <span>{zh ? '检查于' : 'Checked'} {time(latest.observedNs)}</span>
             {latest.requests > 1 && <span>{requestCount(zh, latest.requests)}</span>}
             {latest.processSequence && latest.sampledNs &&
               <span>{zh ? '进程样本' : 'Process sample'} #{latest.processSequence} · {time(latest.sampledNs)}</span>}
-            {previous && <Badge variant='outline'>{changes} {zh ? '项区别' : 'differences'}</Badge>}
+            {previous && <Badge variant='outline'>{changes} {zh ? '项区别' : changes === 1 ? 'difference' : 'differences'}</Badge>}
           </div>
           <p className='break-words text-xs text-muted-foreground'>
             {latest.source === 'linux_reserve' ? (zh ? 'Linux 技术储备' : 'Linux technical reserve') : 'Windows'}

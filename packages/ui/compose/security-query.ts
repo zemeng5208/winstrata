@@ -31,7 +31,7 @@ const positive = (n: unknown) => typeof n === 'string' && /^[1-9][0-9]{0,19}$/.t
 
 export function validSecuritySample(value: SecuritySample, securityPid: number, sourcePid: number | null, pathCount: number) {
   if (!value || value.securityPid !== securityPid || value.sourcePid !== sourcePid ||
-      !positive(value.observedNs) || typeof value.source !== 'string' || !value.source ||
+      !positive(value.observedNs) || !['windows_security_reg+token+fs', 'linux_reserve'].includes(value.source) ||
       typeof value.partial !== 'boolean' || !Number.isInteger(value.requests) ||
       value.requests < 1 || value.requests > 16 ||
       !Array.isArray(value.items) || value.items.length > 512 || !value.items.length) return false

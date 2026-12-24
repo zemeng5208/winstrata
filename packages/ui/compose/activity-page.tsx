@@ -267,7 +267,7 @@ function ActivitySourcePage({ view }: { view: 'apps' | 'dependencies' | 'securit
   const paused = providers.some((p) => runningPhase(p) === 'paused')
   const running = providers.every((p) => runningPhase(p) === 'running' && p?.pid)
   const identity = JSON.stringify([
-    state.user, state.storage, state.selectedRoot, state.protection, scope, source, consumer,
+    state.user, state.storage, state.selectedRoot, state.protection, scope, security ? null : source, consumer,
   ])
 
   let step: [string, string, string] | null = null
@@ -330,7 +330,7 @@ function ActivitySourcePage({ view }: { view: 'apps' | 'dependencies' | 'securit
           ) : security && consumer?.pid ? (
             <SecurityReading key={identity} securityPid={consumer.pid}
               needsProcessScope={needsProcessScope}
-              sourcePid={!needsProcessScope && source && optedIn.includes(source.id) &&
+              sourcePid={!needsProcessScope && source?.enabled && optedIn.includes(source.id) &&
                 !source.pending.length && runningPhase(source) === 'running' ? source.pid ?? null : null} />
           ) : source?.pid && consumer?.pid ? (
             dependencies

@@ -26,16 +26,15 @@ struct Queue {
 
 impl Queue {
     // 票全部领取后图仍可翻页。保留权限代次，不能只靠当前的选择和路径判断。
-    fn cancel(&mut self, provider: Option<&str>) {
-        if matches!(provider, None | Some(super::PROCESS_PLUGIN | dependency::PLUGIN)) {
+    fn cancel(&mut self, consumer: Option<&str>) {
+        if consumer.is_none() || consumer == Some(dependency::PLUGIN) {
             match self.graph_generation.checked_add(1) {
                 Some(next) => self.graph_generation = next,
                 None => self.closed = true,
             }
         }
-        if let Some(id) = provider {
-            self.groups.retain(|g| g.view.consumer() != id
-                && (id != super::PROCESS_PLUGIN || !g.view.uses_process()));
+        if let Some(id) = consumer {
+            self.groups.retain(|g| g.view.consumer() != id);
         } else {
             self.groups.clear();
         }
@@ -52,10 +51,6 @@ enum View {
 }
 
 impl View {
-    fn uses_process(&self) -> bool {
-        !matches!(self, Self::Security { modules: false, .. })
-    }
-
     fn consumer(&self) -> &'static str {
         match self {
             Self::Activity => apps::PLUGIN,
@@ -114,15 +109,19 @@ impl ActivitySessions {
 
     pub(crate) fn selection_changed(&mut self, old: &[String], new: &[String]) {
         let changed = |id: &str| old.iter().any(|p| p == id) != new.iter().any(|p| p == id);
-        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN] {
-            if changed(id) { self.cancel_for(Some(id)); }
+        if changed(super::PROCESS_PLUGIN) {
+            self.cancel();
+        } else {
+            for id in [apps::PLUGIN, dependency::PLUGIN, security::PLUGIN] {
+                if changed(id) { self.cancel_for(Some(id)); }
+            }
         }
     }
 
-    fn cancel_for(&mut self, provider: Option<&str>) {
+    fn cancel_for(&mut self, consumer: Option<&str>) {
         self.0.retain(|q| {
             let Some(queue) = q.upgrade() else { return false };
-            queue.lock().unwrap_or_else(|e| e.into_inner()).cancel(provider);
+            queue.lock().unwrap_or_else(|e| e.into_inner()).cancel(consumer);
             true
         });
     }
@@ -192,7 +191,8 @@ impl ActivityRequests {
     }
 
     fn register_view(&self, source: u32, consumer: u32, view: View) -> Result<ActivityRequest, PluginError> {
-        if (source != 0) != view.uses_process() || consumer == 0 || source == consumer {
+        let standalone = matches!(view, View::Security { modules: false, .. });
+        if (source == 0) != standalone || consumer == 0 || source == consumer {
             return Err(denied());
         }
         let owner = self.0.upgrade().ok_or_else(denied)?;
@@ -258,7 +258,9 @@ impl Readers {
 
 impl PluginHost {
     pub(in crate::plugins) fn invalidate_activity(&self, id: &str) {
-        if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN) {
+        if id == super::PROCESS_PLUGIN {
+            self.activity_readers.clear();
+        } else if matches!(id, apps::PLUGIN | dependency::PLUGIN | security::PLUGIN) {
             self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(Some(id));
         }
     }
@@ -277,15 +279,9 @@ impl PluginHost {
             if !accepts(&g.view) { return Err(denied()); }
             Ok((g.providers, g.view.clone(), g.opened))
         })?;
-        let access = self.activity_access(view.consumer(), view.uses_process()).inspect_err(|_| {
-            // Process 不可用时，失败的模块请求不能连带取消安全插件的独立检查。
-            if matches!(view, View::Security { modules: true, .. }) {
-                let mut queue = self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner());
-                queue.groups.retain(|g| !matches!(g.view, View::Security { modules: true, .. }));
-            } else {
-                self.invalidate_activity(view.consumer());
-            }
-        })?;
+        let with_process = !matches!(view, View::Security { modules: false, .. });
+        let access = self.activity_access(view.consumer(), with_process)
+            .inspect_err(|_| self.invalidate_activity(view.consumer()))?;
         if providers != (access.source_pid, access.consumer_pid) { return Err(denied()); }
         let saved = self.activity_readers.access(request, |g| match &g.state {
             State::Open => Ok(None),
