@@ -13,3 +13,4 @@
 - [TPM 设备](https://learn.microsoft.com/en-us/powershell/module/trustedplatformmodule/get-tpm?view=windowsserver2025-ps)、[卷保护](https://learn.microsoft.com/en-us/windows/win32/secprov/getprotectionstatus-win32-encryptablevolume)与 [Defender 运行状态](https://learn.microsoft.com/en-us/defender-endpoint/manage-tamper-protection-individual-device)各有独立的状态来源。现有只读查询只标明 TPM 服务配置、BootStatus 和 TamperProtection 注册表值、实时保护设置。保留数值，不据此断言防护生效。
 - `5559a2bb` 在 [Windows 225 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273188)和 [Ubuntu 207 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273672)中通过。Windows 已验证真实缺值、零值、非标准开关值、未完成枚举、只读配置值和不可读状态，未提权。
 - 仍须在 Windows 10/11 和授权的提权环境完成 [E2E-14](../OPEN_ITEMS.md#e2e-14)。
+- [087 候选与主线](../STATUS.md#post-087)的对应回归通过。保留各轮日志和客户端验收。
