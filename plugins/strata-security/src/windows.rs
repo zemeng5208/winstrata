@@ -142,6 +142,22 @@ fn realtime_setting(value: Option<u32>) -> (&'static str, &'static str) {
     }
 }
 
+// 这两类值只证明读到了注册表项，不能据此推断卷保护或运行中的防篡改状态。
+fn observed_setting(name: &str, value: Option<u32>) -> (&'static str, String) {
+    match value {
+        Some(v) => ("present", format!("{name}={v}")),
+        None => ("inaccessible", format!("{name}=unavailable")),
+    }
+}
+
+fn switch_setting(value: Option<u32>) -> &'static str {
+    match value {
+        Some(1) => "enabled",
+        Some(0) => "disabled",
+        _ => "inaccessible",
+    }
+}
+
 fn certificate_state(total: u32, complete: bool) -> &'static str {
     if total > 0 { "present" } else if complete { "absent" } else { "inaccessible" }
 }
@@ -259,24 +275,22 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
         push_posture(
             &mut snap.items,
             "defender-rtp",
-            "Windows Defender Real-Time Protection",
+            "Windows Defender Real-Time Protection setting",
             rtp_state.0,
             rtp_state.1,
         );
 
-        let tamper_state = open_key(
+        let tamper_state = observed_setting("TamperProtection", open_key(
             HKEY_LOCAL_MACHINE,
             r"SOFTWARE\Microsoft\Windows Defender\Features",
         )
-        .and_then(|k| read_dword(k.0, "TamperProtection"))
-        .map(|v| if v == 5 { "enabled" } else { "disabled" })
-        .unwrap_or("inaccessible");
+        .and_then(|k| read_dword(k.0, "TamperProtection")));
         push_posture(
             &mut snap.items,
             "defender-tamper",
-            "Defender Tamper Protection",
-            tamper_state,
-            "Defender\\Features\\TamperProtection",
+            "Defender TamperProtection registry value",
+            tamper_state.0,
+            &tamper_state.1,
         );
 
         // 3. Windows 防火墙三配置档
@@ -285,10 +299,8 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
             ("private", r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile"),
             ("public", r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile"),
         ] {
-            let st = open_key(HKEY_LOCAL_MACHINE, sub)
-                .and_then(|k| read_dword(k.0, "EnableFirewall"))
-                .map(|v| if v != 0 { "enabled" } else { "disabled" })
-                .unwrap_or("inaccessible");
+            let st = switch_setting(open_key(HKEY_LOCAL_MACHINE, sub)
+                .and_then(|k| read_dword(k.0, "EnableFirewall")));
             push_posture(
                 &mut snap.items,
                 &format!("firewall-{prof}"),
@@ -309,11 +321,7 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                 &mut snap.items,
                 "uac-enable-lua",
                 "UAC EnableLUA",
-                match lua {
-                    Some(1) => "enabled",
-                    Some(0) => "disabled",
-                    _ => "inaccessible",
-                },
+                switch_setting(lua),
                 &format!("consent_admin={consent:?}"),
             );
         } else {
@@ -338,13 +346,11 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
         }
 
         // 5. Secure Boot / TPM / BitLocker（无提权时诚实报告 inaccessible）
-        let sb_state = open_key(
+        let sb_state = switch_setting(open_key(
             HKEY_LOCAL_MACHINE,
             r"SYSTEM\CurrentControlSet\Control\SecureBoot\State",
         )
-        .and_then(|k| read_dword(k.0, "UEFISecureBootEnabled"))
-        .map(|v| if v == 1 { "enabled" } else { "disabled" })
-        .unwrap_or("inaccessible");
+        .and_then(|k| read_dword(k.0, "UEFISecureBootEnabled")));
         push_posture(
             &mut snap.items,
             "secure-boot",
@@ -365,33 +371,25 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
         push_posture(
             &mut snap.items,
             "tpm",
-            "Trusted Platform Module (TPM)",
+            "TPM service configuration",
             tpm_info.0,
             &tpm_info.1,
         );
 
-        let bl_state = open_key(
+        let bl_state = observed_setting("BootStatus", open_key(
             HKEY_LOCAL_MACHINE,
             r"SYSTEM\CurrentControlSet\Control\BitLockerStatus",
         )
-        .and_then(|k| read_dword(k.0, "BootStatus"))
-        .map(|v| {
-            if v != 0 {
-                ("enabled", format!("BootStatus={v}"))
-            } else {
-                ("disabled", "BootStatus=0".to_owned())
-            }
-        })
-        .unwrap_or(("inaccessible", "requires_elevated_fve_or_absent".to_owned()));
+        .and_then(|k| read_dword(k.0, "BootStatus")));
         push_posture(
             &mut snap.items,
             "bitlocker",
-            "BitLocker Boot Volume Status",
+            "BitLocker BootStatus registry value",
             bl_state.0,
             &bl_state.1,
         );
 
-        snap.partial |= snap.items.iter().any(|item| item.state == "inaccessible");
+        snap.partial |= snap.items.iter().any(|item| matches!(item.state.as_str(), "inaccessible" | "restricted"));
 
         // 6. 系统与用户受信任根/中间证书库（只读指纹计数）
         enum_cert_store(
@@ -474,6 +472,12 @@ mod tests {
         assert_eq!(realtime_setting(Some(0)).0, "enabled");
         assert_eq!(realtime_setting(Some(1)).0, "disabled");
         assert_eq!(realtime_setting(Some(9)).0, "restricted");
+        assert_eq!(observed_setting("BootStatus", Some(7)), ("present", "BootStatus=7".into()));
+        assert_eq!(observed_setting("TamperProtection", None).0, "inaccessible");
+        assert_eq!(switch_setting(None), "inaccessible");
+        assert_eq!(switch_setting(Some(7)), "inaccessible");
+        assert_eq!(switch_setting(Some(1)), "enabled");
+        assert_eq!(switch_setting(Some(0)), "disabled");
         assert_eq!(certificate_state(0, true), "absent");
         assert_eq!(certificate_state(0, false), "inaccessible");
         assert_eq!(certificate_state(3, false), "present");
