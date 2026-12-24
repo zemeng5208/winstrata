@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 bbe683211aa86209b12e9a0afb976af84a35f2de. Drive only this fixture's visible local shell.
+  // AG-65 fbd6ba69efcfc36d400e57c97ca8aca1d837f57f. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -140,10 +140,12 @@ try {
     await choose(id)
     await click('#plugin-details a[href="/activity/security"]')
   }
-  const openHome=async ()=>{
-    await click('a[href="/activity"]')
-    await click('main a[href="/activity/security"]')
-  }
+  execFileSync('rustc',['--crate-name','view_probe','plugins/strata-apps/tests/support/sample_app.rs','-o',program],{stdio:'inherit'})
+  fs.copyFileSync(program,outside)
+  const denied=await start(outside)
+  const expected=[]
+  for(let i=0;i<4;i++)expected.push(await start(program))
+  expected.sort((a,b)=>a-b)
   const rows='Array.from(document.querySelectorAll("main tbody tr"))'
   const flag=async label=>{
     const el='Array.from(document.querySelectorAll("main label")).find(e=>e.innerText.includes('+JSON.stringify(label)+'))?.querySelector("[role=checkbox]")'
@@ -151,155 +153,103 @@ try {
     await evaluate('('+el+').click()')
     await until('('+el+').getAttribute("aria-checked")==="true"',label+' checked')
   }
-  await openHome()
-  await until(has('enable StrataSecurity'),'unselected guidance')
-  await click('a[href="/plugins"]')
-  await select(ids[1])
-  await click('a[href="/service"]')
-  await press('Live')
-  await openMarket(ids[1])
-  await press('Check security status')
-  await until(rows+'.length>=6','real security settings')
-  assert(!await evaluate(has('Process sample #')))
-  assert.equal(pids(await state())[0],null)
-  await press('Certificates')
-  assert(await evaluate(rows+'.some(r=>r.innerText.includes("count=")||r.innerText.includes("registry_key_unavailable"))'))
-  await press('Clear')
-  await until(rows+'.length===0','clear results')
-  console.log('PASS Security independent, no process opt-in, policy and certificate observations')
-  await click('a[href="/plugins"]')
-  await choose(ids[0])
-  const scopeLink='Array.from(document.querySelectorAll("#plugin-details a")).find(e=>e.pathname==="/settings")'
-  await until('!!('+scopeLink+')','open scope from Process')
-  await evaluate('('+scopeLink+').click()')
-  const ink='Array.from(document.querySelectorAll("main div")).map(e=>e.shadowRoot?.querySelector(".ink")).find(e=>e?.getAttribute("aria-label")?.includes("Watch processes"))'
-  await until('!!('+ink+')','process switch in Settings')
-  assert.equal(await evaluate('('+ink+').getAttribute("aria-checked")'),'false')
-  await evaluate('(()=>{const e=('+ink+'); e.scrollIntoView({block:"center"});e.click()})()')
-  await until('('+ink+').getAttribute("aria-checked")==="true"','consented')
-  await press('Save Scope')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.onboarding.scope.watchProcesses)','saved choice')
-  await click('a[href="/plugins"]')
-  await select(ids[0])
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===2)','both running')
-  const before=pids(await state())
-  assert(before.every(p=>p>0))
-  execFileSync('rustc',['--crate-name','view_probe','plugins/strata-apps/tests/support/sample_app.rs','-o',program],{stdio:'inherit'})
-  fs.copyFileSync(program,outside)
-  const denied=await start(outside)
-  const second=path.join(path.dirname(program),'another',file)
-  fs.mkdirSync(path.dirname(second))
-  fs.copyFileSync(program,second)
-  const expected=[await start(program),await start(second)]
-  const marker=path.join(path.dirname(program),'policy-review.txt')
-  fs.writeFileSync(marker,'fixture only')
-  const verify=async zh=>{
-    const label=zh?'进程样本 #':'Process sample #'
-    await until(has(label)+' && '+rows+'.length>5','process observation')
+  const pick=async ()=>{
+    await flag('Include files loaded by processes in scope')
+    await press('Check security status')
+  }
+  const verify=async ()=>{
+    const label='Process sample #'
+    await until(has(label)+' && '+rows+'.length>5','new Security observation')
     const content=await evaluate('document.querySelector("main").innerText')
+    assert(content.includes('view-probe'))
     for(const pid of expected)assert(content.includes('PID '+pid))
     assert(!content.includes('PID '+denied))
-    assert(content.includes('policy-review.txt')&&!content.includes('fixture only'))
     const sequence=Number(content.split(label)[1].match(/^\d+/)[0])
     assert(sequence>0)
     return sequence
   }
-  const inspect=async zh=>{
-    await press(zh?'选择文件或目录 · 0/4':'Choose files or folders · 0/4')
-    await input(zh?'main input[aria-label="本机文件或目录完整路径"]':'main input[aria-label="Full local file or folder path"]',marker)
-    await press(zh?'添加路径':'Add path')
-    await flag(zh?'包含范围内进程加载的文件':'Include files loaded by processes in scope')
-    await press(zh?'检查安全状况':'Check security status')
-    return await verify(zh)
+  const unlock=async()=>{
+    await click('a[href="/settings"]')
+    await input('main input[type="password"]',secret)
+    await press('Unlock Vault')
+    await until(has('Lock Vault'),'unlock confirmed')
   }
-  let n=0
-  for(const language of ['en','zh-CN']){
-    await command('set-language',{language})
-    for(const theme of ['black-acrylic','white-acrylic','liquid-glass']){
-      const zh=language!=='en'
-      await command('set-theme',{theme})
-      await call('Page.reload',{})
-      await wait(780)
-      await resize(1340)
-      if(n%3===0)await openHome()
-      else await openMarket(ids[n%2])
-      fs.chmodSync(marker,0o644)
-      const first=await inspect(zh)
-      await wait(1100)
-      assert.equal(await verify(zh),first)
-      await press(zh?'加载文件':'Loaded files')
-      assert(await evaluate(rows+'.length>=2'))
-      assert(await evaluate(rows+'.every(r=>r.innerText.includes("PID "))'))
-      const filter=zh?'筛选名称、状态或路径':'Filter by name, status or path'
-      await input('main input[aria-label="'+filter+'"]','no-match-123!-test')
-      await until(has(zh?'当前筛选下没有结果':'No entries match these filters'),'filter')
-      await input('main input[aria-label="'+filter+'"]','')
-      await until(rows+'.length>=2','reset filter')
-      fs.chmodSync(marker,0o444)
-      await press(zh?'重新检查并对比':'Check again and compare')
-      await until(has(zh?'项区别':'differences'),'compare real readings')
-      const after=await verify(zh)
-      assert(after>first)
-      await flag(zh?'只看区别':'Differences only')
-      assert(await evaluate(has('policy-review.txt')))
-      assert(await evaluate(has(zh?'上次':'Previous')))
-      await press(zh?'文件属性':'Attributes')
-      assert.equal(await evaluate(rows+'.length'),1)
-      assert.deepEqual(pids(await state()),before)
-      await evaluate('document.querySelector("main h1").scrollIntoView({block:"start"})')
-      for(const width of [1590,1536,1535,1340,1024,1023,920,780,761,760,640,561,560,480]){
-        await resize(width)
-        if((width===1340&&n===0)||(width===480&&n===4)||(width===1590&&n===2))await screenshot('sec'+width)
-        await layout('result',language,theme)
-      }
-      await resize(1340)
-      const toggle=zh?'button[aria-label="折叠侧边栏"]':'button[aria-label="Toggle sidebar"]'
-      await click(toggle)
-      await layout('collapsed',language,theme)
-      await click(toggle)
-      await press(zh?'清空':'Clear')
-      await until(rows+'.length===0','cleared')
-      assert(!await evaluate(has('view-probe')))
-      fs.chmodSync(marker,0o644)
-      console.log('PASS SECURITY',language,theme,first,after,'two PIDs, excluded sibling, real file comparison, filters, 14 widths, sidebars')
-      n++
-    }
-  }
-  await command('set-language',{language:'en'})
-  await call('Page.reload',{})
-  await wait(780)
-  await openMarket(ids[0])
-  await press('Choose files or folders · 0/4')
-  await input('main input[aria-label="Full local file or folder path"]',outside)
-  await press('Add path')
-  await press('Check security status')
-  await until(has('Check the monitoring scope'),'out of scope')
+  await command('set-dashboard',{layout:{widgets:['workspace','modes','plugins-summary','storage-guard','service-telemetry'],hidden:[],density:'comfortable',refreshMs:0}})
+  assert((await state()).protection.locked)
+  await unlock()
+  await click('a[href="/plugins"]')
+  for(const id of ids) await select(id)
+  await click('a[href="/service"]')
+  await press('Live')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.filter(p=>p.phase==="running").length===2)','both live')
+  const before=pids(await state())
+  assert(before.every(p=>p>0))
+  assert.equal((await state()).dashboard.refreshMs,0)
+  await openMarket(ids[1])
+  await pick()
+  await verify()
+  await wait(9700)
+  const locked=await state()
+  console.log('AUTOLOCK',locked.protection.locked,locked.run,locked.paused,await evaluate(rows+'.length'))
+  assert(locked.protection.locked)
+  assert.deepEqual(pids(locked),[null,null])
   assert.equal(await evaluate(rows+'.length'),0)
-  await press('Clear')
-  await inspect(false)
-  await command('pause-sampler',{plugin:ids[0],pid:before[0]})
-  await until(has('Enable or resume StrataProcess')+' && '+rows+'.length===0','pause clears previous table')
-  await press('Check security status')
-  await until(rows+'.length>=6','independent while paused')
+  assert(!await evaluate(has('view-probe')))
+  assert(await evaluate(has('Unlock the vault')))
+  console.log('PASS autolock clears results and stops both providers while dashboard refresh is off')
+  await unlock()
+  await openMarket(ids[1])
+  await until(has('To reconnect enabled plugins'),'recover view instructions after unlock')
+  await click('main a[href="/service"]')
+  if((await state()).run==='live'){
+    if(!(await state()).paused)await press('Pause')
+    await press('Resume')
+  }else await press('Live')
+  await openMarket(ids[0])
+  await pick()
+  await verify()
+  const now=pids(await state())
+  assert(now.every((p,i)=>p>0&&p!==before[i]))
+  console.log('PASS restored after unlock through Settings and Service')
+  const part=process.env.TEST_PROVIDER
+  assert(['security','process'].includes(part))
+  const gone=ids.indexOf('strata.'+part)
+  const healthy=1-gone
+  const pid=now[gone]
+  const expectedFile=path.resolve('target/debug/winstrata-strata-'+part+(linux?'':'.exe'))
+  if(linux){
+    assert.equal(fs.realpathSync('/proc/'+pid+'/exe'),fs.realpathSync(expectedFile))
+    process.kill(pid,'SIGKILL')
+  }else{
+    const env={...process.env,WS_THIS_APP:expectedFile,WS_THIS_PID:String(pid)}
+    execFileSync('pwsh',['-NoProfile','-NonInteractive','-Command','$ErrorActionPreference="Stop"; $app=Get-Process -Id ([int]$env:WS_THIS_PID); if($app.Path -ne $env:WS_THIS_APP) { throw "wrong fixture" }; Stop-Process -InputObject $app -ErrorAction Stop'],{env,stdio:'inherit'})
+  }
+  await wait(2350)
+  const exited=await state()
+  console.log('EXITED',ids.map(id=>[id,report(exited,id).phase,!!report(exited,id).pid]),await evaluate(rows+'.length'))
+  assert.equal(report(exited,ids[healthy]).pid,now[healthy])
+  assert.equal(report(exited,ids[gone]).pid,null)
+  assert.equal(report(exited,ids[gone]).phase,'faulted')
+  assert.equal(report(exited,ids[gone]).enabled,true)
+  assert.equal(await evaluate(rows+'.length'),0)
+  assert(await evaluate(has(part==='process'?'Enable or resume StrataProcess':'turn the stopped plugin off and back on')))
   assert(!await evaluate(has('view-probe')))
   await click('a[href="/plugins"]')
-  await choose(ids[0])
-  await press('Resume this plugin')
-  await openMarket(ids[1])
-  await inspect(false)
-  await command('set-scope',{roots:[path.join(process.env.RUNNER_TEMP,"view-scope")],watchProcesses:false})
-  await until(rows+'.length===0 && !'+has('view-probe'),'scope release')
-  const after=pids(await state())
-  assert.equal(after[0],null)
-  assert(after[1]>0)
-  console.log('PASS denied path, pause clears modules, resume through GUI, scope revoked and independent Security retained')
+  await select(ids[gone],false)
+  await select(ids[gone],true)
+  await click('#plugin-details a[href="/activity/security"]')
+  await pick()
+  await verify()
+  const recovered=pids(await state())
+  assert(recovered[gone]>0&&recovered[gone]!==pid&&recovered[healthy]===now[healthy])
+  console.log('PASS exited '+part+' cleared the table, same other provider survived reactivation')
   await click('a[href="/service"]')
   await press('Stop')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.run==="stopped")','global stop')
   console.log('Console exception or warning events',JSON.stringify(errors))
   assert.equal(errors.length,0)
 } finally {
-  for(const proc of children)if(proc.exitCode===null)proc.stdin.end()
+  for(const proc of children)proc.stdin.end()
   socket?.close()
   browser?.kill()
   app.kill()
