@@ -779,6 +779,116 @@ fn shared_activity_joins_the_existing_process_worker_without_starting_another() 
 }
 
 #[test]
+fn apps_and_dependency_share_only_the_pending_authorized_process_frame() {
+    use std::sync::Arc;
+    const PROCESS: &str = "strata.process";
+    const DEPENDENCY: &str = "strata.dependency";
+    let dir = TestDir::new();
+    let (mut core, mut host, _) = dir.host(true);
+    let exe = compile_sample_app(&dir.chosen(), "SharedChoice");
+    let outside = dir.outside().join(exe.file_name().unwrap());
+    fs::copy(&exe, &outside).unwrap();
+    let hidden = launch_app(&outside);
+    let (first, second) = (launch_app(&exe), launch_app(&exe));
+    let all = [PROCESS.into(), PLUGIN.into(), DEPENDENCY.into()];
+    core.opt_in(&all).unwrap();
+    host.set_collection_scope(core.onboarding().unwrap().scope).unwrap();
+    let source = host.enable(PROCESS).unwrap().pid.unwrap();
+    let apps = host.report(PLUGIN).unwrap().pid.unwrap();
+    let dep = host.enable(DEPENDENCY).unwrap().pid.unwrap();
+    let inbox = host.activity_requests();
+    let activity = || inbox.register(source, apps).unwrap();
+    let programs = || inbox.register_programs(source, dep).unwrap();
+    let mut sequence = 0u64;
+
+    for start_with_apps in [true, false] {
+        let (a, b, c, d) = (activity(), programs(), activity(), programs());
+        drop(activity());
+        drop(programs());
+        let wrong = inbox.register_programs(source, apps).unwrap();
+        let (view, list) = if start_with_apps {
+            (host.deliver_activity(a).unwrap(), host.deliver_programs(b).unwrap())
+        } else {
+            let list = host.deliver_programs(b).unwrap();
+            (host.deliver_activity(a).unwrap(), list)
+        };
+        assert_eq!((view.requests, list.requests), (4, 4));
+        assert_eq!(view.sequence, list.sequence);
+        assert_eq!(view.sampled_ns, list.sampled_ns);
+        assert!(view.sequence.parse::<u64>().unwrap() > sequence);
+        sequence = view.sequence.parse().unwrap();
+        assert_eq!(list.paths.len(), 1);
+        assert_eq!(Path::new(&list.paths[0]).canonicalize().unwrap(), exe.canonicalize().unwrap());
+        assert_eq!(view.programs.len(), 1);
+        let rows = &view.programs[0].processes;
+        assert_eq!(rows.len(), 2);
+        for child in [&first, &second] { assert!(rows.iter().any(|r| r.pid == child.0.id())); }
+        assert!(!rows.iter().any(|r| r.pid == hidden.0.id()));
+        let restricted = serde_json::to_value(&*list).unwrap();
+        for key in ["programs", "processes", "appsPid", "logicalBytes"] {
+            assert!(restricted.get(key).is_none());
+        }
+        assert!(host.deliver_programs(wrong).is_err());
+        let later = programs();
+        assert!(Arc::ptr_eq(&view, &host.deliver_activity(c).unwrap()));
+        assert!(Arc::ptr_eq(&list, &host.deliver_programs(d).unwrap()));
+        let later = host.deliver_programs(later).unwrap();
+        assert_eq!(later.requests, 1);
+        assert!(later.sequence.parse::<u64>().unwrap() > sequence);
+        sequence = later.sequence.parse().unwrap();
+    }
+
+    // 双份登记不能占用最后一个空位，失败不能遗留半份登记。
+    let details = || inbox.register_program_details(source, dep, apps);
+    let mut waiting: Vec<_> = (0..15).map(|_| programs()).collect();
+    assert!(matches!(details(), Err(e) if e.code() == "resource_limit"));
+    waiting.pop();
+    let pair = details().unwrap();
+    assert!(matches!(inbox.register(source, apps), Err(e) if e.code() == "resource_limit"));
+    let (same, view) = host.deliver_program_details(pair).unwrap();
+    assert_eq!((same.requests, view.requests), (16, 16));
+    assert!(Arc::ptr_eq(&same, &host.deliver_programs(waiting.pop().unwrap()).unwrap()));
+    drop(waiting);
+    let pair = details().unwrap();
+    host.pause(PLUGIN).unwrap();
+    host.resume(PLUGIN).unwrap();
+    assert!(host.deliver_program_details(pair).is_err());
+    assert_eq!(host.deliver_programs(programs()).unwrap().requests, 1);
+
+    // 撤销后重选不能恢复另一视图的未领取帧，原视图同批读者不受影响。
+    let (a, b, c) = (activity(), programs(), activity());
+    let sample = host.deliver_activity(a).unwrap();
+    core.opt_in(&all[..2]).unwrap();
+    core.opt_in(&all).unwrap();
+    assert!(host.deliver_programs(b).is_err());
+    assert!(Arc::ptr_eq(&sample, &host.deliver_activity(c).unwrap()));
+
+    let (a, b, c) = (activity(), programs(), programs());
+    let list = host.deliver_programs(b).unwrap();
+    host.revoke(PLUGIN, "plugin.call").unwrap();
+    host.grant(PLUGIN, "plugin.call").unwrap();
+    assert!(host.deliver_activity(a).is_err());
+    assert!(Arc::ptr_eq(&list, &host.deliver_programs(c).unwrap()));
+
+    let (a, b) = (activity(), programs());
+    host.deliver_activity(a).unwrap();
+    host.pause(PROCESS).unwrap();
+    host.resume(PROCESS).unwrap();
+    assert!(host.deliver_programs(b).is_err());
+    let (a, b) = (activity(), programs());
+    host.deliver_programs(b).unwrap();
+    core.lock().unwrap();
+    core.unlock("apps-test-passphrase-035").unwrap();
+    assert!(host.deliver_activity(a).is_err());
+
+    // 未启用的消费者不能增加有效请求数。
+    core.opt_in(&all[..2]).unwrap();
+    let (a, b) = (activity(), programs());
+    assert_eq!(host.deliver_activity(a).unwrap().requests, 1);
+    assert!(host.deliver_programs(b).is_err());
+}
+
+#[test]
 fn shared_activity_only_combines_pending_requests_in_the_same_authorized_host() {
     use std::sync::Arc;
 
