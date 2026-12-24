@@ -4,64 +4,16 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  pulse_linux:
+  module-view-windows:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git show -s --format='%H %T %P'
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Run isolated regression checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
-          cargo build --locked --workspace
-          export TMPDIR="$RUNNER_TEMP"
-          python3 - <<'PY'
-          import subprocess, errno, os, shutil
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / 'writer-control'
-          root.mkdir()
-          executable = root / 'real-program'
-          subprocess.run(['rustc', '--edition=2024', 'plugins/strata-apps/tests/support/sample_app.rs', '-o', str(executable)], check=True)
-          outside = root / 'copy'
-          shutil.copy(executable, outside)
-          with outside.open('r+b') as writer:
-              try:
-                  subprocess.run([str(outside)], input=b'', check=True)
-              except OSError as error:
-                  assert error.errno == errno.ETXTBSY, error
-                  print('CONTROL busy =', error.errno)
-              else:
-                  raise AssertionError('writer did not block exec')
-          child = subprocess.Popen([str(outside)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-          assert int(child.stdout.readline()) == child.pid
-          child.communicate(b'!')
-          assert child.returncode == 0
-          print('CONTROL real PID verified after writer close')
-          PY
-          for round in $(seq 1 10); do
-            echo "SHARED_START $round"
-            cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
-            cargo test --locked -p winstrata-strata-security --test host security_shares_one_process_sample_and_filters_image_and_module_paths -- --exact --nocapture
-            echo "SHARED_END $round"
-          done
-          cargo test --locked -p winstrata-strata-apps -p winstrata-strata-security --test host
-  pulse_windows:
+        target: [8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9, 987f0a71cc9cc14d074478f80c045294ea09acc5]
+        host: [1, 2]
+    env:
+      SOURCE_REF: ${{ matrix.target }}
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -71,13 +23,37 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
           git show -s --format='%H %T %P'
+          cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp .github/scripts/view-seed.rs "$RUNNER_TEMP/win-176-seed.rs"
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$SOURCE_REF"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-176-seed.rs" core/tests/history_seed.rs
+          sed -i '/return Err(PluginError::new("unavailable", "activity view budget exhausted"))/i\        eprintln!("TIMING budget_exhausted ms={}",started.elapsed().as_millis());' core/src/plugins/activity.rs
+          sed -i '/let joining = first.is_none().then_some(group);/i\        eprintln!("TIMING graph start_ms={} leader={}", opened.elapsed().as_millis(),first.is_some());' core/src/plugins/dependency.rs
+          sed -i '/let result = self.dependency_result(access, payload, joining);/a\        eprintln!("TIMING graph end_ms={} status={}", opened.elapsed().as_millis(),result.as_ref().err().map_or("ok", |e| e.code()));' core/src/plugins/dependency.rs
+          sed -i '/let frame = self.transfer_modules(access, request, count)?;/c\            let timer=Instant::now(); let transfer=self.transfer_modules(access, request, count); eprintln!("TIMING transfer ms={} status={}",timer.elapsed().as_millis(),transfer.as_ref().err().map_or("ok", |e| e.code())); let frame=transfer?;' core/src/plugins/dependency.rs
+          sed -i '/let body = self.process_modules(request)?;/i\        let begin=Instant::now();' core/src/plugins/dependency.rs
+          sed -i '/let projection: Sample = serde_json::from_str(\&body)/a\        eprintln!("TIMING process modules_ms={} age_ms={} bytes={}",begin.elapsed().as_millis(),(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i128 - projection.sampled_unix_ns as i128)/1000000,body.len());' core/src/plugins/dependency.rs
+          sed -i '/let frame = send(self, if part == 0 { operation } else { "next" })?;/c\            let sent=Instant::now(); let recv=send(self, if part == 0 { operation } else { "next" }); if part==0 { eprintln!("TIMING capture op={} ms={} result={}",operation,sent.elapsed().as_millis(),recv.as_ref().err().map_or("ok", |e| e.code())); } let frame=recv?;' core/src/plugins/activity.rs
+          grep TIMING core/src/plugins/{activity,dependency}.rs
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
-      - name: Run isolated regression checks
-        shell: bash
+      - shell: pwsh
         run: |
-          set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-apps -p winstrata-strata-security --test host -- --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
