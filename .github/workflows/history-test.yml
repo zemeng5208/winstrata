@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3]
+        host: [1, 2, 3, 4]
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -31,7 +31,7 @@ jobs:
           cargo build --locked --workspace
           cargo test --locked -p winstrata-desktop --lib -- --nocapture
           failed=0
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          for n in {1..24}; do
             echo "OFFICIAL_START $n"
             opts=(-- --nocapture)
             if [ "$n" -gt 1 ]; then
