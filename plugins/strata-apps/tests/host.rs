@@ -838,6 +838,23 @@ fn apps_and_dependency_share_only_the_pending_authorized_process_frame() {
         sequence = later.sequence.parse().unwrap();
     }
 
+    // 双份登记不能占用最后一个空位，失败不能遗留半份登记。
+    let details = || inbox.register_program_details(source, dep, apps);
+    let mut waiting: Vec<_> = (0..15).map(|_| programs()).collect();
+    assert!(matches!(details(), Err(e) if e.code() == "resource_limit"));
+    waiting.pop();
+    let pair = details().unwrap();
+    assert!(matches!(inbox.register(source, apps), Err(e) if e.code() == "resource_limit"));
+    let (same, view) = host.deliver_program_details(pair).unwrap();
+    assert_eq!((same.requests, view.requests), (16, 16));
+    assert!(Arc::ptr_eq(&same, &host.deliver_programs(waiting.pop().unwrap()).unwrap()));
+    drop(waiting);
+    let pair = details().unwrap();
+    host.pause(PLUGIN).unwrap();
+    host.resume(PLUGIN).unwrap();
+    assert!(host.deliver_program_details(pair).is_err());
+    assert_eq!(host.deliver_programs(programs()).unwrap().requests, 1);
+
     // 撤销后重选不能恢复另一视图的未领取帧，原视图同批读者不受影响。
     let (a, b, c) = (activity(), programs(), activity());
     let sample = host.deliver_activity(a).unwrap();
