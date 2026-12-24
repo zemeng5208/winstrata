@@ -638,3 +638,23 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [第二台机器](https://github.com/zemeng5208/winstrata/actions/runs/51005376830/job/157468212997)的 P95 又升至 582 / 578 毫秒，独立 518 / 471 毫秒。[分段验证](https://github.com/zemeng5208/winstrata/actions/runs/51008585802)显示采样完成到第一页中位仍有 80 / 85 毫秒。原来依赖插件在 Process 完成后再顺序读 SCM。[交错比较](https://github.com/zemeng5208/winstrata/actions/runs/51009916921)增加两段，每段 24 次独立和 24 次共享请求，轮换先后。
 - [并行只读配置](https://github.com/zemeng5208/winstrata/actions/runs/51011206478/job/157487709293)让采样完成至第一页中位降至 3 毫秒。交错完整查询中位 242 → 161 毫秒，P95 为 274 → 217 毫秒。[双平台](https://github.com/zemeng5208/winstrata/actions/runs/51011553574)核对真实服务、驱动名、配置时刻、取消和选择不符。仍需最终工作树、候选和主线。
 - 2026-12-23 UTC · [失败清理后复验](https://github.com/zemeng5208/winstrata/actions/runs/51263722696/job/158351669678)。全开 25 个插件，288 份完整图，四个目标 PID 和一个排除项均符合预期。交替请求的中位数从 364 降至 204 ms，P95 从 410 降至 286 ms，采样完成到首页中位从 97 降至 4 ms。见[两台机器的分项结果](../STATUS.md#pr-085)。候选与主线待复核。
+- 2026-12-23 · 085 的[候选与合并主线](../STATUS.md#post-085)各 54 项通过。主线交替试验完整查询中位数 508 → 301 ms，P95 为 546 → 440 ms。
+
+<a id="err-169"></a>
+
+## ERR-169
+
+- 2026-12-23 07:22:51 UTC · [086](../STATUS.md#pr-086) · [全局记录](../ERRORS.md#err-169) · `b4ab9d90` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51275157020/job/158389115986) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51275157020/job/158389116439) (07:23:52 UTC).
+- 保持同一原生宿主和两个提供方实例。检查程序依赖后，取消所选的 Dependency，再选择它。中间不翻页，随后读取原图第 0 页。两个系统都返回了原来已授权的结果。保持同一用户和工作区。已核实的问题是原查询未失效，跨用户访问并未经此测试证明。
+- [085 / #95](../STATUS.md#pr-085) 合并后追加断言。在主线 `2a6d7db4` 仅增加验证工作流和上面的原生测试，产品文件一致。[Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51275541311/job/158390385668) 07:25:14 和 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/51275541311/job/158390385218) 07:26:02 UTC 复现。原界面测试涉及退出实例，未覆盖保留实例期间撤销再恢复。
+- 原有撤销操作清空等待读取的票。已发出的图只比较当下的权限、实例和文件身份。将图绑定到所属宿主的授权代次，变更后清除。无关插件不影响该图。复验直接和同批操作，确认旧页不能恢复。阻断下一次合并，待修正、候选及主线核对。
+- `97952054` 已在 [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438624) 和 [Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438998) 中通过。图绑定到授权代次。撤销再选择后，即使原进程仍在运行也拒绝旧页。无关选择不影响有效图。仍须在 [086 候选与主线](../STATUS.md#pr-086)核对。
+
+<a id="err-170"></a>
+
+## ERR-170
+
+- 2026-12-23 07:22:51 UTC · [086](../STATUS.md#pr-086) · [全局记录](../ERRORS.md#err-170) · `b4ab9d90` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51275157020/job/158389115986) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51275157020/job/158389116439) (07:23:50 UTC).
+- 用两个有效登记读取同一张图。第一人请求偏移 512，按预期收到 `invalid_input`，第二人重读第 0 页却收到 `missing`。双端复现。宿主在插件拒绝无效偏移后错误地释放整张已发布的图。
+- 保留已经发布且授权有效的图。参数错误仅拒绝当次读取。准备失败、身份变化、授权失效和撤权仍清理。核对其他读者的首页、完整分页及逐人退出。阻断 086，待双端复测、候选和主线。
+- `97952054` 已在 [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438624) 和 [Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51275860642/job/158391438998) 中通过。越界请求只返回参数错误。另一个读者仍可取首页、续读和清理。仍须在 [086 候选与主线](../STATUS.md#pr-086)核对。
