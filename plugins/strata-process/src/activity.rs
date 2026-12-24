@@ -1,99 +1,80 @@
-//! 活动、依赖和安全视图只投影一次实际采样中已授权的字段。
+//! 只按宿主请求投影下一次采样。活动视图不传模块，依赖视图只传指定程序和关联服务。
+use std::mem;
 use std::path::Path;
 
 use serde_json::json;
 use winstrata_core::CollectionScope;
 use winstrata_kernel::SystemSnapshot;
-use winstrata_protocols::process_modules::Selection;
-use winstrata_protocols::security_view::{Library, MODULE_LIMIT, Modules};
+use winstrata_protocols::process_modules::{MAX_TRANSFER, Selection};
 
 use super::session::Session;
 
-#[path = "../../activity_transfer.rs"]
-mod wire;
-
+const MAX_SCOPE: usize = 64 * 1024;
 const MAX_ROWS: usize = 128;
 
 #[derive(Default)]
-pub struct Transfer(wire::Transfer);
+pub struct Transfer {
+    scope: String,
+    result: String,
+    offset: usize,
+}
 
 impl Transfer {
     pub fn respond(&mut self, session: &Session, command: &str) -> Result<String, &'static str> {
-        self.0.respond(command, |op, input| {
-            if op == "modules" {
-                let (selection, allowed): (Selection, Vec<String>) =
-                    serde_json::from_str(&input).map_err(|_| "invalid_input")?;
-                let paths = super::module_sample::targets(&selection)?;
-                let (sequence, snapshot) = session.module_sample()?;
-                let view = super::module_sample::project(snapshot, sequence, &selection, &paths, &allowed);
-                if !view.valid_for(paths.len()) { return Err("invalid_record"); }
-                return serde_json::to_string(&view).map_err(|_| "invalid_record");
+        if command == "clear" {
+            *self = Self::default();
+            return Ok("cleared".to_owned());
+        }
+        if let Some(chunk) = command.strip_prefix("scope/") {
+            if chunk.is_empty() || self.scope.len() + chunk.len() > MAX_SCOPE || !self.result.is_empty() {
+                *self = Self::default();
+                return Err("invalid_input");
             }
-            if !matches!(op, "take" | "security") { return Err("missing"); }
-            let scope: CollectionScope = serde_json::from_str(&input).map_err(|_| "invalid_input")?;
-            if !scope.watches_processes() || scope.roots.is_empty() || scope.validate().is_err() {
+            self.scope.push_str(chunk);
+            return Ok("accepted".to_owned());
+        }
+        if command == "modules" {
+            if !self.result.is_empty() {
+                return Err("invalid_input");
+            }
+            let (selection, allowed): (Selection, Vec<String>) =
+                serde_json::from_str(&mem::take(&mut self.scope))
+                .map_err(|_| "invalid_input")?;
+            let paths = super::module_sample::targets(&selection)?;
+            let (sequence, snapshot) = session.module_sample()?;
+            let view = super::module_sample::project(snapshot, sequence, &selection, &paths, &allowed);
+            if !view.valid_for(paths.len()) {
+                return Err("invalid_record");
+            }
+            self.result = serde_json::to_string(&view).map_err(|_| "invalid_record")?;
+            if self.result.len() > MAX_TRANSFER {
+                return Err("resource_limit");
+            }
+        } else if command == "take" {
+            let scope: CollectionScope = serde_json::from_str(&mem::take(&mut self.scope))
+                .map_err(|_| "invalid_input")?;
+            if !self.result.is_empty() || !scope.watches_processes() || scope.roots.is_empty()
+                || scope.validate().is_err()
+            {
                 return Err("permission_denied");
             }
-            if op == "security" {
-                let (sequence, snapshot) = session.module_sample()?;
-                let sample = security_modules(sequence, snapshot, &scope);
-                serde_json::to_string(&sample).map_err(|_| "invalid_record")
-            } else {
-                let (sequence, snapshot) = session.next_sample()?;
-                Ok(project(sequence, snapshot, &scope))
-            }
-        })
-    }
-}
-
-fn in_scope(scope: &CollectionScope, name: &str, image: &str) -> bool {
-    let path = Path::new(image);
-    scope.admits_process(name, Some(image)) && scope.admits_file(path)
-        && (scope.software.is_empty()
-            || path.file_stem().and_then(|s| s.to_str()).is_some_and(|s| scope.admits_software(s)))
-}
-
-// 只交付范围内进程实际映射的本地文件。宿主会再核验一次镜像和模块的真实路径。
-fn security_modules(sequence: u64, snapshot: SystemSnapshot, scope: &CollectionScope) -> Modules {
-    let mut partial = snapshot.processes_truncated;
-    let mut rows = Vec::new();
-    'process: for process in snapshot.processes {
-        let Some(image) = process.image else { continue };
-        if !in_scope(scope, &process.name, &image) { continue; }
-        let Some(start) = process.start_unix_ns.filter(|t| *t > 0) else {
-            partial = true;
-            continue;
-        };
-        if image.len() >= 1021 || super::module_sample::key(Path::new(&image)).is_none() {
-            partial = true;
-            continue;
+            let (sequence, snapshot) = session.next_sample()?;
+            self.result = project(sequence, snapshot, &scope);
+        } else if command != "next" || self.result.is_empty() {
+            return Err("missing");
         }
-        partial |= process.limited || process.modules_truncated;
-        for module in process.modules {
-            let path = Path::new(&module.name);
-            if !scope.admits_file(path) { continue; }
-            if module.name.len() >= 1021 || super::module_sample::key(path).is_none() {
-                partial = true;
-                continue;
-            }
-            if rows.len() == MODULE_LIMIT {
-                partial = true;
-                break 'process;
-            }
-            rows.push(Library {
-                pid: process.pid,
-                started_ns: start.to_string(),
-                image: image.clone(),
-                process: process.name.clone(),
-                path: module.name,
-            });
+
+        // 每帧保留一个字节区分续页与末页。末页发出后不留历史游标。
+        let end = self.result.floor_char_boundary(self.offset + 1023);
+        let more = end < self.result.len();
+        let mut part = String::from(if more { "+" } else { "=" });
+        part.push_str(&self.result[self.offset..end]);
+        if more {
+            self.offset = end;
+        } else {
+            *self = Self::default();
         }
-    }
-    Modules {
-        sequence: sequence.to_string(),
-        sampled_ns: snapshot.sampled_unix_ns.to_string(),
-        partial,
-        rows,
+        Ok(part)
     }
 }
 
@@ -102,7 +83,18 @@ fn project(sequence: u64, snapshot: SystemSnapshot, scope: &CollectionScope) -> 
     let mut partial = snapshot.processes_truncated;
     for process in snapshot.processes {
         let Some(image) = process.image else { continue };
-        if !in_scope(scope, &process.name, &image) { continue; }
+        if !scope.admits_process(&process.name, Some(&image)) {
+            continue;
+        }
+        let path = Path::new(&image);
+        if !scope.admits_file(path) {
+            continue;
+        }
+        if !scope.software.is_empty()
+            && !path.file_stem().and_then(|s| s.to_str()).is_some_and(|s| scope.admits_software(s))
+        {
+            continue;
+        }
         let Some(start) = process.start_unix_ns.filter(|t| *t > 0) else {
             partial = true;
             continue;

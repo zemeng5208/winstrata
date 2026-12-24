@@ -8,7 +8,16 @@ pub const MAX_FRAME_TEXT: usize = 1024;
 pub const MAX_ITEMS: usize = 512;
 pub const MAX_CHANGES: usize = 256;
 
-pub use winstrata_protocols::security_view::SecurityItem;
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SecurityItem {
+    /// posture | cert | policy | acl | module
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    /// enabled | disabled | present | absent | restricted | unsupported | inaccessible | observed
+    pub state: String,
+    pub detail: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SecurityChange {

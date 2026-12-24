@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { ActivityPage, DependencyPage, SharedActivityPage } from './activity-page'
+import { ActivityPage, DependencyPage, SecurityPage, SharedActivityPage } from './activity-page'
 import { AnalyticsPage } from './bento-widgets'
 import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
@@ -58,6 +58,11 @@ const dependencyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/activity/dependencies',
   component: DependencyPage,
+})
+const securityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/activity/security',
+  component: SecurityPage,
 })
 const telemetryRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -118,6 +123,7 @@ const routeTree = rootRoute.addChildren([
   activityRoute,
   sharedActivityRoute,
   dependencyRoute,
+  securityRoute,
   telemetryRoute,
   networkRoute,
   disksRoute,

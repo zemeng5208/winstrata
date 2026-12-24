@@ -15,13 +15,14 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                 .find(|l| l.starts_with("Uid:"))
                 .and_then(|l| l.split_whitespace().nth(2))
                 .map(|euid| euid == "0")
-        });
+        })
+        .unwrap_or(false);
 
     let mut snap = OsSecuritySnapshot {
         source: "linux_reserve",
-        elevated: elevated == Some(true),
+        elevated,
         items: Vec::new(),
-        partial: elevated.is_none(),
+        partial: false,
     };
 
     if include_os {
@@ -29,7 +30,7 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
             kind: "posture".to_owned(),
             id: "elevation".to_owned(),
             title: "Process Elevation".to_owned(),
-            state: match elevated { Some(true) => "elevated", Some(false) => "ordinary", None => "inaccessible" }.to_owned(),
+            state: if elevated { "elevated" } else { "ordinary" }.to_owned(),
             detail: "procfs_euid".to_owned(),
         });
         for (id, title) in [
@@ -46,38 +47,23 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                 detail: "windows_only".to_owned(),
             });
         }
-        let tpm = match (Path::new("/dev/tpmrm0").try_exists(), Path::new("/dev/tpm0").try_exists()) {
-            (Ok(true), _) | (_, Ok(true)) => "present",
-            (Ok(false), Ok(false)) => "absent",
-            _ => { snap.partial = true; "inaccessible" }
-        };
+        let tpm_present = Path::new("/dev/tpmrm0").exists() || Path::new("/dev/tpm0").exists();
         snap.items.push(SecurityItem {
             kind: "posture".to_owned(),
             id: "tpm".to_owned(),
             title: "Trusted Platform Module (TPM)".to_owned(),
-            state: tpm.to_owned(),
+            state: if tpm_present { "present" } else { "absent" }.to_owned(),
             detail: "dev_tpm".to_owned(),
         });
-        let mut cert_count = 0;
-        let mut complete = true;
-        if let Ok(entries) = fs::read_dir("/etc/ssl/certs") {
-            for entry in entries {
-                if entry.is_err() || cert_count >= 512 {
-                    complete = false;
-                    break;
-                }
-                cert_count += 1;
-            }
-        } else {
-            complete = false;
-        }
-        snap.partial |= !complete;
+        let cert_count = fs::read_dir("/etc/ssl/certs")
+            .map(|rd| rd.flatten().take(512).count())
+            .unwrap_or(0);
         snap.items.push(SecurityItem {
             kind: "cert".to_owned(),
             id: "store-linux-certs".to_owned(),
             title: "System SSL Certificates".to_owned(),
-            state: if cert_count > 0 { "present" } else if complete { "absent" } else { "inaccessible" }.to_owned(),
-            detail: format!("count={cert_count}{}", if complete { "" } else { " partial" }),
+            state: if cert_count > 0 { "present" } else { "inaccessible" }.to_owned(),
+            detail: format!("count={cert_count}"),
         });
     }
 

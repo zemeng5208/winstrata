@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::Permission;
 
-use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps, dependency, security};
+use super::{CollectionScope, PROCESS_PLUGIN, PluginError, PluginHost, apps, dependency};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,7 +121,7 @@ impl PluginHost {
     /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
     pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
         self.release_idle_graph()?;
-        for id in [PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN] {
+        for id in [PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN] {
             let Some(live) = self.live.get_mut(id) else { continue };
             let Some(code) = live.exit_status()? else { continue };
             self.take_process(id).expect("observed activity provider").join_exited();
@@ -137,19 +137,13 @@ impl PluginHost {
 
     // 两个进程必须在本用户同一工作区被显式选择并在运行。独立复核各自清单权限。
     pub(super) fn activity_pair(&mut self, consumer: &str) -> Result<Subscription, PluginError> {
-        self.activity_access(consumer, true)
-    }
-
-    // 安全状态和证书独立可用。只有用户选择查看模块时才要求进程订阅。
-    pub(super) fn activity_access(&mut self, consumer: &str, with_process: bool) -> Result<Subscription, PluginError> {
         self.trust_access(false)?;
         self.reap_activity_providers()?;
         let scope = self.trust_scope()?;
         let saved = crate::onboarding::read_at(&self.trust_storage.user)?;
         if !self.trust_storage.host_restricted
             || scope != self.collection_scope || scope != saved.scope
-            || (with_process && !scope.watches_processes()) || scope.roots.is_empty()
-            || (!with_process && consumer != security::PLUGIN)
+            || !scope.watches_processes() || scope.roots.is_empty()
             || !saved.complete
         {
             return Err(denied());
@@ -159,7 +153,6 @@ impl PluginHost {
                 self.require_grant(consumer, Permission::PluginCall)?;
                 self.require_grant(consumer, Permission::StoragePrivate)?;
             }
-            security::PLUGIN => self.require_grant(consumer, Permission::StoragePrivate)?,
             dependency::PLUGIN => {}
             _ => return Err(denied()),
         }
@@ -175,7 +168,7 @@ impl PluginHost {
             report.pid.ok_or_else(|| PluginError::new("not_running", "activity provider stopped"))
         };
         Ok(Subscription {
-            source_pid: if with_process { provider(PROCESS_PLUGIN)? } else { 0 },
+            source_pid: provider(PROCESS_PLUGIN)?,
             consumer_pid: provider(consumer)?,
             graph_generation: if consumer == dependency::PLUGIN {
                 self.activity_readers.graph_generation()?
@@ -193,7 +186,14 @@ impl PluginHost {
         scope: &CollectionScope,
         reader: Option<&ActivityRequest>,
     ) -> Result<(Sample, usize), PluginError> {
-        let request = Self::activity_scope(scope)?;
+        let request = serde_json::to_string(&CollectionScope {
+            roots: scope.roots.clone(),
+            file_types: scope.file_types.clone(),
+            processes: scope.processes.clone(),
+            software: scope.software.clone(),
+            watch_processes: scope.watch_processes,
+            ..CollectionScope::default()
+        }).map_err(|_| denied())?;
         let (body, readers) = self.process_transfer(request, "take", reader)?;
         let sample: Sample = serde_json::from_str(&body).map_err(|_| invalid())?;
         if sample.rows.len() > 128 || !positive(&sample.sequence)
@@ -203,17 +203,6 @@ impl PluginHost {
             return Err(invalid());
         }
         Ok((sample, readers))
-    }
-
-    pub(super) fn activity_scope(scope: &CollectionScope) -> Result<String, PluginError> {
-        serde_json::to_string(&CollectionScope {
-            roots: scope.roots.clone(),
-            file_types: scope.file_types.clone(),
-            processes: scope.processes.clone(),
-            software: scope.software.clone(),
-            watch_processes: scope.watch_processes,
-            ..CollectionScope::default()
-        }).map_err(|_| denied())
     }
 
     pub(super) fn process_modules(&mut self, request: String) -> Result<String, PluginError> {
@@ -232,20 +221,6 @@ impl PluginHost {
         operation: &str,
         reader: Option<&ActivityRequest>,
     ) -> Result<(String, usize), PluginError> {
-        self.activity_transfer(PROCESS_PLUGIN, "process.observe", request, operation, reader)
-    }
-
-    pub(super) fn activity_transfer(
-        &mut self,
-        target: &str,
-        capability: &str,
-        request: String,
-        operation: &str,
-        reader: Option<&ActivityRequest>,
-    ) -> Result<(String, usize), PluginError> {
-        let send = |host: &mut Self, part: &str| {
-            host.invoke_raw(target, capability, &format!("activity-v1/{part}"))
-        };
         if request.len() > 64 * 1024 {
             return Err(PluginError::new("resource_limit", "activity scope exceeds transfer limit"));
         }
@@ -253,7 +228,7 @@ impl PluginHost {
         while !remaining.is_empty() {
             let end = remaining.floor_char_boundary(1024 - "activity-v1/scope/".len());
             let (chunk, rest) = remaining.split_at(end);
-            if send(self, &format!("scope/{chunk}"))? != "accepted" {
+            if self.process_frame(&format!("scope/{chunk}"))? != "accepted" {
                 return Err(invalid());
             }
             remaining = rest;
@@ -265,7 +240,7 @@ impl PluginHost {
         };
         let mut body = String::new();
         for part in 0..384 {
-            let frame = send(self, if part == 0 { operation } else { "next" })?;
+            let frame = self.process_frame(if part == 0 { operation } else { "next" })?;
             if let Some(last) = frame.strip_prefix('=') {
                 body.push_str(last);
                 return Ok((body, readers));

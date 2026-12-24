@@ -21,8 +21,9 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
 import { copyFor, requestCount, resolveLanguage } from './copy'
-import { cardSurface, useHost, useRefreshState } from './shell'
+import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
 import { DependencyReading } from './dependency-reading'
+import { SecurityReading } from './security-reading'
 
 const systemPluginIds = [
   'strata.process',
@@ -235,28 +236,36 @@ type SharedSample = {
 }
 
 export function SharedActivityPage() {
-  return <ActivitySourcePage dependencies={false} />
+  return <ActivitySourcePage view='apps' />
 }
 
 export function DependencyPage() {
-  return <ActivitySourcePage dependencies />
+  return <ActivitySourcePage view='dependencies' />
 }
 
-function ActivitySourcePage({ dependencies }: { dependencies: boolean }) {
+export function SecurityPage() {
+  return <ActivitySourcePage view='security' />
+}
+
+function ActivitySourcePage({ view }: { view: 'apps' | 'dependencies' | 'security' }) {
+  const dependencies = view === 'dependencies'
+  const security = view === 'security'
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
   const { scope, complete, optedIn } = state.onboarding
   const source = state.plugins.find((p) => p.id === 'strata.process')
-  const consumer = state.plugins.find((p) => p.id === (dependencies ? 'strata.dependency' : 'strata.apps'))
-  const plugin = dependencies ? 'StrataDependency' : 'StrataApps'
-  const ready = [source, consumer].every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
+  const consumer = state.plugins.find((p) => p.id === (security ? 'strata.security' : dependencies ? 'strata.dependency' : 'strata.apps'))
+  const providers = security ? [consumer] : [source, consumer]
+  const plugin = security ? 'StrataSecurity' : dependencies ? 'StrataDependency' : 'StrataApps'
+  const ready = providers.every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
   const live = state.run === 'live' && !state.paused
   const locked = !state.protection || state.protection.locked
-  const missingScope = !scope.roots.length || (!scope.watchProcesses && !scope.processes.length)
-  const paused = runningPhase(source) === 'paused' || runningPhase(consumer) === 'paused'
-  const running = [source, consumer].every((p) => runningPhase(p) === 'running')
+  const needsProcessScope = !scope.watchProcesses && !scope.processes.length
+  const missingScope = !scope.roots.length || (!security && needsProcessScope)
+  const paused = providers.some((p) => runningPhase(p) === 'paused')
+  const running = providers.every((p) => runningPhase(p) === 'running' && p?.pid)
   const identity = JSON.stringify([
     state.user, state.storage, state.selectedRoot, state.protection, scope, source, consumer,
   ])
@@ -267,20 +276,24 @@ function ActivitySourcePage({ dependencies }: { dependencies: boolean }) {
   } else if (!complete) {
     step = ['/', copy.overview, zh ? '请先在概览中完成初始设置。' : 'Finish setup in Overview first.']
   } else if (missingScope) {
-    step = ['/settings', copy.settings, zh
+    step = ['/settings', copy.settings, security
+      ? (zh ? '请先选择监测目录并保存。' : 'Select a folder to monitor and save your settings.')
+      : zh
       ? `选择程序所在目录，勾选“${copy.watchProcesses}”或填入进程名，然后保存。`
       : `Choose the program folder. Select “${copy.watchProcesses}” or enter process names, then save.`]
   } else if (!ready) {
-    step = ['/plugins', copy.plugins, zh
+    step = ['/plugins', copy.plugins, security
+      ? (zh ? '在插件中心启用 StrataSecurity，可在详情中核对权限。' : 'Check permissions and enable StrataSecurity in Plugins.')
+      : zh
       ? `在插件中心分别启用 StrataProcess 和 ${plugin}。查看详情可核对所需权限。`
       : `Enable StrataProcess and ${plugin} in Plugins. Check their details for required permissions.`]
   } else if (!live) {
     step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
-  } else if (!source?.pid && !consumer?.pid && !state.plugins.some((p) => p.pid)) {
+  } else if (!state.plugins.some((p) => p.pid)) {
     step = ['/service', copy.service, zh
       ? `监控已开启，采集器尚未连接。请在“${copy.service}”中依次选择“${copy.pause}”和“${copy.resume}”，重新连接已启用的插件。`
       : `Monitoring is on. To reconnect enabled plugins, go to ${copy.service} and select ${copy.pause}, then ${copy.resume}.`]
-  } else if (paused || !running || !source?.pid || !consumer?.pid) {
+  } else if (paused || !running) {
     step = ['/plugins', copy.plugins, paused
       ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
       : (zh ? '采集器已停止。请在插件中心关闭已停止的插件，再重新启用。' : 'In Plugins, turn the stopped plugin off and back on.')]
@@ -291,13 +304,16 @@ function ActivitySourcePage({ dependencies }: { dependencies: boolean }) {
       <Card className={surface.className} data-kind={surface.kind}>
         <CardHeader>
           <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h1 className='text-lg font-bold tracking-tight'>{dependencies ? copy.dependencyView : copy.sharedActivity}</h1>
+            <h1 className='text-lg font-bold tracking-tight'>{security ? copy.securityView : dependencies ? copy.dependencyView : copy.sharedActivity}</h1>
             <Button size='sm' variant='outline' asChild>
               <Link to='/activity'>{copy.activityNav}</Link>
             </Button>
           </div>
           <CardDescription>
-            {dependencies ? (zh
+            {security ? (zh
+              ? '只读检查系统设置、证书存储和所选文件的属性。再次检查可对比本页的两次结果。'
+              : 'Check system settings, certificate stores and selected file attributes. Check again to compare two readings on this page.')
+              : dependencies ? (zh
               ? '选择 1 至 8 个程序，查看进程实际加载的库和关联服务。关闭程序后保留选择，再检查一次即可对比。'
               : 'Choose 1 to 8 programs to see the libraries they load and related services. Keep the selection and check again after closing a program to compare.')
               : zh
@@ -311,6 +327,11 @@ function ActivitySourcePage({ dependencies }: { dependencies: boolean }) {
               <p className='text-sm'>{step[2]}</p>
               <Button size='sm' asChild><Link to={step[0]}>{step[1]}</Link></Button>
             </div>
+          ) : security && consumer?.pid ? (
+            <SecurityReading key={identity} securityPid={consumer.pid}
+              needsProcessScope={needsProcessScope}
+              sourcePid={!needsProcessScope && source && optedIn.includes(source.id) &&
+                !source.pending.length && runningPhase(source) === 'running' ? source.pid ?? null : null} />
           ) : source?.pid && consumer?.pid ? (
             dependencies
               ? <DependencyReading key={identity} sourcePid={source.pid} dependencyPid={consumer.pid} />
@@ -349,16 +370,8 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
     setSample(null)
   }, [])
 
-  useEffect(() => {
-    const hide = () => { if (document.hidden) clear() }
-    document.addEventListener('visibilitychange', hide)
-    window.addEventListener('pagehide', clear)
-    return () => {
-      request.current?.abort()
-      document.removeEventListener('visibilitychange', hide)
-      window.removeEventListener('pagehide', clear)
-    }
-  }, [clear])
+  const cancel = useCallback(() => request.current?.abort(), [])
+  usePrivateView(clear, cancel)
 
   const read = async () => {
     if (document.hidden || request.current) return
@@ -726,6 +739,9 @@ export function ActivityPage() {
             </Button>
             <Button type='button' size='sm' variant='outline' asChild>
               <Link to='/activity/dependencies'>{copy.dependencyView}</Link>
+            </Button>
+            <Button type='button' size='sm' variant='outline' asChild>
+              <Link to='/activity/security'>{copy.securityView}</Link>
             </Button>
             {snap ? (
               <>

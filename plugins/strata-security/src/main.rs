@@ -1,7 +1,5 @@
 //! `strata.security`（计划 037）原生只读安全配置、权限与证书观测插件入口。
 
-#[path = "../../activity_transfer.rs"]
-mod wire;
 mod engine;
 mod model;
 mod platform;
@@ -63,7 +61,6 @@ enum AuditReq {
 struct Runtime {
     paused: bool,
     engine: SecurityEngine,
-    live: wire::Transfer,
     state_dir: PathBuf,
 }
 
@@ -72,23 +69,14 @@ impl Runtime {
         Self {
             paused: false,
             engine: SecurityEngine::open(state_dir.clone()),
-            live: wire::Transfer::default(),
             state_dir,
         }
     }
 
     fn dispatch(&mut self, cap: &str, payload: &str) -> Result<String, &'static str> {
         if cap == "security.observe" {
-            if let Some(command) = payload.strip_prefix("activity-v1/") {
-                if self.paused && command != "clear" { return Err("paused"); }
-                return self.live.respond(command, |op, input| {
-                    if op != "take" { return Err("invalid_input"); }
-                    engine::live(&input)
-                });
-            }
             let req: ObserveReq = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
             if matches!(req, ObserveReq::Forget) {
-                self.live = wire::Transfer::default();
                 self.engine.forget_cache();
                 return Ok("cleared".to_owned());
             }
@@ -202,7 +190,6 @@ fn main() -> io::Result<()> {
             "ping" => Ok(if rt.paused { "paused" } else { "running" }.to_owned()),
             "pause" => {
                 rt.paused = true;
-                rt.live = wire::Transfer::default();
                 rt.engine.forget_cache();
                 Ok("paused".into())
             }
