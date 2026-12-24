@@ -142,4 +142,4 @@
 
 ## 085 · 依赖检查的桌面入口
 
-认证桌面命令 `shared-dependencies` 只接受 `sourcePid`、`dependencyPid`、`op` 和对应参数。`programs` 无参数，按次读取选择列表。`trace` 只收 `paths`，`page` 还需 `sample` 和 `offset`，`clear` 只收 `sample`。返回[依赖图](DEPENDENCY.md#shared-modules)或明确错误。切换实例或撤权后旧页失效。两端必须明示选择，不依赖 Apps，亦不新增权限。普通插件保持原 `dependency.inspect` 路径，仅宿主可传送模块。081 的同批读取仍针对 Apps 固定字段，依赖图的并发合并见 [OI-067](../records/OPEN_ITEMS.md#oi-067)。
+认证桌面命令 `shared-dependencies` 只接受 `sourcePid`、`dependencyPid`、`op` 和对应参数。`programs` 无参数，按次读取选择列表。`trace` 只收 `paths`，`page` 还需 `sample` 和 `offset`，单人查看的 `clear` 只收 `sample`。返回[依赖图](DEPENDENCY.md#shared-modules)或明确错误。切换实例或撤权后旧页失效。两端必须明示选择，不依赖 Apps，亦不新增权限。普通插件保持原 `dependency.inspect` 路径，仅宿主可传送模块。[086](DEPENDENCY.md#dependency-readers) 复用 081 的登记，按操作和有序选择分别合并列表和依赖图，核对各自的读者号。见 [OI-067](../records/OPEN_ITEMS.md#oi-067)。

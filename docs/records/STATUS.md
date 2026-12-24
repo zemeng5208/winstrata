@@ -4,6 +4,125 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-086"></a>
+
+## 2026-12-23 · Plan 086 · Group simultaneous dependency requests
+
+Continue [085](#pr-085) on `pr/086-dependency-readers` from `b33437ab`. Reread handover, progress, open items and errors, interface, testing and acceptance documents and AG-65 at `15d74ebe4ee47640aa2958a78652fd80ecf677cd`. Reuse the 081 registry and 085 provider graph. Only matching hosts, permission generations, instances, operations and ordered selections can share a measurement. Verify every page and release each reader separately. All builds and tests use GitHub hosts. See [ERR-168](modules/desktop.md#err-168).
+
+[UI rebuild](https://github.com/zemeng5208/winstrata/actions/runs/51271139385) passed 16 tests. All eight asset hashes matched. [Targeted regression](https://github.com/zemeng5208/winstrata/actions/runs/51271703284) passed 118 tests on Windows and 116 on Ubuntu. Checked three readers sharing a batch, early release before the others collect their pages, duplicate release, reordering, stale tickets and permission restoration.
+
+[Additional coverage](modules/core.md#err-169) reproduced a stale graph on both targets on 085 main. Deselecting and reselecting a provider must invalidate the graph even if both processes survive. 086 must also [isolate invalid offsets](modules/core.md#err-170). Verify both corrections before the next merge.
+
+Rechecked against `2a6d7db4`. [Native regressions](https://github.com/zemeng5208/winstrata/actions/runs/51275860642) on `97952054` passed 118 Windows tests and 116 Ubuntu tests. Graphs follow the Process and Dependency authorization generation. Reselection cannot revive old pages. Unrelated selections preserve the graph and invalid offsets fail just that request. Matched all 14 product files in each of four validation runs.
+
+[Live UI](https://github.com/zemeng5208/winstrata/actions/runs/51276485623) on Windows and Ubuntu shared one list and graph across four requests with independent pages, release and replay denial. Both languages, all three themes, 14 widths and sidebar checks passed. Reviewed 480 px screenshots. [Four privacy checks](https://github.com/zemeng5208/winstrata/actions/runs/51276541893) cover automatic lock with refresh off, unlock in Settings, resume in Service and clearing results on either provider exit. Windows 10/11 client testing remains open.
+
+### 086 · Equal deliveries and bursts
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51276432776/job/158393330129) · Intel(R) Xeon(R) 6973P-C · 4 logical processors, 17174.36 MB.
+
+Ten 60 s phases each checked all 25 plugins running in 66 rounds and tracked 45 processes. Rescue stayed unprivileged. After regular load, deliver 48 complete graphs in each phase with 1, 2 and 6 readers and repeat in reverse. Each reader paged and released independently. Each graph selected four processes and excluded a fifth. Burst and pick each issued 48 groups of six for graphs and program lists respectively. Time covers a whole group through final delivery. With eight groups, p95 equals the maximum. Pulse ran last.
+
+| Phase | Readers | Observations | Deliveries | Pages | Module rows | Group median ms | P95 ms | Max ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| one | 1 | 48 | 48 | 144 | 288 | 186.29 | 199.49 | 201.67 |
+| two | 2 | 24 | 48 | 144 | 288 | 162.81 | 234.75 | 236.82 |
+| six | 6 | 8 | 48 | 144 | 288 | 160.88 | 259.29 | 259.29 |
+| six2 | 6 | 8 | 48 | 144 | 288 | 254.76 | 279.40 | 279.40 |
+| two2 | 2 | 24 | 48 | 144 | 288 | 240.95 | 267.51 | 273.12 |
+| one2 | 1 | 48 | 48 | 144 | 288 | 306.11 | 325.62 | 339.93 |
+| burst | 6 | 48 | 288 | 864 | 1728 | 338.04 | 370.65 | 381.46 |
+| pick | 6 | 48 | 288 | 0 | 0 | 646.21 | 919.70 | 969.60 |
+
+Decimal MB throughout. Logical I/O includes pipes. VM disk counters include unrelated activity. Growth measures the workspace. Physical SSD wear is unknown. GUI checks run separately from the host workload.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 20.531 | 0.342 | 8.555 | 0.406 | 0.412 | 357.819 | 359.100 | 175.550 | 153.698 | 1.280 | 0.370 | 24.237 | 1.131 |
+| one | 60.000 | 22.563 | 0.376 | 9.401 | 0.453 | 0.484 | 359.536 | 360.268 | 176.186 | 154.196 | 1.612 | 0.004 | 5.911 | 1.103 |
+| two | 60.000 | 22.641 | 0.377 | 9.434 | 0.500 | 0.563 | 360.368 | 360.792 | 177.004 | 154.026 | 1.517 | 301.212 | 1029.555 | 1.110 |
+| six | 60.000 | 20.484 | 0.341 | 8.535 | 0.422 | 0.531 | 360.670 | 361.218 | 177.263 | 155.031 | 1.478 | 0.000 | 7.374 | 1.136 |
+| six2 | 60.000 | 20.000 | 0.333 | 8.333 | 0.438 | 0.531 | 361.618 | 362.525 | 178.562 | 154.860 | 1.443 | 0.668 | 6.435 | 1.105 |
+| two2 | 60.000 | 21.156 | 0.353 | 8.815 | 0.453 | 0.484 | 362.173 | 362.676 | 179.435 | 155.144 | 1.512 | 0.094 | 5.943 | 1.105 |
+| one2 | 60.000 | 21.500 | 0.358 | 8.958 | 0.469 | 0.516 | 361.548 | 362.025 | 178.145 | 155.314 | 1.653 | 3.286 | 9.020 | 1.138 |
+| burst | 60.000 | 23.828 | 0.397 | 9.928 | 0.516 | 0.531 | 361.634 | 362.058 | 178.258 | 161.139 | 2.412 | 0.000 | 7.143 | 1.106 |
+| pick | 60.000 | 20.109 | 0.335 | 8.379 | 0.438 | 0.500 | 361.967 | 362.598 | 178.544 | 154.836 | 1.329 | 0.000 | 6.210 | 1.104 |
+| frame | 60.000 | 18.875 | 0.315 | 7.865 | 0.406 | 0.469 | 362.905 | 363.471 | 180.208 | 153.758 | 1.329 | 0.008 | 6.275 | 1.135 |
+
+`U04_FRAMES phase=frame requests=48 calls=48 median_us=673 p95_us=810 max_us=865`
+
+`U04_DRAIN pulse_us=33307 all_us=753663 verified 3128 actual memory points and reopened settings`
+
+Average the two orders at equal deliveries per minute. Groups of one, two and six made 48, 24 and 8 observations per phase respectively. Mean use was 0.367, 0.365 and 0.337 logical cores with 360.542, 361.271 and 361.144 MB resident. Logical reads were 154.755, 154.585 and 154.945 MB per minute, writes 1.632, 1.515 and 1.461 MB per minute. In `two`, VM disk writes reached 1,029.555 MB against 1.517 MB of logical writes. The origin of that spike is unknown. Timing varied with order and cannot establish faster individual requests.
+
+On 2026-12-24 UTC reread AG-65 at `15d74ebe4ee47640aa2958a78652fd80ecf677cd`, checked remote main, the workspace and all open items and errors. Reviewed the authorization generation, work outside the registration lock, expiry, release, file and sample identity, desktop revocation, shared components and target isolation. Keep the 16 registrations and three-second cap. The roadmap test adds 086 and strictly requires 87 entries. No policy, timeout or dependency changes. Under AG-24 the owner delegated development, review and normal protected merges for this upgrade. Isolated probes stay off the product branch. Verify the actual candidate and main separately.
+
+<a id="post-085"></a>
+
+### 085 candidate and merged main · 2026-12-23 UTC
+
+[#95](https://github.com/zemeng5208/winstrata/pull/95) used base `b5f403ae` and head `b33437ab960a74c9b7ef43d5aceee8eed5881d4a`. Reviewed all 65 files and discussions. Under delegated AG-24 upgrade authority [confirmed the head](https://github.com/zemeng5208/winstrata/pull/95#issuecomment-7983413336) and merged normally after [policy](https://github.com/zemeng5208/winstrata/actions/runs/51273431601) and all protection checks passed. Candidate `70831f72daf25b7a8d08f2d3e406e5d364fa089a` and main `2a6d7db4867ee12284a28c10ad65c674902ced7f` have the same parents and tree `aaaf05db692bef75d1cb0633039502ac5906cfd7`. [Main policy](https://github.com/zemeng5208/winstrata/actions/runs/51273673759) passed. Closed superseded draft [#94](https://github.com/zemeng5208/winstrata/pull/94) while retaining the original branch and evidence.
+
+- Candidate 54/54 · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51270020956) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51270244142) · [Native and GUI](https://github.com/zemeng5208/winstrata/actions/runs/51270299822) · [Shared reads](https://github.com/zemeng5208/winstrata/actions/runs/51270339901) · [Pulse and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51270210019) · [Dependencies and 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51270162304)
+- Main 54/54 · [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51273673744) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51273876438) · [Native and GUI](https://github.com/zemeng5208/winstrata/actions/runs/51273915035) · [Shared reads](https://github.com/zemeng5208/winstrata/actions/runs/51273963242) · [Pulse and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51273824847) · [Dependencies and 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51273782054)
+
+Both planned suites passed 426 Windows tests and 397 Ubuntu tests. Each included 18 WebView2 launches, two languages, three themes, 14 widths, pause, revocation, lock, recovery and either provider exiting. Rechecked alternating encrypted writes, history reopening, artifact isolation and [ERR-162 to ERR-167](ERRORS.md#err-162). In both runs all 48 Pulse frames occurred exactly once in reopened history. Retain [ERR-147](modules/desktop.md#err-147) for client cold starts.
+
+**Additional post-merge finding.** [ERR-169](modules/core.md#err-169) reproduced on the unchanged main product with the host and both providers still running. A graph remained readable after deselection and reselection. [086](#pr-086) owns correction and retest. The original 54 jobs do not establish acceptance of this path.
+
+The release comparisons used Windows Server 2022. Each 60 s phase checked 25 running plugins 66 times including warm-up and shutdown, tracked 45 processes and used no elevated Rescue action. GUI tests were separate. Each run completed 288 queries. Use decimal MB. Summed RSS can count shared pages twice. Logical process I/O includes pipes. Whole-VM disk counters include unrelated work. Physical SSD wear is unknown.
+
+[Candidate](https://github.com/zemeng5208/winstrata/actions/runs/51270162304/job/158372774907) · AMD EPYC 9V74 80-Core Processor · 4 logical processors, 17174.36 MB.
+
+| Phase | Pages | Module rows | Median first page ms | Median complete ms | P95 ms | Max ms | Mean cores |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| direct | 144 | 288 | 195.009 | 197.676 | 217.609 | 227.843 | 0.412 |
+| modules | 144 | 288 | 141.224 | 146.554 | 174.834 | 206.199 | 0.364 |
+| modules2 | 144 | 288 | 111.537 | 116.402 | 208.731 | 215.649 | 0.346 |
+| direct2 | 144 | 288 | 209.960 | 212.770 | 253.068 | 266.966 | 0.416 |
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 19.125 | 0.319 | 7.969 | 0.391 | 0.406 | 357.636 | 359.055 | 176.258 | 152.614 | 1.248 | 0.496 | 7.418 | 1.103 |
+| direct | 60.016 | 24.734 | 0.412 | 10.303 | 0.516 | 0.531 | 359.598 | 360.370 | 177.053 | 153.145 | 1.456 | 0.000 | 6.275 | 1.140 |
+| modules | 60.000 | 21.828 | 0.364 | 9.095 | 0.493 | 0.635 | 360.515 | 361.308 | 178.068 | 154.777 | 1.608 | 343.094 | 103.127 | 1.111 |
+| modules2 | 60.000 | 20.750 | 0.346 | 8.646 | 0.422 | 0.484 | 360.951 | 361.665 | 178.421 | 154.775 | 1.603 | 1.320 | 33.084 | 1.106 |
+| direct2 | 60.000 | 24.984 | 0.416 | 10.410 | 0.531 | 0.594 | 362.184 | 363.360 | 179.986 | 153.705 | 1.573 | 19.852 | 304.136 | 1.144 |
+| legacy | 60.000 | 18.203 | 0.303 | 7.585 | 0.391 | 0.484 | 362.764 | 363.180 | 180.733 | 153.259 | 1.343 | 0.000 | 6.943 | 1.137 |
+| frame | 60.000 | 19.141 | 0.319 | 7.975 | 0.406 | 0.422 | 361.880 | 362.172 | 179.124 | 153.793 | 1.297 | 0.033 | 6.332 | 1.107 |
+| mix | 60.000 | 22.016 | 0.367 | 9.173 | 0.508 | 0.578 | 362.542 | 363.086 | 179.991 | 154.241 | 1.513 | 3.154 | 10.060 | 1.108 |
+| mix2 | 60.000 | 22.109 | 0.368 | 9.212 | 0.469 | 0.500 | 362.620 | 363.295 | 180.355 | 154.241 | 1.514 | 0.066 | 7.848 | 1.109 |
+
+The two alternating phases (mix and mix2) each used 24 direct and 24 shared requests, with the starting order reversed. Each phase returned 144 pages, 288 module rows and 192 selected process instances, with 48 exclusions and no partial results. Across 48 requests per path, median / p95 for complete graphs was 260 / 283 ms direct and 141 / 212 ms shared. From process completion to the first page it was 68 / 90 and 3 / 40 ms respectively. Each interval is summarized independently.
+
+`U04_DRAIN pulse_us=129974 all_us=1065777 verified 2811 actual memory points and reopened settings`
+
+[Main](https://github.com/zemeng5208/winstrata/actions/runs/51273782054/job/158384632210) · AMD EPYC 7763 64-Core Processor · 4 logical processors, 17174.36 MB.
+
+| Phase | Pages | Module rows | Median first page ms | Median complete ms | P95 ms | Max ms | Mean cores |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| direct | 144 | 288 | 368.527 | 372.168 | 409.346 | 412.177 | 0.564 |
+| modules | 144 | 288 | 174.178 | 181.399 | 286.339 | 307.758 | 0.426 |
+| modules2 | 144 | 288 | 302.908 | 309.930 | 334.367 | 345.624 | 0.413 |
+| direct2 | 144 | 288 | 435.644 | 440.780 | 479.240 | 498.289 | 0.581 |
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 22.438 | 0.374 | 9.349 | 0.453 | 0.516 | 357.725 | 359.043 | 175.719 | 150.938 | 1.288 | 3.154 | 11.138 | 1.139 |
+| direct | 60.000 | 33.828 | 0.564 | 14.095 | 0.734 | 0.857 | 359.899 | 360.546 | 176.691 | 149.792 | 1.425 | 0.094 | 6.844 | 1.113 |
+| modules | 60.000 | 25.531 | 0.426 | 10.638 | 0.547 | 0.563 | 360.587 | 361.210 | 177.307 | 153.099 | 1.607 | 0.000 | 6.246 | 1.110 |
+| modules2 | 60.000 | 24.797 | 0.413 | 10.332 | 0.484 | 0.563 | 360.955 | 361.554 | 177.828 | 152.540 | 1.571 | 0.000 | 10.002 | 1.078 |
+| direct2 | 60.000 | 34.859 | 0.581 | 14.525 | 0.750 | 0.810 | 362.237 | 363.401 | 179.417 | 149.233 | 1.390 | 3.154 | 8.791 | 1.081 |
+| legacy | 60.000 | 22.641 | 0.377 | 9.434 | 0.453 | 0.500 | 362.763 | 363.299 | 180.159 | 150.464 | 1.309 | 0.016 | 7.184 | 1.107 |
+| frame | 60.000 | 23.500 | 0.392 | 9.792 | 0.500 | 0.563 | 361.917 | 362.488 | 178.442 | 151.557 | 1.263 | 0.033 | 6.070 | 1.077 |
+| mix | 60.000 | 29.797 | 0.497 | 12.415 | 0.672 | 0.734 | 362.780 | 363.352 | 179.954 | 150.887 | 1.481 | 0.000 | 5.816 | 1.080 |
+| mix2 | 60.000 | 30.734 | 0.512 | 12.806 | 0.734 | 0.815 | 362.872 | 363.368 | 180.131 | 150.887 | 1.517 | 0.000 | 5.845 | 1.112 |
+
+The two alternating phases (mix and mix2) each used 24 direct and 24 shared requests, with the starting order reversed. Each phase returned 144 pages, 288 module rows and 192 selected process instances, with 48 exclusions and no partial results. Across 48 requests per path, median / p95 for complete graphs was 508 / 546 ms direct and 301 / 440 ms shared. From process completion to the first page it was 98 / 140 and 4 / 8 ms respectively. Each interval is summarized independently.
+
+`U04_DRAIN pulse_us=36084 all_us=824510 verified 2768 actual memory points and reopened settings`
+
 <a id="pr-085"></a>
 
 ## 2026-12-22 · Plan 085 · Reuse Process samples for program dependencies

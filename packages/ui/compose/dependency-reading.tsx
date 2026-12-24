@@ -8,12 +8,13 @@ import { Checkbox } from '../vendor/shadcn-admin/src/components/ui/checkbox'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../vendor/shadcn-admin/src/components/ui/table'
 import { postCommand } from './api'
-import { copyFor, resolveLanguage } from './copy'
+import { copyFor, requestCount, resolveLanguage } from './copy'
 import { appendPage, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
 import { cardSurface, useHost, useRefreshState } from './shell'
 
 type Providers = { sourcePid: number; dependencyPid: number }
-type Choices = Providers & { paths: string[]; partial: boolean; sequence: string; sampledNs: string }
+type Cursor = Pick<DependencyPage, 'sample' | 'reader'>
+type Choices = Providers & { requests?: number; paths: string[]; partial: boolean; sequence: string; sampledNs: string }
 
 const basename = (path: string) => path.split(/[\\/]/).at(-1) ?? path
 
@@ -30,12 +31,12 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   const [progress, setProgress] = useState('')
   const [error, setError] = useState<string | null>(null)
   const pending = useRef<AbortController | null>(null)
-  const displayed = useRef<string | null>(null)
+  const displayed = useRef<Cursor | null>(null)
   const busy = !!progress
   const request = useMemo(() => ({ command: 'shared-dependencies', sourcePid, dependencyPid }), [sourcePid, dependencyPid])
 
-  const release = useCallback((sample: string | null) => {
-    if (sample) void postCommand({ ...request, op: 'clear', sample })
+  const release = useCallback((cursor: Cursor | null) => {
+    if (cursor) void postCommand({ ...request, op: 'clear', ...cursor })
   }, [request])
   const discard = useCallback(() => {
     pending.current?.abort()
@@ -83,7 +84,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     setProgress(zh ? '等待进程采样…' : 'Waiting for a process sample…')
     if (!list) setResult(null)
     let graph: DependencyPage | null = null
-    let received: string | null = null
+    let received: Cursor | null = null
     try {
       if (list) {
         setChoices(null)
@@ -99,14 +100,14 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       }
       // 即使用户在首个响应前离开，也要用返回的精确游标释放迟到的结果。
       const first = await postCommand<DependencyPage>({ ...request, op: 'trace', paths: selected })
-      received = first.data?.sample ?? null
+      if (first.data?.sample) received = { sample: first.data.sample, reader: first.data.reader }
       if (!current()) return
       if (!first.ok) throw new Error(first.error ?? 'unavailable')
       graph = appendPage(null, first.data)
       while (graph && graph.next !== null) {
         setProgress(zh ? `已核对 ${graph.next} / ${graph.total} 行` : `Checked ${graph.next} of ${graph.total} rows`)
         const reply: Awaited<ReturnType<typeof postCommand<DependencyPage>>> = await postCommand<DependencyPage>({
-          ...request, op: 'page', paths: selected, sample: graph.sample, offset: graph.next,
+          ...request, op: 'page', paths: selected, sample: graph.sample, reader: graph.reader, offset: graph.next,
         }, task.signal)
         if (!current()) return
         if (!reply.ok) throw new Error(reply.error ?? 'unavailable')
@@ -115,7 +116,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       if (!graph) throw new Error('invalid_record')
       await refresh()
       if (!current()) return
-      displayed.current = graph.sample
+      displayed.current = { sample: graph.sample, reader: graph.reader }
       received = null
       setResult(graph)
     } catch (reason) {
@@ -168,6 +169,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       {choices ? (
         <p role='status' className='break-words text-xs text-muted-foreground'>
           {zh ? '程序列表' : 'Program list'} #{choices.sequence} · {choices.paths.length} {zh ? '个程序' : 'programs'}
+          {choices.requests && choices.requests > 1 ? ` · ${requestCount(zh, choices.requests)}` : null}
           {choices.partial ? (zh ? ' · 仅列出可核对的部分' : ' · Partial list') : null}
           {!choices.paths.length ? (zh ? ' · 请核对范围或启动所选目录中的程序。' : ' · Check the scope or start a program in the chosen folder.') : null}
         </p>
@@ -203,7 +205,8 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       </div>
       {error ? (
         <p role='alert' className='break-words text-sm text-destructive'>
-          {error === 'resource_limit' || error === 'invalid_input'
+          {error === 'busy' ? (zh ? '同时查看的请求较多，请稍后再试。' : 'Several requests are in progress. Try again shortly.')
+            : error === 'resource_limit' || error === 'invalid_input'
             ? (zh ? '请选择不重复的本机程序。路径过长或结果过大时，请减少选择。' : 'Choose distinct local programs. Select fewer if the paths or results are too large.')
             : error === 'missing' || error === 'changed_during_inspection'
               ? (zh ? '文件或本次采样已变化，请核对路径并重新检查。' : 'The file or sample changed. Check the paths and try again.')
@@ -252,6 +255,7 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
     <>
       <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
         <Badge variant='secondary'>{zh ? '进程样本' : 'Process sample'} #{result.processSequence}</Badge>
+        {result.requests ? <span>{requestCount(zh, result.requests)}</span> : null}
         <span>{zh ? '采样完成于' : 'Sample completed'} {time(result.sampledNs)} · {result.source}</span>
         <span>{zh ? '服务' : 'Services'} · {coverage[result.services]}</span>
       </div>
