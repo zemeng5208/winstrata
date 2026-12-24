@@ -600,3 +600,13 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Run `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses` in `plugin_activation`. Pass the same PID for both providers in the `shared-dependencies` programs request. Both systems denied access but returned HTTP 400 with `permission_denied`. The original assertion requires 403.
 - Registration rejected equal PIDs before the host check. The bridge treated registration failures as input errors. Use the same denial response for permission, lock and provider errors as delivery. Preserve the 403 assertion and add checks for fabricated reader IDs, unauthorized pages and duplicate cleanup. Block 086 pending retest.
 - [118 Windows tests](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377795726) and [116 Ubuntu tests](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377796121) passed on `14a9f50d`. Confirmed 403. Invalid reader IDs cannot read or clear a valid page. Candidate and main pending.
+- [086 candidate and main](../STATUS.md#post-086) each passed 55/55 including the regression on both targets. Main `25ab95a4` matched the candidate tree and both parents.
+
+<a id="err-173"></a>
+
+## ERR-173
+
+- 2026-12-24 06:38:15 UTC · [087](../STATUS.md#pr-087) · [Register](../ERRORS.md#err-173) · `2be85a7a` · [Windows Server 2022 / WebView2](https://github.com/zemeng5208/winstrata/actions/runs/51527977135/job/159247199832).
+- Run the isolated `module-view.mjs` four-reader scenario as soon as the first result appears. Line 250 reported `undefined !== 200` with a null group. The only null return occurs when the next action is unavailable, before submitting that group. The page renders results before finishing the host refresh and re-enabling the button. The first failure did not capture the button text. [Ubuntu on the same version](https://github.com/zemeng5208/winstrata/actions/runs/51527977135/job/159247199225) passed.
+- The probe skipped the normal action readiness check. Log initial button state and use the existing readiness predicate and deadline. Require a shared reading for four readers, both real PIDs, a separate sample for different targets and cleanup on navigation. Product and assertions unchanged. Retest both targets.
+- The [same-product probe retest](https://github.com/zemeng5208/winstrata/actions/runs/51528471485) captured a disabled Checking… button on Windows. WebView2 and Ubuntu Chrome passed, including the prior distinct reading, one new reading for four requests, cleanup on navigation and all original desktop assertions.

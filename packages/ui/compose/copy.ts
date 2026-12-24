@@ -22,6 +22,7 @@ export type Copy = {
   activityNav: string
   sharedActivity: string
   dependencyView: string
+  securityView: string
   selfUsage: string
   telemetryNav: string
   networkNav: string
@@ -396,6 +397,7 @@ const en: Copy = {
   activityNav: 'System & Activity',
   sharedActivity: 'Running apps in scope',
   dependencyView: 'Program dependencies',
+  securityView: 'Security status',
   selfUsage: 'Self-monitoring',
   telemetryNav: 'Pulse, Health & Budget',
   networkNav: 'Network',
@@ -770,6 +772,7 @@ const zh: Copy = {
   activityNav: '系统与活动',
   sharedActivity: '监测范围内的运行软件',
   dependencyView: '程序依赖',
+  securityView: '安全状况',
   selfUsage: '自身监控',
   telemetryNav: '性能、自检与预算',
   networkNav: '网络监测',

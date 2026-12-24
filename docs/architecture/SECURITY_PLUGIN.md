@@ -18,3 +18,15 @@
 - All replies stay `<= 1,024` UTF-8 bytes via pagination, projecting `security.posture.changed`, `security.cert.changed`, `security.policy.changed`, `security.acl.changed`, and `security.module.observed` onto `EventBus`.
 - **Windows 10/11 x64**: Existing pinned `windows-sys = "=0.61.2"` (`Win32_Foundation`, `Win32_Security`, `Win32_Storage_FileSystem`, `Win32_System_Registry`, `Win32_System_Threading`).
 - **Linux technical reserve**: Zero extra crates (`src/linux.rs`), marking Windows-only checks `unsupported` while verifying POSIX permissions, `/etc/ssl/certs`, `/dev/tpm*`, and `EventBus` deltas (`AG-65`).
+
+<a id="live-security"></a>
+
+## 087 · Security status
+
+Enable StrataSecurity in Plugins, save a monitoring folder and start live monitoring. Open Security status from plugin details or Processes & Activity. The default check reads system settings, process elevation and certificate stores. Choose monitoring roots or enter in-scope local files and directories, zero to four in total. Only attributes are inspected. The Windows read-only flag cannot establish effective write access. This view skips selected file contents and folder `security.json` files. It leaves the 037 baseline and paging cursor untouched.
+
+Entries describe observed sources. Windows reports TPM service configuration, the BitLocker BootStatus and tamper registry values and other settings. Configuration cannot establish hardware presence, volume protection or effective real-time protection. Missing, denied and interrupted reads show unavailable or partial results. Certificate entries show counts and limited thumbprint samples. See [ERR-171](../records/modules/strata-security.md#err-171).
+
+Only after separately enabling StrataProcess, authorizing process scope and selecting loaded files does the host request a [real process sample](PROCESS.md#module-projection). The process, image and loaded path must all be in scope. Show at most 32 rows with the original sequence and sample time. This option starts off. Stopping Process leaves independent checks available. Withdrawing Security invalidates both modes. See [ERR-172](../records/modules/core.md#err-172).
+
+A second check compares just the two results on this page. Match attributes by full path, loaded files by PID, start time and path, and other entries by category and source ID. Retain prior evidence for missing observations without inferring deletion. Discard results on selection change, clear, navigation, hiding, lock, revocation or relevant provider changes. Preserve native scan, audit and event interfaces. See the [internal protocol](PROTOCOLS.md#security-view), [authorization and grouping](PLUGINS.md#security-view) and [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14).

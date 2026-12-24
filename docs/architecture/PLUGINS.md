@@ -144,3 +144,11 @@ Lock, grant changes, scope changes, pause, provider exit and workspace closure i
 ## 085 · Desktop dependency requests
 
 Authenticated `shared-dependencies` accepts only `sourcePid`, `dependencyPid`, `op` and operation-specific fields. Use `programs` without arguments for an on-demand list. Supply `paths` for `trace`, plus `sample` and `offset` for `page`. A single reader uses `clear` with `sample`. Return the [dependency graph](DEPENDENCY.md#shared-modules) or an explicit error. Replacement or revocation invalidates old pages. Both providers need opt-in. No Apps requirement or new grant. Ordinary plugins retain `dependency.inspect`. Only the host can transfer modules. [086](DEPENDENCY.md#dependency-readers) extends the 081 registry to group lists and graphs separately by operation and ordered selection. Check each reader number. See [OI-067](../records/OPEN_ITEMS.md#oi-067).
+
+<a id="security-view"></a>
+
+## 087 · Independent and shared security checks
+
+[Security status](SECURITY_PLUGIN.md#live-security) uses the 081 registry. Within a user’s restricted workspace host, match the Security instance, module choice, optional Process instance and original ordered paths. Only requests registered before collection starts share a reading. Keep 16 requests across the queue and the three-second budget. The first reader triggers collection. Recheck vault, consent, enabled state, current instances, `history.read`, `storage.private`, scope and resolved paths for every recipient. Reject links, reparse points, nonlocal paths and duplicate targets. Release after the last reader. Reselection cannot revive old requests. Process pause, exit and withdrawal invalidate requests that depend on it. Global lock and scope changes clear all requests.
+
+Internal transfer uses the existing Process framing. Public calls keep manifest and argument checks. Internal instructions cannot be passed to `security.observe`. Failure and final frames clear temporary content. No new resident tasks, history points or storage format. General scheduling across consumers remains in [OI-067](../records/OPEN_ITEMS.md#oi-067).

@@ -5,6 +5,7 @@ mod event;
 mod object;
 mod plugin;
 pub mod process_modules;
+pub mod security_view;
 mod scalars;
 
 pub use error::{NativeError, ProtocolError};
