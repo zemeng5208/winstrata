@@ -4,13 +4,16 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  official_gui_windows:
+  module-view-windows:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3]
+        target: [8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9, 987f0a71cc9cc14d074478f80c045294ea09acc5]
+        host: [1, 2]
+    env:
+      SOURCE_REF: ${{ matrix.target }}
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -20,28 +23,34 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git show -s --format='%H %T %P'
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Run isolated regression checks
+      - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
         run: |
           set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
+          git show -s --format='%H %T %P'
+          cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp .github/scripts/view-seed.rs "$RUNNER_TEMP/win-176-seed.rs"
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$SOURCE_REF"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-176-seed.rs" core/tests/history_seed.rs
+          sed -i '/return Err(PluginError::new("unavailable", "activity view budget exhausted"))/i\        eprintln!("TIMING budget_exhausted ms={}",started.elapsed().as_millis());' core/src/plugins/activity.rs
+          sed -i '/let joining = first.is_none().then_some(group);/i\        eprintln!("TIMING graph start_ms={} leader={}", opened.elapsed().as_millis(),first.is_some());' core/src/plugins/dependency.rs
+          sed -i '/let result = self.dependency_result(access, payload, joining);/a\        eprintln!("TIMING graph end_ms={} status={}", opened.elapsed().as_millis(),result.as_ref().err().map_or("ok", |e| e.code()));' core/src/plugins/dependency.rs
+          sed -i '/let frame = self.transfer_modules(access, request, count)?;/c\            let timer=Instant::now(); let transfer=self.transfer_modules(access, request, count); eprintln!("TIMING transfer ms={} status={}",timer.elapsed().as_millis(),transfer.as_ref().err().map_or("ok", |e| e.code())); let frame=transfer?;' core/src/plugins/dependency.rs
+          grep TIMING core/src/plugins/{activity,dependency}.rs
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-desktop --lib -- --nocapture
-          failed=0
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            echo "OFFICIAL_START $n"
-            opts=(-- --nocapture)
-            if [ "$n" -gt 1 ]; then
-              opts=(windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits -- --exact --nocapture)
-            fi
-            if ! cargo test --locked -p winstrata-desktop --test official_gui "${opts[@]}"; then
-              failed=1
-              echo "OFFICIAL_FAILED $n"
-              pwsh -NoProfile -Command 'Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id, CPU, StartTime, WorkingSet64, Responding' || true
-            fi
-            echo "OFFICIAL_END $n"
-          done
-          test "$failed" -eq 0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"

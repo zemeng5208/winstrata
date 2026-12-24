@@ -669,3 +669,4 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 复查发现队列把所有消费者都视为依赖 Process。运行 `security_shares_one_process_sample_and_filters_image_and_module_paths`，三人同批只查系统配置，首人领取后仅撤销并重选 Process。保持 Security、宿主、范围和权限不变，第二人却收到 `permission_denied`。06:13:59 UTC 在 Ubuntu 复现。
 - Process 实例失效、选择变化和停止后的模块请求失败均可能清除无关请求。按实际使用的提供方取消，保留独立检查的每次授权复核，继续使旧的模块和依赖图失效。同步撤销 Security 时必须拒绝两类请求。等待双端复测、候选和主线核对。
 - [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51524557167/job/159236018311) 于 06:14:51 UTC 同处复现。`5559a2bb` 在 [Windows 225 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273188)和 [Ubuntu 207 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273672)中通过。重选后和停止后独立读者分别领到同一份检查，已登记和新发起的模块读取都不能绕过停止。撤销两方时独立读取也会失效。
+- [087 候选与主线](../STATUS.md#post-087)的对应回归通过。保留各轮日志和客户端验收。
