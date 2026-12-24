@@ -636,3 +636,21 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - The [Original log](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159415000206) shows `apt-get download fonts-noto-cjk` preparing Chinese text. The 61.2 MB package took 13 min 37 s at a reported 75.0 kB/s. The 14-minute job ended after building the UI and before the live lock scenario. The reason for the mirror slowdown is unknown. This attempt provided no telemetry privacy evidence.
 - Preserve the original logs, fonts, assertions and deadline. Rerun the single job on the same commit. Check font preparation in follow-up jobs. Keep the cancellation in the report.
 - The [unchanged rerun](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159424757232) passed on the same commit and deadline. The same package downloaded in about one second. Automatic lock with manual refresh and independent recovery with saving off passed.
+
+<a id="err-178"></a>
+
+## ERR-178
+
+- 2026-12-24 12:30:48 UTC · [088](../STATUS.md#pr-088) · [Register](../ERRORS.md#err-178) · [First Windows failure](https://github.com/zemeng5208/winstrata/actions/runs/51585126806/job/159436540517) · Windows Server 2022.
+- For [ERR-176](core.md#err-176), add phase timings on two hosts each for `8b15ab5c` and `987f0a71`. The [Four-host comparison](https://github.com/zemeng5208/winstrata/actions/runs/51585126806) passed the first four-reader graph request. The new second iteration returned null on line 284 of the isolated script before sending a request.
+- The existing graph changes the button to “Check again and compare”. The diagnostic looked for “Check dependencies”. Correct only the repeated action selector. Check advancing sequence, four deliveries, paging, individual releases and replay denial. The original candidate script did not perform this additional loop. Preserve the initial failures.
+- [Repeated four-host check](https://github.com/zemeng5208/winstrata/actions/runs/51585805578) covered two hosts each for main and the candidate. The first and six subsequent graph checks per host passed. All 28 groups verified four readers, advancing process sequences, paging, release and replay denial. Use the button matching the current result state.
+
+<a id="err-180"></a>
+
+## ERR-180
+
+- 2026-12-24 12:39:24 UTC · [Register](../ERRORS.md#err-180) · [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) · [Rerun of the original job](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159440900112) · Windows Server 2022 · `987f0a71`.
+- The [ERR-176](core.md#err-176) rerun returned 5 readers instead of 4 in the preceding list case at lines 255 and 266 of the isolated script. It never reached the first four-reader graph. The initial list and the next group were separated only by a 15 ms timer. That cannot establish that the host has sealed the first group. Five matching requests may legally join while pending.
+- Require completion of the previous single list. Use a separate authorized graph while the four readers register. Also check the cold four-reader graph first. Keep the four-reader, ordering, paging, release and replay assertions and original deadlines. Retest both platforms and the merge candidate.
+- [Corrected script](https://github.com/zemeng5208/winstrata/actions/runs/51587410695) and [After the SCM fix](https://github.com/zemeng5208/winstrata/actions/runs/51587935871) each passed on three Windows hosts and one Ubuntu host. Every job checked a cold four-reader graph, a separate single request, then a four-reader list and a four-reader graph. All eight verified order, complete pages, release and replay denial. Changes limited to the isolated script.
