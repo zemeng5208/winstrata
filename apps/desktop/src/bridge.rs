@@ -72,7 +72,8 @@ const SAMPLERS: [&str; 3] = ["strata.process", "strata.services", "strata.startu
 
 const ACTIVITY_PLUGINS: [&str; 3] = ["strata.process", "strata.apps", "strata.dependency"];
 
-const MONITORS: [&str; 12] = [
+const MONITORS: [&str; 13] = [
+    "strata.security",
     "strata.apps",
     "strata.dependency",
     "strata.process",
@@ -763,18 +764,37 @@ fn activity_response(
     session: &BridgeSession,
     command: &Value,
 ) -> io::Result<()> {
-    // 先校验固定形状。登记不读取状态、不授权，也不接收客户端指定的筛选条件。
-    if command.as_object().is_none_or(|args| args.len() != 3) { return denied(stream); }
-    let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok());
-    let (Some(source), Some(apps)) = (pid("sourcePid"), pid("appsPid")) else {
-        return denied(stream);
+    // 安全查看只允许明确的文件选择。仅传入真实的进程提供方时才读取模块。
+    let security = command["command"] == "security-view";
+    let fields = if security { 4 } else { 3 };
+    if command.as_object().is_none_or(|args| args.len() != fields) { return denied(stream); }
+    let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0);
+    let (name, key) = if security { ("strata.security", "securityPid") } else { ("strata.apps", "appsPid") };
+    let Some(consumer) = pid(key) else { return denied(stream); };
+    let source = match command.get("sourcePid") {
+        Some(Value::Null) if security => None,
+        _ => match pid("sourcePid") { Some(id) => Some(id), None => return denied(stream) },
     };
     let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
     let Some(intake) = intake else { return denied(stream); };
-    let request = match intake.register(source, apps) {
+    let ticket = if security {
+        let Some(paths) = command["paths"].as_array().filter(|a| a.len() <= 4) else {
+            return denied(stream);
+        };
+        let Some(paths) = paths.iter().map(|p| p.as_str().map(PathBuf::from)).collect::<Option<Vec<_>>>()
+            else { return denied(stream) };
+        intake.register_security(source, consumer, &paths)
+    } else {
+        let Some(source) = source else { return denied(stream) };
+        intake.register(source, consumer)
+    };
+    let request = match ticket {
         Ok(request) => request,
         Err(error) if error.code() == "resource_limit" => {
             return write_status(stream, 400, "application/json", br#"{"error":"busy"}"#);
+        }
+        Err(error) if error.code() == "invalid_input" => {
+            return write_status(stream, 400, "application/json", br#"{"error":"invalid_input"}"#);
         }
         Err(_) => return denied(stream),
     };
@@ -782,16 +802,21 @@ fn activity_response(
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream); };
-    for (id, expected) in [("strata.process", source), ("strata.apps", apps)] {
+    for (id, expected) in [("strata.process", source), (name, Some(consumer))] {
+        let Some(expected) = expected else { continue };
         if !active.host.report(id).is_ok_and(|report| report.pid == Some(expected)) {
             return denied(stream);
         }
     }
-    let result = active.host.deliver_activity(request);
+    let result = if security {
+        active.host.deliver_security(request).map(|reading| serde_json::to_vec(reading.as_ref()))
+    } else {
+        active.host.deliver_activity(request).map(|reading| serde_json::to_vec(reading.as_ref()))
+    };
     guard.check_monitor();
     if guard.monitor.is_none() { return denied(stream); }
     let (status, bytes) = match result {
-        Ok(sample) => (200, serde_json::to_vec(sample.as_ref())?),
+        Ok(bytes) => (200, bytes?),
         Err(error) if matches!(error.code(), "locked" | "permission_denied") => {
             return denied(stream);
         }
@@ -946,7 +971,7 @@ fn command_response(
             let bytes = serde_json::to_vec(&json!({"ok":true, "path":path}))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "shared-activity" => return activity_response(stream, shared, session, &command),
+        "shared-activity" | "security-view" => return activity_response(stream, shared, session, &command),
         "shared-dependencies" => return dependency_response(stream, shared, session, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");

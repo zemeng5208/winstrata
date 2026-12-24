@@ -143,3 +143,11 @@
 ## 085 · 依赖检查的桌面入口
 
 认证桌面命令 `shared-dependencies` 只接受 `sourcePid`、`dependencyPid`、`op` 和对应参数。`programs` 无参数，按次读取选择列表。`trace` 只收 `paths`，`page` 还需 `sample` 和 `offset`，单人查看的 `clear` 只收 `sample`。返回[依赖图](DEPENDENCY.md#shared-modules)或明确错误。切换实例或撤权后旧页失效。两端必须明示选择，不依赖 Apps，亦不新增权限。普通插件保持原 `dependency.inspect` 路径，仅宿主可传送模块。[086](DEPENDENCY.md#dependency-readers) 复用 081 的登记，按操作和有序选择分别合并列表和依赖图，核对各自的读者号。见 [OI-067](../records/OPEN_ITEMS.md#oi-067)。
+
+<a id="security-view"></a>
+
+## 087 · 安全检查的独立和共享路径
+
+[安全状况](SECURITY_PLUGIN.md#live-security)沿用 081 的宿主登记。在用户和工作区相同的受限宿主内，按 Security 实例、是否读取模块、Process 实例和原始有序路径分组。只合并采集开始前登记的请求，保留全队列 16 人及 3 秒预算。首人触发，逐人复核保险库、监测授权、启用状态、当前实例、`history.read`、`storage.private`、范围和真实路径。拒绝链接、重解析点、非本地路径与重复选择。最后一人离开即释放结果。重选不能恢复旧请求。Process 的暂停、退出、撤销仅使依赖它的请求失效。全局锁定与范围变更清空全部请求。
+
+内部传送复用原进程分块器。外部调用仍按各自清单和参数核验，不能向 `security.observe` 传入内部指令。失败和末帧清除临时内容。未增加常驻任务、历史点或持久化格式。跨消费者的统一调度仍见 [OI-067](../records/OPEN_ITEMS.md#oi-067)。

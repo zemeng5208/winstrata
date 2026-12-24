@@ -20,7 +20,9 @@
 
 [085 / #95](https://github.com/zemeng5208/winstrata/pull/95) 正常合并至 `2a6d7db4867ee12284a28c10ad65c674902ced7f`。[候选与主线](STATUS.md#post-085)各 54 项通过。追加测试在主线复现[重选后旧页可读](modules/core.md#err-169)。保留 [#94 分支命名记录](ERRORS.md#err-167)。
 
-继续 [086](STATUS.md#pr-086)，分支 `pr/086-dependency-readers`，复读 AG-65 `15d74ebe4ee47640aa2958a78652fd80ecf677cd`。保留本地改动、暂存工作与运行目录。编译、界面、真实进程与压力测试都用 GitHub 托管机。隔离验证分支不进入产品。
+[086 / #96](https://github.com/zemeng5208/winstrata/pull/96) 正常合并至 `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`。核对了双亲和文件树。[候选和主线](STATUS.md#post-086)各通过 55/55，含 [ERR-168](modules/desktop.md#err-168)、[ERR-169](modules/core.md#err-169) 和 [ERR-170](modules/core.md#err-170)。
+
+继续 [087](STATUS.md#pr-087)，分支 `pr/087-security-observations`，复读 AG-65 `bbe683211aa86209b12e9a0afb976af84a35f2de`。保留本地改动、暂存工作与运行目录。编译、界面、真实进程与压力测试都用 GitHub 托管机。隔离验证分支不进入产品。
 
 ### 实施清单 · 2026-12-24
 
@@ -31,8 +33,8 @@
 - [080](STATUS.md#post-080) 完成 10/10（100%），含受保护合并和主线复验。
 - [081](STATUS.md#post-081) 完成 10/10（100%），含受保护合并和主线复验。
 - [083、084](STATUS.md#post-084) 各完成 10/10（100%）。084 主线确认修复 [ERR-160](modules/desktop.md#err-160)。
-- [085](STATUS.md#post-085) 完成 9/10（90%）。原清单与门禁通过并合并。第 10 步保留至 086 主线复测 [ERR-169](modules/core.md#err-169)。
-- [086](STATUS.md#pr-086) 完成 8/10（80%）。① 范围与读者登记，② 程序列表，③ 图与游标，④ 桌面桥接，⑤ 正式界面，⑥ 双端撤权及独立分页回归，⑦ 两端界面与隐私。⑧ 全 25 插件实测、记录与自审。接续 ⑨ 候选与门禁，⑩ 受保护合并后主线复验。
+- [085](STATUS.md#post-085) 和 [086](STATUS.md#post-086) 各完成 10/10（100%）。086 主线复验确认撤销再选择不会恢复旧的依赖页。
+- [087](STATUS.md#pr-087) 完成 8/10（80%）。① 范围与授权，② 进程投影与共用传输，③ 读者合并和投递，④ 桌面桥接和原生回归，⑤ 正式双语界面，⑥ 双端界面、退出和恢复。复测 [ERR-171](modules/strata-security.md#err-171) 和 [ERR-172](modules/core.md#err-172)。⑦ 全 25 插件实测，⑧ 记录与自审（含 [ERR-173](modules/desktop.md#err-173)）。接续 ⑨ 候选与门禁，⑩ 受保护合并和主线复验。
 - U03 的 072–077 已合并。长时交替写入、断电、迁移与 Windows 客户端仍在[未验收项](OPEN_ITEMS.md)。U04 两个消费者试点后继续[八类来源](OPEN_ITEMS.md#oi-067)。
 - [升级清单](../roadmap/UPGRADE.md)中有主线增量的工作包为 U01 自身监测、U02 减写、U03 历史、U04 共享采集，共 4/11（36.4%）。完整验收 0/11。继续按前置关系推进 U04 共享采集、U05 保存策略与应用档案、U06 留存与恢复、U07 按需运行、U08 网络视图、U09 提供方与插件、U10 历史回放、U11 完整回归与交付。
 

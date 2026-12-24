@@ -145,9 +145,12 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-165 | 085 scope denial verified on candidate and main | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
 | ERR-166 | 085 Windows short-name precedence verified on candidate and main | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
 | ERR-167 | 085 branch prefix corrected for #95 under the original policy verified on candidate and main | [This file](#err-167) |
-| ERR-168 | 086 equal provider PIDs returned 400 on denial. Restored 403, both targets passed, candidate and main pending | [Desktop](modules/desktop.md#err-168)<a id="err-168"></a> |
-| ERR-169 | Reselecting Dependency revives a page on 085 main on both systems. 086 retested on both systems, candidate and main pending | [Core](modules/core.md#err-169)<a id="err-169"></a> |
-| ERR-170 | 086 invalid offset clears another reader’s graph. Both retests passed, candidate and main pending | [Core](modules/core.md#err-170)<a id="err-170"></a> |
+| ERR-168 | 086 equal provider PIDs returned 400 on denial. Restored 403, both targets passed, candidate and main each passed 55/55 | [Desktop](modules/desktop.md#err-168)<a id="err-168"></a> |
+| ERR-169 | Reselecting Dependency revives a page on 085 main on both systems. 086 retested on both systems, candidate and main each passed 55/55 | [Core](modules/core.md#err-169)<a id="err-169"></a> |
+| ERR-170 | 086 invalid offset clears another reader’s graph. Both retests passed, candidate and main each passed 55/55 | [Core](modules/core.md#err-170)<a id="err-170"></a> |
+| ERR-171 | 087 review found Security reporting definite states on failed reads. Configuration and actual state separated. Both retests passed, candidate and main pending | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
+| ERR-172 | 087 Process changes cancel independent Security reads. Reproduced and retested on both systems, candidate and main pending | [Core](modules/core.md#err-172)<a id="err-172"></a> |
+| ERR-173 | 087 Windows concurrent test looked for the next action before readiness. Both retests passed with the original deadline | [Desktop](modules/desktop.md#err-173)<a id="err-173"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

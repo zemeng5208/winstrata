@@ -3,8 +3,51 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
 import { appendPage } from '../compose/dependency-query.ts'
+import { compareSecurity, validSecuritySample } from '../compose/security-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
+
+test('Security requires only its own opt-in for system settings and rejects unsolicited module data', () => {
+  const id = 'strata.security'
+  const state = { supportedMonitors: [id], onboarding: { optedIn: [], scope: { roots: ['folder'], watchProcesses: false, processes: [] } } }
+  assert.equal(pluginToggle(state, { id, enabled: false, pending: [] }), 'enable')
+  const first = { sourcePid: null, securityPid: 11, requests: 2, observedNs: '300', processSequence: null,
+    sampledNs: null, partial: true, source: 'windows_security_reg+token+fs', items: [
+      { kind: 'posture', id: 'defender-rtp', title: 'Defender', state: 'inaccessible', detail: 'value_unavailable' },
+    ] }
+  const mapped = { kind: 'module', id: '123@100', title: 'Program', state: 'observed', detail: '/chosen/library' }
+  assert.equal(validSecuritySample(first, 11, null, 0), true)
+  assert.equal(validSecuritySample(first, 12, null, 0), false)
+  assert.equal(validSecuritySample({ ...first, source: 'unknown' }, 11, null, 0), false)
+  assert.equal(validSecuritySample({ ...first, sampledNs: '101' }, 11, null, 0), false)
+  assert.equal(validSecuritySample({ ...first, items: [mapped] }, 11, null, 0), false)
+  const linked = { ...first, sourcePid: 22, processSequence: '7', sampledNs: '201', items: [mapped] }
+  assert.equal(validSecuritySample(linked, 11, 22, 0), true)
+  assert.equal(validSecuritySample(linked, 11, 23, 0), false)
+  assert.equal(validSecuritySample({ ...linked, requests: 17 }, 11, 22, 0), false)
+  assert.equal(validSecuritySample({ ...linked, items: [mapped, mapped] }, 11, 22, 0), false)
+  assert.equal(validSecuritySample({ ...linked, processSequence: '-1' }, 11, 22, 0), false)
+  assert.equal(validSecuritySample({ ...linked, items: [{...mapped, id: '123'}] }, 11, 22, 0), false)
+  assert.equal(compareSecurity(first, null)[0].change, null)
+  assert.equal(compareSecurity(linked, first)[0].change, null)
+  const reused = { ...linked, items: [{ ...mapped, id: '123@199' }] }
+  assert.deepEqual(compareSecurity(reused, linked).map((r) => r.change), ['new', 'missing'])
+})
+
+test('Security compares full target paths and preserves evidence for an unreadable item', () => {
+  const a = { kind: 'acl', id: 'acl-test', title: '/one/test', state: 'readonly', detail: 'mode=0444' }
+  const b = { ...a, title: '/two/test' }
+  const first = { sourcePid: null, securityPid: 11, requests: 1, observedNs: '300', processSequence: null,
+    sampledNs: null, partial: false, source: 'windows_security_reg+token+fs', items: [a, b] }
+  assert.equal(validSecuritySample(first, 11, null, 2), true)
+  assert.equal(validSecuritySample(first, 11, null, 1), false)
+  const after = { ...first, observedNs: '400', items: [b, { ...a, state: 'inaccessible', detail: 'metadata_unavailable' }] }
+  const rows = compareSecurity(after, first)
+  assert.deepEqual(rows.map((r) => r.change), ['changed', null])
+  assert.equal(rows[0].previous.detail, 'mode=0444')
+  assert.equal(rows[0].item.state, 'inaccessible')
+  assert.equal(rows[0].item.title, '/one/test')
+})
 
 test('dependency pages cannot skip, mix samples, truncate or resume a completed graph', () => {
   const row = { kind: 'image', app: 0, observed: 0, nameCollision: false }

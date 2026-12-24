@@ -1,5 +1,8 @@
 //! 计划 037（`strata.security`）宿主只读边界、权限范围核验与安全事件投影。
 
+mod live;
+pub use live::SecurityReading;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
