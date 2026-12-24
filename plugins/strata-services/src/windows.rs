@@ -397,3 +397,52 @@ fn wide_slice(value: &[u16]) -> Option<String> {
         .unwrap_or(value.len());
     Some(String::from_utf16_lossy(&value[..end])).filter(|text| !text.is_empty())
 }
+
+#[test]
+fn real_scm_buffer_growth_comparison() {
+    use std::collections::BTreeSet;
+    let handle = unsafe { OpenSCManagerW(null(),null(),SC_MANAGER_ENUMERATE_SERVICE | SC_MANAGER_CONNECT) };
+    assert!(!handle.is_null());
+    let manager = Manager(handle);
+    let run = |kind, original:bool, start:usize| {
+        let mut buffer=vec![0u64; start/8];
+        let mut sizes=BTreeSet::new();
+        for n in 0..32 {
+            if !sizes.insert(buffer.len()) {
+                println!("SCM_INCOMPLETE kind={} original={} initial={} repeat_bytes={} seen={}",kind,original,start,buffer.len()*8,n);
+                return None;
+            }
+            let mut needed=0; let mut returned=0; let mut resume=0;
+            let bytes=buffer.len()*8;
+            let ok=unsafe {EnumServicesStatusExW(manager.0,SC_ENUM_PROCESS_INFO,kind,SERVICE_STATE_ALL,buffer.as_mut_ptr().cast(),bytes as u32,&mut needed,&mut returned,&mut resume,null())};
+            let err=unsafe {GetLastError()};
+            println!("SCM_TABLE kind={} original={} initial={} bytes={} returned={} remaining={} ok={}",kind,original,start,bytes,returned,needed,ok);
+            if ok!=0 {
+                let entries=parse_entries(&buffer, returned).ok().unwrap();
+                return Some(entries.into_iter().map(|r|r.name).collect::<BTreeSet<_>>());
+            }
+            assert_eq!(err,ERROR_MORE_DATA);
+            assert!(needed>0);
+            if original {
+                buffer.resize(needed as usize/8+1,0);
+            } else {
+                let next=(2*bytes).max(needed as usize).min(256*1024);
+                assert!(next>bytes);
+                buffer.resize(next.div_ceil(8),0);
+            }
+        }
+        println!("SCM_INCOMPLETE kind={} original={} initial={} iterations=32",kind,original,start);
+        None
+    };
+    for kind in [SERVICE_WIN32,SERVICE_DRIVER] {
+        let control=run(kind,false,256*1024).unwrap();
+        assert!(!control.is_empty());
+        for start in [4096,65536] {
+            let previous=run(kind,true,start);
+            let next=run(kind,false,start).unwrap();
+            assert!(next==control);
+            if let Some(old)=previous {assert!(old==control);}
+        }
+        println!("SCM_REFERENCE kind={} count={}",kind,control.len());
+    }
+}
