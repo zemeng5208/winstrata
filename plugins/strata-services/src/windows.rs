@@ -407,7 +407,7 @@ fn real_scm_buffer_growth_comparison() {
     let run = |kind, original:bool, start:usize| {
         let mut buffer=vec![0u64; start/8];
         let mut sizes=BTreeSet::new();
-        for n in 0..32 {
+        for n in 0..12 {
             if !sizes.insert(buffer.len()) {
                 println!("SCM_INCOMPLETE kind={} original={} initial={} repeat_bytes={} seen={}",kind,original,start,buffer.len()*8,n);
                 return None;
@@ -431,13 +431,13 @@ fn real_scm_buffer_growth_comparison() {
                 buffer.resize(next.div_ceil(8),0);
             }
         }
-        println!("SCM_INCOMPLETE kind={} original={} initial={} iterations=32",kind,original,start);
+        println!("SCM_INCOMPLETE kind={} original={} initial={} iterations=12",kind,original,start);
         None
     };
     for kind in [SERVICE_WIN32,SERVICE_DRIVER] {
         let control=run(kind,false,256*1024).unwrap();
         assert!(!control.is_empty());
-        for start in [4096,65536] {
+        for start in [16384,20480,24576,28672,32768,36864,40960,45056] {
             let previous=run(kind,true,start);
             let next=run(kind,false,start).unwrap();
             assert!(next==control);
