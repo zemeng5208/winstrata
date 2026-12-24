@@ -145,9 +145,12 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-165 | 085 范围收窄时的拒绝访问，候选与主线复验通过 | [StrataDependency](modules/strata-dependency.md#err-165)<a id="err-165"></a> |
 | ERR-166 | 085 Windows 短名优先级，候选与主线复验通过 | [StrataDependency](modules/strata-dependency.md#err-166)<a id="err-166"></a> |
 | ERR-167 | 085 分支前缀错误，#95 依原策略提交，候选与主线复验通过 | [本文件](#err-167) |
-| ERR-168 | 086 同一实例登记被拒时返回 400，已恢复 403，双端通过，待候选及主线 | [桌面](modules/desktop.md#err-168)<a id="err-168"></a> |
-| ERR-169 | 依赖插件重选后旧图可读，085 主线双端复现，086 双端复测通过，待候选及主线 | [Core](modules/core.md#err-169)<a id="err-169"></a> |
-| ERR-170 | 086 一人请求无效偏移使另一读者失去当前图，双端已复测，待候选及主线 | [Core](modules/core.md#err-170)<a id="err-170"></a> |
+| ERR-168 | 086 同一实例登记被拒时返回 400，已恢复 403，双端通过，候选与主线各 55/55 通过 | [桌面](modules/desktop.md#err-168)<a id="err-168"></a> |
+| ERR-169 | 依赖插件重选后旧图可读，085 主线双端复现，086 双端复测通过，候选与主线各 55/55 通过 | [Core](modules/core.md#err-169)<a id="err-169"></a> |
+| ERR-170 | 086 一人请求无效偏移使另一读者失去当前图，双端已复测，候选与主线各 55/55 通过 | [Core](modules/core.md#err-170)<a id="err-170"></a> |
+| ERR-171 | 087 审查发现安全插件把部分读取失败显示为确定状态，已区分配置和实际状态，双端通过，待候选与主线 | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
+| ERR-172 | 087 Process 变更误取消独立安全检查，双端复现并复测通过，待候选与主线 | [Core](modules/core.md#err-172)<a id="err-172"></a> |
+| ERR-173 | 087 Windows 并发验证在首次操作完成前查找下一按钮，已按原期限核实按钮就绪并双端通过 | [桌面](modules/desktop.md#err-173)<a id="err-173"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

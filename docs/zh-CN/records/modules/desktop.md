@@ -600,3 +600,13 @@
 - 运行 `plugin_activation` 中的 `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses`。给 `shared-dependencies` 的 `programs` 操作传入相同的两个实例 PID。两端均拒绝交付，但返回 HTTP 400 与 `permission_denied`，原有断言要求 403。
 - 新登记步骤在宿主核验前就拒绝相同 PID，桥接将登记失败统一当作参数错误。按现有交付规则将权限、锁定和未运行的错误路由到拒绝响应。保留 403 断言，补查伪造读者号、未授权续页及重复清理。阻断 086 合并，等待复测。
 - [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377795726)、[Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377796121)通过。`14a9f50d` 保留原始 403，拒绝伪造的续页和清除请求，正常翻页不受影响。待候选及主线。
+- [086 候选和主线](../STATUS.md#post-086)各 55/55 全过。双端执行相应回归，主线 `25ab95a4` 与实测候选的文件树和双亲一致。
+
+<a id="err-173"></a>
+
+## ERR-173
+
+- 2026-12-24 06:38:15 UTC · [087](../STATUS.md#pr-087) · [全局记录](../ERRORS.md#err-173) · `2be85a7a` · [Windows Server 2022 / WebView2](https://github.com/zemeng5208/winstrata/actions/runs/51527977135/job/159247199832).
+- 用隔离的 `module-view.mjs` 在首次检查结果显示后马上发起四人检查。第 250 行 `undefined !== 200`，`group` 为 `null`。唯一返回 `null` 的分支是未找到可用的下一操作，此时还未提交这批请求。页面先显示检查结果，再完成宿主状态更新并恢复按钮。首次失败没有记录当时的按钮文字。[同版本 Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51527977135/job/159247199225)通过。
+- 验证脚本漏用常规按钮的就绪条件。记录首次按钮状态，沿用原有等待函数与期限，核对四人共享同一时刻、两个真实进程、不同目标独立取样与离页清理。产品与断言不变。待双端复测。
+- 隔离脚本使用 [原版产品复测](https://github.com/zemeng5208/winstrata/actions/runs/51528471485)。Windows 日志捕获了禁用的 Checking…，WebView2 和 Ubuntu Chrome 均验证了先前的独立采样、四个请求共享一份新采样、离页后清空及全套原有界面断言。

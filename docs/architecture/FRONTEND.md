@@ -139,4 +139,6 @@ Open the [shared view](PLUGINS.md#shared-activity) from Activity or the Process 
 
 [086](DEPENDENCY.md#dependency-readers) reuses the Activity request count in both languages for shared lists and results. Existing cancel and clear actions release the current reader. Other readers can still request the remaining pages.
 
+[087 Security status](SECURITY_PLUGIN.md#live-security) at `/activity/security` uses plugin details, Activity navigation, the shared card and all three themes. Start with system entries, optionally choose up to four files or folders and include in-scope loaded files. Check again, filter by category, text and differences and inspect previous evidence. Reuse the request count and private view cleanup. Missing permissions, instances or scope lead to Settings, Plugins or Service.
+
 While visible, the page refreshes only host state every second. Lock checks remain active with manual dashboard refresh. Hide, navigate, lock, pause or change scope or instances to clear results. After unlocking, follow the Service & Modes guidance if no providers are connected. If one exits, turn only that plugin off and on in Plugins.

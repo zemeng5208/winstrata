@@ -86,6 +86,8 @@ struct Group {
 enum State {
     Open,
     Sampling,
+    // 仅供同一轮的另一种视图领取一次。每个领取者仍须核对自己的授权。
+    Paired { leader: u64, original: Subscription, frame: Option<(String, usize)> },
     Ready(Subscription, Reading),
     Failed(&'static str),
 }
@@ -247,6 +249,36 @@ impl Readers {
         f(group)
     }
 
+    // 软件活动和依赖选择器的输入都是同一范围、同一精度的下一次进程快照。
+    // 只共享 Process 原始帧。应用占用、路径选择和模块检查分别投影和授权。
+    pub(super) fn take_program_frame(
+        &self, request: &ActivityRequest, access: &Subscription,
+    ) -> Result<Option<(String, usize)>, PluginError> {
+        self.access(request, |g| match &mut g.state {
+            State::Open => Ok(None),
+            State::Paired { original, frame, .. } if original == access => {
+                let data = frame.take().ok_or_else(denied)?;
+                g.state = State::Sampling;
+                Ok(Some(data))
+            }
+            _ => Err(denied()),
+        })
+    }
+
+    // 首组已经解析完毕，原始缓冲区移交给另一组，末位读者取消时随组释放。
+    pub(super) fn publish_program_frame(&self, request: &ActivityRequest, result: Result<(String, usize), &'static str>) {
+        let mut queue = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for g in &mut queue.groups {
+            let State::Paired { leader, frame, .. } = &mut g.state else { continue };
+            if *leader != request.id { continue; }
+            match result {
+                Ok(data) => *frame = Some(data),
+                Err(code) => g.state = State::Failed(code),
+            }
+            break;
+        }
+    }
+
     pub(super) fn seal(&self, request: &ActivityRequest) -> Result<usize, PluginError> {
         self.access(request, |g| {
             if !matches!(g.state, State::Open) { return Err(denied()); }
@@ -265,6 +297,43 @@ impl PluginHost {
 
     pub fn activity_requests(&self) -> ActivityRequests {
         ActivityRequests(Arc::downgrade(&self.activity_readers.0))
+    }
+
+    // 不在登记锁内查询授权或等待插件。没有另一类请求时不访问额外的提供方。
+    pub(super) fn seal_program_sample(
+        &mut self, request: &ActivityRequest, access: &Subscription,
+    ) -> Result<usize, PluginError> {
+        let target = self.activity_readers.access(request, |g| match g.view {
+            View::Activity => Ok(View::Programs),
+            View::Programs => Ok(View::Activity),
+            _ => Err(denied()),
+        })?;
+        let waiting = |g: &Group| {
+            g.view == target && g.providers.0 == access.source_pid
+                && matches!(g.state, State::Open) && check_time(g.opened).is_ok()
+        };
+        let found = self.activity_readers.0.lock().map_err(|_| denied())?
+            .groups.iter().any(waiting);
+        let other = if found {
+            self.activity_pair(target.consumer()).ok().filter(|peer|
+                peer.source_pid == access.source_pid && peer.scope == access.scope)
+        } else {
+            None
+        };
+        let mut queue = self.activity_readers.0.lock().map_err(|_| denied())?;
+        let owner = queue.groups.iter_mut().find(|g| g.id == request.id).ok_or_else(denied)?;
+        check_time(owner.opened)?;
+        if !matches!(owner.state, State::Open) { return Err(denied()); }
+        owner.state = State::Sampling;
+        let mut total = owner.readers;
+        if let Some(peer) = other
+            && let Some(group) = queue.groups.iter_mut()
+                .find(|g| waiting(g) && g.providers.1 == peer.consumer_pid)
+        {
+            total += group.readers;
+            group.state = State::Paired { leader: request.id, original: peer, frame: None };
+        }
+        Ok(total)
     }
 
     // 登记时尚未拿到宿主锁。每个领取者必须独立核验当前授权和实例。
@@ -289,6 +358,7 @@ impl PluginHost {
         if providers != (access.source_pid, access.consumer_pid) { return Err(denied()); }
         let saved = self.activity_readers.access(request, |g| match &g.state {
             State::Open => Ok(None),
+            State::Paired { original, frame: Some(_), .. } if original == &access => Ok(None),
             State::Ready(original, data) if original == &access => Ok(Some(data.clone())),
             State::Failed(code) => Err(PluginError::new(code, "shared request failed")),
             _ => Err(denied()),
