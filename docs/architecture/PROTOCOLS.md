@@ -63,6 +63,12 @@ Use `filtered`, `sampled`, `paused`, `source_failure` or `lost` according to the
 
 For a shared Windows query the host first sends internal `prepare` with the verified ordered selection. `accepted` acknowledges registration only. `shared` must match the selection and supply the current Process projection. Each configuration is consumed once. Ordinary `dependency.inspect` rejects `prepare`, `shared` and module chunks.
 
+<a id="dependency-readers"></a>
+
+## 086 · Concurrent desktop requests
+
+[Shared program queries](DEPENDENCY.md#dependency-readers) retain the `shared-dependencies` command and single-reader behavior. Program lists add the registered count `requests`. For graphs with two or more readers the desktop adds `requests` and `reader` to every page. Numbers run from 1 through the registered count and are never reassigned within the group. Both fields must match page zero. Send `reader` with the original `sample` on `page` and `clear` only when returned. Reject reader IDs on initial registration. Stale pages return `missing`. Duplicate releases are harmless. Invalid provider identity still returns 403. Native plugin messages, storage and the external SDK are unchanged.
+
 ## Verification and dependencies
 
 Run `cargo test --locked -p winstrata-protocols` from the workspace with the pinned Rust and Node.js tools. A Rust observer launches a real Node peer and verifies its actual PID across the JSON round trip. Deterministic replay covers PID reuse, clock rollback and a new source epoch. The Windows-only test reads one live System log record and independently queries its record ID to check its provider and timestamp after serialization. The test uses a temporary device alias and logs no event message or user identity. [Interop tests](../../protocols/tests/interop.rs) · [Windows source test](../../protocols/tests/windows_event.rs)
