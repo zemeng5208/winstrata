@@ -87,3 +87,5 @@ Only roots, file types, processes, software and the process observation flag tra
 A pending check can advance the existing worker's next scan when idle. Starts stay at least 200 ms apart under demand. Without demand the worker waits 200 ms from completion. Taking the request releases its wake token. One signal can be pending on the shared control channel. Pause takes priority and reads cannot trigger a scan while paused. Services and Startup use pause and resume only.
 
 [086](DEPENDENCY.md#dependency-readers) groups program lists and graph requests in the host with the two timing rules above. Keep the measurement sequence and completion time. Count observations separately from readers.
+
+Optional loaded files in [087](SECURITY_PLUGIN.md#live-security) use the same `module_sample()`. The Process `security` projection selects authorized images, process identities and in-scope module paths. Missing start times, restricted, oversized or truncated observations mark the result partial. The host rechecks paths. The security view starts no second enumerator. Settings alone make no Process request and leave sampling and history unchanged.

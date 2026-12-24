@@ -150,6 +150,20 @@ export function useRefreshState() {
   return useContext(HostContext).refresh
 }
 
+// 在页面隐藏或卸载时取消敏感请求。切换路由后不得继续展示旧结果。
+export function usePrivateView(reset: () => void, cancel: () => void) {
+  useEffect(() => {
+    const hide = () => { if (document.hidden) reset() }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', reset)
+    return () => {
+      cancel()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', reset)
+    }
+  }, [cancel, reset])
+}
+
 function effectiveTheme(theme: ThemeName | null): ThemeName {
   return theme ?? 'white-acrylic'
 }
@@ -242,6 +256,8 @@ function pluginRoute(id: string): string | null {
       return '/activity/shared'
     case 'strata.dependency':
       return '/activity/dependencies'
+    case 'strata.security':
+      return '/activity/security'
     case 'strata.process':
     case 'strata.services':
     case 'strata.startup':
@@ -538,7 +554,7 @@ export function Shell() {
   const pulseView = useMemo<PulseView>(() => ({}), [pulse?.pid])
   const checkLock = pulse && state.protection?.encrypted && state.protection.autoLockSecs > 0
   // 手动刷新时仍要识别锁定。GET /state 不发起新采样。
-  const refreshMs = pathname === '/activity/shared' || pathname === '/activity/dependencies' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
+  const refreshMs = pathname === '/activity/shared' || pathname === '/activity/dependencies' || pathname === '/activity/security' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
   const request = useRef(0)
   const applied = useRef(0)
   const previous = useRef<string | null>(null)
@@ -689,6 +705,8 @@ export function Shell() {
         return copy.sharedActivity
       case '/activity/dependencies':
         return copy.dependencyView
+      case '/activity/security':
+        return copy.securityView
       case '/telemetry':
         return copy.telemetryNav
       case '/network':
@@ -2275,6 +2293,7 @@ export function PluginsPage() {
                       <>
                         <Link className='text-xs underline text-primary' to='/activity/shared'>{copy.sharedActivity}</Link>
                         <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
+                        <Link className='text-xs underline text-primary' to='/activity/security'>{copy.securityView}</Link>
                       </>
                     ) : null}
                     <Separator />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { RefreshCw } from 'lucide-react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { postCommand } from './api'
 import { copyFor, requestCount, resolveLanguage } from './copy'
 import { appendPage, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
-import { cardSurface, useHost, useRefreshState } from './shell'
+import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
 
 type Providers = { sourcePid: number; dependencyPid: number }
 type Cursor = Pick<DependencyPage, 'sample' | 'reader'>
@@ -54,16 +54,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     setError(null)
   }, [discard])
 
-  useEffect(() => {
-    const hide = () => { if (document.hidden) reset() }
-    document.addEventListener('visibilitychange', hide)
-    window.addEventListener('pagehide', reset)
-    return () => {
-      discard()
-      document.removeEventListener('visibilitychange', hide)
-      window.removeEventListener('pagehide', reset)
-    }
-  }, [discard, reset])
+  usePrivateView(reset, discard)
 
   function select(path: string) {
     if (pending.current || !path) return
