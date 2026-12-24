@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use winstrata_core::{CollectionScope, Core, EventBus, Filter, Limits, PluginError, PluginHost};
 use winstrata_protocols::Record;
 
+#[path = "../../strata-apps/tests/support/program_pair.rs"]
+mod program_pair;
+
 const PLUGIN: &str = "strata.security";
 
 struct TestDir(PathBuf);
@@ -343,11 +346,7 @@ fn security_shares_one_process_sample_and_filters_image_and_module_paths() {
 
     const PROCESS: &str = "strata.process";
     let dir = TestDir::new();
-    let exe = dir.chosen().join(format!("sec-probe{}", std::env::consts::EXE_SUFFIX));
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../strata-apps/tests/support/sample_app.rs");
-    assert!(Command::new("rustc").arg(src).arg("-o").arg(&exe).status().unwrap().success());
-    let outside = dir.outside().join(exe.file_name().unwrap());
-    fs::copy(&exe, &outside).unwrap();
+    let (exe, outside) = program_pair::compile_pair(&dir.chosen(), &dir.outside(), "sec-probe");
     let launch = |path: &Path| {
         let mut child = Command::new(path).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let mut id = String::new();
