@@ -81,7 +81,7 @@ try {
     assert.equal(r?.[0],200,command+' '+JSON.stringify(r?.[1]?.error))
     return r[1]
   }
-  // AG-65 912e4091b3ed75a8d037e77b069198542519a30a. Drive only this fixture's visible local shell.
+  // AG-65 15d74ebe4ee47640aa2958a78652fd80ecf677cd. Drive only this fixture's visible local shell.
   const has=text=>'document.querySelector("main").innerText.includes('+JSON.stringify(text)+')'
   const input=async (selector,value)=>{
     const q='document.querySelector('+JSON.stringify(selector)+')'
@@ -206,6 +206,79 @@ try {
     assert(Number(seq)>0)
     return Number(seq)
   }
+  const together=async (label,op,paths=[])=>{
+    const run=async (label,args)=>{
+      const post=async data=>{
+        const r=await fetch('/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+        return [r.status,await r.json()]
+      }
+      const {command,sourcePid,dependencyPid}=args, base={command,sourcePid,dependencyPid}
+      const button=Array.from(document.querySelectorAll('main button')).find(b=>b.innerText.trim()===label&&!b.disabled)
+      if(!button)return null
+      const earlier=post({...base,op:'programs'})
+      await new Promise(r=>setTimeout(r,15))
+      const others=[post(args),post(args)]
+      button.click()
+      others.push(post(args))
+      const out=await Promise.all(others)
+      const [s,previous]=await earlier
+      const result=[]
+      for(const [status,data] of out){
+        if(status!==200)return {status,error:data.error}
+        if(args.op==='programs'){
+          result.push([data.sequence,data.requests,data.paths.length])
+        }else{
+          const {reader,requests,sample,processSequence}=data
+          let page=data, rows=[]
+          for(;;){
+            if(page.sample!==sample||page.reader!==reader||page.processSequence!==processSequence)return {mismatch:true}
+            rows.push(...page.rows)
+            if(page.next===null)break
+            if(page.next!==rows.length||page.next>=512)return {badPage:true}
+            const [status,more]=await post({...args,op:'page',offset:page.next,reader,sample})
+            if(status!==200)return {page:status,error:more.error}
+            page=more
+          }
+          const [cleared]=await post({...base,op:'clear',reader,sample})
+          const [replay]=await post({...args,op:'page',offset:0,reader,sample})
+          result.push([processSequence,requests,reader,rows.length===data.total,cleared,replay,rows.filter(r=>r.kind==='process').map(r=>r.pid).sort()])
+        }
+      }
+      return {s,earlier:previous.sequence,result}
+    }
+    const args={command:'shared-dependencies',sourcePid:before[0],dependencyPid:before[1],op,...(paths.length?{paths}:{})}
+    const info=await evaluate('('+run.toString()+')('+JSON.stringify(label)+','+JSON.stringify(args)+')')
+    assert.equal(info?.s,200,JSON.stringify(info))
+    assert.equal(info.result.length,3)
+    for(const row of info.result){
+      assert.equal(row[0],info.result[0][0])
+      assert.equal(row[1],4)
+      if(op==='programs')assert.equal(row[2],2)
+      else{
+        assert.deepEqual(row.slice(3,6),[true,200,400])
+        assert.deepEqual(row[6],[...expected].sort())
+      }
+    }
+    assert(Number(info.result[0][0])>Number(info.earlier))
+    if(op==='trace')assert.equal(new Set(info.result.map(r=>r[2])).size,3)
+    return Number(info.result[0][0])
+  }
+  const seqList=await together('List running programs','programs')
+  await until(has('Program list #'+seqList)+'&&'+has('Shared by 4 requests'),'shared program list')
+  const chosen=await evaluate(checks+'.map(e=>e.getAttribute("aria-label"))')
+  assert.equal(chosen.length,2)
+  for(const i of [0,1]){await evaluate(checks+'['+i+'].click()');await wait(110)}
+  const seqGraph=await together('Check dependencies','trace',chosen)
+  assert.equal(await verify(),seqGraph)
+  assert(seqGraph>seqList)
+  await until('document.querySelector("main").innerText.split("Shared by 4 requests").length===3','both reader counts')
+  await resize(480)
+  await layout('shared readers','en',(await evaluate('document.documentElement.dataset.theme')))
+  await screenshot('group480')
+  await resize(1340)
+  await press('Clear selection and results')
+  await until(rows+'.length===0','released own view')
+  console.log('PASS COHORT list and graph',seqList,seqGraph,'4 real readers, pages, independent clear, replay denied, UI verified')
   let n=0
   for(const language of ['en','zh-CN']){
     await command('set-language',{language})

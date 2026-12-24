@@ -137,4 +137,6 @@ Open the [shared view](PLUGINS.md#shared-activity) from Activity or the Process 
 
 [085 Program dependencies](DEPENDENCY.md#shared-modules) lives at `/activity/dependencies`. Reuse the Activity heading, plugin details, scope settings, prerequisite guidance, layout and status checks. Discover programs on request. Checkboxes and typed paths use the same selection. The graph supports filtering, comparison and clearing within this page. Clear on pause, lock, scope or process change.
 
+[086](DEPENDENCY.md#dependency-readers) reuses the Activity request count in both languages for shared lists and results. Existing cancel and clear actions release the current reader. Other readers can still request the remaining pages.
+
 While visible, the page refreshes only host state every second. Lock checks remain active with manual dashboard refresh. Hide, navigate, lock, pause or change scope or instances to clear results. After unlocking, follow the Service & Modes guidance if no providers are connected. If one exits, turn only that plugin off and on in Plugins.

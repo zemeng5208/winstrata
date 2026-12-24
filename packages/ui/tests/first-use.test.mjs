@@ -24,6 +24,25 @@ test('dependency pages cannot skip, mix samples, truncate or resume a completed 
   assert.equal(appendPage(complete, b), null)
 })
 
+test('a grouped graph accepts pages for one live reader only', () => {
+  const row = { kind: 'image', app: 0, observed: 0, nameCollision: false }
+  const graph = { sample: 'g', sampledNs: '1780000000000000001', processSequence: '9007199254740993',
+    source: 'procfs', services: 'active_only', partial: false, total: 2, next: 1,
+    reader: 2, requests: 3, rows: [row] }
+  const next = { ...graph, next: null, rows: [{ ...row, app: 1 }] }
+  const first = appendPage(null, graph)
+  assert.ok(first)
+  for (const invalid of [{ reader: 0 }, { reader: 1.5 }, { reader: 4 }, { reader: undefined },
+    { requests: 1 }, { requests: 17 }, { requests: undefined }]) {
+    assert.equal(appendPage(null, { ...graph, ...invalid }), null)
+  }
+  assert.equal(appendPage(first, { ...next, reader: 3 }), null)
+  assert.equal(appendPage(first, { ...next, requests: 2 }), null)
+  assert.equal(appendPage(first, { ...next, reader: undefined, requests: undefined }), null)
+  assert.equal(first.rows.length, 1)
+  assert.equal(appendPage(first, next).rows.length, 2)
+})
+
 test('manual Pulse reads stop at the first frame or after bounded startup checks', () => {
   assert.deepEqual(Array.from({ length: 6 }, (_, i) => firstFrameDelay(null, [], i)), [200, 400, 800, 1000, 0, 0])
   const sample = { sequence: '1', sampledNs: '1735000000000000003' }
