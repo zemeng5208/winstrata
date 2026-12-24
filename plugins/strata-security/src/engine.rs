@@ -38,6 +38,7 @@ pub fn live(input: &str) -> Result<String, &'static str> {
     for (item, path) in snap.items.iter_mut().filter(|i| i.kind == "acl").zip(&request.audit_paths) {
         // 相同文件名和截断的显示名称都不能用作两个不同目标的标识。
         item.title = path.to_str().ok_or("invalid_input")?.to_owned();
+        snap.partial |= matches!(item.state.as_str(), "inaccessible" | "restricted");
     }
     if let Some(modules) = request.modules {
         if modules.rows.len() > MODULE_LIMIT { return Err("resource_limit"); }

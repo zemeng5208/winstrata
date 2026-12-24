@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "45a86e5ea9c7fe81212197d0fcbdf89339eb382f9254d6c823bf55f66de5f71b"
+      "sha256": "977cb16b3bb7dc9de122f2887fe1436bd48911e8347e780ea2310e4af5d0bdd0"
     },
     {
       "path": "compose/api.ts",
@@ -70,11 +70,11 @@
     },
     {
       "path": "compose/security-query.ts",
-      "sha256": "bd6bbbc11728ffa8616fe6f4e411d5e59abce1a0783780167fb2c7f10bda2e15"
+      "sha256": "1d06d1f47cf04956c0af474e4116ba6f2f39440ac2bafb69026ec36a265ea056"
     },
     {
       "path": "compose/security-reading.tsx",
-      "sha256": "a8f34dd0c3f751ea51b9b70a4e65fef15598b7de88c54c9c4c31292c12791002"
+      "sha256": "2aaf3df3bc6dff3b85d483dfd38229d4db9f28037aac745251acb0a57413756f"
     },
     {
       "path": "compose/shell.css",
