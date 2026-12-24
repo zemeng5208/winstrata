@@ -1167,6 +1167,7 @@ fn wide(value: &str) -> Vec<u16> {
 #[test]
 fn temporary_profile_keeps_live_browser_data_and_cleans_after_exit() {
     use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PM_REMOVE, PeekMessageW, WM_APP};
 
     let profile = WebViewProfile::create().unwrap();
     let path = profile.path.clone();
@@ -1177,7 +1178,15 @@ fn temporary_profile_keeps_live_browser_data_and_cleans_after_exit() {
     assert!(!event.is_null());
     // SAFETY: 仅向本次守卫转移一个非空事件句柄，发出信号前保持存活。
     profile.browser.set(unsafe { OwnedHandle::from_raw_handle(event) }).unwrap();
+    // 只向当前测试线程投递标记。退回单纯阻塞等待时，这条消息会留在队列里。
+    const MARK: u32 = WM_APP + 31;
+    // SAFETY: 首次 PeekMessageW 建立本线程队列。标记不携带指针，也没有窗口接收者。
+    let mut message = unsafe { std::mem::zeroed() };
+    let mut take_marker = || unsafe { PeekMessageW(&mut message, null_mut(), MARK, MARK, PM_REMOVE) };
+    assert_eq!(take_marker(), 0);
+    assert_ne!(unsafe { PostMessageW(null_mut(), MARK, 0, 0) }, 0);
     assert_eq!(profile.remove_owned().unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    assert_eq!(take_marker(), 0);
     assert_eq!(std::fs::read(marker).unwrap(), b"active");
     assert_ne!(unsafe { SetEvent(event) }, 0);
     drop(profile);
