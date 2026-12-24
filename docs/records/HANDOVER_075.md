@@ -22,7 +22,9 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [086 / #96](https://github.com/zemeng5208/winstrata/pull/96) merged normally at `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`. Verified both parents and the tree. [Candidate and main](STATUS.md#post-086) each passed 55/55, including [ERR-168](modules/desktop.md#err-168), [ERR-169](modules/core.md#err-169) and [ERR-170](modules/core.md#err-170).
 
-Continue [087](STATUS.md#pr-087) on `pr/087-security-observations`. Reread AG-65 at `bbe683211aa86209b12e9a0afb976af84a35f2de`. Preserve local work, the stash and runtime directories. Use GitHub-hosted machines for builds, GUI, live processes and load. Keep isolated probes out of the product.
+[087 / #97](https://github.com/zemeng5208/winstrata/pull/97) merged normally at `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9`. [Candidate 62/62, main 60/62](STATUS.md#post-087). [ERR-175](modules/desktop.md#err-175) passed the rerun. [ERR-174](modules/desktop.md#err-174) blocks subsequent features.
+
+Prioritize [088](STATUS.md#pr-088) on `pr/088-webview-profile-exit`. Reread AG-65 at `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`. Use GitHub-hosted machines for builds, GUI and load. Preserve local work, runtime directories and the stash. Shared sampling work remains at `3b45ae73` for the next plan after repair verification on main. Keep probes out of the product.
 
 ### Implementation checklist · 2026-12-24
 
@@ -34,7 +36,8 @@ Report each verified step as a share of its own checklist. Track acceptance sepa
 - [081](STATUS.md#post-081) completed 10/10 (100%), including protected merge and main verification.
 - [083 and 084](STATUS.md#post-084) each completed 10/10 (100%). Main verified the [ERR-160](modules/desktop.md#err-160) fix.
 - [085](STATUS.md#post-085) and [086](STATUS.md#post-086) each completed 10/10 (100%). The 086 main retest confirmed that reselection cannot revive old dependency pages.
-- [087](STATUS.md#pr-087) completed 8/10 (80%). Steps 1–6 cover scope and authorization, Process projection and shared transport, grouping and delivery, bridge and native regression, official bilingual UI, both desktops, exit and recovery. Retested [ERR-171](modules/strata-security.md#err-171) and [ERR-172](modules/core.md#err-172). Steps 7 and 8 cover all 25 plugins, records and self-review including [ERR-173](modules/desktop.md#err-173). Continue with 9 candidate and gates, 10 protected merge and main verification.
+- [087](STATUS.md#post-087) completed 9/10 (90%). Merged. Plan 088 addresses and rechecks the two main exit failures.
+- [088](STATUS.md#pr-088) completed 8/10 (80%). Reproduction and records, ABI, waiting and profile protection, real window, dispatch and timeout checks, first-launch retest, independent repetition, bilingual docs and self-review. Next verify candidate and gates, then merge and verify main.
 - U03 plans 072–077 merged. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). Continue U04 beyond the first two consumers across [eight source families](OPEN_ITEMS.md#oi-067).
 - Four of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (36.4%). They cover U01 self-monitoring, U02 write reductions, U03 history and U04 shared collection. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 
