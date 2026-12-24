@@ -66,6 +66,7 @@ use crate::scope::CollectionScope;
 
 pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, DependencyPrograms, SharedActivity};
 pub(crate) use activity::ActivitySessions;
+pub use security::SecurityReading;
 pub use language::LanguageRequirement;
 pub use pulse::PulseArchiveStatus;
 pub(crate) use pulse::SERIES as PULSE_SERIES;
@@ -816,6 +817,7 @@ impl PluginHost {
                 collector_beside(&self.runtime, "winstrata-strata-startup"),
             ),
             apps::PLUGIN => (apps::MANIFEST, collector_beside(&self.runtime, apps::PROGRAM)),
+            security::PLUGIN => (security::MANIFEST, collector_beside(&self.runtime, security::PROGRAM)),
             dependency::PLUGIN => (
                 dependency::MANIFEST,
                 collector_beside(&self.runtime, dependency::PROGRAM),

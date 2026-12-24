@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::{
     DependencyPrograms, PluginError, PluginHost, SharedActivity, Subscription,
-    apps, check_time, denied, dependency,
+    apps, check_time, denied, dependency, security,
 };
 
 const LIMIT: usize = 16;
@@ -26,15 +26,16 @@ struct Queue {
 
 impl Queue {
     // 票全部领取后图仍可翻页。保留权限代次，不能只靠当前的选择和路径判断。
-    fn cancel(&mut self, consumer: Option<&str>) {
-        if consumer != Some(apps::PLUGIN) {
+    fn cancel(&mut self, provider: Option<&str>) {
+        if matches!(provider, None | Some(super::PROCESS_PLUGIN | dependency::PLUGIN)) {
             match self.graph_generation.checked_add(1) {
                 Some(next) => self.graph_generation = next,
                 None => self.closed = true,
             }
         }
-        if let Some(id) = consumer {
-            self.groups.retain(|g| g.view.consumer() != id);
+        if let Some(id) = provider {
+            self.groups.retain(|g| g.view.consumer() != id
+                && (id != super::PROCESS_PLUGIN || !g.view.uses_process()));
         } else {
             self.groups.clear();
         }
@@ -47,13 +48,19 @@ enum View {
     Activity,
     Programs,
     Graph(Arc<str>),
+    Security { audit: Arc<str>, modules: bool },
 }
 
 impl View {
+    fn uses_process(&self) -> bool {
+        !matches!(self, Self::Security { modules: false, .. })
+    }
+
     fn consumer(&self) -> &'static str {
         match self {
             Self::Activity => apps::PLUGIN,
             Self::Programs | Self::Graph(_) => dependency::PLUGIN,
+            Self::Security { .. } => security::PLUGIN,
         }
     }
 }
@@ -62,6 +69,7 @@ impl View {
 enum Reading {
     Activity(Arc<SharedActivity>),
     Programs(Arc<DependencyPrograms>),
+    Security(Arc<security::SecurityReading>),
     // 依赖图仍只在原插件保留一份。领取首页也要重新核对路径和文件身份。
     Graph,
 }
@@ -106,19 +114,15 @@ impl ActivitySessions {
 
     pub(crate) fn selection_changed(&mut self, old: &[String], new: &[String]) {
         let changed = |id: &str| old.iter().any(|p| p == id) != new.iter().any(|p| p == id);
-        if changed(super::PROCESS_PLUGIN) {
-            self.cancel();
-        } else {
-            for id in [apps::PLUGIN, dependency::PLUGIN] {
-                if changed(id) { self.cancel_for(Some(id)); }
-            }
+        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN] {
+            if changed(id) { self.cancel_for(Some(id)); }
         }
     }
 
-    fn cancel_for(&mut self, consumer: Option<&str>) {
+    fn cancel_for(&mut self, provider: Option<&str>) {
         self.0.retain(|q| {
             let Some(queue) = q.upgrade() else { return false };
-            queue.lock().unwrap_or_else(|e| e.into_inner()).cancel(consumer);
+            queue.lock().unwrap_or_else(|e| e.into_inner()).cancel(provider);
             true
         });
     }
@@ -171,8 +175,24 @@ impl ActivityRequests {
         self.register_view(source, consumer, View::Graph(payload.into()))
     }
 
+    pub fn register_security(
+        &self,
+        source: Option<u32>,
+        security: u32,
+        paths: &[std::path::PathBuf],
+    ) -> Result<ActivityRequest, PluginError> {
+        if paths.len() > 4 || paths.iter().any(|p| !p.is_absolute()
+            || p.to_str().is_none_or(|s| s.len() > 1024 || s.chars().any(char::is_control)))
+        {
+            return Err(PluginError::new("invalid_input", "invalid audit selection"));
+        }
+        let audit = serde_json::to_string(paths).map_err(|_| denied())?;
+        let view = View::Security { audit: audit.into(), modules: source.is_some() };
+        self.register_view(source.unwrap_or(0), security, view)
+    }
+
     fn register_view(&self, source: u32, consumer: u32, view: View) -> Result<ActivityRequest, PluginError> {
-        if source == 0 || consumer == 0 || source == consumer {
+        if (source != 0) != view.uses_process() || consumer == 0 || source == consumer {
             return Err(denied());
         }
         let owner = self.0.upgrade().ok_or_else(denied)?;
@@ -238,9 +258,7 @@ impl Readers {
 
 impl PluginHost {
     pub(in crate::plugins) fn invalidate_activity(&self, id: &str) {
-        if id == super::PROCESS_PLUGIN {
-            self.activity_readers.clear();
-        } else if matches!(id, apps::PLUGIN | dependency::PLUGIN) {
+        if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN) {
             self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(Some(id));
         }
     }
@@ -259,8 +277,15 @@ impl PluginHost {
             if !accepts(&g.view) { return Err(denied()); }
             Ok((g.providers, g.view.clone(), g.opened))
         })?;
-        let access = self.activity_pair(view.consumer())
-            .inspect_err(|_| self.invalidate_activity(view.consumer()))?;
+        let access = self.activity_access(view.consumer(), view.uses_process()).inspect_err(|_| {
+            // Process 不可用时，失败的模块请求不能连带取消安全插件的独立检查。
+            if matches!(view, View::Security { modules: true, .. }) {
+                let mut queue = self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner());
+                queue.groups.retain(|g| !matches!(g.view, View::Security { modules: true, .. }));
+            } else {
+                self.invalidate_activity(view.consumer());
+            }
+        })?;
         if providers != (access.source_pid, access.consumer_pid) { return Err(denied()); }
         let saved = self.activity_readers.access(request, |g| match &g.state {
             State::Open => Ok(None),
@@ -304,6 +329,19 @@ impl PluginHost {
         if let Some(Reading::Programs(list)) = saved { return Ok(list); }
         let result = self.collect_programs(&access, opened, Some(&request)).map(Arc::new);
         self.finish_read(&request, access, result, |data| Reading::Programs(Arc::clone(data)))
+    }
+
+    pub fn deliver_security(&mut self, request: ActivityRequest) -> Result<Arc<security::SecurityReading>, PluginError> {
+        let (access, view, opened, saved) = self.begin_read(&request, |v| matches!(v, View::Security { .. }))?;
+        let View::Security { audit, .. } = view else { return Err(denied()); };
+        if let Some(Reading::Security(sample)) = saved {
+            self.verify_security_selection(&access, &audit, &sample)?;
+            check_time(opened)?;
+            return Ok(sample);
+        }
+        let count = self.activity_readers.seal(&request)?;
+        let result = self.collect_security(&access, &audit, opened, count).map(Arc::new);
+        self.finish_read(&request, access, result, |data| Reading::Security(Arc::clone(data)))
     }
 
     pub fn deliver_dependencies(&mut self, request: ActivityRequest) -> Result<String, PluginError> {

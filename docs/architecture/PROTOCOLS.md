@@ -69,6 +69,14 @@ For a shared Windows query the host first sends internal `prepare` with the veri
 
 [Shared program queries](DEPENDENCY.md#dependency-readers) retain the `shared-dependencies` command and single-reader behavior. Program lists add the registered count `requests`. For graphs with two or more readers the desktop adds `requests` and `reader` to every page. Numbers run from 1 through the registered count and are never reassigned within the group. Both fields must match page zero. Send `reader` with the original `sample` on `page` and `clear` only when returned. Reject reader IDs on initial registration. Stale pages return `missing`. Duplicate releases are harmless. Invalid provider identity still returns 403. Native plugin messages, storage and the external SDK are unchanged.
 
+<a id="security-view"></a>
+
+## 087 · Internal security reading
+
+Built-in desktop command `security-view` takes exactly four fields. Alongside the command, `securityPid` is the active positive instance ID, `sourcePid` is explicit `null` or a distinct Process instance ID, and `paths` contains zero to four ordered absolute paths, each at most 1,024 UTF-8 bytes. Responses include both IDs, grouped `requests`, the system check time `observedNs`, source, elevation, partial flag and up to 512 `items`. Nanoseconds and sequences are decimal strings. Without modules, `processSequence` and `sampledNs` are both `null`. Identify up to 32 module rows by `PID@start-nanoseconds` and path.
+
+`protocols/src/security_view.rs` defines internal `Modules`, `Inspection` and `Observation`. The host sends authorized scope to Process and rechecked targets and optional projection to Security. Reuse `activity-v1/` limits of 64 KiB per request, 1,024 bytes per frame and 384 × 1,023 bytes per response. Reject excess, identity mismatch and invalid targets without substituting a different reading. The private projection is omitted from desktop serialization. The [native interface](SECURITY_PLUGIN.md#live-security) and external SDK remain separate.
+
 ## Verification and dependencies
 
 Run `cargo test --locked -p winstrata-protocols` from the workspace with the pinned Rust and Node.js tools. A Rust observer launches a real Node peer and verifies its actual PID across the JSON round trip. Deterministic replay covers PID reuse, clock rollback and a new source epoch. The Windows-only test reads one live System log record and independently queries its record ID to check its provider and timestamp after serialization. The test uses a temporary device alias and logs no event message or user identity. [Interop tests](../../protocols/tests/interop.rs) · [Windows source test](../../protocols/tests/windows_event.rs)

@@ -69,6 +69,14 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 [共享程序查询](DEPENDENCY.md#dependency-readers)保留 `shared-dependencies` 的命令名与单人查看路径。程序列表增加本批 `requests`。两人及以上的依赖图只在桌面应答增加 `requests` 与 `reader`，后者为 1 至本批人数的整数，发出后不复用。首页和每份续页必须一致。按本次应答将 `reader` 连同原 `sample` 传回 `page` 和 `clear`。首次登记禁止传入读者号。过期页返回 `missing`，重复清理无副作用，错误身份仍返回 403。原生插件消息、保存格式与对外 SDK 保持不变。
 
+<a id="security-view"></a>
+
+## 087 · 内部安全读数
+
+内置桌面的 `security-view` 仅接受四个字段。除命令名外，`securityPid` 为当前正整数实例号，`sourcePid` 为显式 `null` 或独立的 Process 实例号，`paths` 为 0 至 4 条有序绝对路径，每条不超过 1,024 个 UTF-8 字节。有效返回带两个实例号、本批 `requests`、系统检查时刻 `observedNs`、来源、提权标记、完整性与至多 512 条 `items`。纳秒时刻和序号使用十进制字符串。未取模块时 `processSequence` 和 `sampledNs` 均为 `null`。模块最多 32 条，使用 `PID@启动纳秒` 与路径共同标识。
+
+`protocols/src/security_view.rs` 定义内部的 `Modules`、`Inspection` 和 `Observation`。宿主只向 Process 发送授权范围，只向 Security 发送复核后的目标和可选投影。沿用 `activity-v1/` 的 64 KiB 请求上限和 1,024 字节帧，返回上限 384 × 1,023 字节。拒绝越界、身份不符和无效路径，不借用其他请求结果。私有投影不随桌面应答序列化。[原生接口](SECURITY_PLUGIN.md#live-security)与外部 SDK 保持独立。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)
