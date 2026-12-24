@@ -25,14 +25,6 @@ struct Queue {
 }
 
 impl Queue {
-    fn seal(&mut self, id: u64) -> Result<usize, PluginError> {
-        let owner = self.groups.iter_mut().find(|g| g.id == id).ok_or_else(denied)?;
-        check_time(owner.opened)?;
-        if !matches!(owner.state, State::Open) { return Err(denied()); }
-        owner.state = State::Sampling;
-        Ok(owner.readers)
-    }
-
     // 票全部领取后图仍可翻页。保留权限代次，不能只靠当前的选择和路径判断。
     fn cancel(&mut self, provider: Option<&str>) {
         if matches!(provider, None | Some(super::PROCESS_PLUGIN | dependency::PLUGIN)) {
@@ -94,8 +86,6 @@ struct Group {
 enum State {
     Open,
     Sampling,
-    // 仅供同一轮的另一种视图领取一次。每个领取者仍须核对自己的授权。
-    Paired { leader: u64, original: Subscription, frame: Option<(String, usize)> },
     Ready(Subscription, Reading),
     Failed(&'static str),
 }
@@ -201,55 +191,32 @@ impl ActivityRequests {
         self.register_view(source.unwrap_or(0), security, view)
     }
 
-    /// 同一操作的两份登记一起进入队列。队列余量不足时，两份都不受理。
-    pub fn register_program_details(
-        &self, source: u32, dependency: u32, apps: u32,
-    ) -> Result<[ActivityRequest; 2], PluginError> {
-        if apps == dependency { return Err(denied()); }
-        self.register_views(source, [(dependency, View::Programs), (apps, View::Activity)])
-    }
-
     fn register_view(&self, source: u32, consumer: u32, view: View) -> Result<ActivityRequest, PluginError> {
-        let [single] = self.register_views(source, [(consumer, view)])?;
-        Ok(single)
-    }
-
-    fn register_views<const N: usize>(
-        &self, source: u32, views: [(u32, View); N],
-    ) -> Result<[ActivityRequest; N], PluginError> {
-        if views.iter().any(|(consumer, view)|
-            (source != 0) != view.uses_process() || *consumer == 0 || source == *consumer)
-        {
+        if (source != 0) != view.uses_process() || consumer == 0 || source == consumer {
             return Err(denied());
         }
         let owner = self.0.upgrade().ok_or_else(denied)?;
         let mut queue = owner.lock().map_err(|_| denied())?;
         if queue.closed { return Err(denied()); }
         queue.groups.retain(|g| check_time(g.opened).is_ok());
-        if queue.groups.iter().map(|g| g.readers).sum::<usize>() + N > LIMIT
-            || queue.sequence.checked_add(N as u64).is_none()
-        {
+        if queue.groups.iter().map(|g| g.readers).sum::<usize>() >= LIMIT {
             return Err(limit());
         }
-        let opened = Instant::now();
-        let ids = views.map(|(consumer, view)| {
-            let providers = (source, consumer);
-            if let Some(g) = queue.groups.iter_mut()
-                .find(|g| g.providers == providers && g.view == view && matches!(g.state, State::Open))
-            {
-                g.readers += 1;
-                g.id
-            } else {
-                queue.sequence += 1;
-                let id = queue.sequence;
-                queue.groups.push(Group {
-                    id, providers, view, opened, readers: 1, state: State::Open,
-                });
-                id
-            }
-        });
-        drop(queue);
-        Ok(ids.map(|id| ActivityRequest { queue: self.0.clone(), id }))
+        let providers = (source, consumer);
+        let id = if let Some(g) = queue.groups.iter_mut()
+            .find(|g| g.providers == providers && g.view == view && matches!(g.state, State::Open))
+        {
+            g.readers += 1;
+            g.id
+        } else {
+            let id = queue.sequence.checked_add(1).ok_or_else(limit)?;
+            queue.sequence = id;
+            queue.groups.push(Group {
+                id, providers, view, opened: Instant::now(), readers: 1, state: State::Open,
+            });
+            id
+        };
+        Ok(ActivityRequest { queue: self.0.clone(), id })
     }
 }
 
@@ -280,36 +247,6 @@ impl Readers {
         f(group)
     }
 
-    // 软件活动和依赖选择器的输入都是同一范围、同一精度的下一次进程快照。
-    // 只共享 Process 原始帧。应用占用、路径选择和模块检查分别投影和授权。
-    pub(super) fn take_program_frame(
-        &self, request: &ActivityRequest, access: &Subscription,
-    ) -> Result<Option<(String, usize)>, PluginError> {
-        self.access(request, |g| match &mut g.state {
-            State::Open => Ok(None),
-            State::Paired { original, frame, .. } if original == access => {
-                let data = frame.take().ok_or_else(denied)?;
-                g.state = State::Sampling;
-                Ok(Some(data))
-            }
-            _ => Err(denied()),
-        })
-    }
-
-    // 首组已经解析完毕，原始缓冲区移交给另一组，末位读者取消时随组释放。
-    pub(super) fn publish_program_frame(&self, request: &ActivityRequest, result: Result<(String, usize), &'static str>) {
-        let mut queue = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        for g in &mut queue.groups {
-            let State::Paired { leader, frame, .. } = &mut g.state else { continue };
-            if *leader != request.id { continue; }
-            match result {
-                Ok(data) => *frame = Some(data),
-                Err(code) => g.state = State::Failed(code),
-            }
-            break;
-        }
-    }
-
     pub(super) fn seal(&self, request: &ActivityRequest) -> Result<usize, PluginError> {
         self.access(request, |g| {
             if !matches!(g.state, State::Open) { return Err(denied()); }
@@ -328,40 +265,6 @@ impl PluginHost {
 
     pub fn activity_requests(&self) -> ActivityRequests {
         ActivityRequests(Arc::downgrade(&self.activity_readers.0))
-    }
-
-    // 不在登记锁内查询授权或等待插件。没有另一类请求时不访问额外的提供方。
-    pub(super) fn seal_program_sample(
-        &mut self, request: &ActivityRequest, access: &Subscription,
-    ) -> Result<usize, PluginError> {
-        let target = self.activity_readers.access(request, |g| match g.view {
-            View::Activity => Ok(View::Programs),
-            View::Programs => Ok(View::Activity),
-            _ => Err(denied()),
-        })?;
-        let waiting = |g: &Group| {
-            g.view == target && g.providers.0 == access.source_pid
-                && matches!(g.state, State::Open) && check_time(g.opened).is_ok()
-        };
-        {
-            let mut queue = self.activity_readers.0.lock().map_err(|_| denied())?;
-            if !queue.groups.iter().any(waiting) {
-                // 检查与封组在同一把锁内完成，避免并发登记只加入其中一侧。
-                return queue.seal(request.id);
-            }
-        }
-        let other = self.activity_pair(target.consumer()).ok().filter(|peer|
-            peer.source_pid == access.source_pid && peer.scope == access.scope);
-        let mut queue = self.activity_readers.0.lock().map_err(|_| denied())?;
-        let mut total = queue.seal(request.id)?;
-        if let Some(peer) = other
-            && let Some(group) = queue.groups.iter_mut()
-                .find(|g| waiting(g) && g.providers.1 == peer.consumer_pid)
-        {
-            total += group.readers;
-            group.state = State::Paired { leader: request.id, original: peer, frame: None };
-        }
-        Ok(total)
     }
 
     // 登记时尚未拿到宿主锁。每个领取者必须独立核验当前授权和实例。
@@ -386,7 +289,6 @@ impl PluginHost {
         if providers != (access.source_pid, access.consumer_pid) { return Err(denied()); }
         let saved = self.activity_readers.access(request, |g| match &g.state {
             State::Open => Ok(None),
-            State::Paired { original, frame: Some(_), .. } if original == &access => Ok(None),
             State::Ready(original, data) if original == &access => Ok(Some(data.clone())),
             State::Failed(code) => Err(PluginError::new(code, "shared request failed")),
             _ => Err(denied()),
@@ -427,30 +329,6 @@ impl PluginHost {
         if let Some(Reading::Programs(list)) = saved { return Ok(list); }
         let result = self.collect_programs(&access, opened, Some(&request)).map(Arc::new);
         self.finish_read(&request, access, result, |data| Reading::Programs(Arc::clone(data)))
-    }
-
-    /// 只在三个实例仍获授权、两份投影来自同一次采样时交付给桌面。
-    pub fn deliver_program_details(
-        &mut self, [programs, activity]: [ActivityRequest; 2],
-    ) -> Result<(Arc<DependencyPrograms>, Arc<SharedActivity>), PluginError> {
-        let started = self.activity_readers.access(&programs, |g| Ok(g.opened))?
-            .min(self.activity_readers.access(&activity, |g| Ok(g.opened))?);
-        let dependency = self.activity_pair(dependency::PLUGIN)?;
-        let apps = self.activity_pair(apps::PLUGIN)?;
-        if apps.scope != dependency.scope || apps.source_pid != dependency.source_pid {
-            return Err(denied());
-        }
-        let list = self.deliver_programs(programs)?;
-        let view = self.deliver_activity(activity)?;
-        if view.sequence != list.sequence || view.sampled_ns != list.sampled_ns
-            || view.requests != list.requests || list.requests < 2
-            || dependency != self.activity_pair(dependency::PLUGIN)?
-            || apps != self.activity_pair(apps::PLUGIN)?
-        {
-            return Err(denied());
-        }
-        check_time(started)?;
-        Ok((list, view))
     }
 
     pub fn deliver_security(&mut self, request: ActivityRequest) -> Result<Arc<security::SecurityReading>, PluginError> {
