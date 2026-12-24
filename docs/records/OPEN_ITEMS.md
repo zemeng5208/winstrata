@@ -773,7 +773,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 - Related requirement: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - Source PR: plan 004 measured three components. UI Moments is [OI-009](#oi-009).
 - Current state: not done
-- Reason it is incomplete: The earlier Windows 11 client exercised all 12 routes in Chinese and English, three themes, narrow windows, edge layout, tray restore and live controls. After [ERR-098](ERRORS.md#err-098), the final local build switched to history, recorded `11 history` and stopped all seven instances. See [final client evidence](CLIENT_061.md) for [ERR-099](ERRORS.md#err-099). The full continuity, persistence and performance checks remain open.
+- Reason it is incomplete: The earlier Windows 11 client exercised all 12 routes in Chinese and English, three themes, narrow windows, edge layout, tray restore and live controls. After [ERR-098](ERRORS.md#err-098), the final local build switched to history, recorded `11 history` and stopped all seven instances. See [final client evidence](CLIENT_061.md) for [ERR-099](ERRORS.md#err-099). The full continuity, persistence and performance checks remain open. [088](STATUS.md#pr-088) retests isolated profiles, tray restore and full exit under [ERR-174](modules/desktop.md#err-174). The full standard-account client scenario stays open.
 - Responsible PR: 016, 042
 - Handoff owner: repository owner zemeng5208
 - Verification environment: real Windows WebView2
