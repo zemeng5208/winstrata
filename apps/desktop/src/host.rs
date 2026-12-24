@@ -8,6 +8,7 @@ pub(crate) use folder::pick_folder;
 
 use std::ffi::c_void;
 use std::io::{Read, Write};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -605,10 +606,32 @@ fn remove_tray(hwnd: HWND) {
     unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
 }
 
+// 在 WebView 仍然有效时固定本次浏览器的句柄。只请求等待权限，退出时不再按 PID 查找。
+unsafe fn browser_process(view: *mut c_void) -> Option<OwnedHandle> {
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+
+    type BrowserProcessId = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+    // SAFETY: 已取得 ICoreWebView2 引用。WebView2.h 1.0.2903.40 槽位 37 是
+    // get_BrowserProcessId(UINT32*)，输出指针在调用期间有效。
+    let table = unsafe { *(view as *const *const usize) };
+    let get_id: BrowserProcessId = unsafe { std::mem::transmute(*table.add(37)) };
+    let mut pid = 0;
+    if unsafe { get_id(view, &mut pid) } < 0 || pid == 0 || pid == std::process::id() {
+        return None;
+    }
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    // SAFETY: 成功时 OpenProcess 返回唯一的非空句柄，由 OwnedHandle 关闭一次。
+    (!handle.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
+}
+
+// 保持 ERR-099 的总等待上限。进程退出和剩余缓存句柄共用这一段时间。
+const PROFILE_RETRIES_MS: [u64; 8] = [25, 50, 100, 200, 400, 500, 500, 500];
+
 // 只清理本次成功新建并持有句柄的 WebView2 临时目录。不要遍历或接管以往的目录。
 struct WebViewProfile {
     path: PathBuf,
     owner: std::fs::File,
+    browser: Arc<OnceLock<OwnedHandle>>,
 }
 
 impl WebViewProfile {
@@ -637,14 +660,32 @@ impl WebViewProfile {
         ));
         std::fs::create_dir(&path)?;
         let owner = Self::open_directory(&path)?;
-        Ok(Self { path, owner })
+        Ok(Self { path, owner, browser: Arc::default() })
     }
 
     fn remove_owned(&self) -> std::io::Result<()> {
+        use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
         use winstrata_core::file_identity;
+
+        let budget = Duration::from_millis(PROFILE_RETRIES_MS.iter().sum());
+        let started = std::time::Instant::now();
+        // 此处已释放控制器和 STA。浏览器落盘时不能并发遍历其缓存目录。
+        if let Some(process) = self.browser.get() {
+            // SAFETY: 只等待本次实例的句柄，引用保持到调用结束。
+            let result = unsafe { WaitForSingleObject(process.as_raw_handle(), budget.as_millis() as u32) };
+            #[cfg(debug_assertions)]
+            let _ = writeln!(std::io::stderr(), "WebView2 browser wait {result} after {:?}", started.elapsed());
+            match result {
+                WAIT_OBJECT_0 => {}
+                WAIT_TIMEOUT => return Err(std::io::ErrorKind::TimedOut.into()),
+                _ => return Err(std::io::Error::last_os_error()),
+            }
+        }
+
+        // 加载器受限或打不开进程句柄时仍保留原来的有界重试。每次都重新核对身份。
         let identity = file_identity(&self.owner)?.0;
-        // WebView2 可能在控制器关闭后短暂持有缓存。每次重试均重新核对目录身份。
-        let mut delays = [25, 50, 100, 200, 400, 500, 500, 500].into_iter();
+        let mut delays = PROFILE_RETRIES_MS.into_iter();
         loop {
             let current = match Self::open_directory(&self.path) {
                 Ok(file) => file,
@@ -660,7 +701,9 @@ impl WebViewProfile {
                     // A cache child can disappear during traversal. Only the root
                     // identity check above can establish that our profile is gone.
                     let Some(delay) = delays.next() else { return Err(error) };
-                    std::thread::sleep(Duration::from_millis(delay));
+                    let remaining = budget.saturating_sub(started.elapsed());
+                    if remaining.is_zero() { return Err(error); }
+                    std::thread::sleep(Duration::from_millis(delay).min(remaining));
                 }
             }
         }
@@ -670,7 +713,8 @@ impl WebViewProfile {
 impl Drop for WebViewProfile {
     fn drop(&mut self) {
         if let Err(error) = self.remove_owned() {
-            let _ = writeln!(std::io::stderr(), "WebView2 temporary profile retained ({:?})", error.kind());
+            let _ = writeln!(std::io::stderr(), "WebView2 temporary profile retained ({:?}, OS {:?})",
+                error.kind(), error.raw_os_error());
         }
     }
 }
@@ -708,7 +752,7 @@ fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
     let profile_wide: Vec<_> = profile.path.as_os_str().encode_wide().chain([0]).collect();
     #[cfg(debug_assertions)]
     let _ = writeln!(std::io::stderr(), "WebView2 requesting environment");
-    let handler = Handler::environment(hwnd, wide(url));
+    let handler = Handler::environment(hwnd, wide(url), Arc::clone(&profile.browser));
     let result = unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
     // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
     unsafe { release(handler) };
@@ -848,6 +892,7 @@ struct Handler {
     refs: AtomicU32,
     hwnd: HWND,
     url: Vec<u16>,
+    browser: Arc<OnceLock<OwnedHandle>>,
     environment: bool,
 }
 
@@ -902,12 +947,13 @@ struct WebViewColor {
 }
 
 impl Handler {
-    fn environment(hwnd: HWND, url: Vec<u16>) -> *mut Self {
+    fn environment(hwnd: HWND, url: Vec<u16>, browser: Arc<OnceLock<OwnedHandle>>) -> *mut Self {
         let handler = Box::new(Self {
             vtbl: &ENV_VTBL,
             refs: AtomicU32::new(1),
             hwnd,
             url,
+            browser,
             environment: true,
         });
         Box::into_raw(handler)
@@ -977,6 +1023,7 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
         refs: AtomicU32::new(1),
         hwnd: handler.hwnd,
         url: handler.url.clone(),
+        browser: Arc::clone(&handler.browser),
         environment: false,
     }));
     type CreateController = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
@@ -1051,6 +1098,10 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
     }
     let mut webview = null_mut();
     if unsafe { get_webview(controller, &mut webview) } >= 0 && !webview.is_null() {
+        // SAFETY: get_CoreWebView2 刚取得的引用在下方 Release 前有效。
+        if let Some(process) = unsafe { browser_process(webview) } {
+            let _ = handler.browser.set(process);
+        }
         let view_vtbl = unsafe { *(webview as *const *const Navigate) };
         unsafe { (*view_vtbl.add(5))(webview, handler.url.as_ptr()) };
         let release: Release = unsafe { std::mem::transmute(*view_vtbl.add(2)) };
@@ -1087,6 +1138,26 @@ fn same_guid(left: &Guid, right: &Guid) -> bool {
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[test]
+fn temporary_profile_keeps_live_browser_data_and_cleans_after_exit() {
+    use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
+
+    let profile = WebViewProfile::create().unwrap();
+    let path = profile.path.clone();
+    let marker = path.join("owned");
+    std::fs::write(&marker, b"active").unwrap();
+    // 用无名事件精确控制等待边界。超时前后都不得遍历仍在使用的目录。
+    let event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+    assert!(!event.is_null());
+    // SAFETY: 仅向本次守卫转移一个非空事件句柄，发出信号前保持存活。
+    profile.browser.set(unsafe { OwnedHandle::from_raw_handle(event) }).unwrap();
+    assert_eq!(profile.remove_owned().unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    assert_eq!(std::fs::read(marker).unwrap(), b"active");
+    assert_ne!(unsafe { SetEvent(event) }, 0);
+    drop(profile);
+    assert!(!path.exists());
 }
 
 #[test]
@@ -1138,7 +1209,7 @@ fn temporary_profile_preserves_a_replacement_and_removes_only_its_own_files() {
 
 #[test]
 fn webview_callback_balances_registration_and_caller_references() {
-    let handler = Handler::environment(null_mut(), Vec::new());
+    let handler = Handler::environment(null_mut(), Vec::new(), Arc::default());
     let mut registered = null_mut();
     // SAFETY: 只使用本模块构造的真实回调。每份引用只释放一次，归零后不再访问。
     unsafe {
@@ -1146,7 +1217,7 @@ fn webview_callback_balances_registration_and_caller_references() {
         assert_eq!(registered, handler.cast());
         assert_eq!(release(handler), 1);
         assert_eq!(release(registered.cast()), 0);
-        let rejected = Handler::environment(null_mut(), Vec::new());
+        let rejected = Handler::environment(null_mut(), Vec::new(), Arc::default());
         assert_eq!(release(rejected), 0);
     }
 }

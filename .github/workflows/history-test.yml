@@ -21,25 +21,6 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git show -s --format='%H %T %P'
-      - name: Trace raw error codes during the original cleanup schedule
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import pathlib
-          p=pathlib.Path("apps/desktop/src/host.rs")
-          t=p.read_text(encoding="utf8")
-          def change(a,b):
-              global t
-              assert t.count(a)==1, a
-              t=t.replace(a,b)
-          change('let mut delays = [25,', 'let watch=std::time::Instant::now(); let mut delays = [25,')
-          change('let Some(delay) = delays.next()', 'eprintln!("PROFILE busy {:?} raw={:?} kind={:?}",watch.elapsed(),error.raw_os_error(),error.kind()); let Some(delay) = delays.next()')
-          change('match std::fs::remove_dir_all(&self.path) {\n                Ok(()) => return Ok(()),','match std::fs::remove_dir_all(&self.path) {\n                Ok(()) => { eprintln!("PROFILE removed {:?}",watch.elapsed()); return Ok(()); },')
-          change('WebView2 temporary profile retained ({:?})", error.kind()', 'WebView2 temporary profile retained ({:?}) raw={:?}", error.kind(),error.raw_os_error()')
-          change('        close(controller);', '        let hr=close(controller); eprintln!("PROFILE close hr={hr:#x}");')
-          p.write_text(t,encoding="utf8")
-          PY
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
       - name: Run isolated regression checks
@@ -48,8 +29,9 @@ jobs:
           set -euo pipefail
           export RUSTFLAGS="-Dwarnings"
           cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --lib -- --nocapture
           failed=0
-          for n in 1 2 3 4 5 6; do
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
             echo "OFFICIAL_START $n"
             opts=(-- --nocapture)
             if [ "$n" -gt 1 ]; then
@@ -63,31 +45,3 @@ jobs:
             echo "OFFICIAL_END $n"
           done
           test "$failed" -eq 0
-  abi:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Read the pinned WebView2 header from Microsoft NuGet in memory
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import hashlib, re, io, urllib.request, zipfile
-          package='microsoft.web.webview2'
-          version='1.0.2903.40'
-          url=f'https://api.nuget.org/v3-flatcontainer/{package}/{version}/{package}.{version}.nupkg'
-          data=urllib.request.urlopen(url,timeout=30).read()
-          with zipfile.ZipFile(io.BytesIO(data)) as z:
-              header=z.read('build/native/include/WebView2.h')
-          print('SDK',version,'archive',hashlib.sha256(data).hexdigest(),'header',hashlib.sha256(header).hexdigest())
-          body=header.decode('utf-8-sig')
-          for cls in ['ICoreWebView2','ICoreWebView2Controller','ICoreWebView2Environment5']:
-              chunk=body.split('typedef struct '+cls+'Vtbl',1)[1].split('END_INTERFACE',1)[0]
-              names=re.findall(r'\(\s*STDMETHODCALLTYPE\s*\*\s*(\w+)\s*\)',chunk)
-              print(cls, len(names), [(i,n) for i,n in enumerate(names) if n in ['get_BrowserProcessId','Navigate','Close','get_CoreWebView2','add_BrowserProcessExited']])
-              assert names[:3]==['QueryInterface','AddRef','Release']
-              if cls=='ICoreWebView2':
-                  print(chunk[chunk.index('get_BrowserProcessId'):].split(';')[0])
-                  assert names[5]=='Navigate' and 'get_BrowserProcessId' in names
-              if cls=='ICoreWebView2Controller':assert names[24:26]==['Close','get_CoreWebView2']
-          PY
