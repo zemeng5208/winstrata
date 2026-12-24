@@ -22,7 +22,9 @@
 
 [086 / #96](https://github.com/zemeng5208/winstrata/pull/96) 正常合并至 `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`。核对了双亲和文件树。[候选和主线](STATUS.md#post-086)各通过 55/55，含 [ERR-168](modules/desktop.md#err-168)、[ERR-169](modules/core.md#err-169) 和 [ERR-170](modules/core.md#err-170)。
 
-继续 [087](STATUS.md#pr-087)，分支 `pr/087-security-observations`，复读 AG-65 `bbe683211aa86209b12e9a0afb976af84a35f2de`。保留本地改动、暂存工作与运行目录。编译、界面、真实进程与压力测试都用 GitHub 托管机。隔离验证分支不进入产品。
+[087 / #97](https://github.com/zemeng5208/winstrata/pull/97) 正常合并至 `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9`。[候选 62/62，主线 60/62](STATUS.md#post-087)。复跑 [ERR-175](modules/desktop.md#err-175) 通过。[ERR-174](modules/desktop.md#err-174) 阻断后续功能合并。
+
+优先完成 [088](STATUS.md#pr-088) 的 `pr/088-webview-profile-exit`，复读 AG-65 `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`。仅在 GitHub 托管机编译、跑界面与负载。保留本地工作、运行目录和旧暂存。独立采样工作已保存在 `3b45ae73`，待修复主线通过后按下一计划接续。测试分支不进入产品。
 
 ### 实施清单 · 2026-12-24
 
@@ -34,7 +36,8 @@
 - [081](STATUS.md#post-081) 完成 10/10（100%），含受保护合并和主线复验。
 - [083、084](STATUS.md#post-084) 各完成 10/10（100%）。084 主线确认修复 [ERR-160](modules/desktop.md#err-160)。
 - [085](STATUS.md#post-085) 和 [086](STATUS.md#post-086) 各完成 10/10（100%）。086 主线复验确认撤销再选择不会恢复旧的依赖页。
-- [087](STATUS.md#pr-087) 完成 8/10（80%）。① 范围与授权，② 进程投影与共用传输，③ 读者合并和投递，④ 桌面桥接和原生回归，⑤ 正式双语界面，⑥ 双端界面、退出和恢复。复测 [ERR-171](modules/strata-security.md#err-171) 和 [ERR-172](modules/core.md#err-172)。⑦ 全 25 插件实测，⑧ 记录与自审（含 [ERR-173](modules/desktop.md#err-173)）。接续 ⑨ 候选与门禁，⑩ 受保护合并和主线复验。
+- [087](STATUS.md#post-087) 完成 9/10（90%）。已合并。主线的两次退出失败由 088 修复并验证。
+- [088](STATUS.md#pr-088) 完成 8/10（80%）。复现和登记、ABI 核验、等待与目录保护、真实窗口、消息与超时测试、冷启动复跑、独立压力回归、双语记录与自审。接续候选与门禁、合并与主线复验。
 - U03 的 072–077 已合并。长时交替写入、断电、迁移与 Windows 客户端仍在[未验收项](OPEN_ITEMS.md)。U04 两个消费者试点后继续[八类来源](OPEN_ITEMS.md#oi-067)。
 - [升级清单](../roadmap/UPGRADE.md)中有主线增量的工作包为 U01 自身监测、U02 减写、U03 历史、U04 共享采集，共 4/11（36.4%）。完整验收 0/11。继续按前置关系推进 U04 共享采集、U05 保存策略与应用档案、U06 留存与恢复、U07 按需运行、U08 网络视图、U09 提供方与插件、U10 历史回放、U11 完整回归与交付。
 
