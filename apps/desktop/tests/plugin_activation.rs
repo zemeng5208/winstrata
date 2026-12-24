@@ -748,6 +748,10 @@ fn dependency_selection_is_scoped_and_pages_end_when_the_source_pauses() {
     assert_eq!(list["paths"].as_array().unwrap().len(), 1);
     assert_eq!(list["sourcePid"], source);
     assert_eq!(list["dependencyPid"], consumer);
+    assert_eq!(list["requests"], 1);
+    let mut forged = request.clone();
+    forged["reader"] = json!(1);
+    exchange(&bridge, forged, 403);
     let selected = PathBuf::from(list["paths"][0].as_str().unwrap());
     let scope = CollectionScope {
         roots: vec![exe.parent().unwrap().to_owned()],
@@ -762,6 +766,9 @@ fn dependency_selection_is_scoped_and_pages_end_when_the_source_pauses() {
     eprintln!("returned path admitted, expanded path admitted={}", scope.admits_file(std::path::Path::new(long)));
     request["op"] = json!("trace");
     request["paths"] = list["paths"].clone();
+    let mut forged = request.clone();
+    forged["reader"] = json!(2);
+    exchange(&bridge, forged, 403);
     let first = exchange(&bridge, request.clone(), 200);
     let seq = |v: &Value| v.as_str().unwrap().parse::<u64>().unwrap();
     assert!(seq(&first["processSequence"]) > seq(&list["sequence"]));
@@ -770,6 +777,11 @@ fn dependency_selection_is_scoped_and_pages_end_when_the_source_pauses() {
     page["op"] = json!("page");
     page["sample"] = first["sample"].clone();
     page["offset"] = json!(0);
+    let mut foreign = page.clone();
+    foreign["reader"] = json!(1);
+    assert_eq!(exchange(&bridge, foreign, 400)["error"], "missing");
+    exchange(&bridge, json!({"command":"shared-dependencies","op":"clear","sourcePid":source,
+        "dependencyPid":consumer,"sample":first["sample"],"reader":1}), 200);
     assert_eq!(exchange(&bridge, page.clone(), 200), first);
     exchange(&bridge, json!({"command":"pause-sampler","plugin":ids[0],"pid":source}), 200);
     assert_eq!(exchange(&bridge, request.clone(), 400)["error"], "paused");

@@ -63,6 +63,12 @@ Core、采集器和插件可使用同一组事件、对象引用和诊断类型�
 
 Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序选择。收到 `accepted` 代表请求已登记，配置结果另行核对。`shared` 必须提供相同的选择及本次 Process 数据。每份配置只使用一次。普通 `dependency.inspect` 不接受 `prepare`、`shared` 或模块分块。
 
+<a id="dependency-readers"></a>
+
+## 086 · 桌面并发请求
+
+[共享程序查询](DEPENDENCY.md#dependency-readers)保留 `shared-dependencies` 的命令名与单人查看路径。程序列表增加本批 `requests`。两人及以上的依赖图只在桌面应答增加 `requests` 与 `reader`，后者为 1 至本批人数的整数，发出后不复用。首页和每份续页必须一致。按本次应答将 `reader` 连同原 `sample` 传回 `page` 和 `clear`。首次登记禁止传入读者号。过期页返回 `missing`，重复清理无副作用，错误身份仍返回 403。原生插件消息、保存格式与对外 SDK 保持不变。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)
