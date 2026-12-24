@@ -181,11 +181,12 @@ impl PluginHost {
         };
         let parent = Anchor::open(anchor).map_err(file_error)?;
         let meta = fs::symlink_metadata(path).map_err(file_error)?;
-        if !match class {
+        let expected_type = match class {
             PathClass::File => meta.is_file(),
             PathClass::Directory => meta.is_dir(),
             PathClass::Unknown => false,
-        } {
+        };
+        if !expected_type {
             return Err(denied());
         }
         #[cfg(windows)]

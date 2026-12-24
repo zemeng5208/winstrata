@@ -24,7 +24,7 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-security --test host -- --nocapture
+          cargo test --locked -p winstrata-strata-security -- --nocapture
           cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
   security_windows:
     runs-on: windows-2022
@@ -47,5 +47,5 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-security --test host -- --nocapture
+          cargo test --locked -p winstrata-strata-security -- --nocapture
           cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
