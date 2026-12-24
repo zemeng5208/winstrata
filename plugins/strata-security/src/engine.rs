@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::json;
 use winstrata_kernel::capture as capture_system;
+use winstrata_protocols::security_view::{Inspection, MODULE_LIMIT, Observation};
 
 use crate::model::{
     MAX_CHANGES, MAX_FRAME_TEXT, MAX_ITEMS, PersistedSecurityState, SecurityChange, SecurityItem,
@@ -19,6 +20,46 @@ use crate::platform::{capture_security, now_ns};
 struct ScopedSecurityManifest {
     #[serde(default)]
     items: Vec<SecurityItem>,
+}
+
+fn is_user_module(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    !name.is_empty() && !lower.starts_with(r"c:\windows\")
+        && !lower.starts_with("/usr/") && !lower.starts_with("/lib")
+}
+
+// 实时页只读取系统与用户明确选择的文件属性。模块由 Process 提供。
+// 不导入目录里的 security.json，不读写持久基线或原生调用的游标。
+pub fn live(input: &str) -> Result<String, &'static str> {
+    let request: Inspection = serde_json::from_str(input).map_err(|_| "invalid_input")?;
+    if request.audit_paths.len() > 4 { return Err("invalid_input"); }
+    let mut snap = capture_security(true, &request.audit_paths);
+    let observed_ns = now_ns().to_string();
+    for (item, path) in snap.items.iter_mut().filter(|i| i.kind == "acl").zip(&request.audit_paths) {
+        // 相同文件名和截断的显示名称都不能用作两个不同目标的标识。
+        item.title = path.to_str().ok_or("invalid_input")?.to_owned();
+    }
+    if let Some(modules) = request.modules {
+        if modules.rows.len() > MODULE_LIMIT { return Err("resource_limit"); }
+        snap.partial |= modules.partial;
+        for row in modules.rows {
+            if !is_user_module(&row.path) { continue; }
+            snap.items.push(SecurityItem {
+                kind: "module".into(),
+                id: format!("{}@{}", row.pid, row.started_ns),
+                title: format!("{} · PID {}", row.process, row.pid),
+                state: "observed".into(),
+                detail: row.path,
+            });
+        }
+    }
+    serde_json::to_string(&Observation {
+        source: snap.source.to_owned(),
+        observed_ns,
+        elevated: snap.elevated,
+        partial: snap.partial,
+        items: snap.items,
+    }).map_err(|_| "invalid_record")
 }
 
 pub struct SecurityEngine {
@@ -119,11 +160,7 @@ impl SecurityEngine {
                         if observed_mods >= 32 || snap.items.len() >= MAX_ITEMS {
                             break;
                         }
-                        let lower = m.name.to_ascii_lowercase();
-                        let is_sys = lower.starts_with(r"c:\windows\")
-                            || lower.starts_with("/usr/")
-                            || lower.starts_with("/lib");
-                        if !is_sys && !m.name.is_empty() {
+                        if is_user_module(&m.name) {
                             observed_mods += 1;
                             snap.items.push(SecurityItem {
                                 kind: "module".to_owned(),

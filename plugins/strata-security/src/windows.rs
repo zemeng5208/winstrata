@@ -6,7 +6,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
 use std::path::PathBuf;
 
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE};
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
@@ -110,11 +110,11 @@ fn read_string(key: HKEY, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..len]).trim().to_owned())
 }
 
-fn is_elevated() -> bool {
+fn is_elevated() -> Option<bool> {
     let mut token: HANDLE = std::ptr::null_mut();
     let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
     if ok == 0 || token.is_null() {
-        return false;
+        return None;
     }
     let mut elev = TOKEN_ELEVATION { TokenIsElevated: 0 };
     let mut ret_len = 0u32;
@@ -130,7 +130,20 @@ fn is_elevated() -> bool {
     unsafe {
         CloseHandle(token);
     }
-    res != 0 && elev.TokenIsElevated != 0
+    (res != 0).then_some(elev.TokenIsElevated != 0)
+}
+
+fn realtime_setting(value: Option<u32>) -> (&'static str, &'static str) {
+    match value {
+        Some(1) => ("disabled", "DisableRealtimeMonitoring=1"),
+        Some(0) => ("enabled", "DisableRealtimeMonitoring=0"),
+        Some(_) => ("restricted", "unrecognized_dword"),
+        None => ("inaccessible", "value_unavailable"),
+    }
+}
+
+fn certificate_state(total: u32, complete: bool) -> &'static str {
+    if total > 0 { "present" } else if complete { "absent" } else { "inaccessible" }
 }
 
 fn enum_cert_store(
@@ -141,6 +154,7 @@ fn enum_cert_store(
     partial: &mut bool,
 ) {
     let Some(key) = open_key(root, subkey) else {
+        *partial = true;
         items.push(SecurityItem {
             kind: "cert".to_owned(),
             id: format!("store-{store_label}"),
@@ -154,6 +168,7 @@ fn enum_cert_store(
     let mut buf = vec![0u16; 128];
     let mut total = 0u32;
     let mut sample_thumbprints = Vec::new();
+    let mut complete = false;
     while idx < 512 {
         let mut len = buf.len() as u32;
         let st = unsafe {
@@ -169,6 +184,7 @@ fn enum_cert_store(
             )
         };
         if st != ERROR_SUCCESS {
+            complete = st == ERROR_NO_MORE_ITEMS;
             break;
         }
         idx += 1;
@@ -177,16 +193,14 @@ fn enum_cert_store(
             sample_thumbprints.push(String::from_utf16_lossy(&buf[..len as usize]));
         }
     }
-    if idx >= 512 {
-        *partial = true;
-    }
+    *partial |= !complete;
     items.push(SecurityItem {
         kind: "cert".to_owned(),
         id: format!("store-{store_label}"),
         title: format!("Certificate store {store_label}"),
-        state: if total > 0 { "present" } else { "absent" }.to_owned(),
+        state: certificate_state(total, complete).to_owned(),
         detail: sanitize(
-            &format!("count={total} sample={}", sample_thumbprints.join(",")),
+            &format!("count={total} {}sample={}", if complete { "" } else { "partial " }, sample_thumbprints.join(",")),
             96,
         ),
     });
@@ -220,9 +234,9 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
     let elevated = is_elevated();
     let mut snap = OsSecuritySnapshot {
         source: "windows_security_reg+token+fs",
-        elevated,
+        elevated: elevated == Some(true),
         items: Vec::new(),
-        partial: false,
+        partial: elevated.is_none(),
     };
 
     if include_os {
@@ -231,7 +245,7 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
             &mut snap.items,
             "elevation",
             "Process Elevation",
-            if elevated { "elevated" } else { "ordinary" },
+            match elevated { Some(true) => "elevated", Some(false) => "ordinary", None => "inaccessible" },
             "TokenElevation",
         );
 
@@ -240,11 +254,7 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
             HKEY_LOCAL_MACHINE,
             r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection",
         )
-        .map(|k| match read_dword(k.0, "DisableRealtimeMonitoring") {
-            Some(1) => ("disabled", "DisableRealtimeMonitoring=1"),
-            Some(0) | None => ("enabled", "DisableRealtimeMonitoring=0/absent"),
-            _ => ("restricted", "unrecognized_dword"),
-        })
+        .map(|k| realtime_setting(read_dword(k.0, "DisableRealtimeMonitoring")))
         .unwrap_or(("inaccessible", "key_denied_or_absent"));
         push_posture(
             &mut snap.items,
@@ -306,6 +316,8 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                 },
                 &format!("consent_admin={consent:?}"),
             );
+        } else {
+            push_policy(&mut snap.items, "uac-enable-lua", "UAC EnableLUA", "inaccessible", "key_unavailable");
         }
         if let Some(lsa) = open_key(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Lsa") {
             let ppl = read_dword(lsa.0, "RunAsPPL");
@@ -317,10 +329,12 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                 match ppl {
                     Some(1) | Some(2) => "enabled",
                     Some(0) => "disabled",
-                    _ => "absent",
+                    _ => "inaccessible",
                 },
                 &format!("RunAsPPL={ppl:?} LmCompat={lm:?}"),
             );
+        } else {
+            push_policy(&mut snap.items, "lsa-protection", "LSA Protection & Auth Level", "inaccessible", "key_unavailable");
         }
 
         // 5. Secure Boot / TPM / BitLocker（无提权时诚实报告 inaccessible）
@@ -347,7 +361,7 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
                     .unwrap_or_else(|| "unknown".to_owned());
                 ("present", format!("service_start={start} spec={ver}"))
             })
-            .unwrap_or(("absent", "tpm_service_absent".to_owned()));
+            .unwrap_or(("inaccessible", "tpm_service_unavailable".to_owned()));
         push_posture(
             &mut snap.items,
             "tpm",
@@ -376,6 +390,8 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
             bl_state.0,
             &bl_state.1,
         );
+
+        snap.partial |= snap.items.iter().any(|item| item.state == "inaccessible");
 
         // 6. 系统与用户受信任根/中间证书库（只读指纹计数）
         enum_cert_store(
@@ -446,4 +462,26 @@ pub fn capture_security(include_os: bool, audit_paths: &[PathBuf]) -> OsSecurity
     }
 
     snap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_settings_and_incomplete_stores_are_not_conclusive() {
+        assert_eq!(realtime_setting(None).0, "inaccessible");
+        assert_eq!(realtime_setting(Some(0)).0, "enabled");
+        assert_eq!(realtime_setting(Some(1)).0, "disabled");
+        assert_eq!(realtime_setting(Some(9)).0, "restricted");
+        assert_eq!(certificate_state(0, true), "absent");
+        assert_eq!(certificate_state(0, false), "inaccessible");
+        assert_eq!(certificate_state(3, false), "present");
+
+        // 只读已存在的键。不需要修改被观测的系统策略。
+        let key = open_key(HKEY_LOCAL_MACHINE, r"SOFTWARE").unwrap();
+        let missing = read_dword(key.0, "WinStrata-087-absent-value");
+        assert_eq!(missing, None);
+        assert_eq!(realtime_setting(missing).0, "inaccessible");
+    }
 }

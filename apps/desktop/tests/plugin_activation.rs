@@ -84,6 +84,7 @@ fn in_isolated_layout(test: &str) -> bool {
         "strata-process",
         "strata-apps",
         "strata-dependency",
+        "strata-security",
         "strata-services",
         "strata-startup",
         "strata-health",
@@ -1302,4 +1303,53 @@ fn pulse_archive_drains_before_scope_changes_and_deselection() {
     choose(&bridge, &["strata.pulse"]);
     assert_eq!(query()["history"], "live_only");
     command(&bridge, "stop");
+}
+
+#[test]
+fn security_view_requires_current_providers_and_exact_fields() {
+    if !in_isolated_layout("security_view_requires_current_providers_and_exact_fields") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let exe = std::env::current_exe().unwrap();
+    exchange(&bridge, json!({
+        "command":"set-scope", "roots":[exe.parent().unwrap()], "watchProcesses":true,
+        "software":["monitor-integration-test"]
+    }), 200);
+    choose(&bridge, &["strata.security"]);
+    command(&bridge, "start-live");
+    let consumer = plugin(&bridge, "strata.security")["pid"].as_u64().unwrap();
+    let mut request = json!({"command":"security-view","sourcePid":null,
+        "securityPid":consumer,"paths":[exe]});
+    let ordinary = exchange(&bridge, request.clone(), 200);
+    assert_eq!(ordinary["requests"], 1);
+    assert_eq!(ordinary["securityPid"], consumer);
+    assert!(ordinary["sampledNs"].is_null());
+    let rows = ordinary["items"].as_array().unwrap();
+    assert!(rows.iter().any(|r| r["kind"] == "acl"));
+    assert!(rows.iter().any(|r| r["kind"] == "posture"));
+    assert!(rows.iter().all(|r| r["kind"] != "module"));
+    for (key, value) in [("caller", json!("strata.security")), ("sourcePid", json!(consumer)),
+        ("securityPid", json!(0)), ("paths", json!([false])), ("modules", json!([]))]
+    {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+    choose(&bridge, &["strata.security", "strata.process"]);
+    let source = plugin(&bridge, "strata.process")["pid"].as_u64().unwrap();
+    request["sourcePid"] = json!(source);
+    let sample = exchange(&bridge, request.clone(), 200);
+    assert_eq!(sample["sourcePid"], source);
+    assert!(!sample["processSequence"].as_str().unwrap().is_empty());
+    assert!(sample["items"].as_array().unwrap().iter().any(|i| i["kind"] == "module"
+        && i["id"].as_str().unwrap().starts_with(&format!("{}@", std::process::id()))));
+    exchange(&bridge, json!({"command":"pause-sampler","plugin":"strata.process","pid":source}), 200);
+    assert_eq!(exchange(&bridge, request.clone(), 400)["error"], "paused");
+    request["sourcePid"] = Value::Null;
+    exchange(&bridge, request.clone(), 200);
+    command(&bridge, "pause");
+    exchange(&bridge, request, 403);
 }
