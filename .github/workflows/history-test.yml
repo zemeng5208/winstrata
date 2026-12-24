@@ -4,60 +4,13 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  module-privacy-linux:
+  official_gui_windows:
     strategy:
       fail-fast: false
       matrix:
-        provider: [dependency, process, apps]
-    env:
-      TEST_PROVIDER: ${{ matrix.provider }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp .github/scripts/module-privacy.mjs "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - run: |
-          set -euo pipefail
-          google-chrome --version
-          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
-          if ! fc-list :lang=zh family | grep -q .; then
-            mkdir -p "$XDG_DATA_HOME/fonts"
-            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
-            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
-            fc-cache "$XDG_DATA_HOME/fonts"
-          fi
-          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
-          test -n "$(fc-list :lang=zh family)"
-          node packages/ui/build.mjs
-          git diff --exit-code --stat -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          cargo build --locked --workspace
-          node "$RUNNER_TEMP/u01-gui.mjs"
-  module-privacy-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [dependency, process, apps]
-    env:
-      TEST_PROVIDER: ${{ matrix.provider }}
+        host: [1, 2, 3]
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -67,24 +20,74 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Prepare an isolated workspace for the signed-in test user
+          git show -s --format='%H %T %P'
+      - name: Trace raw error codes during the original cleanup schedule
         shell: bash
         run: |
           set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp .github/scripts/module-privacy.mjs "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp .github/scripts/net_seed.rs core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
+          python - <<'PY'
+          import pathlib
+          p=pathlib.Path("apps/desktop/src/host.rs")
+          t=p.read_text(encoding="utf8")
+          def change(a,b):
+              global t
+              assert t.count(a)==1, a
+              t=t.replace(a,b)
+          change('let mut delays = [25,', 'let watch=std::time::Instant::now(); let mut delays = [25,')
+          change('let Some(delay) = delays.next()', 'eprintln!("PROFILE busy {:?} raw={:?} kind={:?}",watch.elapsed(),error.raw_os_error(),error.kind()); let Some(delay) = delays.next()')
+          change('match std::fs::remove_dir_all(&self.path) {\n                Ok(()) => return Ok(()),','match std::fs::remove_dir_all(&self.path) {\n                Ok(()) => { eprintln!("PROFILE removed {:?}",watch.elapsed()); return Ok(()); },')
+          change('WebView2 temporary profile retained ({:?})", error.kind()', 'WebView2 temporary profile retained ({:?}) raw={:?}", error.kind(),error.raw_os_error()')
+          change('        close(controller);', '        let hr=close(controller); eprintln!("PROFILE close hr={hr:#x}");')
+          p.write_text(t,encoding="utf8")
+          PY
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
+      - name: Run isolated regression checks
+        shell: bash
         run: |
-          node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code --stat -- packages/ui/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash packages/ui/dist/*
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
           cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node "$env:RUNNER_TEMP/u01-gui.mjs"
+          failed=0
+          for n in 1 2 3 4 5 6; do
+            echo "OFFICIAL_START $n"
+            opts=(-- --nocapture)
+            if [ "$n" -gt 1 ]; then
+              opts=(windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits -- --exact --nocapture)
+            fi
+            if ! cargo test --locked -p winstrata-desktop --test official_gui "${opts[@]}"; then
+              failed=1
+              echo "OFFICIAL_FAILED $n"
+              pwsh -NoProfile -Command 'Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id, CPU, StartTime, WorkingSet64, Responding' || true
+            fi
+            echo "OFFICIAL_END $n"
+          done
+          test "$failed" -eq 0
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read the pinned WebView2 header from Microsoft NuGet in memory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, re, io, urllib.request, zipfile
+          package='microsoft.web.webview2'
+          version='1.0.2903.40'
+          url=f'https://api.nuget.org/v3-flatcontainer/{package}/{version}/{package}.{version}.nupkg'
+          data=urllib.request.urlopen(url,timeout=30).read()
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              header=z.read('build/native/include/WebView2.h')
+          print('SDK',version,'archive',hashlib.sha256(data).hexdigest(),'header',hashlib.sha256(header).hexdigest())
+          body=header.decode('utf-8-sig')
+          for cls in ['ICoreWebView2','ICoreWebView2Controller','ICoreWebView2Environment5']:
+              chunk=body.split('typedef struct '+cls+'Vtbl',1)[1].split('END_INTERFACE',1)[0]
+              names=re.findall(r'\(\s*STDMETHODCALLTYPE\s*\*\s*(\w+)\s*\)',chunk)
+              print(cls, len(names), [(i,n) for i,n in enumerate(names) if n in ['get_BrowserProcessId','Navigate','Close','get_CoreWebView2','add_BrowserProcessExited']])
+              assert names[:3]==['QueryInterface','AddRef','Release']
+              if cls=='ICoreWebView2':
+                  print(chunk[chunk.index('get_BrowserProcessId'):].split(';')[0])
+                  assert names[5]=='Navigate' and 'get_BrowserProcessId' in names
+              if cls=='ICoreWebView2Controller':assert names[24:26]==['Close','get_CoreWebView2']
+          PY

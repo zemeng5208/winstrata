@@ -2,11 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "ff2c452faeb5a0fe330ebd06fcece4e2b713c8c38167567ca3f6a23445b3216f"
-    },
-    {
-      "path": "compose/activity-program.tsx",
-      "sha256": "1fdec813c4b2c1453f64c3e52aa2b6b35b35129d8de7ea3195f50cdba8ed4554"
+      "sha256": "977cb16b3bb7dc9de122f2887fe1436bd48911e8347e780ea2310e4af5d0bdd0"
     },
     {
       "path": "compose/api.ts",
@@ -26,11 +22,11 @@
     },
     {
       "path": "compose/dependency-query.ts",
-      "sha256": "39f2814296c7d078cd5955bed8ce423fbf4cd8940da5c9ebbb242f72efbb0571"
+      "sha256": "61359b8917f1cf2c4b54abfdc2fc3ce29f2d7bd8c4eb231c1469a628fa291268"
     },
     {
       "path": "compose/dependency-reading.tsx",
-      "sha256": "67f9d37d697cc90c46a5039e30ae5d8b6f489fc1f165dcdb5c790fd78837cb1b"
+      "sha256": "2d4ccc112a2030e9aed8572befb543bb60343d3799549ee331d04c00da0b66f5"
     },
     {
       "path": "compose/disks-page.tsx",
