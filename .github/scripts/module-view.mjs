@@ -221,13 +221,16 @@ try {
   }
   await openHome()
   const firstSolo=await inspect(false)
+  const readyCheck='Array.from(document.querySelectorAll("main button")).some(b=>b.innerText.trim()==="Check again and compare" && !b.disabled)'
+  console.log('COHORT BEFORE',await evaluate('Array.from(document.querySelectorAll("main button")).slice(0,4).map(b=>[b.innerText.trim(),b.disabled])'))
+  await until(readyCheck,'initial check and refresh completed')
   const together=async args=>{
     const post=async data=>{
       const r=await fetch('/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
       return [r.status,await r.json()]
     }
     const button=Array.from(document.querySelectorAll('main button')).find(b=>b.innerText.trim()==='Check again and compare'&&!b.disabled)
-    if(!button)return null
+    if(!button)return {missingButton:true}
     const earlier=post({...args,paths:[]})
     await new Promise(r=>setTimeout(r,15))
     const others=[post(args),post(args)]
