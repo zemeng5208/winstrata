@@ -815,14 +815,14 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 - [060](STATUS.md#pr-060) · Catalog refusal and test-session cleanup do not establish real driver or service deployment.
 
 - Related requirement: [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)
-- Source PR: plan 008
-- Current state: not done
+- Source PR: plan 008, [037](STATUS.md#pr-037) and [087](STATUS.md#pr-087)
+- Current state: not done. 087 hosted checks cover the read-only UI, scope, real attribute changes, unavailable settings and exit recovery.
 - Reason it is incomplete: The Windows 11 baseline exercised temporary named pipes, restart and read-only SCM and driver inventories. Real service installation, signed drivers, update, security and certificate checks remain open.
-- Responsible PR: 036
+- Responsible PR: 036, 037, 087 and U11 for Windows 10/11 acceptance.
 - Handoff owner: repository owner zemeng5208
 - Verification environment: an authorized Windows host
 - Acceptance criteria: the scenario text
-- Close conditions: that run is recorded
+- Close conditions: that run is recorded, including real certificate changes, privilege levels, coverage gaps and checks for unintended system changes on authorized clients.
 
 <a id="e2e-15"></a>
 
@@ -1315,10 +1315,10 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-067
 
 - Related requirement: [U04](../roadmap/UPGRADE.md#collection), [PL-01, PL-04, PL-07, PL-21, REQ-08.01 and REQ-20.02](../roadmap/REQUIREMENTS.md).
-- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081), [083](STATUS.md#pr-083), [084](STATUS.md#pr-084), [085](STATUS.md#pr-085) and [086](STATUS.md#pr-086).
-- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. 084 main verified first readings after resume on both pages under [ERR-160](modules/desktop.md#err-160). 085 reuses Process measurements for dependencies. [ERR-163](modules/core.md#err-163) passed on the candidate and main. Both 086 targeted runs cover readers in one group, paging, cancellation and revocation. Verify [ERR-169](modules/core.md#err-169) and [ERR-170](modules/core.md#err-170) on the candidate and main. General subscriptions and acceptance for all eight families stay open.
+- Source PR: [080](STATUS.md#pr-080), [081](STATUS.md#pr-081), [083](STATUS.md#pr-083), [084](STATUS.md#pr-084), [085](STATUS.md#pr-085), [086](STATUS.md#pr-086) and [087](STATUS.md#pr-087).
+- Current state: Verified concurrent grouping, per-request checks, revocation and release for fixed Process and Apps views on both platforms. 083 shares Pulse measurements between Overview and Telemetry. 084 main verified first readings after resume on both pages under [ERR-160](modules/desktop.md#err-160). 085 reuses Process measurements for dependencies. [ERR-163](modules/core.md#err-163) passed on the candidate and main. Both 086 targeted runs cover readers in one group, paging, cancellation and revocation. Verified [ERR-169](modules/core.md#err-169) and [ERR-170](modules/core.md#err-170) on [086 candidate and main](STATUS.md#post-086). 087 shares Process for optional modules and keeps system-only checks independent. General subscriptions and acceptance for all eight families stay open.
 - Reason it is incomplete: 081 applies to one user, workspace, provider pair, field set and next-sample contract. 083 shares existing live readings only. Machine totals cannot stand in for Health and Budget process counters. Different precision levels, projections and other sources remain. Hard-link aliases remain distinct. Existing event sources are unchanged. Hosted Windows Server cannot establish client event coverage or device wear. Unknown allocation needs verification on a volume without allocation reporting.
-- Responsible PR: 080 and 081 verify the first pair. 083 checks the two resource views. 085 checks shared dependencies. 086 checks grouping with equal access and selection, independent paging and cancellation. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
+- Responsible PR: 080 and 081 verify the first pair. 083 checks the two resource views. 085 checks shared dependencies. 086 checks grouping with equal access and selection, independent paging and cancellation. 087 checks independent security reads, in-scope loaded files and revocation. Subsequent U04 work verifies [eight source families](../roadmap/UPGRADE.md#collection), U07 checks wake and recovery, U11 consolidates results.
 - Handoff owner: repository owner zemeng5208.
 - Verification environment: Windows 10/11 x64 standard users and separate workspaces, separate builds for each target. Run all 25 plugins for resource comparisons.
 - Acceptance criteria: compare multiple consumers of the same objects and multiple accounts. Record requests, subscriptions, samples, deliveries and gaps by source. Check field projection, permission generations, precision, revocation, disconnect, wake and release at zero demand. Verify each UI and recovery path.
