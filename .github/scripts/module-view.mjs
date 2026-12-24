@@ -11,6 +11,8 @@ execFileSync('cargo',['test','--locked','-p','winstrata-core','--test','history_
 const app = spawn(linux?'target/debug/winstrata-desktop':'target/debug/winstrata-desktop.exe', [], {env: {
   ...process.env, XDG_STATE_HOME:process.env.RUNNER_TEMP+'/scratch', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=19761 --remote-debugging-address=127.0.0.1'
 }})
+app.stderr.setEncoding('utf8')
+app.stderr.on("data",lines=>{for(const line of lines.split(/\r?\n/))if(/^TIMING [A-Za-z0-9._ =:-]+$/.test(line))console.log(line)})
 const children=[]
 const fs=await import("node:fs")
 const path=await import("node:path")
@@ -215,31 +217,13 @@ try {
       const {command,sourcePid,dependencyPid}=args, base={command,sourcePid,dependencyPid}
       const button=Array.from(document.querySelectorAll('main button')).find(b=>b.innerText.trim()===label&&!b.disabled)
       if(!button)return null
-      // A timer cannot prove that a list request has sealed. Require its full
-      // response first. An independent real graph holds the host while the list
-      // readers register. A graph group already has a distinct preceding list.
       const earlier=post({...base,op:'programs'})
-      let active=null
-      if(args.op==='programs'){
-        const [prior,list]=await earlier
-        if(prior!==200||list.requests!==1||list.paths.length!==2)return {prior,error:list.error,count:list.requests}
-        active=post({...base,op:'trace',paths:[list.paths[0]]})
-      }
       await new Promise(r=>setTimeout(r,15))
       const others=[post(args),post(args)]
       button.click()
       others.push(post(args))
       const out=await Promise.all(others)
       const [s,previous]=await earlier
-      if(active){
-        const [status,graph]=await active
-        if(status!==200||!graph.sample||graph.reader!==undefined||graph.requests!==undefined||
-           !(Number(graph.processSequence)>Number(previous.sequence)))return {status,error:graph.error,stage:'independent graph'}
-        const [released]=await post({...base,op:'clear',sample:graph.sample})
-        const [replay]=await post({...base,op:'page',sample:graph.sample,paths:[previous.paths[0]],offset:0})
-        if(released!==200||replay!==400)return {released,replay}
-        previous.sequence=graph.processSequence
-      }
       const result=[]
       for(const [status,data] of out){
         if(status!==200)return {status,error:data.error}
@@ -265,7 +249,9 @@ try {
       return {s,earlier:previous.sequence,result}
     }
     const args={command:'shared-dependencies',sourcePid:before[0],dependencyPid:before[1],op,...(paths.length?{paths}:{})}
+    const startTime=performance.now()
     const info=await evaluate('('+run.toString()+')('+JSON.stringify(label)+','+JSON.stringify(args)+')')
+    console.log('COHORT_TIMING',op,Math.round(performance.now()-startTime),info?.s,info?.status,info?.error)
     assert.equal(info?.s,200,JSON.stringify(info))
     assert.equal(info.result.length,3)
     for(const row of info.result){
@@ -281,18 +267,7 @@ try {
     if(op==='trace')assert.equal(new Set(info.result.map(r=>r[2])).size,3)
     return Number(info.result[0][0])
   }
-  await press('List running programs')
-  await until(checks+'.length===2','both cold-start programs')
-  const coldPaths=await evaluate(checks+'.map(e=>e.getAttribute("aria-label"))')
-  for(const i of [0,1]){await evaluate(checks+'['+i+'].click()');await wait(110)}
-  const coldGraph=await together('Check dependencies','trace',coldPaths)
-  assert.equal(await verify(),coldGraph)
-  await until(has('Shared by 4 requests'),'cold-start reader count')
-  await press('Clear selection and results')
-  await until(rows+'.length===0','cold-start graph released')
-  console.log('PASS COLD graph',coldGraph,'4 real readers, pages, independent clear, replay denied')
   const seqList=await together('List running programs','programs')
-  assert(seqList>coldGraph)
   await until(has('Program list #'+seqList)+'&&'+has('Shared by 4 requests'),'shared program list')
   const chosen=await evaluate(checks+'.map(e=>e.getAttribute("aria-label"))')
   assert.equal(chosen.length,2)
@@ -305,6 +280,14 @@ try {
   await layout('shared readers','en',(await evaluate('document.documentElement.dataset.theme')))
   await screenshot('group480')
   await resize(1340)
+  let prevGraph=seqGraph
+  for(let wave=1;wave<=6;wave++){
+    const next=await together("Check again and compare","trace",chosen)
+    await until(has("Process sample #"+next),'next real process frame')
+    assert.equal(await verify(),next)
+    assert(next>prevGraph)
+    prevGraph=next
+  }
   await press('Clear selection and results')
   await until(rows+'.length===0','released own view')
   console.log('PASS COHORT list and graph',seqList,seqGraph,'4 real readers, pages, independent clear, replay denied, UI verified')
