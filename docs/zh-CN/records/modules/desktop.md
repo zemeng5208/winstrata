@@ -590,3 +590,13 @@
 - 在独立临时工作区启用 Process 和 Dependency，选择包含运行中测试程序的目录，打开进程监测，调用 `shared-dependencies` 的程序列表，再将唯一返回路径交给 `trace`。列表成功，检查返回 HTTP 403，用户无法直接查看选定程序。同期 [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/50992044928/job/157424670864) 80 项通过。
 - 列表复用了 Apps 的规范路径。宿主必须先验证选择位于原始根目录内，再核对展开后的根与文件。排查 Windows 短目录到长目录的往返，保留两次授权检查并断言选择可重新通过原始范围且指向同一文件。复测前阻断合并。
 - 确认选择器给出了规范长路径，而用户授权的是短根目录。原路径通过范围校验，长名在原始范围内判定失败。现在保留已授权的原始路径，依赖检查仍核验原始和展开后的目标及文件身份。Apps 继续按规范路径去重。[Windows 76 项](https://github.com/zemeng5208/winstrata/actions/runs/50993768246/job/157430246220)和[Ubuntu 80 项](https://github.com/zemeng5208/winstrata/actions/runs/50993768246/job/157430245720)通过，含选择器、同一文件、原有依赖与活动、暂停和失效游标。待候选与主线。
+- 2026-12-23 · 085 的[候选与合并主线](../STATUS.md#post-085)各 54 项通过。实际选择器返回原路径，两个同名程序均按路径识别，第三个被排除。
+
+<a id="err-168"></a>
+
+## ERR-168
+
+- 2026-12-23 06:59:31 UTC · [086](../STATUS.md#pr-086) · [全局记录](../ERRORS.md#err-168) · `825aa580` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51271108276/job/158375886329) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51271108276/job/158375885976).
+- 运行 `plugin_activation` 中的 `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses`。给 `shared-dependencies` 的 `programs` 操作传入相同的两个实例 PID。两端均拒绝交付，但返回 HTTP 400 与 `permission_denied`，原有断言要求 403。
+- 新登记步骤在宿主核验前就拒绝相同 PID，桥接将登记失败统一当作参数错误。按现有交付规则将权限、锁定和未运行的错误路由到拒绝响应。保留 403 断言，补查伪造读者号、未授权续页及重复清理。阻断 086 合并，等待复测。
+- [Windows 118 项](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377795726)、[Ubuntu 116 项](https://github.com/zemeng5208/winstrata/actions/runs/51271703284/job/158377796121)通过。`14a9f50d` 保留原始 403，拒绝伪造的续页和清除请求，正常翻页不受影响。待候选及主线。

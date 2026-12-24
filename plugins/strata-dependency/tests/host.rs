@@ -277,10 +277,177 @@ fn shared_graph_follows_the_process_sample_and_rechecks_access_on_every_page() {
     core.set_collection_scope(scope.clone()).unwrap();
     host.set_collection_scope(scope).unwrap();
     assert!(read(&mut host, page(&paths, &before_scope, 0)).is_err());
+    let before_opt_out = read(&mut host, query.clone()).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into(), "strata.apps".into()]).unwrap();
+    assert_eq!(read(&mut host, page(&paths, &before_opt_out, 0)).unwrap(), before_opt_out);
+    core.opt_in(&[PROCESS.into()]).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    assert!(read(&mut host, page(&paths, &before_opt_out, 0)).is_err(),
+        "reselecting a provider revived an earlier graph");
     let before_revoke = read(&mut host, query.clone()).unwrap();
     host.revoke(PLUGIN, "history.read").unwrap();
     assert!(read(&mut host, page(&paths, &before_revoke, 0)).is_err());
     assert!(read(&mut host, query).is_err());
+}
+
+#[test]
+fn concurrent_program_lists_and_graphs_keep_independent_readers() {
+    use std::sync::Arc;
+
+    const PROCESS: &str = "strata.process";
+    let temp = TestDir::new();
+    let (one, _) = build(&temp.chosen().join("reader-one"));
+    let (two, _) = build(&temp.chosen().join("reader-two"));
+    let (a, b) = (launch(&one), launch(&two));
+    let paths = [one, two];
+    let (mut core, mut host) = temp.host();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    host.set_collection_scope(scope.clone()).unwrap();
+    let provision = host.monitor_candidate(PROCESS).unwrap();
+    host.set_monitor_enabled(&provision, true).unwrap();
+    let source = host.start_activity_view(PROCESS).unwrap().pid.unwrap();
+    let consumer = host.monitor_candidate(PLUGIN).unwrap().pid.unwrap();
+    let intake = host.activity_requests();
+    let programs = || intake.register_programs(source, consumer).unwrap();
+    let trace_request = trace(&paths).to_string();
+    let graph = || intake.register_dependencies(source, consumer, &trace_request).unwrap();
+    let first_page = |host: &mut PluginHost, ticket| {
+        let result = host.deliver_dependencies(ticket).unwrap();
+        serde_json::from_str::<Value>(&result).unwrap()
+    };
+    let release = |host: &mut PluginHost, first: &Value| {
+        host.release_dependency_reader(source, consumer, first["sample"].as_str().unwrap(),
+            first["reader"].as_u64().map(|r| r as u8)).unwrap();
+    };
+    let read = |host: &mut PluginHost, first: &Value, offset: usize| {
+        let mut request = page(&paths, first, offset);
+        if let Some(id) = first.get("reader") { request["reader"] = id.clone(); }
+        host.shared_dependencies(source, consumer, &request.to_string())
+            .map(|data| serde_json::from_str::<Value>(&data).unwrap())
+    };
+
+    assert!(intake.register_dependencies(source, consumer, r#"{"op":"page"}"#).is_err());
+    assert!(intake.register_dependencies(source, consumer, r#"{"op":"trace","paths":[]}"#).is_err());
+    assert!(intake.register_dependencies(source, consumer, &"x".repeat(1025)).is_err());
+    assert!(host.deliver_dependencies(programs()).is_err());
+    assert!(host.deliver_programs(graph()).is_err());
+    let full = (0..8).map(|_| (graph(), programs())).collect::<Vec<_>>();
+    assert!(matches!(intake.register(source, consumer), Err(e) if e.code() == "resource_limit"));
+    drop(full);
+    let (one, two, cancelled) = (programs(), programs(), programs());
+    drop(cancelled);
+    let p = host.deliver_programs(one).unwrap();
+    let next = programs();
+    assert_eq!(p.requests, 2);
+    assert_eq!(p.paths.len(), 2);
+    let same = host.deliver_programs(two).unwrap();
+    assert!(Arc::ptr_eq(&p, &same));
+    let later = host.deliver_programs(next).unwrap();
+    assert_eq!(later.requests, 1);
+    assert!(later.sequence.parse::<u64>().unwrap() > p.sequence.parse::<u64>().unwrap());
+
+    let (one, two, three, cancelled) = (graph(), graph(), graph(), graph());
+    drop(cancelled);
+    let first = first_page(&mut host, one);
+    assert_eq!(first["requests"], 3);
+    assert_eq!(first["reader"], 1);
+    assert!(first["next"].as_u64().is_some());
+    release(&mut host, &first);
+    // 第一位读者已离开，尚未领取的读者仍有原来的图。重复取消不能影响他人。
+    let second = first_page(&mut host, two);
+    let third = first_page(&mut host, three);
+    assert_eq!(second["reader"], 2);
+    assert_eq!(third["reader"], 3);
+    for field in ["sample", "processSequence", "sampledNs", "rows", "next", "requests"] {
+        assert_eq!(first[field], second[field]);
+        assert_eq!(second[field], third[field]);
+    }
+    release(&mut host, &first);
+    assert_eq!(read(&mut host, &first, 0).unwrap_err().code(), "missing");
+    let mut forged = first.clone();
+    forged["reader"] = json!(4);
+    assert_eq!(read(&mut host, &forged, 0).unwrap_err().code(), "missing");
+    let raw = page(&paths, &first, 0).to_string();
+    assert_eq!(host.shared_dependencies(source, consumer, &raw).unwrap_err().code(), "missing");
+    host.release_shared_dependencies(source, consumer, first["sample"].as_str().unwrap()).unwrap();
+    let next = second["next"].as_u64().unwrap() as usize;
+    let continued = read(&mut host, &second, next).unwrap();
+    assert_eq!(continued["reader"], 2);
+    assert_eq!(read(&mut host, &third, 0).unwrap(), third);
+    release(&mut host, &second);
+    assert!(read(&mut host, &second, next).is_err());
+    let mut result = third.clone();
+    let mut rows = Vec::new();
+    loop {
+        assert_eq!(result["reader"], 3);
+        assert_eq!(result["sample"], first["sample"]);
+        rows.extend(result["rows"].as_array().unwrap().iter().cloned());
+        let Some(next) = result["next"].as_u64() else { break };
+        assert_eq!(next as usize, rows.len());
+        result = read(&mut host, &third, rows.len()).unwrap();
+    }
+    assert_eq!(rows.len() as u64, first["total"]);
+    for child in [&a, &b] {
+        assert!(rows.iter().any(|r| r["kind"] == "process" && r["pid"] == child.0.id()));
+    }
+    release(&mut host, &third);
+    assert!(read(&mut host, &third, 0).is_err());
+
+    // 重新选择、迟到登记和权限代次变化都不能复用前次结果。
+    let reverse = trace(&[paths[1].clone(), paths[0].clone()]).to_string();
+    let reverse = intake.register_dependencies(source, consumer, &reverse).unwrap();
+    let (newer, pending) = (graph(), graph());
+    let before = first_page(&mut host, newer);
+    let after = first_page(&mut host, reverse);
+    assert!(after.get("reader").is_none());
+    assert_ne!(after["sample"], before["sample"]);
+    assert_ne!(after["processSequence"], before["processSequence"]);
+    assert_eq!(host.deliver_dependencies(pending).unwrap_err().code(), "missing");
+    release(&mut host, &before);
+    release(&mut host, &after);
+
+    let (one, last) = (graph(), graph());
+    let old = first_page(&mut host, one);
+    release(&mut host, &old);
+    drop(last);
+    host.reap_activity_providers().unwrap();
+    assert!(read(&mut host, &old, 0).is_err());
+
+    let (a_read, b_read) = (graph(), graph());
+    let a_page = first_page(&mut host, a_read);
+    let b_page = first_page(&mut host, b_read);
+    assert_eq!(read(&mut host, &a_page, 512).unwrap_err().code(), "invalid_input");
+    assert_eq!(read(&mut host, &b_page, 0).expect("one invalid page removed the other reader"), b_page);
+    release(&mut host, &a_page);
+    release(&mut host, &b_page);
+
+    let (active, pending, pick) = (graph(), graph(), programs());
+    let old = first_page(&mut host, active);
+    host.pause(PLUGIN).unwrap();
+    host.resume(PLUGIN).unwrap();
+    assert!(host.deliver_dependencies(pending).is_err());
+    assert!(host.deliver_programs(pick).is_err());
+    assert!(read(&mut host, &old, 0).is_err());
+    let (active, pending, pick) = (graph(), graph(), programs());
+    let published = first_page(&mut host, active);
+    core.opt_in(&[PROCESS.into()]).unwrap();
+    core.opt_in(&[PROCESS.into(), PLUGIN.into()]).unwrap();
+    assert!(host.deliver_dependencies(pending).is_err());
+    assert!(host.deliver_programs(pick).is_err());
+    let revoked = read(&mut host, &published, 0);
+    assert!(revoked.is_err(), "reselecting a provider revived the released reader");
+    let (pending, pick) = (graph(), programs());
+    host.revoke(PLUGIN, "history.read").unwrap();
+    let denied = graph();
+    host.grant(PLUGIN, "history.read").unwrap();
+    assert!(host.deliver_dependencies(pending).is_err());
+    assert!(host.deliver_dependencies(denied).is_err());
+    assert!(host.deliver_programs(pick).is_err());
+    let pending = graph();
+    drop(core);
+    assert!(host.deliver_dependencies(pending).is_err());
+    assert!(intake.register_programs(source, consumer).is_err());
 }
 
 #[test]
