@@ -115,6 +115,18 @@ impl PluginHost {
         require_process: bool,
         path: &Path,
     ) -> Result<(PathBuf, Anchor), PluginError> {
+        self.inspection_target(event, scope, require_process, path, crate::scope::PathClass::File)
+    }
+
+    pub(super) fn inspection_target(
+        &self,
+        event: &str,
+        scope: &crate::CollectionScope,
+        require_process: bool,
+        path: &Path,
+        class: crate::scope::PathClass,
+    ) -> Result<(PathBuf, Anchor), PluginError> {
+        use crate::scope::PathClass;
         crate::storage::validate_path(path).map_err(|_| denied())?;
         #[cfg(windows)]
         {
@@ -157,14 +169,23 @@ impl PluginHost {
                 }
             }
         }
-        if !scope.admits_file(path)
-            || self.trust_storage.host_restricted && !self.collection_scope.admits_file(path)
+        if !scope.decide_path(path, class)
+            || self.trust_storage.host_restricted && !self.collection_scope.decide_path(path, class)
         {
             return Err(denied());
         }
-        let parent = Anchor::open(path.parent().ok_or_else(denied)?).map_err(file_error)?;
+        let anchor = match class {
+            PathClass::File => path.parent().ok_or_else(denied)?,
+            PathClass::Directory if !require_process => path,
+            _ => return Err(denied()),
+        };
+        let parent = Anchor::open(anchor).map_err(file_error)?;
         let meta = fs::symlink_metadata(path).map_err(file_error)?;
-        if !meta.is_file() {
+        if !match class {
+            PathClass::File => meta.is_file(),
+            PathClass::Directory => meta.is_dir(),
+            PathClass::Unknown => false,
+        } {
             return Err(denied());
         }
         #[cfg(windows)]
@@ -189,7 +210,7 @@ impl PluginHost {
             // Windows 的用户临时目录可使用 8.3 名称。目标和已授权根目录必须在
             // 同一套规范路径下核验，不能把长路径与原始短根目录直接比较。
             let image = drive_path(&target);
-            canonical_scope.admits_file(&image) && (!require_process
+            canonical_scope.decide_path(&image, class) && (!require_process
                 || image.file_name().and_then(|s| s.to_str()).is_some_and(|name|
                     canonical_scope.admits_process(name, image.to_str())))
         };
