@@ -176,9 +176,9 @@ pub fn run_window_with_appearance(
         let _ = writeln!(std::io::stderr(), "WebView2 COM initialization failed ({result:#x})");
         return;
     }
-    // 先声明临时目录守卫，使其在 COM 单元释放后才执行退出清理。
-    let _profile;
+    // 控制器关闭后，仍需在本次 STA 中分派浏览器退出消息。最后才释放 COM。
     let _apartment = Apartment;
+    let _profile;
     reset_snapshot();
     let origin = url.split("/?").next().unwrap_or(url).to_owned();
     let initial_appearance = appearance
@@ -663,25 +663,49 @@ impl WebViewProfile {
         Ok(Self { path, owner, browser: Arc::default() })
     }
 
-    fn remove_owned(&self) -> std::io::Result<()> {
+    fn wait_for_browser(&self, budget: Duration) -> std::io::Result<()> {
         use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
-        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT,
+        };
+
+        let Some(browser) = self.browser.get() else { return Ok(()) };
+        let started = std::time::Instant::now();
+        let handle = browser.as_raw_handle();
+        loop {
+            let remaining = budget.saturating_sub(started.elapsed());
+            // SAFETY: 当前线程的主循环已退出，控制器已经关闭，STA 尚未释放。
+            // 进程句柄保持有效。逐条分派剩余消息，每次都核对同一截止时间。
+            let result = unsafe {
+                MsgWaitForMultipleObjectsEx(1, &handle, remaining.as_millis() as u32, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+            };
+            if result == WAIT_OBJECT_0 { return Ok(()); }
+            if result == WAIT_TIMEOUT || started.elapsed() >= budget {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            if result != WAIT_OBJECT_0 + 1 { return Err(std::io::Error::last_os_error()); }
+            // SAFETY: 只有在取到消息后才读取 MSG。窗口销毁时已解除 userdata。
+            let mut message = unsafe { std::mem::zeroed() };
+            if unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
+                unsafe {
+                    TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+        }
+    }
+
+    fn remove_owned(&self) -> std::io::Result<()> {
         use winstrata_core::file_identity;
 
         let budget = Duration::from_millis(PROFILE_RETRIES_MS.iter().sum());
         let started = std::time::Instant::now();
-        // 此处已释放控制器和 STA。浏览器落盘时不能并发遍历其缓存目录。
-        if let Some(process) = self.browser.get() {
-            // SAFETY: 只等待本次实例的句柄，引用保持到调用结束。
-            let result = unsafe { WaitForSingleObject(process.as_raw_handle(), budget.as_millis() as u32) };
-            #[cfg(debug_assertions)]
-            let _ = writeln!(std::io::stderr(), "WebView2 browser wait {result} after {:?}", started.elapsed());
-            match result {
-                WAIT_OBJECT_0 => {}
-                WAIT_TIMEOUT => return Err(std::io::ErrorKind::TimedOut.into()),
-                _ => return Err(std::io::Error::last_os_error()),
-            }
+        let released = self.wait_for_browser(budget);
+        #[cfg(debug_assertions)]
+        if self.browser.get().is_some() {
+            let _ = writeln!(std::io::stderr(), "WebView2 browser released={} after {:?}", released.is_ok(), started.elapsed());
         }
+        released?;
 
         // 加载器受限或打不开进程句柄时仍保留原来的有界重试。每次都重新核对身份。
         let identity = file_identity(&self.owner)?.0;
