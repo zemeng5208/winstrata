@@ -28,6 +28,8 @@ Windows 使用 `EnumServicesStatusExW` 读取 `SERVICE_WIN32` 和 `SERVICE_DRIVE
 
 [085 程序依赖](DEPENDENCY.md#shared-modules)按用户查询复用这份只读实现，保留原始配置时间与权限缺口。不会启动新的服务监视任务，也不会写入服务事件。
 
+[088](../records/STATUS.md#pr-088) 从 64 KiB 的对齐缓冲区起读。Windows 报告剩余长度后，从头枚举必须比本轮容量更大。沿用内核的倍增策略，至多 256 KiB。未读全时报告来源失败，不将缺行当成删除。每类只查询前 1,024 项的配置，多出的按原规则标为截断。使用同一块 8 KiB 对齐内存逐项读取，复制本次结果后再复用。单项拒绝仍保留状态与错误。没有配置缓存。见 [ERR-179](../records/modules/strata-services.md#err-179)。
+
 Linux 读取正在运行且以 `.service` 结尾的 cgroup 单元，跳过 `user@*.service`，并读取 `/proc/modules`。它不调用 `systemctl`，也不把单元文件当作正在运行。空列表是成功的空观察。cgroup 不可读时跳过服务差异。`/proc/modules` 返回 `EACCES` 时不发出 `driver.unloaded`。这台编写主机的 pid 1 是 `tini`。这不是权限拒绝。
 
 ## 事件
