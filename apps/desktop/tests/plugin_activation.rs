@@ -1376,10 +1376,15 @@ fn resource_preview_is_read_only_and_bound_to_three_providers() {
     }
     let root = Fixture::new();
     let ids = ["strata.pulse", "strata.health", "strata.budget"];
-    root.select(&ids);
+    root.select(&[]);
     let bridge = root.bridge();
+    choose(&bridge, &ids);
     command(&bridge, "start-live");
-    let [pulse, health, budget] = ids.map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap());
+    let [pulse, health, budget] = ids.map(|id| {
+        let provider = plugin(&bridge, id);
+        assert_eq!(provider["phase"], "running", "{id}: {provider}");
+        provider["pid"].as_u64().unwrap()
+    });
     let request = json!({"command":"resource-preview","sourcePid":pulse,"healthPid":health,"budgetPid":budget});
     for (key, value) in [("sourcePid", json!(null)), ("budgetPid", json!(pulse)), ("healthPid", json!(0)),
         ("cpu_ppm", json!(0)), ("payload", json!("preview-v1/")), ("budgetPid", json!(u32::MAX))]
