@@ -1,4 +1,4 @@
-// Isolated GitHub desktop workspace for ERR-131.
+// Isolated GitHub account workspace for U04.
 use std::{env, fs, path::PathBuf};
 use winstrata_core::{CollectionScope, Core};
 #[test]
@@ -20,9 +20,10 @@ fn setup_saved_history() {
     core.choose_location(&folder,Some("en"),false).unwrap();
     core.opt_in(&[]).unwrap();
     core.set_collection_scope(CollectionScope{
-        roots:vec![scope],
+        roots:vec![scope], watch_processes:true,
         interfaces:vec![String::from(if cfg!(windows) {"Loopback Pseudo-Interface 1"} else {"lo"})],
         ..Default::default()
     }).unwrap();
+    core.enable_encryption(&env::var("HISTORY_SECRET").unwrap(), 8).unwrap();
     core.build_baseline().unwrap();
 }
