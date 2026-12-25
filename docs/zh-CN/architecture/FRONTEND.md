@@ -152,3 +152,5 @@ GUI 与 Core、业务插件、存储、采集服务及内核驱动解耦。更�
 [088](../records/STATUS.md#pr-088) 保留原有关闭选择。隐藏到托盘时继续使用当前窗口。完全退出时关闭控制器，在原 STA 中继续处理消息，按[微软目录清理指引](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf)等待本次浏览器退出后再释放 STA。只清理本窗口创建且身份仍匹配的临时目录。替换目录、重解析点和仍被占用的文件均予保留。不得终止浏览器进程或扫描往期目录。
 
 [089](DEPENDENCY.md#program-details) 在程序依赖的「列出运行程序」旁提供「查看占用和进程号」。可从提示进入插件中心启用或重启 StrataApps。复用活动页占用显示、勾选列表、筛选、依赖图和三套主题。失去 Apps 授权时取消未完成的详情请求并清除附加字段。只要其余提供方仍获授权，保留手动选择和独立依赖图。
+
+[090](PLUGINS.md#resource-preview) 在「性能、自检与预算」页提供「预览资源用量」和「清除预览」。复用启用提示与前往设置、插件中心或服务的链接。分列 Pulse 采样时间与诊断时间、整机与宿主用量。页面隐藏、离开、锁定或任一提供方失效后清除结果。独立的 Pulse、Health 和 Budget 操作保留。
