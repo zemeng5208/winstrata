@@ -151,13 +151,13 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-171 | 087 安全设置读取失败时避免误报，候选与主线对应检查通过 | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
 | ERR-172 | 087 独立安全检查不再被 Process 变更取消，候选与主线对应检查通过 | [Core](modules/core.md#err-172)<a id="err-172"></a> |
 | ERR-173 | 087 Windows 并发验证在首次操作完成前查找下一按钮，已按原期限核实按钮就绪并双端通过 | [桌面](modules/desktop.md#err-173)<a id="err-173"></a> |
-| ERR-174 | 087 主线退出后 WebView2 目录残留，088 定向复测通过，待候选和主线 | [桌面](modules/desktop.md#err-174)<a id="err-174"></a> |
+| ERR-174 | 087 主线退出后 WebView2 目录残留，088 定向复测通过，修订候选与主线均通过 | [桌面](modules/desktop.md#err-174)<a id="err-174"></a> |
 | ERR-175 | 087 主线 Ubuntu 字体下载耗尽作业期限，原提交原期限复跑通过 | [桌面](modules/desktop.md#err-175)<a id="err-175"></a> |
-| ERR-176 | 088 原图请求失败未复现，补测通过，保留原因未知和客户端复验 | [Core](modules/core.md#err-176)<a id="err-176"></a> |
-| ERR-177 | 088 Ubuntu 测试程序写占用，双端定向复测通过，待候选及主线 | [软件](modules/strata-apps.md#err-177)<a id="err-177"></a> |
+| ERR-176 | 088 原图请求失败未复现，修订候选和主线复测通过，保留原因未知和客户端复验 | [Core](modules/core.md#err-176)<a id="err-176"></a> |
+| ERR-177 | 088 Ubuntu 测试程序写占用，双端定向复测通过，修订候选与主线均通过 | [软件](modules/strata-apps.md#err-177)<a id="err-177"></a> |
 | ERR-178 | 088 追加诊断按钮名已修正，四台 28 组通过 | [桌面](modules/desktop.md#err-178)<a id="err-178"></a> |
-| ERR-179 | 088 服务枚举改为严格增长，真实小缓冲清单通过，待候选及主线 | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
-| ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，待候选及主线 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
+| ERR-179 | 088 服务枚举改为严格增长，真实小缓冲清单通过，修订候选与主线均通过 | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
+| ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，修订候选与主线均通过 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

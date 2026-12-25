@@ -190,19 +190,38 @@ impl PluginHost {
 
     fn next_activity_sample(
         &mut self,
-        scope: &CollectionScope,
+        access: &Subscription,
         reader: Option<&ActivityRequest>,
     ) -> Result<(Sample, usize), PluginError> {
-        let request = Self::activity_scope(scope)?;
-        let (body, readers) = self.process_transfer(request, "take", reader)?;
-        let sample: Sample = serde_json::from_str(&body).map_err(|_| invalid())?;
+        if let Some(ticket) = reader
+            && let Some((body, readers)) = self.activity_readers.take_program_frame(ticket, access)?
+        {
+            return Self::parse_activity_sample(&body).map(|sample| (sample, readers));
+        }
+        let request = Self::activity_scope(&access.scope)?;
+        let (body, readers) = self.process_transfer(request, "take", reader.map(|r| (r, access)))
+            .inspect_err(|error| {
+                if let Some(ticket) = reader {
+                    self.activity_readers.publish_program_frame(ticket, Err(error.code()));
+                }
+            })?;
+        let sample = Self::parse_activity_sample(&body);
+        if let Some(ticket) = reader {
+            let frame = sample.as_ref().map(|_| (body, readers)).map_err(|e| e.code());
+            self.activity_readers.publish_program_frame(ticket, frame);
+        }
+        sample.map(|s| (s, readers))
+    }
+
+    fn parse_activity_sample(body: &str) -> Result<Sample, PluginError> {
+        let sample: Sample = serde_json::from_str(body).map_err(|_| invalid())?;
         if sample.rows.len() > 128 || !positive(&sample.sequence)
             || !positive(&sample.sampled_ns)
             || sample.precision_ns.as_deref().is_some_and(|p| !positive(p))
         {
             return Err(invalid());
         }
-        Ok((sample, readers))
+        Ok(sample)
     }
 
     pub(super) fn activity_scope(scope: &CollectionScope) -> Result<String, PluginError> {
@@ -230,7 +249,7 @@ impl PluginHost {
         &mut self,
         request: String,
         operation: &str,
-        reader: Option<&ActivityRequest>,
+        reader: Option<(&ActivityRequest, &Subscription)>,
     ) -> Result<(String, usize), PluginError> {
         self.activity_transfer(PROCESS_PLUGIN, "process.observe", request, operation, reader)
     }
@@ -241,7 +260,7 @@ impl PluginHost {
         capability: &str,
         request: String,
         operation: &str,
-        reader: Option<&ActivityRequest>,
+        reader: Option<(&ActivityRequest, &Subscription)>,
     ) -> Result<(String, usize), PluginError> {
         let send = |host: &mut Self, part: &str| {
             host.invoke_raw(target, capability, &format!("activity-v1/{part}"))
@@ -260,7 +279,7 @@ impl PluginHost {
         }
         // 发出 take 前固定读者集合。其后到达的请求需要自己的下一次实测。
         let readers = match reader {
-            Some(request) => self.activity_readers.seal(request)?,
+            Some((request, access)) => self.seal_program_sample(request, access)?,
             None => 1,
         };
         let mut body = String::new();
@@ -327,7 +346,7 @@ impl PluginHost {
         self.trust_unlocked()?;
         let scope = &access.scope;
         check_time(started)?;
-        let (mut sample, requests) = match self.next_activity_sample(scope, reader) {
+        let (mut sample, requests) = match self.next_activity_sample(access, reader) {
             Ok(sample) => sample,
             Err(error) => {
                 let _ = self.process_frame("clear");

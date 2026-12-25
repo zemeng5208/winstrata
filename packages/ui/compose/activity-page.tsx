@@ -22,6 +22,7 @@ import {
 import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
 import { copyFor, requestCount, resolveLanguage } from './copy'
 import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
+import { ProgramSizes, type SharedSample } from './activity-program'
 import { DependencyReading } from './dependency-reading'
 import { SecurityReading } from './security-reading'
 
@@ -216,23 +217,6 @@ function categoryMeta(cat: string, zh: boolean): { label: string; color: string;
     default:
       return { label: zh ? '桌面应用' : 'App', color: '#2563eb', bg: 'rgb(37 99 235 / 0.14)' }
   }
-}
-
-type SharedSample = {
-  sourcePid: number
-  appsPid: number
-  requests: number
-  sequence: string
-  sampledNs: string
-  precisionNs: string | null
-  partial: boolean
-  programs: {
-    name: string
-    image: string
-    logicalBytes: string
-    allocatedBytes: string | null
-    processes: { pid: number; name: string; startedNs: string }[]
-  }[]
 }
 
 export function SharedActivityPage() {
@@ -450,15 +434,7 @@ function SharedReading({ sourcePid, appsPid }: { sourcePid: number; appsPid: num
               <CardHeader className='min-w-0 px-3'>
                 <div className='flex min-w-0 flex-wrap items-center justify-between gap-2'>
                   <CardTitle role='heading' aria-level={2} className='min-w-0 break-all text-sm'>{program.name}</CardTitle>
-                  <div className='flex flex-wrap gap-2 text-xs text-muted-foreground'>
-                    <span>{zh ? '文件大小' : 'File size'} {formatBytes(Number(program.logicalBytes))}</span>
-                    <span>
-                      {zh ? '占用空间' : 'Size on disk'}{' '}
-                      {program.allocatedBytes === null
-                        ? (zh ? '未知' : 'Unknown')
-                        : formatBytes(Number(program.allocatedBytes))}
-                    </span>
-                  </div>
+                  <ProgramSizes program={program} zh={zh} />
                 </div>
                 <CardDescription className='break-all text-xs'>{program.image}</CardDescription>
               </CardHeader>

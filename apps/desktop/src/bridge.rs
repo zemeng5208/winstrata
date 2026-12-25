@@ -850,7 +850,7 @@ fn dependency_response(
         _ => return denied(stream),
     };
     let mut request = match (op, size - usize::from(reader.is_some())) {
-        ("programs", 4) => None,
+        ("programs", 4) | ("activity", 5) => None,
         ("clear", 5) if command["sample"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 80) => None,
         ("trace", 5) if command["paths"].is_array() => Some(json!({"op":op,"paths":command["paths"]})),
         ("page", 7) if command["paths"].is_array() && command["sample"].is_string()
@@ -860,12 +860,20 @@ fn dependency_response(
         _ => return denied(stream),
     };
     if let (Some(request), Some(id)) = (&mut request, reader) { request["reader"] = json!(id); }
-    let ticket = if matches!(op, "programs" | "trace") {
+    enum Pending {
+        Single(winstrata_core::ActivityRequest),
+        Details([winstrata_core::ActivityRequest; 2]),
+    }
+    let ticket = if matches!(op, "programs" | "trace" | "activity") {
         let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
         let Some(intake) = intake else { return denied(stream) };
         let pending = match &request {
-            Some(body) => intake.register_dependencies(source, consumer, &body.to_string()),
-            None => intake.register_programs(source, consumer),
+            Some(body) => intake.register_dependencies(source, consumer, &body.to_string()).map(Pending::Single),
+            None if op == "activity" => {
+                let Some(apps) = pid("appsPid") else { return denied(stream) };
+                intake.register_program_details(source, consumer, apps).map(Pending::Details)
+            }
+            None => intake.register_programs(source, consumer).map(Pending::Single),
         };
         match pending {
             Ok(ticket) => Some(ticket),
@@ -886,7 +894,17 @@ fn dependency_response(
     for (id, expected) in [("strata.process", source), ("strata.dependency", consumer)] {
         if !host.report(id).is_ok_and(|p| p.pid == Some(expected)) { return denied(stream); }
     }
-    let result = if let Some(ticket) = ticket {
+    let result = if let Some(Pending::Details(pair)) = ticket {
+        #[derive(serde::Serialize)]
+        struct Details<'a> {
+            list: &'a winstrata_core::DependencyPrograms,
+            activity: &'a winstrata_core::SharedActivity,
+        }
+        match host.deliver_program_details(pair) {
+            Ok((list, activity)) => Ok(serde_json::to_vec(&Details { list: &list, activity: &activity })?),
+            Err(error) => Err(error),
+        }
+    } else if let Some(Pending::Single(ticket)) = ticket {
         if op == "programs" {
             match host.deliver_programs(ticket) {
                 Ok(data) => Ok(serde_json::to_vec(data.as_ref())?),
