@@ -158,6 +158,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-178 | 088 追加诊断按钮名已修正，四台 28 组通过 | [桌面](modules/desktop.md#err-178)<a id="err-178"></a> |
 | ERR-179 | 088 服务枚举改为严格增长，真实小缓冲清单通过，修订候选与主线均通过 | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
 | ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，修订候选与主线均通过 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
+| ERR-181 | 090 联合预览测试遗漏桌面启用，修正后双端复测通过 | [桌面](modules/desktop.md#err-181)<a id="err-181"></a> |
+| ERR-182 | 090 并发预览测试在写入基线后启用加密，调整顺序后双端复测通过 | [桌面](modules/desktop.md#err-182)<a id="err-182"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

@@ -158,3 +158,13 @@ Internal transfer uses the existing Process framing. Public calls keep manifest 
 [Program details](DEPENDENCY.md#program-details) use the existing host queue. Register the list and Activity together. Reject both if fewer than two of 16 slots remain. Keep the 3 s budget from the earlier registration. Separate requests may also join. Match the user, workspace, trusted host, Process instance, scope and identical next-sample semantics.
 
 Fix both groups before requesting the sample. Keep IPC and path checks outside the registry lock. Verify current instances, grants and permission generations independently. Transfer the raw frame once to the other group. Project results separately and authorize every delivery. Cancellation, revocation or expiry invalidates affected requests. Release after the last reader. Later requests cannot reuse a completed observation. Graph and Security reads retain their own sampling rules.
+
+<a id="resource-preview"></a>
+
+## 090 · One resource preview for pending readers
+
+The desktop registers Pulse, Health and Budget by PID on the existing host. The fixed preview fits one slot of the shared 16-request, three-second registry. Matching requests received before work starts share one immutable result. A later reader obtains new diagnostic counters and may still see the same Pulse sequence and measurement time. No new sampler or history record is created.
+
+Check the user, workspace, vault, collection scope, saved opt-ins, grants, running instances and request lifetime before reading, after plugin calls and before delivery to each reader. A process watch and program paths are unnecessary. A change of authorization, pause or exit invalidates the affected requests and the preview CPU baseline. The last reader releases the shared result. The host keeps one separate CPU baseline for the next comparison. Host and plugin calls run outside the registry lock.
+
+Read the latest published [Pulse frame](PULSE.md), attached counters, host CPU and RSS once per group. [Health](HEALTH.md) counts measurements and faults. [Budget](BUDGET.md) evaluates a copy of the regulator. Only the host returns selected values through the [desktop command](PROTOCOLS.md#resource-preview). The existing independent diagnostic actions remain available.

@@ -42,6 +42,7 @@ struct Reading {
     plugin_queued: Option<u64>,
 }
 
+#[derive(Clone)]
 struct Inner {
     cpu_ppm: u64,
     mem_kib: u64,
@@ -92,6 +93,28 @@ impl Session {
     }
 
     pub fn regulate(&self, payload: &str) -> Result<String, &'static str> {
+        if let Some(view) = payload.strip_prefix("preview-v1/") {
+            // 实测整机内存仅作对照。限额仍以宿主读数评估，副本不改变调节或丢失标记。
+            if self.frame_paused.load(Ordering::Acquire) { return Err("paused"); }
+            let (usage, body) = view.split_once('/').ok_or("rejected")?;
+            let system = if usage == "absent" {
+                "absent".to_owned()
+            } else {
+                let (used, total) = usage.split_once(',').ok_or("rejected")?;
+                let total = parse_u64(total).filter(|n| *n > 0).ok_or("rejected")?;
+                let used = parse_u64(used).filter(|n| *n <= total).ok_or("rejected")?;
+                (u128::from(used) * 1_000_000 / u128::from(total)).to_string()
+            };
+            let reading = parse_reading(body).ok_or("rejected")?;
+            if reading.cpu_ppm != LimitValue::Keep || reading.mem_kib != LimitValue::Keep
+                || reading.queue != LimitValue::Keep || reading.plugin != PluginLimit::Keep
+            {
+                return Err("rejected");
+            }
+            let mut copy = self.inner.lock().map_err(|_| "unavailable")?.clone();
+            let detail = decide(&mut copy, &reading);
+            return Ok(format!("{detail} system_mem_ppm={system}"));
+        }
         let mut inner = self.inner.lock().map_err(|_| "unavailable")?;
         if self.frame_paused.load(Ordering::Acquire) {
             return Ok(format!(
@@ -490,6 +513,29 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_does_not_apply_pressure_or_consume_loss() {
+        let session = Session::start(Path::new("missing/preview"));
+        let input = quiet().replace("plugin=none plugin_queue=none", "plugin=keep plugin_queue=keep")
+            .replace("rss_kib=128", "rss_kib=4194305");
+        let read = |mem: &str| session.regulate(&format!("preview-v1/{mem}/{input}"));
+        for _ in 0..2 {
+            let values = fields(&read("3,4").unwrap());
+            assert_eq!(values["action"], "pause");
+            assert_eq!(values["loss"], "1");
+            assert_eq!(values["reason"], "memory");
+            assert_eq!(values["system_mem_ppm"], "750000");
+            let state = session.inner.lock().unwrap();
+            assert!(!state.regulating && state.seen_lost.is_none() && state.reports == 0);
+        }
+        assert_eq!(fields(&read("absent").unwrap())["system_mem_ppm"], "absent");
+        assert_eq!(fields(&read("18446744073709551615,18446744073709551615").unwrap())["system_mem_ppm"], "1000000");
+        for invalid in ["1,0", "5,3", "0,-1", "1,1/2", "0", ""] { assert!(read(invalid).is_err()); }
+        assert!(session.regulate(&format!("preview-v1/absent/{}", quiet())).is_err());
+        session.pause();
+        assert_eq!(read("1,2"), Err("paused"));
+    }
 
     fn quiet() -> String {
         [
