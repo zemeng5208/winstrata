@@ -69,7 +69,7 @@ pub use plugins::ScriptChild;
 pub use plugins::{
     ActivityProcess, ActivityProgram, DependencyStatus, LanguageRequirement, OFFICIAL, OfficialPlugin,
     ActivityRequest, ActivityRequests, DependencyPrograms, PluginError, PluginHost, SecurityReading, SharedActivity,
-    PluginReport, PulseArchiveStatus,
+    PluginReport, PulseArchiveStatus, PulseFrame, ResourcePreview, pulse_frame, pulse_readings,
 };
 pub use process::{
     MODULE_LOADED, MODULE_UNLOADED, PROCESS_EXITED, PROCESS_PROVIDER, PROCESS_SERVICE,

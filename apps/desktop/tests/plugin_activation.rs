@@ -1370,6 +1370,164 @@ fn pulse_archive_drains_before_scope_changes_and_deselection() {
 }
 
 #[test]
+fn pending_resource_previews_share_only_during_continuous_authorization() {
+    use std::sync::Arc;
+    if !in_isolated_layout("pending_resource_previews_share_only_during_continuous_authorization") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.pulse", "strata.health", "strata.budget"];
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    }).unwrap();
+    core.enable_encryption("resource-preview-test-090", 0).unwrap();
+    core.build_baseline().unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    assert!(!scope.watch_processes && scope.processes.is_empty());
+    host.set_collection_scope(scope.clone()).unwrap();
+    let [pulse, health, budget] = ids.map(|id| host.enable(id).unwrap().pid.unwrap());
+    let inbox = host.activity_requests();
+    let register = || inbox.register_resources(pulse, health, budget).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match host.deliver_resources(register()) {
+            Ok(result) => {
+                assert_eq!(result.requests, 1);
+                break;
+            }
+            Err(e) if e.code() == "unavailable" && start.elapsed() < Duration::from_secs(8) => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            Err(e) => panic!("missing first resource preview: {e:?}"),
+        }
+    }
+    assert!(inbox.register_resources(pulse, health, pulse).is_err());
+    assert!(inbox.register_resources(pulse, health, 0).is_err());
+    let other = Fixture::new();
+    other.select(&ids);
+    let mut foreign = other.core().open_plugins(&runtime()).unwrap();
+    assert!(foreign.deliver_resources(register()).is_err());
+    drop(foreign);
+    let mut readers: Vec<_> = (0..16).map(|_| register()).collect();
+    assert!(matches!(inbox.register_resources(pulse, health, budget), Err(e) if e.code() == "resource_limit"));
+    drop(readers.pop().unwrap());
+    let first = host.deliver_resources(readers.pop().unwrap()).unwrap();
+    assert_eq!(first.requests, 15);
+    let next = register();
+    for reader in readers {
+        let same = host.deliver_resources(reader).unwrap();
+        assert!(Arc::ptr_eq(&first, &same));
+    }
+    let next = host.deliver_resources(next).unwrap();
+    assert_eq!(next.requests, 1);
+    assert!(!Arc::ptr_eq(&first, &next));
+    assert!(next.sequence.parse::<u64>().unwrap() >= first.sequence.parse::<u64>().unwrap());
+    if next.sequence == first.sequence {
+        assert_eq!(next.sampled_ns, first.sampled_ns);
+    }
+
+    // 已封组和未封组的请求都不能跨越任一提供方的暂停、恢复或权限变化。
+    for id in [ids[1], ids[2], ids[0]] {
+        let saved = register();
+        assert_eq!(host.deliver_resources(register()).unwrap().requests, 2);
+        let waiting = register();
+        host.pause(id).unwrap();
+        assert!(host.deliver_resources(register()).is_err());
+        host.resume(id).unwrap();
+        for ticket in [saved, waiting] {
+            assert!(host.deliver_resources(ticket).is_err());
+        }
+    }
+    let waiting = register();
+    host.set_collection_scope(CollectionScope::default()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    let waiting = register();
+    core.opt_in(&ids[..2].iter().map(|id| id.to_string()).collect::<Vec<_>>()).unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    let waiting = register();
+    core.lock().unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    drop(host);
+    assert!(inbox.register_resources(pulse, health, budget).is_err());
+}
+
+#[test]
+fn resource_preview_is_read_only_and_bound_to_three_providers() {
+    if !in_isolated_layout("resource_preview_is_read_only_and_bound_to_three_providers") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.pulse", "strata.health", "strata.budget"];
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let [pulse, health, budget] = ids.map(|id| {
+        let provider = plugin(&bridge, id);
+        assert_eq!(provider["phase"], "running", "{id}: {provider}");
+        provider["pid"].as_u64().unwrap()
+    });
+    let request = json!({"command":"resource-preview","sourcePid":pulse,"healthPid":health,"budgetPid":budget});
+    for (key, value) in [("sourcePid", json!(null)), ("budgetPid", json!(pulse)), ("healthPid", json!(0)),
+        ("cpu_ppm", json!(0)), ("payload", json!("preview-v1/")), ("budgetPid", json!(u32::MAX))]
+    {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+    let start = std::time::Instant::now();
+    let read = || exchange(&bridge, json!({"command":"pulse-query"}), 200);
+    let first = loop {
+        let r = read();
+        if r["sample"]["sequence"].is_string() { break r; }
+        assert!(start.elapsed() < Duration::from_secs(8), "no live frame");
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    let mut ordinal = first["sample"]["sequence"].as_str().unwrap().parse::<u64>().unwrap();
+    for _ in 0..3 {
+        let r = exchange(&bridge, request.clone(), 200);
+        assert_eq!(r["sourcePid"], pulse);
+        assert_eq!(r["healthPid"], health);
+        assert_eq!(r["budgetPid"], budget);
+        assert_eq!(r["requests"], 1);
+        let next = r["sequence"].as_str().unwrap().parse::<u64>().unwrap();
+        assert!(next >= ordinal && r["checkedNs"].is_string());
+        ordinal = next;
+        let total = ["measured", "cached", "unavailable"].map(|key|
+            r["health"][key].as_str().unwrap().parse::<usize>().unwrap());
+        assert_eq!(total.iter().sum::<usize>(), 8);
+        assert!(total[1] <= 2);
+        assert!(r["budget"]["system_mem_ppm"].as_str().unwrap().parse::<u64>().unwrap() <= 1_000_000);
+        assert!(r["budget"].get("plugin").is_none());
+        let newer = read();
+        if newer["sample"]["sequence"] == r["sequence"] {
+            assert_eq!(r["sampledNs"], newer["sample"]["sampledNs"]);
+        }
+    }
+    // 预览没有消耗正式报告编号，也没有设定调节器的 CPU 基线。
+    for cmd in ["health-query", "budget-query"] {
+        let regular = exchange(&bridge, json!({"command":cmd}), 200);
+        assert_eq!(regular["fields"]["reports"], "1");
+        if cmd == "budget-query" {
+            assert!(matches!(regular["fields"]["cpu"].as_str(), Some("baseline" | "absent")));
+        }
+    }
+    choose(&bridge, &ids[..2]);
+    exchange(&bridge, request.clone(), 403);
+    assert_eq!(read()["sourcePid"], pulse);
+    assert_eq!(exchange(&bridge, json!({"command":"health-query"}), 200)["fields"]["reports"], "2");
+    command(&bridge, "pause");
+    exchange(&bridge, request, 403);
+}
+
+#[test]
 fn security_view_requires_current_providers_and_exact_fields() {
     if !in_isolated_layout("security_view_requires_current_providers_and_exact_fields") {
         return;

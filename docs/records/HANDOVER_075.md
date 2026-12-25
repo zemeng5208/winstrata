@@ -26,7 +26,9 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) merged normally at `120146bfcb934821e74bdeaa20b4aeefc18ab03c`. [Revised candidate and actual main](STATUS.md#post-088) each passed 62/62 including 36 successful window exits and cleanups in total. Retain the original unattributed graph failure and client checks.
 
-Continue [089](STATUS.md#pr-089) on `pr/089-shared-program-sample`. Reread AG-65 at `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`. Use GitHub-hosted runners for builds, tests and load. Preserve local changes, runtime folders and the existing stash. Keep isolated probes out of the product.
+[089 / #99](https://github.com/zemeng5208/winstrata/pull/99) merged normally at `046ade268ed0e20d9bcc750be54399de4e708449`. [Candidate and actual main](STATUS.md#post-089) matched both parents and tree and each passed 71/71 (Windows 436, Ubuntu 403, 18 window exits each).
+
+Continue [090](STATUS.md#pr-090) on `pr/090-shared-resource-view`. Reread AG-65 at `233d98b602073caa1634fc4d18456d9bac1750c5`. Use GitHub-hosted runners for builds, tests and load. Preserve local changes, runtime folders and the existing stash. Keep isolated probes out of the product.
 
 ### Implementation checklist · 2026-12-25
 
@@ -41,7 +43,8 @@ Report each verified step as a share of its own checklist. Track acceptance sepa
 - [087](STATUS.md#post-087) completed 10/10 (100%). Plan 088 repaired the exit regression and verified it on actual main.
 - [088](STATUS.md#post-088) completed 10/10 (100%). Keep the original exit deadlines, directory protections, service coverage and all failures.
 - [#98](https://github.com/zemeng5208/winstrata/pull/98) first candidate 60/62. Rechecked [ERR-176](modules/core.md#err-176) through [ERR-180](modules/desktop.md#err-180), including [ERR-179](modules/strata-services.md#err-179) service reads and [ERR-177](modules/strata-apps.md#err-177) fixture files. 089 preserves the shutdown, service and fixture repairs.
-- [089](STATUS.md#pr-089) completed 8/10 (80%). Scope, native sharing, authorization and bridge, shared UI, private data cleanup, 25-plugin comparison, both platforms, records and review. Next verify the candidate and gates, then merge and recheck main.
+- [089](STATUS.md#post-089) completed 10/10 (100%), including candidate 71/71, protected merge to `046ade26` and main recheck 71/71.
+- [090](STATUS.md#pr-090) completed 8/10 (80%). Shared Pulse/Health/Budget preview, read-only health and cloned budget evaluation, ERR-181 and ERR-182 fixes, 265 Windows / 250 Ubuntu native tests, 21 UI tests and eight artifact hashes, 8/8 real desktop and privacy/recovery checks, 25-plugin comparison (208 preview frames matched to reopened memory points) and bilingual records. Next submit draft PR, verify the candidate and gates, then merge and recheck main.
 - U03 plans 072–077 merged. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). Continue U04 beyond the first two consumers across [eight source families](OPEN_ITEMS.md#oi-067).
 - Four of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (36.4%). They cover U01 self-monitoring, U02 write reductions, U03 history and U04 shared collection. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 

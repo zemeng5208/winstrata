@@ -79,3 +79,7 @@ Plan 024 supplied the counters. [061 quick setup](FRONTEND.md) selects Pulse alo
 On this Linux x86_64 host the pulse tests read `/proc/stat`, `/proc/meminfo`, and `/proc/loadavg`. This host has no DRM GPU counter, cpufreq, thermal zone, hwmon, battery, or RAPL directory, so those readings are unsupported. The observe test required a measured memory total, available memory no greater than that total, used memory equal to the difference, a CPU delta from 0 through 1,000,000 ppm, a process count of at least one, a baseline CPU reading with no value in the first history line, peaks for memory total, a committed hybrid series `pulse.memory.total.bytes`, and no hybrid series for an unsupported GPU reading. Pause held the sample count. Disable wrote `joined`. Counts for the workspace run are in the [engineering record](../records/STATUS.md).
 
 The original Linux host did not run Windows tests. The [061 Windows 11 checks](../records/CLIENT_061.md) later observed changing GPU usage, dedicated memory and a thermal zone. CPU temperature was unavailable on that device. E2E-08 remains open.
+
+## 090 · Preview time
+
+[Resource preview](PLUGINS.md#resource-preview) uses the existing live-v1 decoder, now in Core. The frame sequence and timestamp identify the measurement. Repeated previews retain that identity and cached temperatures stay separate. The memory ratio uses measured used and total bytes from that frame. An absent measurement leaves the ratio unavailable. The preview leaves sampling cadence and history unchanged.
