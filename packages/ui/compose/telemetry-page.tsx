@@ -23,6 +23,7 @@ import { copyFor, resolveLanguage } from './copy'
 import { SparkAreaSvg, StructuredDataView } from './data-viz'
 import { appendCpu, firstFrameDelay, type LiveSample, pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
+import { ResourceReading } from './resource-reading'
 import { cardSurface, useHost, usePulseView } from './shell'
 import type { PluginQueryResult } from './types'
 
@@ -335,6 +336,7 @@ export function TelemetryPage() {
       </Alert> : null}
 
       <PulseArchive key={pulse.running ? pulse.plugin?.pid : 'idle'} pulse={pulse} zh={zh} />
+      <ResourceReading zh={zh} />
       <div className='ws-grid-telem'>
         <Card className='glass ws-card-glass py-4 gap-2 items-center text-center' data-kind={cardKind}>
           <CardHeader className='pb-0 w-full flex flex-col items-center'>
