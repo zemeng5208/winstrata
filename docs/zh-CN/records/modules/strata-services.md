@@ -57,3 +57,13 @@
 宿主整体关闭的另一项缺陷见 [ERR-144](core.md#err-144)。
 
 - 2026-12-18 · ERR-139 [主线全插件](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)复验通过。Services 用 21.030 毫秒确认，两个 450 毫秒窗口内文件与实时计数一致，另 24 项继续运行。 [候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` 与[合并主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` 的树和父提交一致。两次均通过 Windows 410 项、Linux 381 项及汇总检查。详见[复验记录](../STATUS.md#post-079)。
+
+<a id="err-179"></a>
+
+## ERR-179
+
+- 2026-12-24 12:42:23 UTC · [全局登记](../ERRORS.md#err-179) · [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51587172189/job/159443348127)。排查 [ERR-176](core.md#err-176) 时检查共用配置路径。
+- [初次对照](https://github.com/zemeng5208/winstrata/actions/runs/51586877316)中两台托管机的服务及驱动分别能放入默认 64 KiB，不能据此解释原图查询失败。保持实际 SCM 和原始重试公式，仅在独立诊断中改变起始容量，按完整名称集与 256 KiB 对照。[两台机器](https://github.com/zemeng5208/winstrata/actions/runs/51587172189)都在 16 KiB 起读服务时连续 12 次未读全。驱动在 20、24、28 KiB 均复现。旧容量从 16,384 变为 18,952、15,944、19,608 字节，不能保证前进。
+- [EnumServicesStatusExW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw) 的剩余字节数不含本次已返回的行。原实现从头重读却直接改用剩余长度，较大清单可能持续重试，阻塞服务、暂停和依赖查询。复用内核已有的严格增长办法，至多 256 KiB。超限报告来源失败，不推断删除。对照取得两台各 239 项服务和 379、380 项驱动，名称集相符。
+- 复用 [QueryServiceConfigW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw) 文档的 8 KiB 上限，一次只读调用取配置，复用对齐内存。失败保留错误和部分状态，不读取上次内容。服务与驱动分别保留原 1,024 项上限，先截断再读取配置。复验真实服务、驱动、受限令牌、分页及 25 插件负载，先核对候选，合并后复验主线。
+- [双端原生](https://github.com/zemeng5208/winstrata/actions/runs/51587707370) `5c08828b`，三台 Windows 各 54 项，Ubuntu 47 项。含服务与驱动重读、上限、受限令牌、缺失映像配置、依赖和实际暂停释放。[服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)三台 Windows 与一台 Ubuntu 的冷启动、同批四人图、逐页释放和重开通过。等候实际候选和主线。

@@ -4,6 +4,26 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-088"></a>
+
+## 2026-12-24 · 计划 088 · WebView2 退出清理
+
+从 [#97](https://github.com/zemeng5208/winstrata/pull/97) 合并的 `8b15ab5c` 在 `pr/088-webview-profile-exit` 优先处理 [ERR-174](modules/desktop.md#err-174)。复读 AG-65 `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`、交接、进度、规范、架构、验收及全部 84 条登记。暂停后续合并。未提交 PR 的共用程序采样改动已独立保留，退出修复主线复验后接续。只在 GitHub 托管机编译和测试。
+
+[微软头文件核验](https://github.com/zemeng5208/winstrata/actions/runs/51580176409/job/159420028953)从 NuGet 只读检查 1.0.2903.40。`WebView2.h` 的 SHA-256 为 `8d298691104964129bd6bd8fc3119608607d794135752dc02217f72f7bddedb1`。核对浏览器进程号方法的槽位 37 与 UINT32 输出，以及控制器关闭与取视图的槽位 24、25。只在隔离任务读取头文件。沿用 Windows 目标依赖与原界面，在托盘、恢复和完全退出时验证实际窗口。
+
+[原清理顺序](https://github.com/zemeng5208/winstrata/actions/runs/51580176409) 18 次退出都记录文件占用。首次修复 35/36，见 [ERR-174](modules/desktop.md#err-174)。另记录 Ubuntu 字体下载导致锁定作业取消的 [ERR-175](modules/desktop.md#err-175)。
+
+在原 STA 销毁前分派消息并等待本次浏览器。等待与重试合用原来的 2,275 毫秒。只申请同步权限，不按进程名查找，不终止进程，不清理既往目录。保留控制器挂载、首次认证各 10 秒和完全退出时的目录断言。第二版首次挂载出现 [ERR-147](modules/desktop.md#err-147)。[原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345)后 36/36 通过。[四台托管机](https://github.com/zemeng5208/winstrata/actions/runs/51582242569)另测 96/96，浏览器等待中位 282 毫秒、P95 385 毫秒、最长 437 毫秒。[最终验证](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) `2533bc12` 追加队列标记断言，三台各 12/12。实测正式页面、缩放、关闭到托盘、恢复、完全退出和再开。没有新界面、依赖或交付内容。各阶段继续跑全插件、双端构建和隔离检查。
+
+[首个候选](https://github.com/zemeng5208/winstrata/pull/98) `987f0a71` 的 Windows、Ubuntu 与汇总通过。追加回归发现 [ERR-176](modules/core.md#err-176) 与 [ERR-177](modules/strata-apps.md#err-177)。保留草稿并按原要求排查。
+
+首次候选共 60/62 通过。[首次候选退出](https://github.com/zemeng5208/winstrata/actions/runs/51584104234)三台各六次，三台首次挂载 6.402、5.741、5.894 秒。18 次浏览器等待 267–341 毫秒，中位 284 毫秒。第一次并发图返回不可用，原作业复跑在更早的列表阶段确认五人入组。见 [ERR-176](modules/core.md#err-176) 和 [ERR-180](modules/desktop.md#err-180)。[诊断按钮](modules/desktop.md#err-178)已核实。保留所有失败。复读 AG-65 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`，核对平台读取、测试用程序、权限和两端构建。
+
+[ERR-177](modules/strata-apps.md#err-177) 的定向复验 120 项及完整模块 44 项通过。针对 [ERR-179](modules/strata-services.md#err-179) 沿用内核严格增长策略，单次有界读取服务配置。无新依赖或权限。与退出修复一同跑[双端原生](https://github.com/zemeng5208/winstrata/actions/runs/51587707370)，三台 Windows 各 54 项，Ubuntu 47 项。使用原正式界面，从插件及进程与活动进入依赖页，核对同名排除、筛选、撤权和恢复。[修正脚本](https://github.com/zemeng5208/winstrata/actions/runs/51587410695)与[服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)各四台，均核对中英文、三套主题、14 档宽度和两种侧栏。额外 21 组见[追加重复查询](https://github.com/zemeng5208/winstrata/actions/runs/51588317448)。
+
+首次候选[全开对照](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159432630561)在 Windows Server 2022、AMD EPYC 7763、4 个逻辑处理器、17,174.36 MB 上进行。每段 60 秒，跟踪 45 个进程，66 次核对全 25 插件。首个共享查询阶段平均 0.437 核、RSS 360.478 MB、进程逻辑读写 151.977 / 1.613 MB（含管道）、整机磁盘读写 1.077 / 32.776 MB。后者包含虚拟机其他负载，SSD 物理磨损未知。两轮交替查询中位独立 388 毫秒、共享 253 毫秒。保留原对照，变更后重新核验。
+
 <a id="pr-087"></a>
 
 ## 2026-12-24 · 计划 087 · 安全观测
@@ -190,6 +210,19 @@ mix、mix2 各做 24 次独立、24 次共享查询，逐次交替，第二轮�
 `U04_FRAMES phase=frame requests=48 calls=48 median_us=627 p95_us=836 max_us=917`
 
 `U04_DRAIN pulse_us=165561 all_us=1442079 verified 3131 actual memory points and reopened settings`
+
+<a id="post-087"></a>
+
+### 087 候选与合并后主线 · 2026-12-24 UTC
+
+[#97](https://github.com/zemeng5208/winstrata/pull/97) 复核了全部 65 个文件和审阅记录。按 AG-24 的升级授权记录[提交确认](https://github.com/zemeng5208/winstrata/pull/97#issuecomment-8031807887)，[合并策略](https://github.com/zemeng5208/winstrata/actions/runs/51578323762)及所有保护检查通过后正常合并。[主线策略](https://github.com/zemeng5208/winstrata/actions/runs/51578472056)通过。候选 `10a628f999629f6e202d117135be091c76dc4601` 和主线 `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9` 有相同的两个父提交 `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`、`5245aa303c5aa96fcdf1b43f91502caf20ef7f4f` 和文件树 `1ba38f46ec15ac4929420661108e869c4c5534fb`。
+
+- 候选 62/62 · [常规](https://github.com/zemeng5208/winstrata/actions/runs/51575541349) · [隔离与历史](https://github.com/zemeng5208/winstrata/actions/runs/51575761448) · [原生窗口](https://github.com/zemeng5208/winstrata/actions/runs/51575799875) · [读者与恢复](https://github.com/zemeng5208/winstrata/actions/runs/51575838616) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51575717964) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51575674397) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51575635986)
+- 主线 60/62 · [常规](https://github.com/zemeng5208/winstrata/actions/runs/51578472054) · [隔离与历史](https://github.com/zemeng5208/winstrata/actions/runs/51578722746) · [原生窗口](https://github.com/zemeng5208/winstrata/actions/runs/51578761582) · [读者与恢复](https://github.com/zemeng5208/winstrata/actions/runs/51578797154) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51578683386) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51578650800) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51578604937)
+
+两轮均为 Windows 431 项、Ubuntu 401 项。安全观测 7 项均通过。分别核对不可读设置、独立检查不受 Process 变更影响、四个读者、界面清除和恢复，见 [ERR-171](modules/strata-security.md#err-171)、[ERR-172](modules/core.md#err-172)、[ERR-173](modules/desktop.md#err-173)。主线第一轮 59 项通过、2 项失败、1 项取消。按原时限[复跑 Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159424757232) 后为 60/62，保留 [ERR-175](modules/desktop.md#err-175)。Windows 正式窗口 18 轮中 2 轮完全退出后仍有临时目录，见 [ERR-174](modules/desktop.md#err-174)。由 088 优先修复，复验前不合并后续功能。
+
+[主线安全负载](https://github.com/zemeng5208/winstrata/actions/runs/51578604937/job/159414733739) · Windows Server 2022，INTEL(R) XEON(R) PLATINUM 8573C，4 个逻辑核，17174.36 MB。10 段各 60 秒，全 25 插件逐轮运行。每分钟 48 份检查，单份和六份一组的双向均值分别为 0.384 与 0.362 核，RSS 360.654 与 361.031 MB，进程逻辑读/写 153.739/1.653 与 153.831/1.303 MB，虚拟机整机磁盘读/写 0.047/6.423 与 1.577/7.635 MB。逻辑量包含管道，整机量含其他负载。SSD 物理磨损未知。
 
 <a id="pr-086"></a>
 

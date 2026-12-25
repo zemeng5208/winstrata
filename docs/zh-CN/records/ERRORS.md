@@ -124,7 +124,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | 083 WebView2 首次挂载两次超时，原检查和独立对照通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 088 再现首次挂载超时，原期限复测和独立对照通过，客户端仍需复验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -148,9 +148,16 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-168 | 086 同一实例登记被拒时返回 400，已恢复 403，双端通过，候选与主线各 55/55 通过 | [桌面](modules/desktop.md#err-168)<a id="err-168"></a> |
 | ERR-169 | 依赖插件重选后旧图可读，085 主线双端复现，086 双端复测通过，候选与主线各 55/55 通过 | [Core](modules/core.md#err-169)<a id="err-169"></a> |
 | ERR-170 | 086 一人请求无效偏移使另一读者失去当前图，双端已复测，候选与主线各 55/55 通过 | [Core](modules/core.md#err-170)<a id="err-170"></a> |
-| ERR-171 | 087 审查发现安全插件把部分读取失败显示为确定状态，已区分配置和实际状态，双端通过，待候选与主线 | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
-| ERR-172 | 087 Process 变更误取消独立安全检查，双端复现并复测通过，待候选与主线 | [Core](modules/core.md#err-172)<a id="err-172"></a> |
+| ERR-171 | 087 安全设置读取失败时避免误报，候选与主线对应检查通过 | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
+| ERR-172 | 087 独立安全检查不再被 Process 变更取消，候选与主线对应检查通过 | [Core](modules/core.md#err-172)<a id="err-172"></a> |
 | ERR-173 | 087 Windows 并发验证在首次操作完成前查找下一按钮，已按原期限核实按钮就绪并双端通过 | [桌面](modules/desktop.md#err-173)<a id="err-173"></a> |
+| ERR-174 | 087 主线退出后 WebView2 目录残留，088 定向复测通过，待候选和主线 | [桌面](modules/desktop.md#err-174)<a id="err-174"></a> |
+| ERR-175 | 087 主线 Ubuntu 字体下载耗尽作业期限，原提交原期限复跑通过 | [桌面](modules/desktop.md#err-175)<a id="err-175"></a> |
+| ERR-176 | 088 原图请求失败未复现，补测通过，保留原因未知和客户端复验 | [Core](modules/core.md#err-176)<a id="err-176"></a> |
+| ERR-177 | 088 Ubuntu 测试程序写占用，双端定向复测通过，待候选及主线 | [软件](modules/strata-apps.md#err-177)<a id="err-177"></a> |
+| ERR-178 | 088 追加诊断按钮名已修正，四台 28 组通过 | [桌面](modules/desktop.md#err-178)<a id="err-178"></a> |
+| ERR-179 | 088 服务枚举改为严格增长，真实小缓冲清单通过，待候选及主线 | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
+| ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，待候选及主线 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

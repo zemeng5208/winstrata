@@ -514,6 +514,8 @@
 - 06:52:29.251 请求环境，29.879 请求控制器，29.974 返回 0。39.527 进入控制器回调并记录挂载，距请求环境约 10.275 秒，窗口线程仍在。日志写出与断言打印时点不能证明 10 秒内已挂载。该延迟出现在首次页面导航之前，根因未知。[候选的三台托管机](https://github.com/zemeng5208/winstrata/actions/runs/50744279171)各跑六轮，首轮为 5.290、5.696、4.735 秒。主线复跑原检查，并在 [三台独立主机](https://github.com/zemeng5208/winstrata/actions/runs/50747989441)核对真实窗口、认证、缩放、托盘与退出。复验完成前阻断后续合并。
 - [同提交复跑](https://github.com/zemeng5208/winstrata/actions/runs/50746117603/job/156597581442)于 07:05:20 UTC 在原断言再次超时。07:05:09.893 请求环境，10.435 控制器返回 0，20.211 回调，20.224 记录挂载。[三台主线独立主机](https://github.com/zemeng5208/winstrata/actions/runs/50747989441)各六轮全部通过，首次 5.895、7.253、5.241 秒。保留原始失败，另用四台托管机分别在前序与合并版本运行相同工作区命令。
 - [独立完整工作区](https://github.com/zemeng5208/winstrata/actions/runs/50749044711)保持 `cargo test --locked --workspace`。前序 `f95ee21c` 两台各 414 项，首次挂载 5.204、5.790 秒。主线 `a10b3c06` 两台各 416 项，首次 4.885、5.493 秒。相同提交和时限下的[正式检查](https://github.com/zemeng5208/winstrata/actions/runs/50746117603/job/156603614196)通过 416 项，首次 4.785 秒。未见 083 相对前序持续变慢，首次挂载波动原因未知。继续保留客户端验收和后续提交的原时限测试。
+- 2026-12-24 12:08:56 UTC · [088](../STATUS.md#pr-088) 第二版 [Windows Server 2022 首轮](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159424713316)在 `official_gui.rs:1025` 复现。12:08:46.504 请求环境，47.934 请求控制器，50.903 返回 0。10 秒内未观察到控制器回调，线程仍在。尚未运行新增加的退出逻辑，原因未知。保留原期限，重跑该作业，并在四台新托管机核对。
+- [原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345)在 `62c4c538` 上 12/12 通过，首次 5.442 秒，三台的最终作业合计 36/36。[四台托管机](https://github.com/zemeng5208/winstrata/actions/runs/51582242569)另跑 96 轮，首次分别为 5.844、5.506、5.287、7.006 秒。补充消息测试后的[最终验证](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) 36/36 通过，首次分别为 4.535、8.769、5.646 秒。未变更两个 10 秒期限。保留首次失败、未知原因和 [U01 客户端验收](../OPEN_ITEMS.md)。
 
 <a id="err-148"></a>
 
@@ -610,3 +612,45 @@
 - 用隔离的 `module-view.mjs` 在首次检查结果显示后马上发起四人检查。第 250 行 `undefined !== 200`，`group` 为 `null`。唯一返回 `null` 的分支是未找到可用的下一操作，此时还未提交这批请求。页面先显示检查结果，再完成宿主状态更新并恢复按钮。首次失败没有记录当时的按钮文字。[同版本 Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51527977135/job/159247199225)通过。
 - 验证脚本漏用常规按钮的就绪条件。记录首次按钮状态，沿用原有等待函数与期限，核对四人共享同一时刻、两个真实进程、不同目标独立取样与离页清理。产品与断言不变。待双端复测。
 - 隔离脚本使用 [原版产品复测](https://github.com/zemeng5208/winstrata/actions/runs/51528471485)。Windows 日志捕获了禁用的 Checking…，WebView2 和 Ubuntu Chrome 均验证了先前的独立采样、四个请求共享一份新采样、离页后清空及全套原有界面断言。
+- [087 候选与主线](../STATUS.md#post-087)的对应回归通过。保留各轮日志和客户端验收。
+
+<a id="err-174"></a>
+
+## ERR-174
+
+- 2026-12-24 11:51:06 UTC · [087 主线](https://github.com/zemeng5208/winstrata/pull/97) `8b15ab5c` · [088](../STATUS.md#pr-088) · [全局登记](../ERRORS.md#err-174) · [E2E-11](../../roadmap/ACCEPTANCE.md#e2e-11)。
+- GitHub 托管 Windows Server 2022。运行 `windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits`，挂载、调整窗口、收进托盘、恢复、选择退出，等待窗口线程结束并核对本次随机目录。
+- [机器 2 第一次](https://github.com/zemeng5208/winstrata/actions/runs/51578761582/job/159415265957)和[机器 1 第三次](https://github.com/zemeng5208/winstrata/actions/runs/51578761582/job/159415265976)在 `official_gui.rs:1130` 失败。控制台记录 `WebView2 temporary profile retained (Uncategorized)`。两次失败后的进程清单仍有 WebView2 实例，原日志不能证明哪个句柄占用了该目录。其余成功轮次不能消除这两次失败。
+- 正常退出可能残留临时浏览数据。复查 [ERR-085](#err-085) 和 [ERR-099](#err-099)。现有代码在 COM 释放后立即递归清理，未确认浏览器进程已退出。两次失败的具体系统错误码未知。保留原期限与目录身份校验，隔离记录错误码，核实浏览器退出顺序，复测延迟释放、目录替换和真实窗口，候选和主线通过前阻断后续合并。
+- [隔离诊断](https://github.com/zemeng5208/winstrata/actions/runs/51580176409)保留原清理顺序，三台机器各六轮。18 次控制器关闭都返回成功，随后每次清理都遇到冲突。共 78 次系统码 32，1 次 145。最慢一轮约 2,372 毫秒才清理成功，含遍历时间。缺陷在于控制器关闭成功并不保证浏览器已释放目录，过早开始清理会与写缓存重叠。原两次的占用者和实际释放时刻仍未知。
+- 依据[微软目录清理指引](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf)，在有效的 WebView 上取得浏览器实例，用仅有同步权限的进程句柄等待退出。无权限时保留目录身份核验和限次重试。等待与重试共享原有 2,275 毫秒，超时保留仍在使用的文件。没有延长用例或修改退出断言。
+- [首次修复](https://github.com/zemeng5208/winstrata/actions/runs/51580799534/job/159422072496)绑定浏览器句柄，在释放 STA 后单独等待。36 次中有 35 次成功。机器 1 第五轮在 12:03:52 UTC 返回 258，约 2,281 毫秒后仍未退出。用例原样失败。改为在外层消息循环结束后继续处理 STA 消息并等待同一句柄，沿用总预算。
+- 第二版 36 轮中 35 轮完成挂载、托盘恢复、退出和清理。一次启动遇到 [ERR-147](#err-147)，未进入清理，保留失败。
+- [原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345)后 36/36 通过。[四台托管机](https://github.com/zemeng5208/winstrata/actions/runs/51582242569)各 24 轮，全 96 次真实控制器挂载、页面认证、缩放、托盘恢复、退出和目录清理通过。浏览器等待中位 282 毫秒、P95 385 毫秒、最长 437 毫秒。[最终验证](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) `2533bc12` 仅追加测试标记，36/36 通过。验证持续占用时保留数据、仍分派消息、释放后清理、延迟 900 毫秒解锁和拒绝替换。候选和主线须保持原断言。异常结束、权限限制及持续占用仍可能留下本次目录，禁止扫描旧目录。
+
+<a id="err-175"></a>
+
+## ERR-175
+
+- 2026-12-24 12:05:53 UTC · [087](../STATUS.md#pr-087) 主线 `8b15ab5c` · [088](../STATUS.md#pr-088) · [全局登记](../ERRORS.md#err-175)。GitHub Ubuntu 24.04，`pulse-lock-linux (telemetry)`。
+- [原始日志](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159415000206)中以 `apt-get download fonts-noto-cjk` 准备中文界面。61.2 MB 包用时 13 分 37 秒，记录为 75.0 kB/s。14 分钟作业期限内只完成界面构建，尚未运行真实锁定场景。镜像下载慢的具体原因未知。此轮未提供遥测隐私证据。
+- 保留原日志、中文字体、全部断言和期限，复跑同一提交的单个作业，并在后续隔离任务检查字体准备。首次取消仍计入报告。
+- [同作业复跑](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159424757232)在原提交和期限内通过。相同包下载用时约 1 秒。仪表板手动刷新时的自动锁定和保存关闭的独立恢复均通过。
+
+<a id="err-178"></a>
+
+## ERR-178
+
+- 2026-12-24 12:30:48 UTC · [088](../STATUS.md#pr-088) · [全局登记](../ERRORS.md#err-178) · [Windows 首个失败](https://github.com/zemeng5208/winstrata/actions/runs/51585126806/job/159436540517) · Windows Server 2022。
+- 为 [ERR-176](core.md#err-176) 在 `8b15ab5c` 和 `987f0a71` 各跑两台，插入分段计时。[四台对照](https://github.com/zemeng5208/winstrata/actions/runs/51585126806)的初次四人图查询均成功。新增第二轮在独立脚本第 284 行返回空，未发出请求。
+- 页面已有结果，按钮为“重新检查并对比”。诊断仍查找“检查依赖”。仅更正重复操作的选择器，核对每次进程序号前进、四份交付、逐人翻页、清理及重放拒绝。原始候选脚本未做此追加循环。保留原失败。
+- [四台对照复测](https://github.com/zemeng5208/winstrata/actions/runs/51585805578)在原主线与候选各两台，每台验证首次及六次重复查询，合计 28 组，逐组核对四份登记、进程序号前进、逐人分页、清理及拒绝重放。脚本按实际结果状态选择按钮。
+
+<a id="err-180"></a>
+
+## ERR-180
+
+- 2026-12-24 12:39:24 UTC · [全局登记](../ERRORS.md#err-180) · [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) · [原作业复跑](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159440900112) · Windows Server 2022 · `987f0a71`。
+- [ERR-176](core.md#err-176) 原作业复跑在更早的列表阶段返回 5 份而非预期 4 份，独立脚本第 255、266 行。尚未到达第一次四人图查询。此前单人请求发出后仅延时 15 毫秒，不能证明宿主已固定该组。仍待采样时，同一操作可以合法合并五份请求。
+- 保留四人及前后样本断言。先核实单人列表完成，再借另一项已授权的真实图查询让四人并发登记。另在最前面验证首次四人图查询，核对每人完整翻页、清理及拒绝重放。不得放宽期限或接受不确定人数。双端与合并候选待验。
+- [修正脚本](https://github.com/zemeng5208/winstrata/actions/runs/51587410695)与[服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)分别在 Windows 三台和 Ubuntu 一台通过。每台分别验证首次四人查询，独立单人请求，再验证四人列表和四人图。八次均核对实测顺序、完整分页、释放和拒绝重放。只更改隔离脚本，不注入产品。

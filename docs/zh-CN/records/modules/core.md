@@ -669,3 +669,15 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 复查发现队列把所有消费者都视为依赖 Process。运行 `security_shares_one_process_sample_and_filters_image_and_module_paths`，三人同批只查系统配置，首人领取后仅撤销并重选 Process。保持 Security、宿主、范围和权限不变，第二人却收到 `permission_denied`。06:13:59 UTC 在 Ubuntu 复现。
 - Process 实例失效、选择变化和停止后的模块请求失败均可能清除无关请求。按实际使用的提供方取消，保留独立检查的每次授权复核，继续使旧的模块和依赖图失效。同步撤销 Security 时必须拒绝两类请求。等待双端复测、候选和主线核对。
 - [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51524557167/job/159236018311) 于 06:14:51 UTC 同处复现。`5559a2bb` 在 [Windows 225 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273188)和 [Ubuntu 207 项](https://github.com/zemeng5208/winstrata/actions/runs/51524937875/job/159237273672)中通过。重选后和停止后独立读者分别领到同一份检查，已登记和新发起的模块读取都不能绕过停止。撤销两方时独立读取也会失效。
+- [087 候选与主线](../STATUS.md#post-087)的对应回归通过。保留各轮日志和客户端验收。
+
+<a id="err-176"></a>
+
+## ERR-176
+
+- 2026-12-24 12:24:31 UTC · [全局登记](../ERRORS.md#err-176) · [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159432630298) · `987f0a71`。
+- 在真实 WebView2 的依赖页，启用 Process 和 Dependency，启动范围内两个和范围外一个同名进程。四个待决读者共用列表后，选择两项并发起四份 `trace`。至少一份返回 400 / `unavailable`。见独立脚本 `module-view.mjs` 第 227、251、271 行。尚未验证该轮的分页、逐人释放及重放拒绝。
+- 原因未知。原日志缺少分段耗时，不能把错误归因于退出或自动判为环境问题。保持 3 秒总期限、2 秒进程等待及全部图断言。在主线与候选分别核对准备、模块传送、首读及后续读者，复测原作业，阻断合并。
+- [四台对照](https://github.com/zemeng5208/winstrata/actions/runs/51585126806)首轮模块传送 1,290–1,685 ms。第四人读完首页的用时为 1,609–2,272 ms。新增第二轮遇到 [ERR-178](desktop.md#err-178)，未取得持续对照。
+- [四台对照复测](https://github.com/zemeng5208/winstrata/actions/runs/51585805578)的 28 组四人请求通过。首次 Process 返回用时 186–309 毫秒，进程帧就绪至依赖接收额外约 0.96–1.31 秒，与并行读取配置重叠，不能确定首个失败的具体阶段。[服务枚举缺陷](strata-services.md#err-179)在原默认容量下未复现。原作业复跑先遇到 [ERR-180](desktop.md#err-180)。
+- [服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)复验首个四人查询和随后操作。另在三台 Windows 上[追加重复查询](https://github.com/zemeng5208/winstrata/actions/runs/51588317448)，每台首查和六次复查，共 21 组。首组传送 1283–2007 ms，第四人首页 1479–2469 ms。各组都通过。原来失败的请求没有分段数据，保留未知原因。继续跟踪 [OI-067](../OPEN_ITEMS.md#oi-067) 的客户端、工作区与权限组合。保留原时限、原断言及完整候选和主线门禁。

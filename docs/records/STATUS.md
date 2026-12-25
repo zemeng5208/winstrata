@@ -4,6 +4,26 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-088"></a>
+
+## 2026-12-24 · Plan 088 · WebView2 cleanup at exit
+
+Address [ERR-174](modules/desktop.md#err-174) first on `pr/088-webview-profile-exit` from `8b15ab5c` after [#97](https://github.com/zemeng5208/winstrata/pull/97). Reread AG-65 at `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`, handover, progress, standards, architecture, acceptance and all 84 entries. Block later merges. Keep the unpublished shared program work separate until the repair passes on main. Use GitHub-hosted machines for builds and tests.
+
+[Microsoft header check](https://github.com/zemeng5208/winstrata/actions/runs/51580176409/job/159420028953) read version 1.0.2903.40 from NuGet in an isolated job. The SHA-256 of `WebView2.h` was `8d298691104964129bd6bd8fc3119608607d794135752dc02217f72f7bddedb1`. Verified browser process ID slot 37 and UINT32 output plus controller close and view slots 24 and 25. Reuse existing Windows dependencies and test the real tray, restore and full exit controls.
+
+The [original cleanup order](https://github.com/zemeng5208/winstrata/actions/runs/51580176409) recorded busy files on all 18 exits. First repair 35/36 under [ERR-174](modules/desktop.md#err-174). Track the Ubuntu font download and cancelled lock job under [ERR-175](modules/desktop.md#err-175).
+
+Keep the STA responsive until the current browser exits. Waiting and retries share 2,275 ms. Request synchronization only. No lookup by process name, termination or old profile scans. Keep the 10 s limits for attachment and first authenticated read, plus the directory assertion on exit. The second version encountered [ERR-147](modules/desktop.md#err-147) on first launch. All 36 passed after the [Original job retest](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345). [Four additional hosts](https://github.com/zemeng5208/winstrata/actions/runs/51582242569) passed 96/96 with median 282 ms, p95 385 ms and max 437 ms browser wait. [Final verification](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) at `2533bc12` added a message queue assertion and passed 12/12 on each of three hosts. Verified real UI, resize, tray hide and restore, full exit and reopen. No new UI, dependencies or delivery resources. Repeat all-plugin, cross-target build and isolation checks.
+
+The [first candidate](https://github.com/zemeng5208/winstrata/pull/98) `987f0a71` passed Windows, Ubuntu and aggregate CI. Supplemental checks found [ERR-176](modules/core.md#err-176) and [ERR-177](modules/strata-apps.md#err-177). Keep the draft blocked while investigating with the original requirements.
+
+The first candidate passed 60/62. [First candidate shutdown checks](https://github.com/zemeng5208/winstrata/actions/runs/51584104234) ran six times on each of three hosts. First attachments took 6.402, 5.741 and 5.894 s. Browser release took 267–341 ms over 18 exits, median 284 ms. One concurrent graph returned unavailable. The rerun counted five readers in the preceding list under [ERR-176](modules/core.md#err-176) and [ERR-180](modules/desktop.md#err-180). Rechecked the [diagnostic button](modules/desktop.md#err-178). Preserve all failures. Reread AG-65 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`, platform reads, fixtures, permissions and both builds.
+
+[ERR-177](modules/strata-apps.md#err-177) passed 120 targeted and 44 full module checks. For [ERR-179](modules/strata-services.md#err-179), use kernel growth rules and a single bounded configuration read per service. No new dependencies or privileges. [Native checks](https://github.com/zemeng5208/winstrata/actions/runs/51587707370) including the exit fix passed 54 tests per Windows host on three machines and 47 on Ubuntu. Open dependencies from Plugins and Processes & Activity, verify same-name exclusions, filters, revocation and recovery. [Corrected script](https://github.com/zemeng5208/winstrata/actions/runs/51587410695) and [After the SCM fix](https://github.com/zemeng5208/winstrata/actions/runs/51587935871) each covered four hosts, two languages, three themes, 14 widths and both sidebar states. See [Additional repeated lookup](https://github.com/zemeng5208/winstrata/actions/runs/51588317448) for 21 more groups.
+
+First candidate [All-plugin comparison](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159432630561) used Windows Server 2022, AMD EPYC 7763, 4 logical processors and 17,174.36 MB. Each 60 s phase tracked 45 processes and checked all 25 plugins 66 times. First shared phase averaged 0.437 CPU cores, 360.478 MB RSS, 151.977 / 1.613 MB process logical reads and writes including pipes and 1.077 / 32.776 MB whole-VM disk reads and writes. Disk counters include other activity. SSD wear unknown. Two alternating phases gave medians of 388 ms direct and 253 ms shared. Retain the comparison and repeat on the changed version.
+
 <a id="pr-087"></a>
 
 ## 2026-12-24 · Plan 087 · Security observations
@@ -190,6 +210,19 @@ Decimal MB throughout. Logical I/O includes pipes. VM disk counters include unre
 `U04_FRAMES phase=frame requests=48 calls=48 median_us=627 p95_us=836 max_us=917`
 
 `U04_DRAIN pulse_us=165561 all_us=1442079 verified 3131 actual memory points and reopened settings`
+
+<a id="post-087"></a>
+
+### 087 candidate and merged main · 2026-12-24 UTC
+
+Reviewed all 65 files and review threads on [#97](https://github.com/zemeng5208/winstrata/pull/97). Recorded the [exact head confirmation](https://github.com/zemeng5208/winstrata/pull/97#issuecomment-8031807887) under the AG-24 delegation. Merged normally after [policy](https://github.com/zemeng5208/winstrata/actions/runs/51578323762) and all protected checks passed. [Main policy](https://github.com/zemeng5208/winstrata/actions/runs/51578472056) passed. Candidate `10a628f999629f6e202d117135be091c76dc4601` and main `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9` share parents `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`, `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f` and tree `1ba38f46ec15ac4929420661108e869c4c5534fb`.
+
+- Candidate 62/62 · [CI](https://github.com/zemeng5208/winstrata/actions/runs/51575541349) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51575761448) · [Native windows](https://github.com/zemeng5208/winstrata/actions/runs/51575799875) · [Readers and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51575838616) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51575717964) · [Dependencies](https://github.com/zemeng5208/winstrata/actions/runs/51575674397) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51575635986)
+- Main 60/62 · [CI](https://github.com/zemeng5208/winstrata/actions/runs/51578472054) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51578722746) · [Native windows](https://github.com/zemeng5208/winstrata/actions/runs/51578761582) · [Readers and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51578797154) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51578683386) · [Dependencies](https://github.com/zemeng5208/winstrata/actions/runs/51578650800) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51578604937)
+
+Windows passed 431 tests and Ubuntu 401 in each run. All seven Security jobs passed. Verified unavailable settings, independent checks across Process changes, four readers, clearing and recovery for [ERR-171](modules/strata-security.md#err-171), [ERR-172](modules/core.md#err-172) and [ERR-173](modules/desktop.md#err-173). First main run had 59 passes, two failures and one cancellation. The [Ubuntu rerun](https://github.com/zemeng5208/winstrata/actions/runs/51578683386/job/159424757232) under the same deadline brought this to 60/62. Preserve [ERR-175](modules/desktop.md#err-175). Two of 18 Windows launches left a temporary profile on normal exit under [ERR-174](modules/desktop.md#err-174). Plan 088 takes priority. Block further features until verified.
+
+[Main Security workload](https://github.com/zemeng5208/winstrata/actions/runs/51578604937/job/159414733739) on Windows Server 2022, INTEL(R) XEON(R) PLATINUM 8573C, 4 logical processors and 17174.36 MB. Ten 60 s phases with 25 plugins running throughout. For 48 deliveries per minute, groups of one and six averaged 0.384 and 0.362 CPU cores, 360.654 and 361.031 MB RSS, 153.739/1.653 and 153.831/1.303 MB logical read/write, 0.047/6.423 and 1.577/7.635 MB VM disk read/write across both orders. Logical I/O includes pipes. System-wide I/O includes unrelated activity. SSD wear is unknown.
 
 <a id="pr-086"></a>
 

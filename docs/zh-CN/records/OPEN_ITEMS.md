@@ -773,7 +773,7 @@
 - 关联需求: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - 来源 PR: 计划 004 测量了三个组件。UI Moments 是 [OI-009](#oi-009)。
 - 当前状态: 未完成
-- 未完成原因: Windows 11 较早版本实测中英文 12 个页面、三套主题、窄窗、窗口边缘、托盘恢复及实时控制。修复 [ERR-098](ERRORS.md#err-098) 后，本地最终版本切换至历史，写入 `11 history`，七个实例全部退出。[ERR-099](ERRORS.md#err-099) 的最终实测见[客户端记录](CLIENT_061.md)。完整的操作连续性、布局持久性与性能仍需验证。
+- 未完成原因: Windows 11 较早版本实测中英文 12 个页面、三套主题、窄窗、窗口边缘、托盘恢复及实时控制。修复 [ERR-098](ERRORS.md#err-098) 后，本地最终版本切换至历史，写入 `11 history`，七个实例全部退出。[ERR-099](ERRORS.md#err-099) 的最终实测见[客户端记录](CLIENT_061.md)。完整的操作连续性、布局持久性与性能仍需验证。 [088](STATUS.md#pr-088) 复测独立临时目录、托盘恢复和退出，见 [ERR-174](modules/desktop.md#err-174)。普通账户客户端全流程仍开放。
 - 负责 PR: 016, 042
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 真实的 Windows WebView2
@@ -1315,8 +1315,8 @@
 ## OI-067
 
 - 关联需求: [U04](../roadmap/UPGRADE.md#collection)、[PL-01、PL-04、PL-07、PL-21、REQ-08.01、REQ-20.02](../roadmap/REQUIREMENTS.md)。
-- 来源 PR: [080](STATUS.md#pr-080)、[081](STATUS.md#pr-081)、[083](STATUS.md#pr-083)、[084](STATUS.md#pr-084)、[085](STATUS.md#pr-085)、[086](STATUS.md#pr-086)、[087](STATUS.md#pr-087)。
-- 当前状态: Process 与 Apps 的固定字段查看已在两端验证同一宿主下的并发合并、按请求核验、撤权和释放。083 让总览和性能页复用 Pulse 实测帧。084 已在主线核实两页在恢复后等待首次实测，见 [ERR-160](modules/desktop.md#err-160)。085 复用 Process 实测检查依赖，[ERR-163](modules/core.md#err-163) 已通过候选与主线对照。086 双端定向测试覆盖同一批的读者、分页、取消和撤权。[086 候选与主线](STATUS.md#post-086)均已复核 [ERR-169](modules/core.md#err-169) 与 [ERR-170](modules/core.md#err-170)。087 的可选模块复用 Process，独立安全检查不依赖它。通用跨消费者订阅及八类来源验收开放。
+- 来源 PR: [080](STATUS.md#pr-080)、[081](STATUS.md#pr-081)、[083](STATUS.md#pr-083)、[084](STATUS.md#pr-084)、[085](STATUS.md#pr-085)、[086](STATUS.md#pr-086)、[087](STATUS.md#pr-087)、[088](STATUS.md#pr-088)。
+- 当前状态: Process 与 Apps 的固定字段查看已在两端验证同一宿主下的并发合并、按请求核验、撤权和释放。083 让总览和性能页复用 Pulse 实测帧。084 已在主线核实两页在恢复后等待首次实测，见 [ERR-160](modules/desktop.md#err-160)。085 复用 Process 实测检查依赖，[ERR-163](modules/core.md#err-163) 已通过候选与主线对照。086 双端定向测试覆盖同一批的读者、分页、取消和撤权。[086 候选与主线](STATUS.md#post-086)均已复核 [ERR-169](modules/core.md#err-169) 与 [ERR-170](modules/core.md#err-170)。087 的可选模块复用 Process，独立安全检查不依赖它。通用跨消费者订阅及八类来源验收开放。 088 核对服务配置的有界读取与四份并发图。保留 [ERR-176](modules/core.md#err-176) 原因未知，客户端须复验冷启动及并发。
 - 未完成原因: 081 限同一用户、工作区、两个实例、字段与下一次采样语义。083 只共享现有实时读数。自检和预算按宿主进程计量，整机数据不能替代。不同精度、不同字段和其余来源尚待推广。未归并硬链接别名，未替代既有事件源。托管 Windows Server 不能证明客户端事件覆盖或设备寿命。还缺少无法取得分配空间的真实卷验证。
 - 负责 PR: 080 和 081 核实首组试点，083 核对资源界面，085 核对依赖查询，086 核对相同授权和选择下的并发请求合并、独立续页与取消，087 核对独立安全检查、范围内加载文件和撤销边界，后续 U04 按[八类来源](../roadmap/UPGRADE.md#collection)逐组验证，U07 核实休眠恢复，U11 归总。
 - 交接负责人: 仓库所有者 zemeng5208。
