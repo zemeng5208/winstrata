@@ -656,3 +656,21 @@
 - 保留四人及前后样本断言。先核实单人列表完成，再借另一项已授权的真实图查询让四人并发登记。另在最前面验证首次四人图查询，核对每人完整翻页、清理及拒绝重放。不得放宽期限或接受不确定人数。双端与合并候选待验。
 - [修正脚本](https://github.com/zemeng5208/winstrata/actions/runs/51587410695)与[服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)分别在 Windows 三台和 Ubuntu 一台通过。每台分别验证首次四人查询，独立单人请求，再验证四人列表和四人图。八次均核对实测顺序、完整分页、释放和拒绝重放。只更改隔离脚本，不注入产品。
 - 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端均通过首次四人图、独立列表、随后四人列表和四人图。核对分页、释放和拒绝重放。
+
+<a id="err-181"></a>
+
+## ERR-181
+
+- 2026-12-25 13:21:04 UTC · [全局登记](../ERRORS.md#err-181) · 090 · `pr/090-shared-resource-view` · `e3cf6b59` · [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51791176870/job/160112660840)。
+- 全工作区构建后运行桌面 `plugin_activation` 的 `resource_preview_is_read_only_and_bound_to_three_providers`。在 1382 行读取 PID 时遇到空值，尚未调用预览。Health 与 Budget 预览单元测试已通过。
+- 测试用例只向 Core 保存选择，遗漏桌面 `opt-in` 对真实插件启用状态的更新。按原桌面流程从空选择开始，通过 `choose` 启用三项，启动后断言三项均在运行。保留所有权限、报告计数和进程身份断言。
+- [Windows](https://github.com/zemeng5208/winstrata/actions/runs/51791176870/job/160112661171) 在 13:23:18 UTC 复现同一行。修正后 [cf7ccb56](https://github.com/zemeng5208/winstrata/actions/runs/51791774962) Windows 264、Ubuntu 249 项通过，包括三方实例绑定、无报告写入、缓存计数与预算决定隔离。测试环境为 Windows Server 2022 和 Ubuntu 24.04 托管机。待候选和主线复查。
+
+<a id="err-182"></a>
+
+## ERR-182
+
+- 2026-12-25 13:35:35 UTC · [全局登记](../ERRORS.md#err-182) · 090 · `pr/090-shared-resource-view` · `9204dfbe` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51793100774/job/160118803133)。
+- 工作区构建后运行桌面 `plugin_activation` 的 `pending_resource_previews_share_only_during_continuous_authorization`。第 1382 行拒绝在首条记录之后启用加密，并发测试尚未运行。
+- `Fixture::select` 已生成基线。改用已有加密归档测试的初始化顺序，先选位置、插件和范围，启用加密后再建基线。加密时机保护、16 份上限、跨工作区、暂停恢复、撤权和锁定断言不变。
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51793100774/job/160118803694) 在 13:38:19 UTC 复现同一错误。[9114d0d2](https://github.com/zemeng5208/winstrata/actions/runs/51793510167) Windows 265、Ubuntu 250 项通过。核对登记上限、取消、共用结果、后到者、跨宿主、每个提供方的暂停恢复、范围变化、撤销选择、锁定及释放。待候选和主线复查。

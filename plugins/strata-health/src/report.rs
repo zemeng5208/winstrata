@@ -113,6 +113,19 @@ impl Session {
     }
 
     pub fn observe(&self, payload: &str) -> Result<String, &'static str> {
+        if let Some(view) = payload.strip_prefix("preview-v1/") {
+            // 预览沿用现有诊断口径，实测与缓存分列，不追加私有报告。
+            if self.paused.load(Ordering::Acquire) { return Err("paused"); }
+            let (measured, rest) = view.split_once('/').ok_or("rejected")?;
+            let (cached, body) = rest.split_once('/').ok_or("rejected")?;
+            let measured = parse_u64(measured).filter(|n| *n <= 8).ok_or("rejected")?;
+            let cached = parse_u64(cached).filter(|n| *n <= 2 && measured + *n <= 8).ok_or("rejected")?;
+            let reading = parse_snapshot(body).ok_or("rejected")?;
+            let latency = unix_ns().saturating_sub(reading.sent_ns).max(0) as u64;
+            let status = status_line(&reading, latency, self.reports.load(Ordering::Acquire));
+            let unavailable = 8 - measured - cached;
+            return Ok(format!("{status} measured={measured} cached={cached} unavailable={unavailable}"));
+        }
         let reading = parse_snapshot(payload).ok_or("rejected")?;
         let observed_ns = unix_ns();
         let latency_ns = observed_ns.saturating_sub(reading.sent_ns) as u64;
@@ -358,6 +371,21 @@ fn open_private(path: &Path, append: bool) -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_keeps_cached_sensors_separate_without_logging() {
+        let session = Session::start(Path::new("missing/preview"));
+        let read = |header: &str| session.observe(&format!("preview-v1/{header}/{}", present()));
+        for _ in 0..2 {
+            let result = read("4/2").unwrap();
+            assert!(result.contains("reports=0 measured=4 cached=2 unavailable=2"));
+        }
+        for invalid in ["8/1", "1/3", "9/0", "0/+1", "3/0/1", "-1/0", "0/18446744073709551615"] {
+            assert!(read(invalid).is_err());
+        }
+        session.pause();
+        assert_eq!(read("6/2"), Err("paused"));
+    }
 
     fn present() -> &'static str {
         "v=1 sent_ns=10 plugin_faults=2 bus=present bus_queued=3 bus_pending=4 bus_global=5 lost=6 filtered=7 queue_rejects=8 sched=present sched_queued=9 sched_inflight=1 sched_rejected=2 sched_timed_out=3 sched_panicked=4"

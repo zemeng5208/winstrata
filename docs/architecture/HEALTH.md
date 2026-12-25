@@ -32,3 +32,7 @@ Plan 026 regulates CPU, memory, and attached queue pressure in [Resource budgets
 ## Verification
 
 The evidence is in the [engineering record](../records/STATUS.md). Gaps that this plan does not close are [OI-047](../records/OPEN_ITEMS.md#oi-047) and [OI-048](../records/OPEN_ITEMS.md#oi-048). [OI-042](../records/OPEN_ITEMS.md#oi-042) is closed for Windows Server 2022. Windows 10 and 11 clients remain [OI-001](../records/OPEN_ITEMS.md#oi-001).
+
+## 090 · Preview without a report
+
+[Resource preview](PLUGINS.md#resource-preview) counts measured readings, cached temperatures and remaining slots among eight Pulse metrics. The host supplies the same fault, queue and loss counters as a snapshot. An unattached counter remains absent. No report is appended or numbered. The explicit Health action retains its existing behavior.

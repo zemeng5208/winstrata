@@ -32,3 +32,7 @@
 ## 验证
 
 证据在[工程记录](../records/STATUS.md)。本计划不关闭的缺口是 [OI-047](../records/OPEN_ITEMS.md#oi-047) 和 [OI-048](../records/OPEN_ITEMS.md#oi-048)。[OI-042](../records/OPEN_ITEMS.md#oi-042) 已在 Windows Server 2022 关闭。Windows 10 和 11 客户端仍是 [OI-001](../records/OPEN_ITEMS.md#oi-001)。
+
+## 090 · 诊断预览
+
+[资源诊断预览](PLUGINS.md#resource-preview)对八项 Pulse 指标分列实测、缓存温度和其余项。宿主沿用诊断快照的故障、队列和丢失计数，未接入的计数保留缺失状态。预览不追加报告或消耗编号。原健康诊断操作保持不变。
