@@ -21,7 +21,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { downloadExport, formatBytes, postCommand, runningPhase, toCsv } from './api'
 import { copyFor, requestCount, resolveLanguage } from './copy'
-import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
+import { cardSurface, providerStep, useHost, usePrivateView, useRefreshState } from './shell'
 import { ProgramSizes, type SharedSample } from './activity-program'
 import { DependencyReading } from './dependency-reading'
 import { SecurityReading } from './security-reading'
@@ -238,50 +238,27 @@ function ActivitySourcePage({ view }: { view: 'apps' | 'dependencies' | 'securit
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const surface = cardSurface(state.theme, state.uiStyle ?? undefined)
-  const { scope, complete, optedIn } = state.onboarding
+  const { scope, optedIn } = state.onboarding
   const source = state.plugins.find((p) => p.id === 'strata.process')
   const consumer = state.plugins.find((p) => p.id === (security ? 'strata.security' : dependencies ? 'strata.dependency' : 'strata.apps'))
   const providers = security ? [consumer] : [source, consumer]
   const plugin = security ? 'StrataSecurity' : dependencies ? 'StrataDependency' : 'StrataApps'
-  const ready = providers.every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
-  const live = state.run === 'live' && !state.paused
-  const locked = !state.protection || state.protection.locked
   const needsProcessScope = !scope.watchProcesses && !scope.processes.length
   const missingScope = !scope.roots.length || (!security && needsProcessScope)
-  const paused = providers.some((p) => runningPhase(p) === 'paused')
-  const running = providers.every((p) => runningPhase(p) === 'running' && p?.pid)
   const identity = JSON.stringify([
     state.user, state.storage, state.selectedRoot, state.protection, scope, security ? null : source, consumer,
   ])
 
-  let step: [string, string, string] | null = null
-  if (locked) {
-    step = ['/settings', copy.settings, copy.unlockFirst]
-  } else if (!complete) {
-    step = ['/', copy.overview, zh ? '请先在概览中完成初始设置。' : 'Finish setup in Overview first.']
-  } else if (missingScope) {
-    step = ['/settings', copy.settings, security
+  const step = providerStep(state, providers, security
+    ? (zh ? '在插件中心启用 StrataSecurity，可在详情中核对权限。' : 'Check permissions and enable StrataSecurity in Plugins.')
+    : zh
+    ? `在插件中心分别启用 StrataProcess 和 ${plugin}。查看详情可核对所需权限。`
+    : `Enable StrataProcess and ${plugin} in Plugins. Check their details for required permissions.`,
+    missingScope ? (security
       ? (zh ? '请先选择监测目录并保存。' : 'Select a folder to monitor and save your settings.')
       : zh
       ? `选择程序所在目录，勾选“${copy.watchProcesses}”或填入进程名，然后保存。`
-      : `Choose the program folder. Select “${copy.watchProcesses}” or enter process names, then save.`]
-  } else if (!ready) {
-    step = ['/plugins', copy.plugins, security
-      ? (zh ? '在插件中心启用 StrataSecurity，可在详情中核对权限。' : 'Check permissions and enable StrataSecurity in Plugins.')
-      : zh
-      ? `在插件中心分别启用 StrataProcess 和 ${plugin}。查看详情可核对所需权限。`
-      : `Enable StrataProcess and ${plugin} in Plugins. Check their details for required permissions.`]
-  } else if (!live) {
-    step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
-  } else if (!state.plugins.some((p) => p.pid)) {
-    step = ['/service', copy.service, zh
-      ? `监控已开启，采集器尚未连接。请在“${copy.service}”中依次选择“${copy.pause}”和“${copy.resume}”，重新连接已启用的插件。`
-      : `Monitoring is on. To reconnect enabled plugins, go to ${copy.service} and select ${copy.pause}, then ${copy.resume}.`]
-  } else if (paused || !running) {
-    step = ['/plugins', copy.plugins, paused
-      ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
-      : (zh ? '采集器已停止。请在插件中心关闭已停止的插件，再重新启用。' : 'In Plugins, turn the stopped plugin off and back on.')]
-  }
+      : `Choose the program folder. Select “${copy.watchProcesses}” or enter process names, then save.`) : undefined)
 
   return (
     <section className='flex min-w-0 flex-col gap-3'>

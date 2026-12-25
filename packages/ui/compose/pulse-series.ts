@@ -9,6 +9,41 @@ export function firstFrameDelay(sample: unknown, readings: unknown, attempt: num
 }
 
 export type LiveSample = { sequence: string; sampledNs: string }
+
+export type ResourceIds = { sourcePid: number; healthPid: number; budgetPid: number }
+export type ResourcePreview = ResourceIds & LiveSample & {
+  requests: number
+  checkedNs: string
+  health: Record<string, string>
+  budget: Record<string, string>
+}
+
+// 保持纳秒和计数器为原始十进制串。缺席、首次基线与零值分别显示。
+export function resourcePreview(value: unknown, ids: ResourceIds): ResourcePreview | null {
+  const data = value as ResourcePreview
+  const uint = (s: unknown) => typeof s === 'string' && /^(0|[1-9]\d{0,19})$/.test(s) &&
+    (s.length < 20 || s <= '18446744073709551615')
+  const instant = (s: string) => uint(s) && BigInt(s) <= 9223372036854775807n
+  const pids = [ids.sourcePid, ids.healthPid, ids.budgetPid]
+  if (!data || new Set(pids).size !== 3 || pids.some(n => !Number.isInteger(n) || n < 1 || n > 0xffffffff) ||
+      data.sourcePid !== ids.sourcePid || data.healthPid !== ids.healthPid || data.budgetPid !== ids.budgetPid ||
+      !Number.isInteger(data.requests) || data.requests < 1 || data.requests > 16 ||
+      !uint(data.sequence) || data.sequence === '0' || !instant(data.sampledNs) || !instant(data.checkedNs)) return null
+  const { health: h, budget: b } = data
+  if (!h || !b || ![h.faults, h.measured, h.cached, h.unavailable, b.mem_kib, b.cpu_ppm, b.queue].every(uint) ||
+      Number(h.cached) > 2 || Number(h.measured) + Number(h.cached) + Number(h.unavailable) !== pulseMetrics.length ||
+      [h.loss, h.queues, b.system_mem_ppm].some(s => s !== 'absent' && !uint(s)) ||
+      Number(b.system_mem_ppm) > 1000000 || Number(b.cpu_ppm) > 1000000 ||
+      Number(b.mem_kib) > 4194304 || Number(b.queue) > 65536 ||
+      !['pause', 'hold', 'resume'].includes(b.action) ||
+      !['queue', 'memory', 'cpu', 'plugin', 'none'].includes(b.reason) ||
+      (b.action === 'pause') !== (b.reason !== 'none')) return null
+  if (b.cpu === 'measured' ? !uint(b.cpu_used_ppm)
+    : !['baseline', 'absent'].includes(b.cpu) || b.cpu_used_ppm !== undefined) return null
+  if (b.rss === 'measured' ? !uint(b.rss_kib)
+    : b.rss !== 'absent' || b.rss_kib !== undefined) return null
+  return data
+}
 export type CpuTrend = { pid: number; sample?: LiveSample; points: number[] }
 
 export function appendCpu(previous: CpuTrend | undefined, pid: number, sample: LiveSample | undefined, value: number): CpuTrend {
