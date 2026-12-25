@@ -21,7 +21,11 @@ use windows_sys::Win32::System::Services::{
 use super::{clean_name, clean_path, Coverage, Fact, Kind, RunState, ServiceSnapshot, StartType};
 
 const MAX_EACH: usize = 1024;
-const BUFFER_CAP: usize = 1024 * 1024;
+// EnumServicesStatusExW 和 QueryServiceConfigW 分别限定为 256 KiB 和 8 KiB。
+const FIRST_PAGE: usize = 64 * 1024;
+const ENUM_CAP: usize = 256 * 1024;
+const CONFIG_WORDS: usize = 8192 / size_of::<u64>();
+type ConfigBuffer = [u64; CONFIG_WORDS];
 
 struct Manager(SC_HANDLE);
 
@@ -83,14 +87,14 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
         return Ok(snapshot);
     }
     let manager = Manager(handle);
-    match read_kind(manager.0, SERVICE_WIN32, Kind::Service) {
-        Ok(facts) => push_all(&mut snapshot, facts),
+    match read_kind(manager.0, SERVICE_WIN32, FIRST_PAGE) {
+        Ok(rows) => push_all(&mut snapshot, manager.0, Kind::Service, rows),
         Err(EnumError::Buffer) => snapshot.source_failure = Some("scm:buffer".to_owned()),
         Err(EnumError::Code(code)) => snapshot.source_failure = Some(format!("scm:{code}")),
     }
     if snapshot.source_failure.is_none() {
-        match read_kind(manager.0, SERVICE_DRIVER, Kind::Driver) {
-            Ok(facts) => push_all(&mut snapshot, facts),
+        match read_kind(manager.0, SERVICE_DRIVER, FIRST_PAGE) {
+            Ok(rows) => push_all(&mut snapshot, manager.0, Kind::Driver, rows),
             Err(EnumError::Buffer) => snapshot.source_failure = Some("scm:buffer".to_owned()),
             Err(EnumError::Code(code)) => snapshot.source_failure = Some(format!("scm:{code}")),
         }
@@ -108,24 +112,26 @@ enum EnumError {
     Buffer,
 }
 
-fn push_all(snapshot: &mut ServiceSnapshot, facts: Vec<Fact>) {
-    for fact in facts {
-        let count = snapshot
-            .facts
-            .iter()
-            .filter(|item| item.kind == fact.kind)
-            .count();
-        if count >= MAX_EACH {
-            snapshot.truncated = true;
-            continue;
-        }
-        snapshot.facts.push(fact);
-    }
+// 两类清单各读取一次。只为会交付的行查询配置，同一轮复用对齐缓冲区。
+fn push_all(snapshot: &mut ServiceSnapshot, manager: SC_HANDLE, kind: Kind, rows: Vec<RawEntry>) {
+    snapshot.truncated |= rows.len() > MAX_EACH;
+    let mut config: ConfigBuffer = [0; CONFIG_WORDS];
+    snapshot.facts.extend(rows.into_iter().take(MAX_EACH)
+        .map(|row| with_config(manager, kind, row, &mut config)));
 }
 
-fn read_kind(manager: SC_HANDLE, service_type: u32, kind: Kind) -> Result<Vec<Fact>, EnumError> {
-    let mut buffer = vec![0u64; 64 * 1024 / 8];
-    let entries = loop {
+// 沿用 kernel/src/system/windows.rs 的增长策略。needed 只包括未返回的条目。
+// 本次从头重读，不能把剩余长度当作整张表的大小。
+fn retry_capacity(current: usize, needed: usize) -> Result<usize, EnumError> {
+    if needed == 0 || needed > ENUM_CAP || current >= ENUM_CAP {
+        return Err(EnumError::Buffer);
+    }
+    Ok((current * 2).max(needed).min(ENUM_CAP))
+}
+
+fn read_kind(manager: SC_HANDLE, service_type: u32, initial: usize) -> Result<Vec<RawEntry>, EnumError> {
+    let mut buffer = vec![0u64; initial.div_ceil(8)];
+    loop {
         let mut needed = 0u32;
         let mut returned = 0u32;
         let mut resume = 0u32;
@@ -144,23 +150,15 @@ fn read_kind(manager: SC_HANDLE, service_type: u32, kind: Kind) -> Result<Vec<Fa
             )
         };
         if ok != 0 {
-            break parse_entries(&buffer, returned)?;
+            return parse_entries(&buffer, returned);
         }
         let error = unsafe { GetLastError() };
-        if error != ERROR_MORE_DATA || needed < 8 || needed as usize > BUFFER_CAP {
-            return Err(if error == ERROR_MORE_DATA {
-                EnumError::Buffer
-            } else {
-                EnumError::Code(error)
-            });
+        if error != ERROR_MORE_DATA {
+            return Err(EnumError::Code(error));
         }
-        buffer.resize(needed as usize / 8 + 1, 0);
-    };
-    let mut facts = Vec::with_capacity(entries.len());
-    for entry in entries {
-        facts.push(with_config(manager, kind, entry));
+        let next = retry_capacity(buffer.len() * 8, needed as usize)?;
+        buffer.resize(next.div_ceil(8), 0);
     }
-    Ok(facts)
 }
 
 struct RawEntry {
@@ -205,7 +203,7 @@ fn parse_entries(buffer: &[u64], returned: u32) -> Result<Vec<RawEntry>, EnumErr
     Ok(entries)
 }
 
-fn with_config(manager: SC_HANDLE, kind: Kind, entry: RawEntry) -> Fact {
+fn with_config(manager: SC_HANDLE, kind: Kind, entry: RawEntry, config: &mut ConfigBuffer) -> Fact {
     let mut fact = Fact {
         name: entry.name,
         kind,
@@ -224,7 +222,7 @@ fn with_config(manager: SC_HANDLE, kind: Kind, entry: RawEntry) -> Fact {
         return fact;
     }
     let service = Service(opened);
-    match query_config(service.0) {
+    match query_config(service.0, config) {
         Ok((start, binary)) => {
             fact.start_type = start;
             fact.binary = binary;
@@ -234,26 +232,21 @@ fn with_config(manager: SC_HANDLE, kind: Kind, entry: RawEntry) -> Fact {
     fact
 }
 
-fn query_config(service: SC_HANDLE) -> Result<(StartType, Option<String>), i32> {
+fn query_config(service: SC_HANDLE, buffer: &mut ConfigBuffer) -> Result<(StartType, Option<String>), i32> {
     let mut needed = 0u32;
-    unsafe { QueryServiceConfigW(service, null_mut(), 0, &mut needed) };
-    let bytes = needed as usize;
-    // 结构里有指针。按 u8 分配时起始地址可能不对齐，读 dwStartType 是未定义行为。
-    if bytes < std::mem::size_of::<QUERY_SERVICE_CONFIGW>() || bytes > BUFFER_CAP {
-        return Err(unsafe { GetLastError() } as i32);
-    }
-    let mut buffer = vec![0u64; bytes.div_ceil(std::mem::size_of::<u64>())];
+    // SAFETY: 同步调用持有服务句柄和对齐的最大输出区。失败时不读取上次内容。
     let ok = unsafe {
         QueryServiceConfigW(
             service,
             buffer.as_mut_ptr().cast(),
-            (buffer.len() * std::mem::size_of::<u64>()) as u32,
+            std::mem::size_of_val(buffer) as u32,
             &mut needed,
         )
     };
     if ok == 0 {
         return Err(unsafe { GetLastError() } as i32);
     }
+    // SAFETY: 成功返回的结构在缓冲区开头，所有字符串都在复用前拷贝。
     let configured = unsafe { &*buffer.as_ptr().cast::<QUERY_SERVICE_CONFIGW>() };
     let path = wide_ptr(configured.lpBinaryPathName).and_then(|text| clean_path(&text));
     Ok((start_type(configured.dwStartType), path))
@@ -366,6 +359,40 @@ fn wide(value: &str) -> Vec<u16> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retry_grows_for_a_remaining_count_and_stops_at_the_api_limit() {
+        use super::{ENUM_CAP, FIRST_PAGE, retry_capacity};
+        assert_eq!(retry_capacity(16_384, 18_950).ok(), Some(32_768));
+        assert_eq!(retry_capacity(FIRST_PAGE, 15_942).ok(), Some(2 * FIRST_PAGE));
+        assert_eq!(retry_capacity(FIRST_PAGE, 200_000).ok(), Some(200_000));
+        assert_eq!(retry_capacity(200_000, 8).ok(), Some(ENUM_CAP));
+        assert!(retry_capacity(ENUM_CAP, 8).is_err());
+        assert!(retry_capacity(FIRST_PAGE, 0).is_err());
+        assert!(retry_capacity(FIRST_PAGE, ENUM_CAP + 1).is_err());
+    }
+
+    #[test]
+    fn small_scm_reads_include_the_stable_services_and_drivers() {
+        use super::*;
+        use std::collections::BTreeSet;
+        // SAFETY: 只枚举当前机器，成功返回的句柄交给 Manager 关闭。
+        let handle = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_ENUMERATE_SERVICE) };
+        assert!(!handle.is_null());
+        let manager = Manager(handle);
+        for kind in [SERVICE_WIN32, SERVICE_DRIVER] {
+            let list = |size| {
+                let entries = read_kind(manager.0, kind, size).unwrap_or_else(|_| panic!("SCM read {size}"));
+                entries.into_iter().map(|row| row.name).collect::<BTreeSet<_>>()
+            };
+            // 机器上可能同时安装或移除服务。前后都在的项不得因扩容而丢失。
+            let before = list(ENUM_CAP);
+            let small = list(16 * 1024);
+            let after = list(ENUM_CAP);
+            assert!(!before.is_disjoint(&after));
+            assert!(before.intersection(&after).all(|name| small.contains(name)));
+        }
+    }
+
     #[test]
     fn a_service_name_passed_to_the_manager_is_null_terminated() {
         let encoded = super::wide("WinStrata022Probe");
