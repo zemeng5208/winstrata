@@ -158,6 +158,8 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-178 | 088 repeat button corrected. 28 groups passed on four hosts | [Desktop](modules/desktop.md#err-178)<a id="err-178"></a> |
 | ERR-179 | 088 service enumeration grows strictly. Real small-buffer checks passed. The revised candidate and main passed | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
 | ERR-180 | 088 single-request ordering confirmed. Four-reader cold and subsequent checks passed. The revised candidate and main passed | [Desktop](modules/desktop.md#err-180)<a id="err-180"></a> |
+| ERR-181 | 090 preview test skipped desktop activation. Both targets passed after the fixture fix | [Desktop](modules/desktop.md#err-181)<a id="err-181"></a> |
+| ERR-182 | 090 reader fixture attempted encryption after writing a baseline. Both targets passed with the corrected order | [Desktop](modules/desktop.md#err-182)<a id="err-182"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

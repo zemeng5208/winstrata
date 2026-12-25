@@ -64,11 +64,11 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
-pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, DependencyPrograms, SharedActivity};
+pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, DependencyPrograms, ResourcePreview, SharedActivity};
 pub(crate) use activity::ActivitySessions;
 pub use security::SecurityReading;
 pub use language::LanguageRequirement;
-pub use pulse::PulseArchiveStatus;
+pub use pulse::{PulseArchiveStatus, PulseFrame, pulse_frame, pulse_readings};
 pub(crate) use pulse::SERIES as PULSE_SERIES;
 use language::{Toolchain, entry_name, language_runtime, shim_beside, supported_runtime};
 use process::{Live, native_command};
@@ -3361,12 +3361,8 @@ impl PluginHost {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
         }
         if provider == health::PLUGIN && capability == "health.observe" {
-            let text = health::snapshot_text(
-                unix_ns(),
-                self.plugin_faults(),
-                self.bus.as_ref().map(EventBus::stats),
-                self.scheduler.as_ref().map(SchedulerHandle::stats),
-            );
+            let counters = self.attached_counters();
+            let text = health::snapshot_text(unix_ns(), self.plugin_faults(), counters.bus, counters.scheduler);
             if text.len() > 1024 || text.chars().any(char::is_control) {
                 return Err(PluginError::new(
                     "invalid_record",
@@ -3381,25 +3377,34 @@ impl PluginHost {
         Ok(payload.to_owned())
     }
 
+    fn attached_counters(&self) -> health::Counters {
+        health::Counters {
+            bus: self.bus.as_ref().map(EventBus::stats),
+            scheduler: self.scheduler.as_ref().map(SchedulerHandle::stats),
+        }
+    }
+
     fn budget_payload(&mut self, caller: &str) -> Result<String, PluginError> {
         let update = budget::parse_limits(caller)?;
         let (cpu, base) = budget::sample_cpu(self.budget_cpu.as_ref());
         self.budget_cpu = base;
-        let plugin_queued = self.plugin_queue_depth(&update);
-        let pressure = budget::Pressure {
-            rss_kib: budget::rss_kib(),
-            cpu,
-            queued: self.bus.as_ref().map(|bus| count_u64(bus.stats().queued)),
-            lost: self.bus.as_ref().map(|bus| bus.stats().lost),
-            sched_queued: self
-                .scheduler
-                .as_ref()
-                .map(|scheduler| count_u64(scheduler.stats().queued)),
-            plugin_queued,
-        };
-        let text = budget::payload(&update, &pressure)?;
+        let text = self.pressure_payload(&update, cpu, self.attached_counters())?;
         self.pending_budget = Some(update);
         Ok(text)
+    }
+
+    fn pressure_payload(
+        &self, update: &budget::LimitUpdate, cpu: budget::CpuView, counters: health::Counters,
+    ) -> Result<String, PluginError> {
+        // 丢失数和排队数必须来自同一次加锁读取。
+        budget::payload(update, &budget::Pressure {
+            rss_kib: budget::rss_kib(),
+            cpu,
+            queued: counters.bus.map(|s| count_u64(s.queued)),
+            lost: counters.bus.map(|s| s.lost),
+            sched_queued: counters.scheduler.map(|s| count_u64(s.queued)),
+            plugin_queued: self.plugin_queue_depth(update),
+        })
     }
 
     fn plugin_queue_depth(&self, update: &budget::LimitUpdate) -> Option<u64> {

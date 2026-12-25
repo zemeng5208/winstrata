@@ -656,3 +656,21 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Require completion of the previous single list. Use a separate authorized graph while the four readers register. Also check the cold four-reader graph first. Keep the four-reader, ordering, paging, release and replay assertions and original deadlines. Retest both platforms and the merge candidate.
 - [Corrected script](https://github.com/zemeng5208/winstrata/actions/runs/51587410695) and [After the SCM fix](https://github.com/zemeng5208/winstrata/actions/runs/51587935871) each passed on three Windows hosts and one Ubuntu host. Every job checked a cold four-reader graph, a separate single request, then a four-reader list and a four-reader graph. All eight verified order, complete pages, release and replay denial. Changes limited to the isolated script.
 - 2026-12-25 UTC · [088 candidate and main](../STATUS.md#post-088) · Both targets passed a cold four-reader graph, a separate list, then four-reader lists and graphs. Checked paging, release and replay denial.
+
+<a id="err-181"></a>
+
+## ERR-181
+
+- 2026-12-25 13:21:04 UTC · [Register](../ERRORS.md#err-181) · 090 · `pr/090-shared-resource-view` · `e3cf6b59` · [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51791176870/job/160112660840).
+- After building the locked workspace, run desktop `plugin_activation` case `resource_preview_is_read_only_and_bound_to_three_providers`. Line 1382 unwrapped a missing PID before the preview call. The Health and Budget preview unit tests passed.
+- The fixture only saved the selection in Core and skipped desktop `opt-in` activation. Start from an empty selection, enable three providers with the existing `choose` helper and assert running state before reading each PID. Preserve authorization, report count and identity assertions.
+- [Windows](https://github.com/zemeng5208/winstrata/actions/runs/51791176870/job/160112661171) reproduced the same failure at 13:23:18 UTC. On [cf7ccb56](https://github.com/zemeng5208/winstrata/actions/runs/51791774962) all 264 Windows and 249 Ubuntu cases passed including three-instance binding, no report writes, cached reading counts and budget decision isolation. Hosted Windows Server 2022 and Ubuntu 24.04. Candidate and main rechecks remain.
+
+<a id="err-182"></a>
+
+## ERR-182
+
+- 2026-12-25 13:35:35 UTC · [Register](../ERRORS.md#err-182) · 090 · `pr/090-shared-resource-view` · `9204dfbe` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51793100774/job/160118803133).
+- Build the workspace and run desktop `plugin_activation` case `pending_resource_previews_share_only_during_continuous_authorization`. Line 1382 rejected encryption after the first stored record, before exercising shared delivery.
+- `Fixture::select` had already built the baseline. Reused the archive test setup order. Select location, plugins and scope, enable encryption, then build the baseline. Preserved the encryption guard, 16-request bound, cross-workspace, pause, resume, revocation and lock assertions.
+- [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51793100774/job/160118803694) reproduced the failure at 13:38:19 UTC. On [9114d0d2](https://github.com/zemeng5208/winstrata/actions/runs/51793510167) 265 Windows and 250 Ubuntu tests passed. Verified capacity, cancellation, shared delivery, late readers, another host, pause and resume for each provider, scope change, deselection, lock and release. Candidate and main rechecks remain.

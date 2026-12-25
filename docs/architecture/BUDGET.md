@@ -47,3 +47,7 @@ An orderly exit before the first state or location request records `closedBefore
 [061](../records/STATUS.md#pr-061) · The existing launch record adds nullable `treeProcesses`, `treeGaps`, `treeRssKiB`, `treeCpuUs`, `treeReadBytes`, `treeWriteBytes`, `serviceRssKiB` and `serviceCpuUs`. Only the connected server is sampled separately. At most 512 tree entries and 65,536 table entries are considered. Unknown totals stay null. Summed working sets can count shared pages more than once. The record covers one moment, excludes later launches and contains no process identity.
 
 If another session holds the exclusive workspace lock, the new window shows a localized busy message. Its startup sample stays in memory. After the other window exits, the next refresh or orderly close tries to save the original counters through Core. A window closed while the lock is still held cannot append to that workspace. A pending sample is never written to an alternate directory. [ERR-086](../records/modules/desktop.md#err-086).
+
+## 090 · Current limits in a preview
+
+[Resource preview](PLUGINS.md#resource-preview) runs the existing decision function against a snapshot of the current limits, pause state and loss marker. Host CPU, RSS and queues drive the estimate. The system memory ratio is for display only. A separate preview baseline keeps the first regular CPU evaluation independent. No change to limits, scheduling, report sequence, loss markers or stored data.
