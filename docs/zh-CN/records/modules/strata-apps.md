@@ -41,3 +41,4 @@
 - [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html) 的 ETXTBSY 表示可执行文件仍有写打开。原日志未区分目录内外，也没有记录持有者。检查测试程序的生成和复制，在托管机复现占用并核对独立文件、真实 PID、拒绝范围外同名进程和撤权。保留并行度、期限和全部断言，阻断合并。
 - 复查同类复制后启动的测试。Apps 与 Security 使用同一份 `sample_app.rs`。将既有编译函数放到 `tests/support/program_pair.rs`。Linux 的同名程序分别交给独立 rustc 进程生成，等进程退出再运行。核对文件名相同和设备号、inode 组成的身份不同。Windows 保留复制。仅修改测试准备，不加等待、重试或外部依赖。原失败的具体持有者仍未知。
 - [双端复验](https://github.com/zemeng5208/winstrata/actions/runs/51585670915) `baab09f3`。三台 Ubuntu 逐台验证副本写打开时启动得到 26，关闭后读到真实 PID。每台十轮，各轮并行执行原三项和另测 Security 过滤。定向 120/120 通过。随后三台 Ubuntu 和一台 Windows 各通过 7 项 Apps、4 项 Security，合计 44/44。保留首次失败，候选和主线继续复验。
+- 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端真实同名文件、进程投影及安全范围过滤通过。

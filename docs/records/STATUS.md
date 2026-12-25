@@ -4,6 +4,58 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-089"></a>
+
+## 2026-12-25 · Plan 089 · Program lists and Activity share a Process sample
+
+Resume saved work from `3b45ae73` and `c4f82576` on `pr/089-shared-program-sample`. Preserve 088 shutdown, service and fixture repairs and the old stash. Reread handover, status, errors, all 84 tracked entries, architecture, protocols, acceptance and AG-65 at `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`. Use GitHub-hosted machines for compilation and testing.
+
+[088 main](#post-088) `120146bf` matched the candidate tree. Advanced by fast-forward and rechecked native, end-to-end and open items. Preserve protected ordering under the upgrade delegation.
+
+Open [Program dependencies](../architecture/DEPENDENCY.md#program-details) from Activity or plugin details. The ordinary list and manual selection need only Process and Dependency. Enable Apps from the prompt and choose **Show sizes and PIDs**. Match file size, allocation and PIDs by full path. Select, inspect, filter and clear. Provider changes, hiding and locking remove private data. Losing only Apps preserves the still-authorized ordinary list and graph.
+
+Reuse the 081 and 086 registry, Process sampling, Apps file checks and existing controls. Details use two slots. Reject both when 15 are occupied. Seal the two groups, transfer the raw frame once and check permission generations, sequence, time and request count. Keep the 16-reader and 3 s limits. No new dependency, privilege, background task, storage or historical measurement. Platform readers, plugin protocols, external SDK and packaging policy are unchanged. Update architecture, interfaces, GUI sources, isolation record, requirements, plan, acceptance and handover. Plan order tests require 90 entries from 000 to 089 with no change in gate rules.
+
+[Earlier native checks](https://github.com/zemeng5208/winstrata/actions/runs/51577452256) passed 227 on Windows and 209 on Ubuntu. [With the 088 fixtures](https://github.com/zemeng5208/winstrata/actions/runs/51787347447) Windows passed 228 and Ubuntu 209. Covered both orders, an excluded same-named program, revoke and reselect, full queues, late requests and instance mismatch. [UI build](https://github.com/zemeng5208/winstrata/actions/runs/51577964378) recorded 20 tests and eight artifact hashes. [Real desktops](https://github.com/zemeng5208/winstrata/actions/runs/51787327140) verified an independent list and graph, then four registrations with the same time and sequence, 21 on Windows and 19 on Ubuntu. Both checked English and Chinese, three themes, 14 widths and both sidebar states. [Six privacy cases](https://github.com/zemeng5208/winstrata/actions/runs/51578956536) covered lock with auto-refresh off, unlock, individual exits, recovery and cleanup on both systems. Keep [OI-067](OPEN_ITEMS.md#oi-067) open.
+
+### 089 · Development measurements
+
+For 48 deliveries the Process observation count fell from 48 to 8. The forward and reverse phases averaged 0.302 logical cores in both cases with 359.375 and 359.701 MB RSS respectively. This shows fewer duplicate samples. It cannot establish lower whole-machine load or SSD wear.
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51578469851/job/159414281239) · AMD EPYC 9V74 80-Core Processor · 4 logical processors, 17174.36 MB.
+
+Each of ten 60 s phases checked all 25 running plugins in 66 rounds including warm-up and shutdown. Tracked 45 processes. Rescue stayed unprivileged. Use groups of one, two and six to deliver 24 lists and 24 Apps projections per phase. Run the phases again in reverse. Alternate which view is delivered first. Check a single Process sequence and timestamp per group, paths, file sizes and projection boundaries. Each Apps result must include the four expected processes and exclude the identically named fifth. Burst uses six individual registrations. Pick uses three paired requests. Both cover 48 groups. Pulse runs last. Batch times span concurrent registration through delivery before assertions. For eight groups p95 equals the maximum.
+
+| Phase | Readers | Observations | Deliveries | Lists | Apps views | Group median ms | P95 ms | Max ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| one | 1 | 48 | 48 | 24 | 24 | 424.58 | 603.21 | 618.04 |
+| two | 2 | 24 | 48 | 24 | 24 | 412.75 | 597.04 | 599.63 |
+| six | 6 | 8 | 48 | 24 | 24 | 384.75 | 589.64 | 589.64 |
+| six2 | 6 | 8 | 48 | 24 | 24 | 492.48 | 646.71 | 646.71 |
+| two2 | 2 | 24 | 48 | 24 | 24 | 529.61 | 748.91 | 751.21 |
+| one2 | 1 | 48 | 48 | 24 | 24 | 397.60 | 583.44 | 591.04 |
+| burst | 6 | 48 | 288 | 144 | 144 | 481.20 | 706.36 | 747.37 |
+| pick | 6 | 48 | 288 | 144 | 144 | 691.28 | 754.92 | 788.38 |
+
+Decimal MB throughout. Logical I/O includes pipes. VM disk counters include unrelated activity. Growth measures the workspace. Physical SSD wear is unknown. GUI checks run separately from the host workload.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 17.391 | 0.290 | 7.246 | 0.359 | 0.391 | 357.814 | 359.133 | 175.826 | 153.174 | 1.290 | 0.000 | 6.676 | 1.140 |
+| one | 60.000 | 18.391 | 0.307 | 7.663 | 0.391 | 0.438 | 358.497 | 359.014 | 175.484 | 153.675 | 1.345 | 3.154 | 10.036 | 1.109 |
+| two | 60.000 | 18.297 | 0.305 | 7.624 | 0.391 | 0.446 | 358.906 | 359.412 | 175.838 | 153.704 | 1.306 | 0.123 | 6.595 | 1.110 |
+| six | 60.000 | 18.016 | 0.300 | 7.507 | 0.391 | 0.500 | 359.201 | 359.825 | 176.460 | 153.442 | 1.271 | 0.004 | 6.042 | 1.109 |
+| six2 | 60.000 | 18.172 | 0.303 | 7.572 | 0.375 | 0.406 | 360.201 | 361.267 | 177.683 | 154.001 | 1.271 | 0.000 | 6.050 | 1.109 |
+| two2 | 60.000 | 17.969 | 0.299 | 7.487 | 0.391 | 0.445 | 360.989 | 361.447 | 178.724 | 153.704 | 1.340 | 0.000 | 6.066 | 1.140 |
+| one2 | 60.000 | 17.813 | 0.297 | 7.422 | 0.391 | 0.438 | 360.254 | 360.907 | 177.305 | 153.675 | 1.345 | 0.201 | 7.451 | 1.109 |
+| burst | 60.000 | 18.547 | 0.309 | 7.728 | 0.406 | 0.453 | 360.727 | 361.173 | 177.814 | 155.339 | 1.356 | 0.000 | 7.066 | 1.110 |
+| pick | 60.000 | 18.547 | 0.309 | 7.728 | 0.406 | 0.453 | 360.761 | 361.488 | 178.074 | 156.426 | 1.391 | 0.000 | 6.119 | 1.141 |
+| frame | 60.000 | 17.797 | 0.297 | 7.415 | 0.391 | 0.422 | 361.728 | 362.226 | 179.626 | 153.793 | 1.299 | 0.000 | 6.603 | 1.109 |
+
+`U04_FRAMES phase=frame requests=48 calls=48 median_us=667 p95_us=836 max_us=889`
+
+`U04_DRAIN pulse_us=43489 all_us=1101778 verified 3129 actual memory points and reopened settings`
+
 <a id="pr-088"></a>
 
 ## 2026-12-24 · Plan 088 · WebView2 cleanup at exit
@@ -23,6 +75,40 @@ The first candidate passed 60/62. [First candidate shutdown checks](https://gith
 [ERR-177](modules/strata-apps.md#err-177) passed 120 targeted and 44 full module checks. For [ERR-179](modules/strata-services.md#err-179), use kernel growth rules and a single bounded configuration read per service. No new dependencies or privileges. [Native checks](https://github.com/zemeng5208/winstrata/actions/runs/51587707370) including the exit fix passed 54 tests per Windows host on three machines and 47 on Ubuntu. Open dependencies from Plugins and Processes & Activity, verify same-name exclusions, filters, revocation and recovery. [Corrected script](https://github.com/zemeng5208/winstrata/actions/runs/51587410695) and [After the SCM fix](https://github.com/zemeng5208/winstrata/actions/runs/51587935871) each covered four hosts, two languages, three themes, 14 widths and both sidebar states. See [Additional repeated lookup](https://github.com/zemeng5208/winstrata/actions/runs/51588317448) for 21 more groups.
 
 First candidate [All-plugin comparison](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159432630561) used Windows Server 2022, AMD EPYC 7763, 4 logical processors and 17,174.36 MB. Each 60 s phase tracked 45 processes and checked all 25 plugins 66 times. First shared phase averaged 0.437 CPU cores, 360.478 MB RSS, 151.977 / 1.613 MB process logical reads and writes including pipes and 1.077 / 32.776 MB whole-VM disk reads and writes. Disk counters include other activity. SSD wear unknown. Two alternating phases gave medians of 388 ms direct and 253 ms shared. Retain the comparison and repeat on the changed version.
+
+<a id="post-088"></a>
+
+### 088 revised candidate and merged main · 2026-12-25 UTC
+
+Reviewed all 36 files and conversations on [#98](https://github.com/zemeng5208/winstrata/pull/98). Under the AG-24 delegation, recorded [head confirmation](https://github.com/zemeng5208/winstrata/pull/98#issuecomment-8066809708) and merged normally after [policy](https://github.com/zemeng5208/winstrata/actions/runs/51788282739) and all protected checks passed. [Main policy](https://github.com/zemeng5208/winstrata/actions/runs/51788352422) passed. Candidate `2e440d62b1d88175f454aaa446148132d8a2a97b` and main `120146bfcb934821e74bdeaa20b4aeefc18ab03c` have the same parents `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9`, `2369b6fdd1f5c8cdb4644ceedc2c01658e383540` and tree `d69aad78231497074b280874e1db9ffbeee6fc0a`.
+
+Memory and I/O below use decimal MB. Logical I/O includes pipes. VM disk counters include unrelated workloads. Physical SSD wear is unknown. Retain initial failures in [ERR-174](modules/desktop.md#err-174), [ERR-177](modules/strata-apps.md#err-177), [ERR-179](modules/strata-services.md#err-179) and [ERR-180](modules/desktop.md#err-180). Both systems passed the cold four-reader graph, independent release and replay denial. [ERR-176](modules/core.md#err-176) remains unattributed with Windows 10/11 client acceptance open.
+
+#### Revised candidate · 62/62
+
+[CI](https://github.com/zemeng5208/winstrata/actions/runs/51589101223) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51787050308) · [Native windows](https://github.com/zemeng5208/winstrata/actions/runs/51787086528) · [Readers and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51787107343) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51787028030) · [Dependencies](https://github.com/zemeng5208/winstrata/actions/runs/51589241791) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51589181361)
+
+Windows passed 434 tests and Ubuntu 401. Three Windows hosts first attached after 7.656, 8.466, 5.692 s. All 18 exits passed. Browser release took 284–920 ms with median 309 ms.
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51589241791/job/159450209287) · INTEL(R) XEON(R) PLATINUM 8573C · 4 logical processors, 17174.36 MB. Each 60 s phase tracked 45 processes and checked all 25 plugins running in 66 rounds. Each comparison phase completed 48 dependency queries with 144 pages and 288 module rows. Average the forward and reverse phases, including their respective median completion times.
+
+| Mode | ms | Mean cores | Mean RSS | Logical read | Logical write | VM disk read | VM disk write | Net growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Direct | 232.145 | 0.516 | 361.373 | 153.424 | 1.437 | 2.349 | 8.178 | 1.123 |
+| Shared | 151.971 | 0.429 | 361.059 | 154.495 | 1.603 | 0.039 | 7.522 | 1.106 |
+
+#### Merged main · 62/62
+
+[CI](https://github.com/zemeng5208/winstrata/actions/runs/51788352466) · [Isolation and history](https://github.com/zemeng5208/winstrata/actions/runs/51788463524) · [Native windows](https://github.com/zemeng5208/winstrata/actions/runs/51788485697) · [Readers and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51788504209) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51788440039) · [Dependencies](https://github.com/zemeng5208/winstrata/actions/runs/51788418257) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51788397288)
+
+Windows passed 434 tests and Ubuntu 401. Three Windows hosts first attached after 4.985, 6.198, 5.693 s. All 18 exits passed. Browser release took 278–353 ms with median 290 ms.
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51788418257/job/160103860469) · AMD EPYC 7763 64-Core Processor · 4 logical processors, 17174.36 MB. Each 60 s phase tracked 45 processes and checked all 25 plugins running in 66 rounds. Each comparison phase completed 48 dependency queries with 144 pages and 288 module rows. Average the forward and reverse phases, including their respective median completion times.
+
+| Mode | ms | Mean cores | Mean RSS | Logical read | Logical write | VM disk read | VM disk write | Net growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Direct | 273.818 | 0.517 | 360.237 | 150.481 | 1.427 | 46.517 | 66.245 | 1.115 |
+| Shared | 186.749 | 0.418 | 360.051 | 153.096 | 1.639 | 0.687 | 7.202 | 1.114 |
 
 <a id="pr-087"></a>
 

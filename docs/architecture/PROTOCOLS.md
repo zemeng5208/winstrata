@@ -77,6 +77,12 @@ Built-in desktop command `security-view` takes exactly four fields. Alongside th
 
 `protocols/src/security_view.rs` defines internal `Modules`, `Inspection` and `Observation`. The host sends authorized scope to Process and rechecked targets and optional projection to Security. Reuse `activity-v1/` limits of 64 KiB per request, 1,024 bytes per frame and 384 × 1,023 bytes per response. Reject excess, identity mismatch and invalid targets without substituting a different reading. The private projection is omitted from desktop serialization. The [native interface](SECURITY_PLUGIN.md#live-security) and external SDK remain separate.
 
+<a id="program-details"></a>
+
+## 089 · Program list with Activity
+
+Authenticated desktop command `shared-dependencies` adds `op: "activity"`. Accept exactly `command`, `op`, `sourcePid`, `dependencyPid` and `appsPid`. Require distinct positive IDs for the active Process, Dependency and Apps instances. Reject caller-supplied reader numbers and paths. Return `list` and `activity` using the [program list](#dependency-readers) and [Activity](PLUGINS.md#shared-activity) projections. Require identical `sourcePid`, decimal strings `sequence` and `sampledNs`, and integer `requests` from 2 to 16. The ordinary `programs` response omits Activity. Plugin protocols, external SDK and storage formats are unchanged.
+
 ## Verification and dependencies
 
 Run `cargo test --locked -p winstrata-protocols` from the workspace with the pinned Rust and Node.js tools. A Rust observer launches a real Node peer and verifies its actual PID across the JSON round trip. Deterministic replay covers PID reuse, clock rollback and a new source epoch. The Windows-only test reads one live System log record and independently queries its record ID to check its provider and timestamp after serialization. The test uses a temporary device alias and logs no event message or user identity. [Interop tests](../../protocols/tests/interop.rs) · [Windows source test](../../protocols/tests/windows_event.rs)
