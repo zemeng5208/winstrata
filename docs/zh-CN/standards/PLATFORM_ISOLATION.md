@@ -57,6 +57,7 @@
 - 088 · 复读 `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`。仅 Windows 的 `apps/desktop/src/host.rs` 复用 WebView2 1.0.2903.40 和已有 windows-sys 0.61.2 Threading。通过 `ICoreWebView2::get_BrowserProcessId` 获取本窗口的浏览器标识，`OpenProcess` 只请求 `PROCESS_SYNCHRONIZE`，`MsgWaitForMultipleObjectsEx` 与原重试共用上限。沿用 Core 的目录身份校验。见 [ERR-174](../records/modules/desktop.md#err-174)。Linux 储备、依赖、构建、交付和运行资源均未调整。
 - 088 追加复读 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`。在 `plugins/strata-apps/tests/support/program_pair.rs` 复用同名程序构建，供 Apps 和 Security 的宿主测试调用。Linux 单独编译并校验两份文件的身份，Windows 沿用复制。见 [ERR-177](../records/modules/strata-apps.md#err-177)。上述测试准备不影响运行时。
 - 088 复读 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`。仅 Windows 的 `plugins/strata-services/src/windows.rs` 沿用现有 windows-sys 0.61.2 只读 SCM 调用和内核递增策略，严格限制枚举与单项配置缓冲区。服务、驱动和程序依赖沿用同一实现。见 [ERR-179](../records/modules/strata-services.md#err-179)。不改 Linux 储备、权限、交付清单或目标依赖。
+- 089 复读 `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`。[程序详情](../architecture/DEPENDENCY.md#program-details)沿用两个目标各自的 Process 采样和 Apps 文件属性读取。宿主与桌面只在同次授权内传递投影。无新系统调用、平台依赖、工作线程、交付文件或额外轮询。分别核验构建、依赖、导入、包清单、实际界面和 25 插件资源数据。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 
