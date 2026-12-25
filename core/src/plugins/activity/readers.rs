@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use super::{
-    DependencyPrograms, PluginError, PluginHost, SharedActivity, Subscription,
-    PULSE_PLUGIN, ResourcePreview, apps, budget, check_time, denied, dependency, health, security,
+    DependencyPrograms, DiskPreview, PluginError, PluginHost, SharedActivity, Subscription,
+    PULSE_PLUGIN, ResourcePreview, apps, budget, check_time, denied, dependency, disk, health, security,
 };
 
 const LIMIT: usize = 16;
@@ -48,6 +48,7 @@ impl Queue {
         if let Some(id) = provider {
             self.groups.retain(|g| g.view.consumer() != id
                 && (!matches!(g.view, View::Resources(_)) || !matches!(id, PULSE_PLUGIN | budget::PLUGIN))
+                && (!matches!(g.view, View::Disk) || id != PULSE_PLUGIN)
                 && (id != super::PROCESS_PLUGIN || !g.view.uses_process()));
         } else {
             self.groups.clear();
@@ -62,12 +63,13 @@ enum View {
     Programs,
     Graph(Arc<str>),
     Resources(u32),
+    Disk,
     Security { audit: Arc<str>, modules: bool },
 }
 
 impl View {
     fn uses_process(&self) -> bool {
-        !matches!(self, Self::Security { modules: false, .. } | Self::Resources(_))
+        !matches!(self, Self::Security { modules: false, .. } | Self::Resources(_) | Self::Disk)
     }
 
     fn consumer(&self) -> &'static str {
@@ -76,6 +78,7 @@ impl View {
             Self::Programs | Self::Graph(_) => dependency::PLUGIN,
             Self::Security { .. } => security::PLUGIN,
             Self::Resources(_) => health::PLUGIN,
+            Self::Disk => disk::PLUGIN,
         }
     }
 }
@@ -86,6 +89,7 @@ enum Reading {
     Programs(Arc<DependencyPrograms>),
     Security(Arc<security::SecurityReading>),
     Resources(Arc<ResourcePreview>),
+    Disk(Arc<DiskPreview>),
     // 依赖图仍只在原插件保留一份。领取首页也要重新核对路径和文件身份。
     Graph,
 }
@@ -132,7 +136,7 @@ impl ActivitySessions {
 
     pub(crate) fn selection_changed(&mut self, old: &[String], new: &[String]) {
         let changed = |id: &str| old.iter().any(|p| p == id) != new.iter().any(|p| p == id);
-        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN] {
+        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN, disk::PLUGIN] {
             if changed(id) { self.cancel_for(Some(id)); }
         }
     }
@@ -185,6 +189,11 @@ impl ActivityRequests {
         self.register_view(pulse, health, View::Resources(budget))
     }
 
+    /// 只登记实例。磁盘与存储预览固定字段，不接收自定义参数。
+    pub fn register_disk(&self, disk: u32, pulse: u32) -> Result<ActivityRequest, PluginError> {
+        self.register_view(disk, pulse, View::Disk)
+    }
+
     pub fn register_programs(&self, source: u32, consumer: u32) -> Result<ActivityRequest, PluginError> {
         self.register_view(source, consumer, View::Programs)
     }
@@ -232,7 +241,7 @@ impl ActivityRequests {
         &self, source: u32, views: [(u32, View); N],
     ) -> Result<[ActivityRequest; N], PluginError> {
         if views.iter().any(|(consumer, view)|
-            (source != 0) != (view.uses_process() || matches!(view, View::Resources(_))) || *consumer == 0 || source == *consumer)
+            (source != 0) != (view.uses_process() || matches!(view, View::Resources(_) | View::Disk)) || *consumer == 0 || source == *consumer)
         {
             return Err(denied());
         }
@@ -336,7 +345,7 @@ impl Readers {
 impl PluginHost {
     pub(in crate::plugins) fn invalidate_activity(&self, id: &str) {
         if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN
-            | PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN) {
+            | PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN | disk::PLUGIN) {
             self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(Some(id));
         }
     }
@@ -497,6 +506,31 @@ impl PluginHost {
         self.finish_read(&request, access, result, |data| Reading::Resources(Arc::clone(data)))
     }
 
+    /// 共用在同次预览开始前登记的请求。后到者独立核验授权，不重复触发 Disk/Pulse 探测。
+    pub fn deliver_disk(&mut self, request: ActivityRequest) -> Result<Arc<DiskPreview>, PluginError> {
+        let (ids, opened) = self.activity_readers.access(&request, |g| {
+            if !matches!(g.view, View::Disk) { return Err(denied()); }
+            Ok(([g.providers.0, g.providers.1], g.opened))
+        })?;
+        let access = self.disk_access(ids)?;
+        let saved = self.activity_readers.access(&request, |g| match &g.state {
+            State::Open => Ok(None),
+            State::Ready(original, Reading::Disk(data)) if original == &access => Ok(Some(Arc::clone(data))),
+            State::Failed(code) => Err(PluginError::new(code, "shared disk preview failed")),
+            _ => Err(denied()),
+        })?;
+        if let Some(data) = saved { return Ok(data); }
+        let count = self.activity_readers.seal(&request)?;
+        let result = self.preview_disk(ids, count, opened).and_then(|data| {
+            if self.disk_access(ids)? != access { return Err(denied()); }
+            check_time(opened)?;
+            let queue = self.activity_readers.0.lock().map_err(|_| denied())?;
+            if !queue.groups.iter().any(|g| g.id == request.id) { return Err(denied()); }
+            Ok(Arc::new(data))
+        });
+        self.finish_read(&request, access, result, |data| Reading::Disk(Arc::clone(data)))
+    }
+
     pub fn deliver_security(&mut self, request: ActivityRequest) -> Result<Arc<security::SecurityReading>, PluginError> {
         let (access, view, opened, saved) = self.begin_read(&request, |v| matches!(v, View::Security { .. }))?;
         let View::Security { audit, .. } = view else { return Err(denied()); };
@@ -524,5 +558,55 @@ impl PluginHost {
             self.discard_graph_group(request.id)?;
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_invalidation_only_cancels_disk_and_pulse_cancels_disk_and_resources() {
+        let mut sessions = ActivitySessions::default();
+        let readers = sessions.open();
+        let inbox = ActivityRequests(Arc::downgrade(&readers.0));
+
+        let _act = inbox.register(10, 11).unwrap();
+        let _res = inbox.register_resources(20, 21, 22).unwrap();
+        let _dsk = inbox.register_disk(30, 20).unwrap();
+
+        // Disk 变化仅失效 View::Disk，不误伤 Activity 与 Resources。
+        readers.0.lock().unwrap().cancel(Some(disk::PLUGIN));
+        {
+            let q = readers.0.lock().unwrap();
+            assert_eq!(q.groups.len(), 2);
+            assert!(q.groups.iter().any(|g| matches!(g.view, View::Activity)));
+            assert!(q.groups.iter().any(|g| matches!(g.view, View::Resources(_))));
+            assert!(!q.groups.iter().any(|g| matches!(g.view, View::Disk)));
+        }
+
+        // Process 变化不影响 View::Disk。
+        let _dsk2 = inbox.register_disk(30, 20).unwrap();
+        readers.0.lock().unwrap().cancel(Some(crate::plugins::PROCESS_PLUGIN));
+        {
+            let q = readers.0.lock().unwrap();
+            assert!(!q.groups.iter().any(|g| matches!(g.view, View::Activity)));
+            assert!(q.groups.iter().any(|g| matches!(g.view, View::Resources(_))));
+            assert!(q.groups.iter().any(|g| matches!(g.view, View::Disk)));
+        }
+
+        // Pulse 变化同时失效 View::Resources 与 View::Disk，不误伤无关视图。
+        let _act2 = inbox.register(10, 11).unwrap();
+        readers.0.lock().unwrap().cancel(Some(PULSE_PLUGIN));
+        {
+            let q = readers.0.lock().unwrap();
+            assert_eq!(q.groups.len(), 1);
+            assert!(matches!(q.groups[0].view, View::Activity));
+        }
+
+        // selection_changed 对 strata.disk 变更触发失效。
+        let _dsk3 = inbox.register_disk(30, 20).unwrap();
+        sessions.selection_changed(&[disk::PLUGIN.into()], &[]);
+        assert!(!readers.0.lock().unwrap().groups.iter().any(|g| matches!(g.view, View::Disk)));
     }
 }

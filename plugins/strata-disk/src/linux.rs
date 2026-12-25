@@ -82,7 +82,7 @@ fn statvfs_bytes(mount: &str) -> Option<(u64, u64, u64)> {
     Some((total, free, avail))
 }
 
-fn collect_block_drives(include_smart: bool) -> Vec<PhysicalDriveInfo> {
+pub(super) fn collect_block_drives(include_smart: bool) -> Vec<PhysicalDriveInfo> {
     let diskstats = read_diskstats();
     let Ok(entries) = fs::read_dir("/sys/class/block") else {
         return Vec::new();
