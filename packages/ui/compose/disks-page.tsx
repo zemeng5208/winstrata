@@ -21,6 +21,7 @@ import {
 import { formatBytes, postCommand } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { StructuredDataView } from './data-viz'
+import { DiskReading } from './disk-reading'
 import { useHost } from './shell'
 
 type DiskVolume = {
@@ -149,6 +150,8 @@ export function DisksPage() {
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
       ) : null}
+
+      <DiskReading zh={zh} />
 
       {/* Section 1: Animated Volume Hero Cards + Live D1 I/O Pulse */}
       {volumes.length > 0 ? (

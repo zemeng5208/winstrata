@@ -20,6 +20,7 @@ import {
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { formatBytes, normalizeUiStyle, postCommand, runningPhase, wholeNumber } from './api'
 import { copyFor, resolveLanguage } from './copy'
+import { DiskReading } from './disk-reading'
 import { HoldConfirmButton } from './moments'
 import { useHost, useRefreshState } from './shell'
 
@@ -154,6 +155,8 @@ function StorageEditor({ notice, setNotice }: {
           <AlertDescription>{notice ?? copy.unlockFirst}</AlertDescription>
         </Alert>
       ) : null}
+
+      <DiskReading zh={zh} />
 
       {/* Zstandard 1.6.0 + Structured Log Dictionary Live Compression Telemetry (Plan 064/065) */}
       <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
