@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use winstrata_core::{EventBus, LanguageRequirement, Limits, Onboarding, PulseFrame, pulse_frame, pulse_readings};
+use winstrata_core::{EventBus, LanguageRequirement, Limits, Onboarding};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -766,13 +766,10 @@ fn activity_response(
 ) -> io::Result<()> {
     // 安全查看只允许明确的文件选择。仅传入真实的进程提供方时才读取模块。
     let security = command["command"] == "security-view";
-    let resources = command["command"] == "resource-preview";
-    let fields = if security || resources { 4 } else { 3 };
+    let fields = if security { 4 } else { 3 };
     if command.as_object().is_none_or(|args| args.len() != fields) { return denied(stream); }
     let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0);
-    let (name, key) = if security { ("strata.security", "securityPid") }
-        else if resources { ("strata.health", "healthPid") }
-        else { ("strata.apps", "appsPid") };
+    let (name, key) = if security { ("strata.security", "securityPid") } else { ("strata.apps", "appsPid") };
     let Some(consumer) = pid(key) else { return denied(stream); };
     let source = match command.get("sourcePid") {
         Some(Value::Null) if security => None,
@@ -780,10 +777,7 @@ fn activity_response(
     };
     let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
     let Some(intake) = intake else { return denied(stream); };
-    let ticket = if resources {
-        let (Some(pulse), Some(budget)) = (source, pid("budgetPid")) else { return denied(stream); };
-        intake.register_resources(pulse, consumer, budget)
-    } else if security {
+    let ticket = if security {
         let Some(paths) = command["paths"].as_array().filter(|a| a.len() <= 4) else {
             return denied(stream);
         };
@@ -808,16 +802,13 @@ fn activity_response(
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream); };
-    let provider = if resources { "strata.pulse" } else { "strata.process" };
-    for (id, expected) in [(provider, source), (name, Some(consumer))] {
+    for (id, expected) in [("strata.process", source), (name, Some(consumer))] {
         let Some(expected) = expected else { continue };
         if !active.host.report(id).is_ok_and(|report| report.pid == Some(expected)) {
             return denied(stream);
         }
     }
-    let result = if resources {
-        active.host.deliver_resources(request).map(|reading| serde_json::to_vec(reading.as_ref()))
-    } else if security {
+    let result = if security {
         active.host.deliver_security(request).map(|reading| serde_json::to_vec(reading.as_ref()))
     } else {
         active.host.deliver_activity(request).map(|reading| serde_json::to_vec(reading.as_ref()))
@@ -998,7 +989,7 @@ fn command_response(
             let bytes = serde_json::to_vec(&json!({"ok":true, "path":path}))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "shared-activity" | "security-view" | "resource-preview" => return activity_response(stream, shared, session, &command),
+        "shared-activity" | "security-view" => return activity_response(stream, shared, session, &command),
         "shared-dependencies" => return dependency_response(stream, shared, session, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
@@ -1797,6 +1788,12 @@ fn storage_command(core: &mut Core, name: &str, command: &Value) -> io::Result<V
     Ok(body)
 }
 
+struct PulseFrame {
+    measured: Option<(u64, i64)>,
+    storage: String,
+    readings: Vec<Value>,
+}
+
 fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
     let idle = || json!({"enabled":false, "status":"idle"});
     let Some(host) = monitor else { return idle() };
@@ -1842,6 +1839,64 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
     }));
     json!({"enabled":true, "ok":true, "sourcePid":pid, "sample":sample,
         "readings":frame.readings, "history":history, "archive":archive})
+}
+
+type PulseRow<'a> = (&'a str, &'a str, Option<i64>, &'a str, &'a str, Option<&'a str>);
+
+fn pulse_frame(detail: &str) -> Option<PulseFrame> {
+    let (ordinal, ns, storage, rows): (u64, i64, String, Vec<PulseRow<'_>>) =
+        serde_json::from_str(detail).ok()?;
+    if ns < 0 || (ordinal == 0 && ns != 0) || (ordinal == 0) != rows.is_empty() {
+        return None;
+    }
+    Some(PulseFrame {
+        measured: (ordinal != 0).then_some((ordinal, ns)),
+        storage,
+        readings: pulse_rows(rows)?,
+    })
+}
+
+fn pulse_readings(detail: &str) -> Option<Vec<Value>> {
+    pulse_rows(serde_json::from_str(detail).ok()?)
+}
+
+fn pulse_rows(rows: Vec<PulseRow<'_>>) -> Option<Vec<Value>> {
+    if rows.len() > 8 { return None; }
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    rows.into_iter()
+        .map(|(id, status, value, unit, source, detail)| {
+            let expected = match id {
+                "cpu.usage.ppm" | "gpu.usage.ppm" => "ppm",
+                "memory.total.bytes" | "memory.used.bytes"
+                    | "gpu.vram.total.bytes" | "gpu.vram.used.bytes" => "bytes",
+                "cpu.temperature.millic" | "sensor.temperature.max.millic" => "millic",
+                _ => return None,
+            };
+            if !seen.insert(id) || unit != expected
+                || !matches!(status, "measured" | "cached" | "baseline" | "failed" | "unsupported")
+                || value.is_some() != matches!(status, "measured" | "cached")
+            {
+                return None;
+            }
+            let mut reading = json!({"id":id, "status":status, "unit":unit, "source":source});
+            if status == "cached" {
+                // 缓存仅适用于温度。先在整数域转换成毫秒，避免纳秒转 JS 数字丢失精度。
+                if !matches!(id, "cpu.temperature.millic" | "sensor.temperature.max.millic")
+                    || unit != "millic"
+                {
+                    return None;
+                }
+                let ns = detail?.parse::<i64>().ok().filter(|time| *time >= 0)?;
+                reading["observedAtMs"] = json!(ns / 1_000_000);
+                reading["value"] = json!(value?);
+            } else if status == "measured" {
+                reading["value"] = json!(value?);
+            } else if let Some(reason) = detail {
+                reading["reason"] = json!(reason);
+            }
+            Some(reading)
+        })
+        .collect()
 }
 
 fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {

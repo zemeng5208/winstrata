@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::{
     DependencyPrograms, PluginError, PluginHost, SharedActivity, Subscription,
-    PULSE_PLUGIN, ResourcePreview, apps, budget, check_time, denied, dependency, health, security,
+    apps, check_time, denied, dependency, security,
 };
 
 const LIMIT: usize = 16;
@@ -20,7 +20,6 @@ pub(crate) struct Readers(Arc<Mutex<Queue>>);
 struct Queue {
     sequence: u64,
     graph_generation: u64,
-    preview_cpu: Option<budget::CpuBase>,
     closed: bool,
     groups: Vec<Group>,
 }
@@ -42,12 +41,8 @@ impl Queue {
                 None => self.closed = true,
             }
         }
-        if matches!(provider, None | Some(PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN)) {
-            self.preview_cpu = None;
-        }
         if let Some(id) = provider {
             self.groups.retain(|g| g.view.consumer() != id
-                && (!matches!(g.view, View::Resources(_)) || !matches!(id, PULSE_PLUGIN | budget::PLUGIN))
                 && (id != super::PROCESS_PLUGIN || !g.view.uses_process()));
         } else {
             self.groups.clear();
@@ -61,13 +56,12 @@ enum View {
     Activity,
     Programs,
     Graph(Arc<str>),
-    Resources(u32),
     Security { audit: Arc<str>, modules: bool },
 }
 
 impl View {
     fn uses_process(&self) -> bool {
-        !matches!(self, Self::Security { modules: false, .. } | Self::Resources(_))
+        !matches!(self, Self::Security { modules: false, .. })
     }
 
     fn consumer(&self) -> &'static str {
@@ -75,7 +69,6 @@ impl View {
             Self::Activity => apps::PLUGIN,
             Self::Programs | Self::Graph(_) => dependency::PLUGIN,
             Self::Security { .. } => security::PLUGIN,
-            Self::Resources(_) => health::PLUGIN,
         }
     }
 }
@@ -85,7 +78,6 @@ enum Reading {
     Activity(Arc<SharedActivity>),
     Programs(Arc<DependencyPrograms>),
     Security(Arc<security::SecurityReading>),
-    Resources(Arc<ResourcePreview>),
     // 依赖图仍只在原插件保留一份。领取首页也要重新核对路径和文件身份。
     Graph,
 }
@@ -132,7 +124,7 @@ impl ActivitySessions {
 
     pub(crate) fn selection_changed(&mut self, old: &[String], new: &[String]) {
         let changed = |id: &str| old.iter().any(|p| p == id) != new.iter().any(|p| p == id);
-        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN] {
+        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN] {
             if changed(id) { self.cancel_for(Some(id)); }
         }
     }
@@ -177,12 +169,6 @@ fn limit() -> PluginError {
 impl ActivityRequests {
     pub fn register(&self, source_pid: u32, apps_pid: u32) -> Result<ActivityRequest, PluginError> {
         self.register_view(source_pid, apps_pid, View::Activity)
-    }
-
-    /// 只登记实例。诊断与预算预览固定字段，不接收自定义计数或限额。
-    pub fn register_resources(&self, pulse: u32, health: u32, budget: u32) -> Result<ActivityRequest, PluginError> {
-        if budget == 0 || budget == pulse || budget == health { return Err(denied()); }
-        self.register_view(pulse, health, View::Resources(budget))
     }
 
     pub fn register_programs(&self, source: u32, consumer: u32) -> Result<ActivityRequest, PluginError> {
@@ -232,7 +218,7 @@ impl ActivityRequests {
         &self, source: u32, views: [(u32, View); N],
     ) -> Result<[ActivityRequest; N], PluginError> {
         if views.iter().any(|(consumer, view)|
-            (source != 0) != (view.uses_process() || matches!(view, View::Resources(_))) || *consumer == 0 || source == *consumer)
+            (source != 0) != view.uses_process() || *consumer == 0 || source == *consumer)
         {
             return Err(denied());
         }
@@ -335,8 +321,7 @@ impl Readers {
 
 impl PluginHost {
     pub(in crate::plugins) fn invalidate_activity(&self, id: &str) {
-        if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN
-            | PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN) {
+        if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN) {
             self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(Some(id));
         }
     }
@@ -466,35 +451,6 @@ impl PluginHost {
         }
         check_time(started)?;
         Ok((list, view))
-    }
-
-    /// 共用在同次预览开始前登记的请求。后到者重新读宿主计数，不把 Pulse 帧标为新采样。
-    pub fn deliver_resources(&mut self, request: ActivityRequest) -> Result<Arc<ResourcePreview>, PluginError> {
-        let (ids, opened) = self.activity_readers.access(&request, |g| {
-            let View::Resources(budget) = g.view else { return Err(denied()); };
-            Ok(([g.providers.0, g.providers.1, budget], g.opened))
-        })?;
-        let access = self.resource_access(ids)?;
-        let saved = self.activity_readers.access(&request, |g| match &g.state {
-            State::Open => Ok(None),
-            State::Ready(original, Reading::Resources(data)) if original == &access => Ok(Some(Arc::clone(data))),
-            State::Failed(code) => Err(PluginError::new(code, "shared preview failed")),
-            _ => Err(denied()),
-        })?;
-        if let Some(data) = saved { return Ok(data); }
-        let (count, previous) = {
-            let mut queue = self.activity_readers.0.lock().map_err(|_| denied())?;
-            (queue.seal(request.id)?, queue.preview_cpu)
-        };
-        let result = self.preview_resources(ids, count, previous, opened).and_then(|(data, base)| {
-            if self.resource_access(ids)? != access { return Err(denied()); }
-            check_time(opened)?;
-            let mut queue = self.activity_readers.0.lock().map_err(|_| denied())?;
-            if !queue.groups.iter().any(|g| g.id == request.id) { return Err(denied()); }
-            queue.preview_cpu = base;
-            Ok(Arc::new(data))
-        });
-        self.finish_read(&request, access, result, |data| Reading::Resources(Arc::clone(data)))
     }
 
     pub fn deliver_security(&mut self, request: ActivityRequest) -> Result<Arc<security::SecurityReading>, PluginError> {
