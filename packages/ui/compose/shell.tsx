@@ -142,44 +142,6 @@ export function useHost() {
   return useContext(HostContext).state
 }
 
-export function providerStep(
-  state: HostState,
-  providers: (PluginInfo | undefined)[],
-  enable: string,
-  missingScope?: string,
-): [string, string, string] | null {
-  const copy = copyFor(state.language, state.systemLocale)
-  const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
-  const { complete, optedIn } = state.onboarding
-  const ready = providers.every((p) => p && p.enabled && !p.pending.length && optedIn.includes(p.id))
-  const live = state.run === 'live' && !state.paused
-  const locked = !state.protection || state.protection.locked
-  const paused = providers.some((p) => runningPhase(p) === 'paused')
-  const running = providers.every((p) => runningPhase(p) === 'running' && p?.pid)
-
-  let step: [string, string, string] | null = null
-  if (locked) {
-    step = ['/settings', copy.settings, copy.unlockFirst]
-  } else if (!complete) {
-    step = ['/', copy.overview, zh ? '请先在概览中完成初始设置。' : 'Finish setup in Overview first.']
-  } else if (missingScope) {
-    step = ['/settings', copy.settings, missingScope]
-  } else if (!ready) {
-    step = ['/plugins', copy.plugins, enable]
-  } else if (!live) {
-    step = ['/service', copy.service, zh ? '请启动或恢复实时监控。' : 'Start or resume live monitoring.']
-  } else if (!state.plugins.some((p) => p.pid)) {
-    step = ['/service', copy.service, zh
-      ? `监控已开启，采集器尚未连接。请在“${copy.service}”中依次选择“${copy.pause}”和“${copy.resume}”，重新连接已启用的插件。`
-      : `Monitoring is on. To reconnect enabled plugins, go to ${copy.service} and select ${copy.pause}, then ${copy.resume}.`]
-  } else if (paused || !running) {
-    step = ['/plugins', copy.plugins, paused
-      ? (zh ? '采集已暂停。在插件中心恢复采集后再查看。' : 'Collection is paused. Resume it in Plugins.')
-      : (zh ? '采集器已停止。请在插件中心关闭已停止的插件，再重新启用。' : 'In Plugins, turn the stopped plugin off and back on.')]
-  }
-  return step
-}
-
 export function usePulseView() {
   return useContext(HostContext).pulseView
 }

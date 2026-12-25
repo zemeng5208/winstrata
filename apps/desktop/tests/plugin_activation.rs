@@ -1370,6 +1370,89 @@ fn pulse_archive_drains_before_scope_changes_and_deselection() {
 }
 
 #[test]
+fn pending_resource_previews_share_only_during_continuous_authorization() {
+    use std::sync::Arc;
+    if !in_isolated_layout("pending_resource_previews_share_only_during_continuous_authorization") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.pulse", "strata.health", "strata.budget"];
+    root.select(&ids);
+    let mut core = root.core();
+    core.enable_encryption("resource-preview-test-090", 0).unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    assert!(!scope.watch_processes && scope.processes.is_empty());
+    host.set_collection_scope(scope.clone()).unwrap();
+    let [pulse, health, budget] = ids.map(|id| host.enable(id).unwrap().pid.unwrap());
+    let inbox = host.activity_requests();
+    let register = || inbox.register_resources(pulse, health, budget).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match host.deliver_resources(register()) {
+            Ok(result) => {
+                assert_eq!(result.requests, 1);
+                break;
+            }
+            Err(e) if e.code() == "unavailable" && start.elapsed() < Duration::from_secs(8) => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            Err(e) => panic!("missing first resource preview: {e:?}"),
+        }
+    }
+    assert!(inbox.register_resources(pulse, health, pulse).is_err());
+    assert!(inbox.register_resources(pulse, health, 0).is_err());
+    let other = Fixture::new();
+    other.select(&ids);
+    let mut foreign = other.core().open_plugins(&runtime()).unwrap();
+    assert!(foreign.deliver_resources(register()).is_err());
+    drop(foreign);
+    let mut readers: Vec<_> = (0..16).map(|_| register()).collect();
+    assert!(matches!(inbox.register_resources(pulse, health, budget), Err(e) if e.code() == "resource_limit"));
+    drop(readers.pop().unwrap());
+    let first = host.deliver_resources(readers.pop().unwrap()).unwrap();
+    assert_eq!(first.requests, 15);
+    let next = register();
+    for reader in readers {
+        let same = host.deliver_resources(reader).unwrap();
+        assert!(Arc::ptr_eq(&first, &same));
+    }
+    let next = host.deliver_resources(next).unwrap();
+    assert_eq!(next.requests, 1);
+    assert!(!Arc::ptr_eq(&first, &next));
+    assert!(next.sequence.parse::<u64>().unwrap() >= first.sequence.parse::<u64>().unwrap());
+    if next.sequence == first.sequence {
+        assert_eq!(next.sampled_ns, first.sampled_ns);
+    }
+
+    // 已封组和未封组的请求都不能跨越任一提供方的暂停、恢复或权限变化。
+    for id in [ids[1], ids[2], ids[0]] {
+        let saved = register();
+        assert_eq!(host.deliver_resources(register()).unwrap().requests, 2);
+        let waiting = register();
+        host.pause(id).unwrap();
+        assert!(host.deliver_resources(register()).is_err());
+        host.resume(id).unwrap();
+        for ticket in [saved, waiting] {
+            assert!(host.deliver_resources(ticket).is_err());
+        }
+    }
+    let waiting = register();
+    host.set_collection_scope(CollectionScope::default()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    let waiting = register();
+    core.opt_in(&ids[..2].iter().map(|id| id.to_string()).collect::<Vec<_>>()).unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    let waiting = register();
+    core.lock().unwrap();
+    assert!(host.deliver_resources(waiting).is_err());
+    drop(host);
+    assert!(inbox.register_resources(pulse, health, budget).is_err());
+}
+
+#[test]
 fn resource_preview_is_read_only_and_bound_to_three_providers() {
     if !in_isolated_layout("resource_preview_is_read_only_and_bound_to_three_providers") {
         return;

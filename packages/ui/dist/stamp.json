@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "27b2fc8b5d91e9b92eb97d09205442b8116729681abcfc0c27d2009e0d244314"
+      "sha256": "ff2c452faeb5a0fe330ebd06fcece4e2b713c8c38167567ca3f6a23445b3216f"
     },
     {
       "path": "compose/activity-program.tsx",
@@ -66,11 +66,7 @@
     },
     {
       "path": "compose/pulse-series.ts",
-      "sha256": "badabe7bb9310da88c4aa84ed70b3b1442b6ce6c03af91ae7ee27e0b13d6d5ae"
-    },
-    {
-      "path": "compose/resource-reading.tsx",
-      "sha256": "5b95f0e55e3e248672a18ab4d474ad712345e0b01408c8b8317a188c0b8124a8"
+      "sha256": "ef2d9443c6a18376274b529cc48588790414ee26bcaa828e8bede534bd57565b"
     },
     {
       "path": "compose/script-page.tsx",
@@ -90,7 +86,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "18c811334ffbd79fe94a8f21e2a6138314afd1ee9913f8ba2971455dcfa02483"
+      "sha256": "ea080d3a4a051443d576a87e869ed11310004927e829680f700e913363f83393"
     },
     {
       "path": "compose/slots.tsx",
@@ -106,7 +102,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "11a2a4246d6938958c829f732ccfde76496f250b85ee5bde056ef60015d999cd"
+      "sha256": "a48486261ccac752c2926a065f86c38269ba6da176e3eb5ed1cd9fdbecd063ae"
     },
     {
       "path": "compose/types.ts",
