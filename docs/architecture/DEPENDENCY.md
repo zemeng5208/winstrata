@@ -58,3 +58,11 @@ Reuse the [081 registry](PLUGINS.md#activity-readers) and [desktop contract](PRO
 - A program list admits readers until immediately before `take`. A graph fixes its group before preparing services and requesting modules. Later groups require another real observation. Windows checks the configuration once and keeps its actual timestamp. File checks and plugin calls stay inside the host boundary and outside the registration lock.
 - Recheck host, permissions, scope and running instances for every recipient. Keep one graph in the original provider. Each additional reader obtains page zero from that graph. Check paths, file identity, sequence and timestamp on every page. Readers have separate offsets and cannot continue after release. Unclaimed tickets retain the original three-second budget. Clear the graph after the final reader releases it. If all remaining tickets are abandoned, the next host status check or read clears it. Shutdown also releases it.
 - Changes to the selection, a new measurement, lock, revocation, pause or instance replacement invalidate affected results. A reader number distinguishes requests inside a trusted desktop session. It conveys no access across users. Preserve direct queries and ordinary plugin calls. Deselecting Process or Dependency advances the authorization generation. Reselecting cannot revive old pages. Unrelated plugin choices and an invalid offset from another reader preserve valid pages.
+
+<a id="program-details"></a>
+
+## 089 · Optional program sizes and PIDs
+
+The normal program list, manual path and graph work with Process and Dependency alone. [Requesting details](PROTOCOLS.md#program-details) also needs Apps. One action registers both views together. The host independently authorizes each and requires the same Process sequence, sampling time and reader count before returning both. A mismatch delivers neither view to that caller.
+
+Match by full path. Keep distinct directories separate. Preserve unknown allocation and mark missing details as partial. The list cannot expose the Apps projection to a plain reader. An Apps exit discards its extra fields without releasing the separate graph. Continue to validate later module and service queries against their own observation times and selections.

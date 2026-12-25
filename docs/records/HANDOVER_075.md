@@ -22,11 +22,13 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [086 / #96](https://github.com/zemeng5208/winstrata/pull/96) merged normally at `25ab95a45ce2a5bc3aaaa957c63c548fe696abe3`. Verified both parents and the tree. [Candidate and main](STATUS.md#post-086) each passed 55/55, including [ERR-168](modules/desktop.md#err-168), [ERR-169](modules/core.md#err-169) and [ERR-170](modules/core.md#err-170).
 
-[087 / #97](https://github.com/zemeng5208/winstrata/pull/97) merged normally at `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9`. [Candidate 62/62, main 60/62](STATUS.md#post-087). [ERR-175](modules/desktop.md#err-175) passed the rerun. [ERR-174](modules/desktop.md#err-174) blocks subsequent features.
+[087 / #97](https://github.com/zemeng5208/winstrata/pull/97) merged normally at `8b15ab5c764f1ad1a2b02ac27cd6774f7955b4b9`. [Candidate 62/62, main 60/62](STATUS.md#post-087). [ERR-175](modules/desktop.md#err-175) passed the rerun. [ERR-174](modules/desktop.md#err-174) blocked subsequent features.
 
-Prioritize [088](STATUS.md#pr-088) on `pr/088-webview-profile-exit`. Reread AG-65 at `5245aa303c5aa96fcdf1b43f91502caf20ef7f4f`. Use GitHub-hosted machines for builds, GUI and load. Preserve local work, runtime directories and the stash. Shared sampling work remains at `3b45ae73` for the next plan after repair verification on main. Keep probes out of the product.
+[088 / #98](https://github.com/zemeng5208/winstrata/pull/98) merged normally at `120146bfcb934821e74bdeaa20b4aeefc18ab03c`. [Revised candidate and actual main](STATUS.md#post-088) each passed 62/62 including 36 successful window exits and cleanups in total. Retain the original unattributed graph failure and client checks.
 
-### Implementation checklist · 2026-12-24
+Continue [089](STATUS.md#pr-089) on `pr/089-shared-program-sample`. Reread AG-65 at `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`. Use GitHub-hosted runners for builds, tests and load. Preserve local changes, runtime folders and the existing stash. Keep isolated probes out of the product.
+
+### Implementation checklist · 2026-12-25
 
 Report each verified step as a share of its own checklist. Track acceptance separately in the [acceptance matrix](../roadmap/ACCEPTANCE.md) and [open items](OPEN_ITEMS.md).
 
@@ -36,9 +38,10 @@ Report each verified step as a share of its own checklist. Track acceptance sepa
 - [081](STATUS.md#post-081) completed 10/10 (100%), including protected merge and main verification.
 - [083 and 084](STATUS.md#post-084) each completed 10/10 (100%). Main verified the [ERR-160](modules/desktop.md#err-160) fix.
 - [085](STATUS.md#post-085) and [086](STATUS.md#post-086) each completed 10/10 (100%). The 086 main retest confirmed that reselection cannot revive old dependency pages.
-- [087](STATUS.md#post-087) completed 9/10 (90%). Merged. Plan 088 addresses and rechecks the two main exit failures.
-- [088](STATUS.md#pr-088) completed 8/10 (80%). Reproduction and records, ABI, waiting and profile protection, real window, dispatch and timeout checks, first-launch retest, independent repetition, bilingual docs and self-review. Next verify candidate and gates, then merge and verify main.
-- [#98](https://github.com/zemeng5208/winstrata/pull/98) first candidate 60/62. Recheck [ERR-176](modules/core.md#err-176) through [ERR-180](modules/desktop.md#err-180), including [ERR-179](modules/strata-services.md#err-179) service reads and [ERR-177](modules/strata-apps.md#err-177) fixture files. The later sampling work at `c4f82576` must preserve shutdown, service and test repairs.
+- [087](STATUS.md#post-087) completed 10/10 (100%). Plan 088 repaired the exit regression and verified it on actual main.
+- [088](STATUS.md#post-088) completed 10/10 (100%). Keep the original exit deadlines, directory protections, service coverage and all failures.
+- [#98](https://github.com/zemeng5208/winstrata/pull/98) first candidate 60/62. Rechecked [ERR-176](modules/core.md#err-176) through [ERR-180](modules/desktop.md#err-180), including [ERR-179](modules/strata-services.md#err-179) service reads and [ERR-177](modules/strata-apps.md#err-177) fixture files. 089 preserves the shutdown, service and fixture repairs.
+- [089](STATUS.md#pr-089) completed 8/10 (80%). Scope, native sharing, authorization and bridge, shared UI, private data cleanup, 25-plugin comparison, both platforms, records and review. Next verify the candidate and gates, then merge and recheck main.
 - U03 plans 072–077 merged. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). Continue U04 beyond the first two consumers across [eight source families](OPEN_ITEMS.md#oi-067).
 - Four of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (36.4%). They cover U01 self-monitoring, U02 write reductions, U03 history and U04 shared collection. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 

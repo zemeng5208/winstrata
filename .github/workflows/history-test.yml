@@ -24,8 +24,8 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-security -- --nocapture
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
+          cargo test --locked -p winstrata-strata-health -p winstrata-strata-budget -p winstrata-strata-pulse -- --nocapture
+          cargo test --locked -p winstrata-strata-security -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
   views_windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -47,5 +47,5 @@ jobs:
           export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
           cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-security -- --nocapture
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
+          cargo test --locked -p winstrata-strata-health -p winstrata-strata-budget -p winstrata-strata-pulse -- --nocapture
+          cargo test --locked -p winstrata-strata-security -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast

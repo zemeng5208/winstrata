@@ -8,6 +8,12 @@ use std::path::{Path, PathBuf};
 use crate::bus::BusStats;
 use crate::schedule::SchedulerStats;
 
+#[derive(Clone, Copy)]
+pub(super) struct Counters {
+    pub(super) bus: Option<BusStats>,
+    pub(super) scheduler: Option<SchedulerStats>,
+}
+
 pub(super) const PLUGIN: &str = "strata.health";
 
 // 清单与诊断程序共同描述计划 025。宿主不通过第三方安装写入这个身份。
