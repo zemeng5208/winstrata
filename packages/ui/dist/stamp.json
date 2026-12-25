@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "ff2c452faeb5a0fe330ebd06fcece4e2b713c8c38167567ca3f6a23445b3216f"
+      "sha256": "27b2fc8b5d91e9b92eb97d09205442b8116729681abcfc0c27d2009e0d244314"
     },
     {
       "path": "compose/activity-program.tsx",
@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/resource-reading.tsx",
-      "sha256": "137ff36e4cdca3d97681422ab7e4e60385214f5fe6257c94b1300e0c194b5b35"
+      "sha256": "5b95f0e55e3e248672a18ab4d474ad712345e0b01408c8b8317a188c0b8124a8"
     },
     {
       "path": "compose/script-page.tsx",
@@ -90,7 +90,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "ea080d3a4a051443d576a87e869ed11310004927e829680f700e913363f83393"
+      "sha256": "18c811334ffbd79fe94a8f21e2a6138314afd1ee9913f8ba2971455dcfa02483"
     },
     {
       "path": "compose/slots.tsx",
