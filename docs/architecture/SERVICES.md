@@ -28,6 +28,8 @@ Windows uses `EnumServicesStatusExW` for `SERVICE_WIN32` and `SERVICE_DRIVER`, a
 
 [085 Program dependencies](DEPENDENCY.md#shared-modules) reuses this read-only implementation on demand and preserves configuration time and permission gaps. It starts no service monitoring task and writes no service events.
 
+[088](../records/STATUS.md#pr-088) starts with 64 KiB of aligned memory. On a partial read Windows reports the remaining length. Restart with a strictly larger buffer using the kernel doubling rule up to 256 KiB. Report source failure for an incomplete enumeration without inferring deletion. Query configuration only for the retained 1,024 entries per kind and keep the truncation flag. Copy each result before reusing one aligned 8 KiB buffer. Keep state and errors for individual denials. No configuration cache. See [ERR-179](../records/modules/strata-services.md#err-179).
+
 Linux reads running cgroup units that end in `.service`, skipping `user@*.service`, and reads `/proc/modules`. It does not call `systemctl`, and it does not treat unit files as running. Empty lists are successful empty observations. Unreadable cgroups skip the service diff. `EACCES` on `/proc/modules` does not emit `driver.unloaded`. This authoring host's pid 1 is `tini`. That is not a permission denial.
 
 ## Events
