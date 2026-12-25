@@ -1377,9 +1377,15 @@ fn pending_resource_previews_share_only_during_continuous_authorization() {
     }
     let root = Fixture::new();
     let ids = ["strata.pulse", "strata.health", "strata.budget"];
-    root.select(&ids);
     let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    }).unwrap();
     core.enable_encryption("resource-preview-test-090", 0).unwrap();
+    core.build_baseline().unwrap();
     let mut host = core.open_plugins(&runtime()).unwrap();
     let scope = core.onboarding().unwrap().scope;
     assert!(!scope.watch_processes && scope.processes.is_empty());
