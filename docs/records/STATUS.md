@@ -4,6 +4,54 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-090"></a>
+
+## 2026-12-25 · Plan 090 · Shared resource preview across Pulse, Health and Budget
+
+Develop `pr/090-shared-resource-view` from merged 089 main `046ade268ed0e20d9bcc750be54399de4e708449` ([#99](https://github.com/zemeng5208/winstrata/pull/99)). Reread handover, status, errors, all tracked open items, architecture, protocols, acceptance and AG-65 at `233d98b602073caa1634fc4d18456d9bac1750c5`. Use GitHub-hosted runners for compilation, testing and load.
+
+Add [Resource preview](../architecture/PLUGINS.md#resource-preview) to the official Telemetry page (`packages/ui/compose/resource-reading.tsx`) using the shared shadcn-admin card, badge and button components, theme resources and `providerStep` guidance. Register Pulse, Health and Budget by PID on the existing 16-request, 3 s host queue via `resource-preview` ([PROTOCOLS.md](../architecture/PROTOCOLS.md#resource-preview)). Read the latest published Pulse frame, attached host counters, host CPU and RSS once per matching pending group. `strata.health` `preview-v1/` reports measured, cached and unavailable sensor counts without appending private reports; `strata.budget` `preview-v1/` evaluates a cloned regulator without mutating throttling state or consuming loss counters. Keep sample time distinct from diagnostic check time, keep cached temperatures out of measured counts, invalidate the preview CPU baseline on authorization change, pause or exit, and preserve existing independent diagnostic actions. No new dependency, background sampler, privilege, storage format or historical measurement. Update bilingual architecture, protocols, GUI sources, platform isolation record, requirements, roadmap (`000`–`090`, 91 entries in `.github/scripts/merge-policy.test.mjs`), acceptance, errors, open items and handover.
+
+Initial native check [51791176870](https://github.com/zemeng5208/winstrata/actions/runs/51791176870) exposed [ERR-181](modules/desktop.md#err-181) (test skipped desktop activation); corrected run [51791774962](https://github.com/zemeng5208/winstrata/actions/runs/51791774962) passed 264 Windows and 249 Ubuntu tests. Concurrency and revocation run [51793100774](https://github.com/zemeng5208/winstrata/actions/runs/51793100774) exposed [ERR-182](modules/desktop.md#err-182) (encryption enabled after baseline creation); corrected run [51793510167](https://github.com/zemeng5208/winstrata/actions/runs/51793510167) passed 265 Windows and 250 Ubuntu tests covering the 16-request cap, cancellation, shared delivery, late readers, cross-host denial, per-provider pause/resume, scope change, deselection, lock and release. [UI build](https://github.com/zemeng5208/winstrata/actions/runs/51792615570) passed 21 tests and verified eight artifact hashes. [Real desktop flows](https://github.com/zemeng5208/winstrata/actions/runs/51792809390) (2/2) and [privacy and recovery](https://github.com/zemeng5208/winstrata/actions/runs/51792836787) (6/6) passed 8/8 across English and Chinese, three themes, 14 widths, both sidebar states, auto-lock with refresh off, and separate exits of Pulse, Health and Budget. Keep [OI-067](OPEN_ITEMS.md#oi-067) open.
+
+### 090 · Development measurements
+
+For 48 resource preview requests per phase, host preview evaluations dropped from 48 (width 1) to 24 (width 2) and 8 (width 6). In forward and reverse runs, mean CPU averaged 0.369 logical cores at width 1 (`one`/`one2`) and 0.365 logical cores at width 6 (`six`/`six2`), with mean summed RSS 359.097 and 359.587 MB respectively. Grouping reduces duplicate preview evaluations; it does not establish lower whole-machine load or SSD wear.
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51793542926/job/160120219333) · AMD EPYC 7763 64-Core Processor · 4 logical processors, 17174.36 MB.
+
+Nine 60 s phases checked all 25 running plugins with 45 tracked processes and Rescue unprivileged. Groups of 1, 2 and 6 delivered 48 previews per phase forward and reverse, followed by a 288-request `burst` (48 × 6) and a `frame` phase. Reopening the workspace verified every identified preview frame against persisted memory measurements (one point per metric per timestamp, unchanged reports).
+
+| Phase | Readers | Evaluations | Requests | Median us | P95 us | Max us |
+|---|---:|---:|---:|---:|---:|---:|
+| one | 1 | 48 | 48 | 4457 | 6815 | 6937 |
+| two | 2 | 24 | 48 | 6437 | 8913 | 9653 |
+| six | 6 | 8 | 48 | 12685 | 19648 | 19648 |
+| six2 | 6 | 8 | 48 | 12679 | 20748 | 20748 |
+| two2 | 2 | 24 | 48 | 6073 | 9693 | 9857 |
+| one2 | 1 | 48 | 48 | 4246 | 6765 | 7346 |
+| burst | 6 | 48 | 288 | 12807 | 20955 | 21255 |
+
+Decimal MB (10⁶ bytes) throughout. Logical I/O includes pipes. VM disk counters include unrelated activity. Growth measures the workspace. Physical SSD wear is unknown. GUI checks run separately from the host workload.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 22.734 | 0.379 | 9.473 | 0.453 | 0.484 | 357.709 | 359.231 | 175.010 | 150.938 | 1.260 | 0.000 | 6.586 | 1.113 |
+| one | 60.000 | 22.016 | 0.367 | 9.173 | 0.453 | 0.484 | 358.077 | 358.732 | 174.575 | 151.875 | 1.364 | 0.033 | 5.767 | 1.114 |
+| two | 60.000 | 22.625 | 0.377 | 9.427 | 0.484 | 0.500 | 358.858 | 359.477 | 175.550 | 151.196 | 1.312 | 0.000 | 5.902 | 1.114 |
+| six | 60.015 | 21.828 | 0.364 | 9.093 | 0.469 | 0.531 | 359.137 | 359.899 | 175.845 | 151.116 | 1.242 | 0.000 | 5.644 | 1.082 |
+| six2 | 60.000 | 22.000 | 0.367 | 9.167 | 0.500 | 0.554 | 360.037 | 361.165 | 177.143 | 151.675 | 1.241 | 0.000 | 7.111 | 1.082 |
+| two2 | 60.000 | 21.766 | 0.363 | 9.069 | 0.469 | 0.547 | 361.134 | 361.640 | 178.590 | 151.755 | 1.310 | 0.000 | 9.200 | 1.112 |
+| one2 | 60.000 | 22.234 | 0.371 | 9.264 | 0.484 | 0.570 | 360.117 | 360.800 | 176.805 | 151.316 | 1.364 | 0.033 | 6.189 | 1.114 |
+| burst | 60.000 | 23.312 | 0.389 | 9.714 | 0.531 | 0.538 | 360.504 | 361.071 | 177.379 | 152.002 | 1.364 | 0.000 | 5.984 | 1.114 |
+| frame | 60.000 | 22.516 | 0.375 | 9.382 | 0.484 | 0.578 | 360.731 | 361.464 | 177.682 | 150.439 | 1.305 | 3.723 | 10.397 | 1.115 |
+
+`U04_FRAMES phase=frame requests=48 calls=48 median_us=770 p95_us=1093 max_us=1128`
+
+`U04_PROVEN 208 identified preview frames match reopened memory readings, one point per metric per timestamp, unchanged reports`
+
+`U04_DRAIN pulse_us=30114 all_us=946255 verified 2768 actual memory points and reopened settings`
+
 <a id="pr-089"></a>
 
 ## 2026-12-25 · Plan 089 · Program lists and Activity share a Process sample
@@ -55,6 +103,15 @@ Decimal MB throughout. Logical I/O includes pipes. VM disk counters include unre
 `U04_FRAMES phase=frame requests=48 calls=48 median_us=667 p95_us=836 max_us=889`
 
 `U04_DRAIN pulse_us=43489 all_us=1101778 verified 3129 actual memory points and reopened settings`
+
+<a id="post-089"></a>
+
+### 089 candidate and merged main · 2026-12-25 UTC
+
+Reviewed all 52 files in [#99](https://github.com/zemeng5208/winstrata/pull/99) and merged normally under AG-24 delegation after protected policy checks passed. Candidate `d7c1ddfdeeec313a389369f3569380fe3dbd0b0f` and merged main `046ade268ed0e20d9bcc750be54399de4e708449` share both parents (`120146bfcb934821e74bdeaa20b4aeefc18ab03c`, `233d98b602073caa1634fc4d18456d9bac1750c5`) and tree `57e4d2adcd4dc0825df026786b4e1fd756900178`.
+
+- **Candidate · 71/71**: [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51790567919) · [Artifacts & history](https://github.com/zemeng5208/winstrata/actions/runs/51790759372) · [Native & GUI](https://github.com/zemeng5208/winstrata/actions/runs/51790788050) · [Readers](https://github.com/zemeng5208/winstrata/actions/runs/51790815195) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51790734202) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/51790696978) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51790668062) · [Program views & 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51790638821). Windows passed 436 tests and Ubuntu passed 403. All 18 window exits passed (first attachments 4.688, 5.590, 4.630 s; browser wait 257–333 ms, median 271 ms). [25-plugin run](https://github.com/zemeng5208/winstrata/actions/runs/51790638821/job/160110948935) (AMD EPYC 9V74, 4 CPUs, 17174.36 MB, 45 processes): `one`/`one2` mean 0.279/0.300 cores, RSS 359.407/361.099 MB; `six`/`six2` mean 0.307/0.275 cores, RSS 360.143/361.173 MB; `U04_DRAIN` verified 3141 actual memory points.
+- **Merged main · 71/71**: [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51793504393) · [Artifacts & history](https://github.com/zemeng5208/winstrata/actions/runs/51793670641) · [Native & GUI](https://github.com/zemeng5208/winstrata/actions/runs/51793698343) · [Readers](https://github.com/zemeng5208/winstrata/actions/runs/51793721552) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51793644782) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/51793618636) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51793593518) · [Program views & 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51793564263). Windows passed 436 tests and Ubuntu passed 403. All 18 window exits passed (first attachments 5.286, 5.140, 5.290 s; browser wait 251–576 ms, median 307 ms). [25-plugin run](https://github.com/zemeng5208/winstrata/actions/runs/51793564263/job/160120287882) (AMD EPYC 7763, 4 CPUs, 17174.36 MB, 45 processes): `regular` 0.386 cores / 358.087 MB RSS; `one`/`one2` 0.365/0.373 cores, RSS 358.667/360.844 MB, logical read/write 151.998/1.383 and 151.441/1.348 MB, VM disk read/write 0.111/7.045 and 0.033/6.406 MB; `six`/`six2` 0.352/0.365 cores, RSS 359.415/360.873 MB, logical read/write 151.765/1.275 and 151.206/1.274 MB, VM disk read/write 0.000/6.103 and 3.154/10.302 MB; `U04_DRAIN` verified 3106 actual memory points.
 
 <a id="pr-088"></a>
 
