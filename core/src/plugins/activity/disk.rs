@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-use super::{PULSE_PLUGIN, PluginError, PluginHost, Subscription, check_time, denied, disk, invalid};
+use super::{PULSE_PLUGIN, PluginError, PluginHost, Subscription, check_time, denied, disk_plugin, invalid};
 use crate::plugins::{pulse_frame, unix_ns};
 
 const WARN_CODES: [&str; 7] = [
@@ -264,7 +264,7 @@ impl PluginHost {
             return Err(denied());
         }
         let mut paused = self.budget_paused;
-        for (id, pid) in [disk::PLUGIN, PULSE_PLUGIN].into_iter().zip(ids) {
+        for (id, pid) in [disk_plugin::PLUGIN, PULSE_PLUGIN].into_iter().zip(ids) {
             let current = self.monitor_candidate(id)?;
             if !current.enabled
                 || !saved.opted_in.iter().any(|v| v == id)
@@ -300,7 +300,7 @@ impl PluginHost {
         let (pulse_sequence, pulse_sampled_ns, pulse) = parse_pulse_summary(&pulse_raw)?;
         check_time(started)?;
         // 直接走 invoke_raw 绕过 disk_call，不触发 EventBus 发布也不递增 live.sequence。
-        let disk_raw = self.invoke_raw(disk::PLUGIN, "disk.observe", "preview-v1")?;
+        let disk_raw = self.invoke_raw(disk_plugin::PLUGIN, "disk.observe", "preview-v1")?;
         let (disk_sequence, disk_sampled_ns, disk) = parse_disk_preview(&disk_raw)?;
         check_time(started)?;
         let storage_raw = crate::storage_policy::preview(&self.trust_storage.user)?;
@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn public_disk_call_rejects_preview_v1_payload() {
-        let err = disk::inject_host_context("preview-v1", 1234, false).unwrap_err();
+        let err = disk_plugin::inject_host_context("preview-v1", 1234, false).unwrap_err();
         assert_eq!(err.code(), "invalid_input");
     }
 }
