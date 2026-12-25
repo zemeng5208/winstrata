@@ -3,24 +3,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../vendor/shadcn-admin/src/components/ui/card'
-import { normalizeDashboard, normalizeUiStyle, postCommand, runningPhase } from './api'
+import { normalizeDashboard, normalizeUiStyle, postCommand } from './api'
 import { requestCount } from './copy'
 import { eventTime } from './history-query'
 import { pulseValue, resourcePreview, type ResourceIds, type ResourcePreview } from './pulse-series'
-import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
+import { cardSurface, providerStep, useHost, usePrivateView, useRefreshState } from './shell'
 
 export function ResourceReading({ zh }: { zh: boolean }) {
   const state = useHost()
   const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
-  const live = state.run === 'live' && !state.paused && !state.protection?.locked
-  const provider = (id: string) => {
-    const p = state.plugins.find(item => item.id === id)
-    return live && p && !p.pending.length && state.onboarding.optedIn.includes(id) &&
-      runningPhase(p) === 'running' ? p.pid : null
-  }
-  const sourcePid = provider('strata.pulse')
-  const healthPid = provider('strata.health')
-  const budgetPid = provider('strata.budget')
+  const providers = ['strata.pulse', 'strata.health', 'strata.budget'].map(id => state.plugins.find(item => item.id === id))
+  const step = providerStep(state, providers, zh
+    ? '在插件中心启用 StrataPulse、StrataHealth 和 StrataBudget。查看详情可核对所需权限。'
+    : 'Enable StrataPulse, StrataHealth and StrataBudget in Plugins. Check their details for required permissions.')
+  const [sourcePid, healthPid, budgetPid] = providers.map(p => p?.pid)
   return (
     <Card className={card.className} data-kind={card.kind}>
       <CardHeader>
@@ -30,20 +26,15 @@ export function ResourceReading({ zh }: { zh: boolean }) {
           : 'Check sensor coverage, queues and host usage together. Preview leaves reports and limits unchanged.'}</CardDescription>
       </CardHeader>
       <CardContent className='flex flex-col gap-3'>
-        {sourcePid && healthPid && budgetPid ? (
-          <Inspection key={JSON.stringify([sourcePid, healthPid, budgetPid, state.onboarding.scope])}
-            ids={{ sourcePid, healthPid, budgetPid }} zh={zh} />
-        ) : (
+        {step ? (
           <div className='flex flex-wrap items-center gap-2 text-sm'>
-            <p className='text-muted-foreground'>{zh
-              ? '在插件中心启用 StrataPulse、StrataHealth 和 StrataBudget，然后开启实时监控。'
-              : 'Enable StrataPulse, StrataHealth and StrataBudget in Plugins, then start live monitoring.'}</p>
-            <Button size='sm' variant='outline' asChild><Link to='/plugins'>{zh ? '插件中心' : 'Open Plugins'}</Link></Button>
-            {!live ? <Button size='sm' variant='outline' asChild><Link to='/service'>
-              {zh ? '前往实时监控' : 'Start or resume monitoring'}
-            </Link></Button> : null}
+            <p className='text-muted-foreground'>{step[2]}</p>
+            <Button size='sm' variant='outline' asChild><Link to={step[0]}>{step[1]}</Link></Button>
           </div>
-        )}
+        ) : sourcePid && healthPid && budgetPid ? (
+          <Inspection key={JSON.stringify([state.user, state.storage, state.selectedRoot, state.onboarding.scope, sourcePid, healthPid, budgetPid])}
+            ids={{ sourcePid, healthPid, budgetPid }} zh={zh} />
+        ) : null}
       </CardContent>
     </Card>
   )

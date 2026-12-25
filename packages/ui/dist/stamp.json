@@ -66,7 +66,11 @@
     },
     {
       "path": "compose/pulse-series.ts",
-      "sha256": "ef2d9443c6a18376274b529cc48588790414ee26bcaa828e8bede534bd57565b"
+      "sha256": "badabe7bb9310da88c4aa84ed70b3b1442b6ce6c03af91ae7ee27e0b13d6d5ae"
+    },
+    {
+      "path": "compose/resource-reading.tsx",
+      "sha256": "137ff36e4cdca3d97681422ab7e4e60385214f5fe6257c94b1300e0c194b5b35"
     },
     {
       "path": "compose/script-page.tsx",
@@ -102,7 +106,7 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "a48486261ccac752c2926a065f86c38269ba6da176e3eb5ed1cd9fdbecd063ae"
+      "sha256": "11a2a4246d6938958c829f732ccfde76496f250b85ee5bde056ef60015d999cd"
     },
     {
       "path": "compose/types.ts",
