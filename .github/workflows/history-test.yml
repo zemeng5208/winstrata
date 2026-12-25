@@ -30,8 +30,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -110,8 +110,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -160,8 +160,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/history-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/history_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -200,8 +200,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/all_live.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -250,8 +250,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/mixed.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -300,8 +300,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -350,8 +350,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
           cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -390,8 +390,8 @@ jobs:
           set -euo pipefail
           cp .github/scripts/control.rs "$RUNNER_TEMP/all_live.rs"
           cp .github/scripts/sample.py "$RUNNER_TEMP/sample.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
@@ -440,8 +440,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
-          git checkout --quiet --detach d7c1ddfdeeec313a389369f3569380fe3dbd0b0f
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 046ade268ed0e20d9bcc750be54399de4e708449
+          git checkout --quiet --detach 046ade268ed0e20d9bcc750be54399de4e708449
           test "$(git rev-parse HEAD^1)" = "120146bfcb934821e74bdeaa20b4aeefc18ab03c"
           test "$(git rev-parse HEAD^2)" = "233d98b602073caa1634fc4d18456d9bac1750c5"
           test "$(git rev-parse HEAD^{tree})" = "57e4d2adcd4dc0825df026786b4e1fd756900178"
