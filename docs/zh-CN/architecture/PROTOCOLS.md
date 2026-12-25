@@ -77,6 +77,12 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 `protocols/src/security_view.rs` 定义内部的 `Modules`、`Inspection` 和 `Observation`。宿主只向 Process 发送授权范围，只向 Security 发送复核后的目标和可选投影。沿用 `activity-v1/` 的 64 KiB 请求上限和 1,024 字节帧，返回上限 384 × 1,023 字节。拒绝越界、身份不符和无效路径，不借用其他请求结果。私有投影不随桌面应答序列化。[原生接口](SECURITY_PLUGIN.md#live-security)与外部 SDK 保持独立。
 
+<a id="program-details"></a>
+
+## 089 · 程序列表及软件活动
+
+认证桌面命令 `shared-dependencies` 新增 `op: "activity"`。只收 `command`、`op`、`sourcePid`、`dependencyPid`、`appsPid` 五项。三个正整数标识分别对应正在运行的 Process、Dependency 和 Apps，不能相同。拒绝客户端传入读者号或路径。成功时返回 `list` 与 `activity`，沿用[程序列表](#dependency-readers)和[软件活动](PLUGINS.md#shared-activity)的投影。两侧 `sourcePid`、十进制字符串 `sequence`、`sampledNs` 与整数 `requests`（2–16）必须一致。普通 `programs` 响应不含软件活动。未改插件协议、外部 SDK 和存储格式。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)
