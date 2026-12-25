@@ -4,14 +4,46 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
+  module-view-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
   module-view-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [5c08828bc63d6540c036b4b9ce2e3055b1c5966e]
-        host: [1, 2, 3]
-    env:
-      SOURCE_REF: ${{ matrix.target }}
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -30,21 +62,8 @@ jobs:
           git show -s --format='%H %T %P'
           cp .github/scripts/module-view.mjs "$RUNNER_TEMP/u01-gui.mjs"
           test ! -e core/tests/history_seed.rs
-          cp .github/scripts/view-seed.rs "$RUNNER_TEMP/win-176-seed.rs"
+          cp .github/scripts/view-seed.rs core/tests/history_seed.rs
           node --check "$RUNNER_TEMP/u01-gui.mjs"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$SOURCE_REF"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-176-seed.rs" core/tests/history_seed.rs
-          sed -i '/return Err(PluginError::new("unavailable", "activity view budget exhausted"))/i\        eprintln!("TIMING budget_exhausted ms={}",started.elapsed().as_millis());' core/src/plugins/activity.rs
-          sed -i '/let joining = first.is_none().then_some(group);/i\        eprintln!("TIMING graph start_ms={} leader={}", opened.elapsed().as_millis(),first.is_some());' core/src/plugins/dependency.rs
-          sed -i '/let result = self.dependency_result(access, payload, joining);/a\        eprintln!("TIMING graph end_ms={} status={}", opened.elapsed().as_millis(),result.as_ref().err().map_or("ok", |e| e.code()));' core/src/plugins/dependency.rs
-          sed -i '/let frame = self.transfer_modules(access, request, count)?;/c\            let timer=Instant::now(); let transfer=self.transfer_modules(access, request, count); eprintln!("TIMING transfer ms={} status={}",timer.elapsed().as_millis(),transfer.as_ref().err().map_or("ok", |e| e.code())); let frame=transfer?;' core/src/plugins/dependency.rs
-          sed -i '/let body = self.process_modules(request)?;/i\        let begin=Instant::now();' core/src/plugins/dependency.rs
-          sed -i '/let projection: Sample = serde_json::from_str(\&body)/a\        eprintln!("TIMING process modules_ms={} age_ms={} bytes={}",begin.elapsed().as_millis(),(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i128 - projection.sampled_unix_ns as i128)/1000000,body.len());' core/src/plugins/dependency.rs
-          sed -i '/let frame = send(self, if part == 0 { operation } else { "next" })?;/c\            let sent=Instant::now(); let recv=send(self, if part == 0 { operation } else { "next" }); if part==0 { eprintln!("TIMING capture op={} ms={} result={}",operation,sent.elapsed().as_millis(),recv.as_ref().err().map_or("ok", |e| e.code())); } let frame=recv?;' core/src/plugins/activity.rs
-          grep TIMING core/src/plugins/{activity,dependency}.rs
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
       - shell: pwsh

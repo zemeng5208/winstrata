@@ -16,6 +16,14 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 在原 STA 销毁前分派消息并等待本次浏览器。等待与重试合用原来的 2,275 毫秒。只申请同步权限，不按进程名查找，不终止进程，不清理既往目录。保留控制器挂载、首次认证各 10 秒和完全退出时的目录断言。第二版首次挂载出现 [ERR-147](modules/desktop.md#err-147)。[原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345)后 36/36 通过。[四台托管机](https://github.com/zemeng5208/winstrata/actions/runs/51582242569)另测 96/96，浏览器等待中位 282 毫秒、P95 385 毫秒、最长 437 毫秒。[最终验证](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) `2533bc12` 追加队列标记断言，三台各 12/12。实测正式页面、缩放、关闭到托盘、恢复、完全退出和再开。没有新界面、依赖或交付内容。各阶段继续跑全插件、双端构建和隔离检查。
 
+[首个候选](https://github.com/zemeng5208/winstrata/pull/98) `987f0a71` 的 Windows、Ubuntu 与汇总通过。追加回归发现 [ERR-176](modules/core.md#err-176) 与 [ERR-177](modules/strata-apps.md#err-177)。保留草稿并按原要求排查。
+
+首次候选共 60/62 通过。[首次候选退出](https://github.com/zemeng5208/winstrata/actions/runs/51584104234)三台各六次，三台首次挂载 6.402、5.741、5.894 秒。18 次浏览器等待 267–341 毫秒，中位 284 毫秒。第一次并发图返回不可用，原作业复跑在更早的列表阶段确认五人入组。见 [ERR-176](modules/core.md#err-176) 和 [ERR-180](modules/desktop.md#err-180)。[诊断按钮](modules/desktop.md#err-178)已核实。保留所有失败。复读 AG-65 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`，核对平台读取、测试用程序、权限和两端构建。
+
+[ERR-177](modules/strata-apps.md#err-177) 的定向复验 120 项及完整模块 44 项通过。针对 [ERR-179](modules/strata-services.md#err-179) 沿用内核严格增长策略，单次有界读取服务配置。无新依赖或权限。与退出修复一同跑[双端原生](https://github.com/zemeng5208/winstrata/actions/runs/51587707370)，三台 Windows 各 54 项，Ubuntu 47 项。使用原正式界面，从插件及进程与活动进入依赖页，核对同名排除、筛选、撤权和恢复。[修正脚本](https://github.com/zemeng5208/winstrata/actions/runs/51587410695)与[服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)各四台，均核对中英文、三套主题、14 档宽度和两种侧栏。额外 21 组见[追加重复查询](https://github.com/zemeng5208/winstrata/actions/runs/51588317448)。
+
+首次候选[全开对照](https://github.com/zemeng5208/winstrata/actions/runs/51583962262/job/159432630561)在 Windows Server 2022、AMD EPYC 7763、4 个逻辑处理器、17,174.36 MB 上进行。每段 60 秒，跟踪 45 个进程，66 次核对全 25 插件。首个共享查询阶段平均 0.437 核、RSS 360.478 MB、进程逻辑读写 151.977 / 1.613 MB（含管道）、整机磁盘读写 1.077 / 32.776 MB。后者包含虚拟机其他负载，SSD 物理磨损未知。两轮交替查询中位独立 388 毫秒、共享 253 毫秒。保留原对照，变更后重新核验。
+
 <a id="pr-087"></a>
 
 ## 2026-12-24 · 计划 087 · 安全观测
