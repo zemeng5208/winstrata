@@ -151,13 +151,13 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-171 | 087 unavailable settings reported accurately. Corresponding candidate and main checks passed | [StrataSecurity](modules/strata-security.md#err-171)<a id="err-171"></a> |
 | ERR-172 | 087 independent checks survive Process changes. Corresponding candidate and main checks passed | [Core](modules/core.md#err-172)<a id="err-172"></a> |
 | ERR-173 | 087 Windows concurrent test looked for the next action before readiness. Both retests passed with the original deadline | [Desktop](modules/desktop.md#err-173)<a id="err-173"></a> |
-| ERR-174 | WebView2 profile left on 087 main. Targeted 088 checks passed. Candidate and main pending | [Desktop](modules/desktop.md#err-174)<a id="err-174"></a> |
+| ERR-174 | WebView2 profile left on 087 main. Targeted 088 checks passed. The revised candidate and main passed | [Desktop](modules/desktop.md#err-174)<a id="err-174"></a> |
 | ERR-175 | 087 main Ubuntu font download exhausted job budget. Same commit and deadline passed on rerun | [Desktop](modules/desktop.md#err-175)<a id="err-175"></a> |
-| ERR-176 | 088 graph failure did not recur in targeted checks. Original cause unknown. Client retest open | [Core](modules/core.md#err-176)<a id="err-176"></a> |
-| ERR-177 | 088 test executable busy. Targeted checks passed on both systems. Candidate and main pending | [StrataApps](modules/strata-apps.md#err-177)<a id="err-177"></a> |
+| ERR-176 | 088 graph failure did not recur on the revised candidate or main. Original cause unknown. Client retest open | [Core](modules/core.md#err-176)<a id="err-176"></a> |
+| ERR-177 | 088 test executable busy. Targeted checks passed on both systems. The revised candidate and main passed | [StrataApps](modules/strata-apps.md#err-177)<a id="err-177"></a> |
 | ERR-178 | 088 repeat button corrected. 28 groups passed on four hosts | [Desktop](modules/desktop.md#err-178)<a id="err-178"></a> |
-| ERR-179 | 088 service enumeration grows strictly. Real small-buffer checks passed. Candidate and main pending | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
-| ERR-180 | 088 single-request ordering confirmed. Four-reader cold and subsequent checks passed. Candidate and main pending | [Desktop](modules/desktop.md#err-180)<a id="err-180"></a> |
+| ERR-179 | 088 service enumeration grows strictly. Real small-buffer checks passed. The revised candidate and main passed | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
+| ERR-180 | 088 single-request ordering confirmed. Four-reader cold and subsequent checks passed. The revised candidate and main passed | [Desktop](modules/desktop.md#err-180)<a id="err-180"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

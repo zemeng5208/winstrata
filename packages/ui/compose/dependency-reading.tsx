@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { RefreshCw } from 'lucide-react'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -7,14 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ve
 import { Checkbox } from '../vendor/shadcn-admin/src/components/ui/checkbox'
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../vendor/shadcn-admin/src/components/ui/table'
-import { postCommand } from './api'
+import { postCommand, runningPhase } from './api'
+import { ProgramSizes } from './activity-program'
 import { copyFor, requestCount, resolveLanguage } from './copy'
-import { appendPage, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
+import { appendPage, programChoices, type ProgramList, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
 import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
 
 type Providers = { sourcePid: number; dependencyPid: number }
 type Cursor = Pick<DependencyPage, 'sample' | 'reader'>
-type Choices = Providers & { requests?: number; paths: string[]; partial: boolean; sequence: string; sampledNs: string }
 
 const basename = (path: string) => path.split(/[\\/]/).at(-1) ?? path
 
@@ -24,7 +24,11 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   const locale = resolveLanguage(state.language, state.systemLocale)
   const zh = locale === 'zh-CN'
   const copy = copyFor(state.language, state.systemLocale)
-  const [choices, setChoices] = useState<Choices | null>(null)
+  const apps = state.plugins.find((p) => p.id === 'strata.apps')
+  const selectedApps = apps?.enabled && state.onboarding.optedIn.includes(apps.id) && !apps.pending.length
+  const appsPid = selectedApps && runningPhase(apps) === 'running' ? apps.pid ?? null : null
+  const loadingDetails = useRef<{ appsPid: number; task: AbortController } | null>(null)
+  const [choices, setChoices] = useState<ProgramList | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [input, setInput] = useState('')
   const [result, setResult] = useState<DependencyPage | null>(null)
@@ -39,6 +43,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     if (cursor) void postCommand({ ...request, op: 'clear', ...cursor })
   }, [request])
   const discard = useCallback(() => {
+    loadingDetails.current = null
     pending.current?.abort()
     pending.current = null
     release(displayed.current)
@@ -56,6 +61,25 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
 
   usePrivateView(reset, discard)
 
+  // Apps 失效只清除额外字段和相关请求。依赖图、翻页操作和手动选择仍归原来的两个实例。
+  useLayoutEffect(() => {
+    if (loadingDetails.current && loadingDetails.current.appsPid !== appsPid) {
+      const flight = loadingDetails.current
+      loadingDetails.current = null
+      if (pending.current === flight.task) {
+        flight.task.abort()
+        pending.current = null
+        setProgress('')
+      }
+    }
+    setChoices((previous) => {
+      if (!previous?.details || previous.details.appsPid === appsPid) return previous
+      const copy = { ...previous }
+      delete copy.details
+      return copy
+    })
+  }, [appsPid])
+
   function select(path: string) {
     if (pending.current || !path) return
     const chosen = selected.includes(path)
@@ -66,7 +90,8 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     setSelected(chosen ? selected.filter((item) => item !== path) : [...selected, path])
   }
 
-  async function inspect(list: boolean) {
+  async function inspect(list: boolean, withApps = false) {
+    if (withApps && appsPid === null) return
     if (document.hidden || pending.current || (!list && !selected.length)) return
     const task = new AbortController()
     pending.current = task
@@ -79,13 +104,16 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     try {
       if (list) {
         setChoices(null)
-        const reply = await postCommand<Choices>({ ...request, op: 'programs' }, task.signal)
+        const chosenApps = withApps ? appsPid : null
+        if (chosenApps !== null) loadingDetails.current = { appsPid: chosenApps, task }
+        const reply = await postCommand<unknown>(chosenApps === null
+          ? { ...request, op: 'programs' }
+          : { ...request, op: 'activity', appsPid: chosenApps }, task.signal)
         if (!current()) return
         await refresh()
         if (!current()) return
-        const data = reply.data
-        if (!reply.ok || data.sourcePid !== sourcePid || data.dependencyPid !== dependencyPid ||
-            !Array.isArray(data.paths) || data.paths.length > 128) throw new Error(reply.error ?? 'invalid_record')
+        const data = reply.ok ? programChoices(reply.data, sourcePid, dependencyPid, chosenApps) : null
+        if (!data) throw new Error(reply.error ?? 'invalid_record')
         setChoices(data)
         return
       }
@@ -112,14 +140,17 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       setResult(graph)
     } catch (reason) {
       if (current()) {
-        release(displayed.current)
-        displayed.current = null
-        setResult(null)
+        if (!list) {
+          release(displayed.current)
+          displayed.current = null
+          setResult(null)
+        }
         setError(reason instanceof Error ? reason.message : 'unavailable')
         await refresh()
       }
     } finally {
       release(received)
+      if (loadingDetails.current?.task === task) loadingDetails.current = null
       if (pending.current === task) {
         pending.current = null
         setProgress('')
@@ -127,6 +158,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     }
   }
 
+  const details = choices?.details?.appsPid === appsPid ? choices?.details : undefined
   const typed = input.trim()
   const available = [...selected, ...(choices?.paths ?? []).filter((path) => !selected.includes(path))]
   const manual = zh ? '本机程序完整路径' : 'Full local program path'
@@ -137,6 +169,17 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
           <RefreshCw className='size-3.5' />
           {zh ? '列出运行程序' : 'List running programs'}
         </Button>
+        {appsPid !== null ? (
+          <Button size='sm' variant='outline' disabled={busy} onClick={() => void inspect(true, true)}>
+            {zh ? '查看占用和进程号' : 'Show sizes and PIDs'}
+          </Button>
+        ) : (
+          <Link className='text-xs underline text-primary' to='/plugins'>
+            {selectedApps
+              ? (zh ? '在插件中心重新启用 StrataApps，查看占用和进程号' : 'Restart StrataApps in Plugins for sizes and PIDs')
+              : (zh ? '启用 StrataApps 查看占用和进程号' : 'Enable StrataApps for sizes and PIDs')}
+          </Link>
+        )}
         <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
       </div>
       <p className='text-xs text-muted-foreground'>
@@ -161,6 +204,8 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
         <p role='status' className='break-words text-xs text-muted-foreground'>
           {zh ? '程序列表' : 'Program list'} #{choices.sequence} · {choices.paths.length} {zh ? '个程序' : 'programs'}
           {choices.requests && choices.requests > 1 ? ` · ${requestCount(zh, choices.requests)}` : null}
+          {details ? ` · ${new Date(Number(BigInt(choices.sampledNs) / 1000000n)).toLocaleString(locale)}` : null}
+          {details?.partial ? (zh ? ' · 部分文件详情无法核对' : ' · Some file details could not be verified') : null}
           {choices.partial ? (zh ? ' · 仅列出可核对的部分' : ' · Partial list') : null}
           {!choices.paths.length ? (zh ? ' · 请核对范围或启动所选目录中的程序。' : ' · Check the scope or start a program in the chosen folder.') : null}
         </p>
@@ -169,6 +214,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
         <div className='max-h-64 min-w-0 divide-y overflow-auto rounded-md border'>
           {available.map((path) => {
             const index = selected.indexOf(path)
+            const detail = details?.byPath.get(path)
             return (
               <label key={path} className='flex min-w-0 cursor-pointer items-center gap-3 p-3 text-sm'>
                 <Checkbox checked={index >= 0} disabled={busy || (index < 0 && selected.length >= 8)}
@@ -176,6 +222,16 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
                 <span className='min-w-0 break-all'>
                   <span className='font-medium'>{index >= 0 ? `${index + 1} · ` : ''}{basename(path)}</span>
                   <span className='block text-xs text-muted-foreground'>{path}</span>
+                  {detail ? (
+                    <span className='mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs'>
+                      <ProgramSizes program={detail} zh={zh} />
+                      <span className='min-w-0 text-muted-foreground'>PID {detail.pids.join(', ')}</span>
+                    </span>
+                  ) : details && choices?.paths.includes(path) ? (
+                    <span className='block text-xs text-muted-foreground'>
+                      {zh ? '未能核对这个路径的文件详情' : 'File details unavailable for this path'}
+                    </span>
+                  ) : null}
                 </span>
               </label>
             )
@@ -201,7 +257,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
             ? (zh ? '请选择不重复的本机程序。路径过长或结果过大时，请减少选择。' : 'Choose distinct local programs. Select fewer if the paths or results are too large.')
             : error === 'missing' || error === 'changed_during_inspection'
               ? (zh ? '文件或本次采样已变化，请核对路径并重新检查。' : 'The file or sample changed. Check the paths and try again.')
-              : (zh ? '未能读取依赖。请核对文件是否存在、监测范围和插件状态，再重试。' : 'Check that the files exist, are in scope and both plugins are running. Then try again.')}
+              : (zh ? '未能读取依赖。请核对文件是否存在、监测范围和插件状态，再重试。' : 'Check that the files exist, are in scope and the required plugins are running. Then try again.')}
         </p>
       ) : null}
       {result ? <DependencyResults key={result.sample} result={result} paths={selected} /> : null}
