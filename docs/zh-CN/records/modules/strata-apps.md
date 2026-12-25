@@ -31,3 +31,13 @@
 - 2026-12-18 02:33 UTC · [080](../STATUS.md#pr-080) · [错误索引](../ERRORS.md#err-153) · Windows 自审。
 - 在 `9a4e0719` 跟踪 `running_image` 到 Windows 的 `file_metrics`。旧清单在压缩长度查询失败时保留逻辑长度，普通文件的[压缩长度查询](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getcompressedfilesizew)也可能返回文件长度。共享界面把它显示成已分配空间，普通文件和查询失败时可能误导用户。
 - `679fb9ee` 的共享视图通过同一只读文件句柄读取 [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)，明确区分逻辑长度、分配量和未知。[原生测试](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854637046)和[Windows 窗口](https://github.com/zemeng5208/winstrata/actions/runs/50210830905/job/154854636885)通过。实际程序文件为 139 KiB，分配 140 KiB。未改旧清单或写入计数。查询失败分支经代码核对，缺少不支持该操作的真实卷，跟踪 [OI-067](../OPEN_ITEMS.md#oi-067)。
+
+<a id="err-177"></a>
+
+## ERR-177
+
+- 2026-12-24 12:26:23 UTC · [全局登记](../ERRORS.md#err-177) · [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51584003159/job/159432766672) · `987f0a71`。
+- `cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture` 并行执行三项。`shared_activity_projects_one_fresh_sample_and_discards_revoked_access` 在 `host.rs:129` 启动真实程序时触发系统码 26，其余两项通过。尚未进入该项的权限和采样断言。
+- [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html) 的 ETXTBSY 表示可执行文件仍有写打开。原日志未区分目录内外，也没有记录持有者。检查测试程序的生成和复制，在托管机复现占用并核对独立文件、真实 PID、拒绝范围外同名进程和撤权。保留并行度、期限和全部断言，阻断合并。
+- 复查同类复制后启动的测试。Apps 与 Security 使用同一份 `sample_app.rs`。将既有编译函数放到 `tests/support/program_pair.rs`。Linux 的同名程序分别交给独立 rustc 进程生成，等进程退出再运行。核对文件名相同和设备号、inode 组成的身份不同。Windows 保留复制。仅修改测试准备，不加等待、重试或外部依赖。原失败的具体持有者仍未知。
+- [双端复验](https://github.com/zemeng5208/winstrata/actions/runs/51585670915) `baab09f3`。三台 Ubuntu 逐台验证副本写打开时启动得到 26，关闭后读到真实 PID。每台十轮，各轮并行执行原三项和另测 Security 过滤。定向 120/120 通过。随后三台 Ubuntu 和一台 Windows 各通过 7 项 Apps、4 项 Security，合计 44/44。保留首次失败，候选和主线继续复验。
