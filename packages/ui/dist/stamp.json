@@ -33,8 +33,16 @@
       "sha256": "67f9d37d697cc90c46a5039e30ae5d8b6f489fc1f165dcdb5c790fd78837cb1b"
     },
     {
+      "path": "compose/disk-query.ts",
+      "sha256": "f0b0a0c46e7af2d7a1077f2c45f58a8c5d9e3c35e7a7b6d52b39e1df5e21fba9"
+    },
+    {
+      "path": "compose/disk-reading.tsx",
+      "sha256": "a35426b7a07fed09a8f027eab2692bd3a7638a376ecb88d3a264a959fde4d6f5"
+    },
+    {
       "path": "compose/disks-page.tsx",
-      "sha256": "65a5f281cf485518341bc94bcc047477fe90a4262ae572251e3f447984264d3f"
+      "sha256": "ef41186b698c959c500c728e6360ad39e8f4e1b15a3934bec29c326e8f5ba1a6"
     },
     {
       "path": "compose/entry.tsx",
@@ -98,7 +106,7 @@
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "0601c4804cea768f5d2a694bd0a2893addf91ad9937109f5e61df64289ae163d"
+      "sha256": "aa946d59673e952edbfd2b9d8309014e1aa745865eb53d790059bccfce27856c"
     },
     {
       "path": "compose/tag-page.tsx",
