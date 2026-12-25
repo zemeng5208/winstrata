@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
-import { appendPage } from '../compose/dependency-query.ts'
+import { appendPage, programChoices } from '../compose/dependency-query.ts'
 import { compareSecurity, validSecuritySample } from '../compose/security-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
@@ -47,6 +47,55 @@ test('Security compares full target paths and preserves evidence for an unreadab
   assert.equal(rows[0].previous.detail, 'mode=0444')
   assert.equal(rows[0].item.state, 'inaccessible')
   assert.equal(rows[0].item.title, '/one/test')
+})
+
+test('only the exact authorized paths in one sample receive sizes and running PIDs', () => {
+  const path = '/chosen/main.exe'
+  const list = { sourcePid: 7, dependencyPid: 9, sequence: '5', sampledNs: '44',
+    requests: 2, partial: false, paths: [path, '/aliases/main.exe'] }
+  const proc = { name: 'main', pid: 81, startedNs: '9' }
+  const file = { name: 'main', image: path, logicalBytes: '30', allocatedBytes: null, processes: [proc] }
+  const activity = { sourcePid: 7, appsPid: 8, sequence: '5', sampledNs: '44', requests: 2,
+    precisionNs: null, partial: false, programs: [file, { ...file, image: '/other/main.exe',
+      processes: [{ ...proc, pid: 82 }] }] }
+  const choices = programChoices({ list, activity }, 7, 9, 8)
+  assert.equal(choices.details.byPath.size, 1)
+  assert.deepEqual(choices.details.byPath.get(path), { logicalBytes: '30', allocatedBytes: null, pids: [81] })
+  assert.equal(choices.details.partial, true)
+  const plain = programChoices({ ...list, details: choices.details, activity }, 7, 9, null)
+  assert.deepEqual(plain, list)
+  assert.equal(programChoices({ list, activity }, 7, 9, null), null)
+  assert.equal(programChoices(list, 7, 9, 8), null)
+  assert.equal(programChoices({ list, activity }, 7, 11, 8), null)
+  assert.equal(programChoices({ list, activity }, 4, 9, 8), null)
+  assert.equal(programChoices({ list, activity }, 7, 9, 11), null)
+})
+
+test('program details reject mixed frames, duplicate PIDs, missing fields and over-budget projections', () => {
+  const list = { sourcePid: 2, dependencyPid: 4, sequence: '6', sampledNs: '60',
+    requests: 2, partial: true, paths: ['/app'] }
+  const proc = { name: 'app', pid: 12, startedNs: '11' }
+  const item = { name: 'app', image: '/app', logicalBytes: '0', allocatedBytes: '0', processes: [proc] }
+  const activity = { sourcePid: 2, appsPid: 3, sequence: '6', sampledNs: '60', requests: 2,
+    precisionNs: null, partial: false, programs: [item] }
+  const read = (a, b) => programChoices({ list: { ...list, ...a }, activity: { ...activity, ...b } }, 2, 4, 3)
+  assert.equal(read().details.byPath.get('/app').allocatedBytes, '0')
+  for (const bad of [{ sequence: '7' }, { sampledNs: '61' }, { sourcePid: 1 }, { requests: 3 },
+    { partial: undefined }, { requests: undefined }, { sampledNs: '0' }, { sequence: 6 }]) {
+    assert.equal(read(bad), null)
+    assert.equal(read({}, bad), null)
+  }
+  for (const bad of [1, 17, -1, 2.5]) assert.equal(read({ requests: bad }, { requests: bad }), null)
+  for (const paths of [['/app', '/app'], [null], Array.from({ length: 129 }, (_, i) => '/' + i)]) {
+    assert.equal(read({ paths }), null)
+  }
+  for (const bad of [{ allocatedBytes: undefined }, { allocatedBytes: '-1' }, { logicalBytes: '18446744073709551616' },
+    { processes: [] }, { processes: [proc, proc] }, { processes: [{ ...proc, startedNs: '0' }] },
+    { processes: [{ ...proc, pid: 0 }] }, { processes: Array.from({ length: 129 }, (_, i) => ({ ...proc, pid: i + 1 })) }]) {
+    assert.equal(read({}, { programs: [{ ...item, ...bad }] }), null)
+  }
+  assert.equal(read({}, { programs: [item, { ...item, image: '/other/app' }] }), null)
+  assert.equal(read({}, { programs: [item, { ...item, processes: [{ ...proc, pid: 13 }] }] }), null)
 })
 
 test('dependency pages cannot skip, mix samples, truncate or resume a completed graph', () => {
