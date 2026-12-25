@@ -1,6 +1,9 @@
 //! 受保护的 Pulse 会话。仅通过官方采集器的原生监督线程接收标量。
 //! 写入端不持有文件锁，不从采集器接受路径、序列前缀、密钥或事件。
 
+mod live;
+pub use live::{PulseFrame, pulse_frame, pulse_readings};
+
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;

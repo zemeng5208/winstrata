@@ -4,7 +4,7 @@ import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
 import { appendPage, programChoices } from '../compose/dependency-query.ts'
 import { compareSecurity, validSecuritySample } from '../compose/security-query.ts'
-import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue } from '../compose/pulse-series.ts'
+import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue, resourcePreview } from '../compose/pulse-series.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
 
 test('Security requires only its own opt-in for system settings and rejects unsolicited module data', () => {
@@ -133,6 +133,31 @@ test('a grouped graph accepts pages for one live reader only', () => {
   assert.equal(appendPage(first, { ...next, reader: undefined, requests: undefined }), null)
   assert.equal(first.rows.length, 1)
   assert.equal(appendPage(first, next).rows.length, 2)
+})
+
+test('resource preview checks all three instances, one sample and absolute counts', () => {
+  const ids = { sourcePid: 3, healthPid: 4, budgetPid: 5 }
+  const view = { ...ids, sequence: '9007199254740995', sampledNs: '1798202988038886000',
+    checkedNs: '1798202988039000000', requests: 4,
+    health: { measured: '4', cached: '2', unavailable: '2', faults: '0', queues: 'absent', loss: '0' },
+    budget: { cpu_ppm: '1000000', mem_kib: '4194304', queue: '0', system_mem_ppm: '300000',
+      cpu: 'baseline', rss: 'measured', rss_kib: '21234', action: 'hold', reason: 'none' } }
+  const read = patch => resourcePreview({ ...view, ...patch }, ids)
+  assert.equal(read({}).sequence, view.sequence)
+  assert.equal(read({}).health.queues, 'absent')
+  assert.equal(read({}).health.cached, '2')
+  for (const patch of [{ sourcePid: 9 }, { budgetPid: 4 }, { healthPid: null }, { sequence: 3 },
+    { sampledNs: '9223372036854775808' }, { checkedNs: '00' }, { requests: 17 }, { requests: 0 }]) {
+    assert.equal(read(patch), null)
+  }
+  for (const patch of [{ cached: '3', unavailable: '1' }, { measured: '8' }, { queues: '-1' }, { loss: null }]) {
+    assert.equal(read({ health: { ...view.health, ...patch } }), null)
+  }
+  for (const patch of [{ action: 'pause' }, { reason: 'cpu' }, { system_mem_ppm: '1000001' },
+    { cpu_used_ppm: '0' }, { rss: 'absent' }, { rss_kib: '1.1' }, { cpu_ppm: '1000001' }]) {
+    assert.equal(read({ budget: { ...view.budget, ...patch } }), null)
+  }
+  assert.equal(read({ budget: { ...view.budget, action: 'pause', reason: 'memory', system_mem_ppm: 'absent' } }).budget.reason, 'memory')
 })
 
 test('manual Pulse reads stop at the first frame or after bounded startup checks', () => {
