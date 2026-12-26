@@ -12,7 +12,7 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 Windows 11 本机实测分析（`session_092`：Windows 11 家庭版 Build 26200、i7-13650HX 20 逻辑核、15.6 GB 内存、WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` run `51931341454`，`156.27 s` / 150 个 1 Hz 采样）暴露五项缺陷，已登记于 [ERR-196 至 ERR-200](ERRORS.md#err-196)：
 
-- **[ERR-196](modules/desktop.md#err-196)**：WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`msedgewebview2.exe` 6 实例：逻辑写 `650.449 MB` / `151,263` 次 / 占总计 `654.887 MB` 的 `99.3%`，CPU `101.172 s` / `73.9%`，峰值 RSS `630.95 MB` / Private `750.47 MB`，C 盘物理写 `481.22 MB` / 整机 `502.746 MB`）。修复：`apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`；`apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions`（`--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`）。
+- **[ERR-196](modules/desktop.md#err-196)**：WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`msedgewebview2.exe` 6 实例：逻辑写 `650.449 MB` / `151,263` 次 / 占总计 `654.887 MB` 的 `99.3%`，CPU `101.172 s` / `73.9%`，峰值 RSS `630.95 MB` / Private `750.47 MB`，同期 C 盘系统写 `481.22 MB` / 整机 `502.746 MB`）。修复：`apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`；`apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions`（`--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`）。
 - **[ERR-197](modules/core.md#err-197)**：`strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，`13.22 -> 15.71 MB`，27/27 次刷新，约 `1.46 GB/day`）与 `latest.json`（27/27 次重写），而压缩 `Hybrid` `s00000003.wsg` 仅增长 `+101 KB`（小 25 倍）。修复：停止追加 `history.jsonl` 与重写 `latest.json`，`peaks.json` 仅变更时写，以压缩 `Hybrid` 为唯一真值。
 - **[ERR-198](modules/core.md#err-198)**：`Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（`1.07 MB`+），产生 `258.713 MB` 逻辑读取与 `14.578 s` CPU。修复：在 `Core` 新增按元数据键控的 `markers_cache`（始终先核对锁定态）。
 - **[ERR-199](modules/desktop.md#err-199)**：`MONITORS`/`monitor_candidate` 仅接入 13/25 官方插件（11 个非救援插件被屏蔽，未配范围前仅 7 个运行），且缺少 GUI 热重载动作。修复：接入全部 24 个非救援官方插件（含 3 个进程内采集器），新增受控 `reload-plugin` + `PluginHost::reload` + GUI 重载按钮，严格排除 `strata.rescue` 并保留既有 403 原始权限拦截。
@@ -21,7 +21,69 @@ Windows 11 本机实测分析（`session_092`：Windows 11 家庭版 Build 26200
 **治理与审批说明**：
 - **AG-60 合规**：PR 093 不修改 `docs/standards/TESTING.md` 与 `docs/zh-CN/standards/TESTING.md`；后续将单开独立 AG-60 规范 PR，将强制全量 GUI 与磁盘写入核验写入 [`AG-18`](../standards/TESTING.md#ag-18) 与 [`AG-37`](../standards/TESTING.md#ag-37)。
 - **需所有者审批门禁策略**：因 PR 093 修改了 `docs/roadmap/PLAN.md` 与 `.github/scripts/merge-policy.test.mjs`（计划数量 `93 -> 94`），合并前所有者必须在 PR 评论 `Approve gate policy at <head_sha>`。
-- **验证状态**：PR 093 候选托管 CI 与本机 Windows 11 真实 WebView2 复测**待执行**；本文不宣称任何未验证结果。
+### 093 开发复测
+
+已复读 AG-65 修订 `91df18b0411ade04842ea3e2e488c44631613329`。原提交 `74d08f0d` 的[双端 CI](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过 Windows 476、Ubuntu 441 项，但[真实窗口基准](https://github.com/zemeng5208/winstrata/actions/runs/51962987063)仅 12/13。第 15～45 秒，缓存块 data_0 和 data_1 大小未变，修改时间各更新 6 次，超过 2 次上限。093 采用 WebView2 InPrivate 控制器，保留专属临时目录和退出清理。恢复首次测试的 512 KiB 界限，保留文件增长和变更断言，目录读取错误直接报错。
+
+[正式窗口复测](https://github.com/zemeng5208/winstrata/actions/runs/51965928457) 13/13。7 个稳态快照均未发现 HTTP 缓存文件，15 秒宿主读峰值 520,895 B。24 个非救援插件运行，退出无残留。Pulse 两份旧文件均未生成。[插件页](https://github.com/zemeng5208/winstrata/actions/runs/51966914528)从正常导航逐项启用与重载，Windows 24 项、Linux 21 个进程外插件。核对其他进程号与授权未变、救援独立关闭、拒绝重载、中英双语、三套主题与六种宽度。
+
+[全 25 插件与正式窗口](https://github.com/zemeng5208/winstrata/actions/runs/51967089223)同时运行。桌面管理 24 项，独立测试工作区运行空载救援宿主，不发起救援操作。Windows Server 2022，4 逻辑核、17,174.36 MB 内存，45.016 秒，46 次核实 22 个进程外 PID，另有 3 个进程内采集器。各组平均 RSS 合计 773.373 MB，平均占 1.876 核，进程逻辑读写 161.199 / 49.079 MB，虚拟机整机磁盘读写 0.209 / 11.583 MB。前者含 IPC，后者含其他负载，两者均不能推算 SSD 物理磨损。[同宿主 25 插件](https://github.com/zemeng5208/winstrata/actions/runs/51965993804)九阶段另测，每段 60 个完整间隔。配对阶段平均 0.448 核、RSS 365.469 MB、逻辑读写 193.621 / 38.596 MB、整机读写 0 / 2.900 MB。
+
+开发结果仅覆盖上述提交。最终候选与合并后主线另核。客户端和长时验收见 [OI-068](OPEN_ITEMS.md#oi-068)。
+
+<a id="post-092"></a>
+
+### 092 合并候选与主线复核 · 2026-12-26 UTC
+
+[#102](https://github.com/zemeng5208/winstrata/pull/102) 的候选 `d8c01e0b25502b33b3d6b412e08496646cdd2bb5` 和主线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed` 具有相同的父提交 `a35be39a663b76b67c394d9ff653d130cc2b7cb6`、`4e9fb7748b21cc52bebda25fec01fc9b768f7472` 和文件树 `c18866a199e8cffa98c3f90ff14010dc4073ce05`。已复读 AG-65 修订 `44b164a40d2c2cbe2f526f36793a1202bb7397ac`。
+
+**合并候选 · 102/102** [工作区](https://github.com/zemeng5208/winstrata/actions/runs/51929597139) · [产物和历史](https://github.com/zemeng5208/winstrata/actions/runs/51929799330) · [原生和界面](https://github.com/zemeng5208/winstrata/actions/runs/51929821018) · [共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51929847238) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51929778652) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51929758951) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51929741099) · [程序](https://github.com/zemeng5208/winstrata/actions/runs/51929719160) · [资源预览](https://github.com/zemeng5208/winstrata/actions/runs/51929688658) · [磁盘与存储](https://github.com/zemeng5208/winstrata/actions/runs/51929669992) · [服务和启动项](https://github.com/zemeng5208/winstrata/actions/runs/51929647121) · [网络访问与隐私](https://github.com/zemeng5208/winstrata/actions/runs/51929666657)。Windows 通过 470 项，Ubuntu 通过 437 项。三台机器共 18 次正式窗口退出均确认 WebView2 释放，等待 253～361 毫秒，中位 289 毫秒。
+
+[25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/51929647121/job/160555512891) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各实测 60 个完整间隔，每段至少 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写均为十进制 MB。进程逻辑读写包含 IPC，整机磁盘计数包含虚拟机其他负载。SSD 物理磨损未知。
+
+| 阶段 | 秒 | CPU 秒 | 平均核数 | 整机占比 % | P95 核数 | 峰值核数 | 平均 RSS | 峰值 RSS | 平均私有提交 | 进程逻辑读 | 进程逻辑写 | 整机磁盘读 | 整机磁盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.119 | 23.438 | 0.390 | 9.746 | 0.452 | 0.561 | 356.775 | 358.289 | 173.897 | 151.497 | 1.259 | 0.000 | 6.746 | 1.113 |
+| one | 60.127 | 25.469 | 0.424 | 10.590 | 0.561 | 0.624 | 360.123 | 361.075 | 177.041 | 181.743 | 28.131 | 0.000 | 5.714 | 1.116 |
+| two | 60.132 | 23.641 | 0.393 | 9.829 | 0.499 | 0.546 | 361.246 | 362.336 | 178.333 | 167.395 | 15.161 | 0.000 | 6.947 | 1.114 |
+| six | 60.164 | 22.141 | 0.368 | 9.200 | 0.483 | 0.545 | 361.322 | 361.935 | 178.135 | 158.178 | 6.200 | 0.000 | 6.242 | 1.114 |
+| six2 | 60.144 | 22.328 | 0.371 | 9.281 | 0.499 | 0.546 | 362.380 | 363.688 | 179.383 | 157.235 | 6.200 | 0.000 | 5.693 | 1.114 |
+| two2 | 60.137 | 23.719 | 0.394 | 9.860 | 0.484 | 0.577 | 363.407 | 364.470 | 180.883 | 167.705 | 15.161 | 0.000 | 5.804 | 1.115 |
+| one2 | 60.170 | 25.188 | 0.419 | 10.465 | 0.530 | 0.608 | 363.081 | 364.261 | 180.169 | 181.742 | 28.130 | 3.154 | 9.196 | 1.115 |
+| burst | 60.209 | 27.938 | 0.464 | 11.600 | 0.701 | 0.732 | 363.828 | 365.085 | 180.927 | 186.553 | 30.866 | 0.000 | 5.771 | 1.084 |
+| paired | 60.182 | 27.703 | 0.460 | 11.508 | 0.623 | 0.685 | 365.881 | 367.243 | 182.827 | 194.189 | 39.788 | 0.000 | 5.804 | 1.085 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=841 zero_writes=true median_us=578436 p95_us=759691 max_us=774738`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=39738 all_us=733251 verified 2750 actual memory points and reopened settings`
+
+**合并主线 · 102/102** [工作区](https://github.com/zemeng5208/winstrata/actions/runs/51932763079) · [产物和历史](https://github.com/zemeng5208/winstrata/actions/runs/51932971089) · [原生和界面](https://github.com/zemeng5208/winstrata/actions/runs/51932991029) · [共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51933015525) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51932949146) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51932928272) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51932908402) · [程序](https://github.com/zemeng5208/winstrata/actions/runs/51932887013) · [资源预览](https://github.com/zemeng5208/winstrata/actions/runs/51932862988) · [磁盘与存储](https://github.com/zemeng5208/winstrata/actions/runs/51932840531) · [服务和启动项](https://github.com/zemeng5208/winstrata/actions/runs/51932819240) · [网络访问与隐私](https://github.com/zemeng5208/winstrata/actions/runs/51932825660)。Windows 通过 470 项，Ubuntu 通过 437 项。三台机器共 18 次正式窗口退出均确认 WebView2 释放，等待 273～376 毫秒，中位 301 毫秒。
+
+[25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/51932819240/job/160565485247) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各实测 60 个完整间隔，每段至少 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写均为十进制 MB。进程逻辑读写包含 IPC，整机磁盘计数包含虚拟机其他负载。SSD 物理磨损未知。
+
+| 阶段 | 秒 | CPU 秒 | 平均核数 | 整机占比 % | P95 核数 | 峰值核数 | 平均 RSS | 峰值 RSS | 平均私有提交 | 进程逻辑读 | 进程逻辑写 | 整机磁盘读 | 整机磁盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.087 | 18.063 | 0.301 | 7.515 | 0.375 | 0.406 | 355.662 | 356.991 | 174.172 | 153.732 | 1.243 | 5.368 | 36.671 | 1.099 |
+| one | 60.091 | 19.766 | 0.329 | 8.223 | 0.406 | 0.453 | 358.968 | 360.337 | 177.374 | 183.452 | 28.150 | 0.336 | 6.504 | 1.102 |
+| two | 60.141 | 17.781 | 0.296 | 7.391 | 0.390 | 0.421 | 359.621 | 360.432 | 178.197 | 169.958 | 15.165 | 0.033 | 6.160 | 1.102 |
+| six | 60.093 | 17.563 | 0.292 | 7.306 | 0.375 | 0.406 | 359.921 | 360.554 | 178.392 | 159.301 | 6.195 | 0.000 | 5.865 | 1.104 |
+| six2 | 60.103 | 19.859 | 0.330 | 8.261 | 0.436 | 0.466 | 361.164 | 362.615 | 180.090 | 160.419 | 6.196 | 343.557 | 104.179 | 1.105 |
+| two2 | 60.351 | 18.094 | 0.300 | 7.495 | 0.390 | 0.421 | 361.968 | 362.721 | 180.973 | 170.517 | 15.167 | 1.280 | 8.347 | 1.103 |
+| one2 | 60.089 | 18.266 | 0.304 | 7.599 | 0.437 | 0.484 | 361.844 | 362.807 | 180.115 | 184.014 | 28.154 | 0.274 | 6.734 | 1.105 |
+| burst | 60.095 | 19.516 | 0.325 | 8.119 | 0.406 | 0.484 | 362.714 | 363.688 | 180.895 | 188.827 | 30.928 | 0.000 | 6.320 | 1.105 |
+| paired | 60.092 | 20.281 | 0.338 | 8.438 | 0.437 | 0.515 | 364.533 | 365.416 | 182.620 | 195.912 | 39.858 | 0.352 | 5.951 | 1.106 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=840 zero_writes=true median_us=386987 p95_us=479246 max_us=483763`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=39435 all_us=714658 verified 2827 actual memory points and reopened settings`
+
+两次验证都覆盖 Windows 和 Linux 的安全状况、程序依赖、插件详情、两种语言、三套主题、14 种宽度和两种侧栏状态。包含暂停、撤权、自动锁定、解锁、单独退出和恢复。两次全开 25 个插件，各有 576 次投递，底层采样 208 批。48 对跨页面请求每对的两项来源都匹配，翻页追加采样为零。预览未写入 Services 或 Startup 的状态文件。未把连接数或读写计数换算为 SSD 寿命。
+
+[错误记录](ERRORS.md#err-185)保留首次失败、修复与复测。ERR-190 的原始失败未能单独确定根因。客户端、提权 SMART 和长期负载验收仍见 [OI-067](OPEN_ITEMS.md#oi-067)。
 
 <a id="pr-092"></a>
 
