@@ -7,7 +7,6 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
-use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
@@ -384,15 +383,11 @@ fn read_tasks() -> Scope {
     static FIRST_SCAN: AtomicBool = AtomicBool::new(true);
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
     let root = PathBuf::from(root).join("System32").join("Tasks");
-    if FIRST_SCAN.swap(false, Ordering::Relaxed) {
-        std::thread::scope(|scope| scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() }))
-    } else {
-        scan_tasks(&root, TaskScan::default())
-    }
-}
-
-fn scan_tasks(root: &Path, mut scan: TaskScan<'_, '_>) -> Scope {
-    match walk_tasks(root, root, &mut scan, 0) {
+    let mut scan = TaskScan {
+        first: FIRST_SCAN.swap(false, Ordering::Relaxed),
+        ..TaskScan::default()
+    };
+    match walk_tasks(&root, &root, &mut scan, 0) {
         Ok(()) => {
             scan.finish_batch();
             Scope::Rows(scan.facts, scan.truncated)
@@ -403,20 +398,15 @@ fn scan_tasks(root: &Path, mut scan: TaskScan<'_, '_>) -> Scope {
     }
 }
 
-const TASK_BATCH: usize = 256;
-type TaskRead = (String, PathBuf, SyncSender<Option<Fact>>);
-
 #[derive(Default)]
-struct TaskScan<'scope, 'env> {
-    scope: Option<&'scope std::thread::Scope<'scope, 'env>>,
+struct TaskScan {
+    first: bool,
     facts: Vec<Fact>,
     truncated: bool,
     pending: Vec<(String, PathBuf)>,
-    jobs: Option<SyncSender<TaskRead>>,
-    replies: Vec<Receiver<Option<Fact>>>,
 }
 
-impl TaskScan<'_, '_> {
+impl TaskScan {
     fn record(&mut self, fact: Option<Fact>) {
         match fact {
             Some(fact) => self.facts.push(fact),
@@ -425,70 +415,54 @@ impl TaskScan<'_, '_> {
     }
 
     fn visit(&mut self, id: String, path: PathBuf) {
-        let Some(scope) = self.scope else {
+        if !self.first {
             self.record(read_task(id, &path));
             return;
-        };
-        if self.jobs.is_none() {
-            self.pending.push((id, path));
-            if self.pending.len() == 8 {
-                self.jobs = Some(task_readers(scope));
-                for (id, path) in std::mem::take(&mut self.pending) {
-                    self.submit(id, path);
-                }
-            }
-        } else {
-            self.submit(id, path);
         }
-        let count = self.pending.len() + self.replies.len();
-        if count == TASK_BATCH || self.facts.len() + count == MAX_TASKS {
+        self.pending.push((id, path));
+        if self.pending.len() == 256 || self.facts.len() + self.pending.len() == MAX_TASKS {
             self.finish_batch();
         }
     }
 
-    fn submit(&mut self, id: String, path: PathBuf) {
-        let (reply, result) = mpsc::sync_channel(1);
-        if let Err(mpsc::SendError((id, path, reply))) =
-            self.jobs.as_ref().expect("cold task queue").send((id, path, reply))
-        {
-            // 无法创建辅助线程时仍逐个读取，每条路径只处理一次。
-            let _ = reply.send(read_task(id, &path));
-        }
-        self.replies.push(result);
-    }
-
+    // 仅冷启动时合并调度独立读取。调用线程也读文件，无法创建子线程时继续排空队列。
+    // 每项只取一次，按原目录次序提交。线程在采样返回前全部结束。
     fn finish_batch(&mut self) {
-        for (id, path) in std::mem::take(&mut self.pending) {
-            self.record(read_task(id, &path));
+        use std::sync::Mutex;
+        if self.pending.is_empty() {
+            return;
         }
-        // 按原目录顺序提交，未能交付的条目标为截断。
-        for reply in std::mem::take(&mut self.replies) {
-            self.record(reply.recv().ok().flatten());
+        let tasks = std::mem::take(&mut self.pending);
+        let count = tasks.len();
+        if count < 8 {
+            for (id, path) in tasks {
+                self.record(read_task(id, &path));
+            }
+            return;
         }
-    }
-}
-
-// 仅首次扫描使用。找到前八条后，枚举后续目录的同时读取 XML。
-// 同时至多四个文件读取者。关闭队列后在采样返回前等待所有读取者退出。
-fn task_readers<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) -> SyncSender<TaskRead> {
-    use std::sync::{Arc, Mutex};
-    let (send, jobs) = mpsc::sync_channel::<TaskRead>(TASK_BATCH);
-    let queue = Arc::new(Mutex::new(jobs));
-    for _ in 0..4 {
-        let queue = Arc::clone(&queue);
-        let read = move || loop {
-            let job = queue.lock().expect("task queue").recv();
-            let Ok((id, path, reply)) = job else { break };
-            let _ = reply.send(read_task(id, &path));
+        let queue = Mutex::new(tasks.into_iter().enumerate());
+        let results = Mutex::new(vec![None; count]);
+        let read = || loop {
+            let job = queue.lock().expect("task queue").next();
+            let Some((index, (id, path))) = job else { break };
+            let fact = read_task(id, &path);
+            results.lock().expect("task results")[index] = fact;
         };
-        if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
-            break;
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
+                    break;
+                }
+            }
+            read();
+        });
+        for fact in results.into_inner().expect("task results") {
+            self.record(fact);
         }
     }
-    send
 }
 
-fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan<'_, '_>, depth: usize) -> io::Result<()> {
+fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan, depth: usize) -> io::Result<()> {
     if depth > 16 || scan.facts.len() >= MAX_TASKS {
         scan.truncated = true;
         return Ok(());
@@ -943,27 +917,24 @@ mod tests {
         let missing = dir.join("removed");
         let large = dir.join("oversize");
         fs::File::create(&large).unwrap().set_len(MAX_TASK_BYTES + 1).unwrap();
-        std::thread::scope(|scope| {
-            let mut cold = TaskScan { scope: Some(scope), ..TaskScan::default() };
-            let mut regular = TaskScan::default();
-            for scan in [&mut cold, &mut regular] {
-                for n in 0..259 {
-                    scan.visit(format!("task:job-{n}"), path.clone());
-                }
-                scan.visit("task:gone".into(), missing.clone());
-                scan.visit("task:large".into(), large.clone());
-                scan.finish_batch();
-                assert!(scan.truncated);
-                assert!(scan.pending.is_empty());
-                assert!(scan.replies.is_empty());
-                assert_eq!(scan.facts.len(), 260);
-                assert_eq!(scan.facts[0].command, "local -a");
-                assert!(!scan.facts[0].enabled);
-                assert_eq!(scan.facts[258].id, "task:job-258");
-                assert_eq!(scan.facts[259].partial.as_deref(), Some("task-unreadable"));
+        let mut cold = TaskScan { first: true, ..TaskScan::default() };
+        let mut regular = TaskScan::default();
+        for scan in [&mut cold, &mut regular] {
+            for n in 0..259 {
+                scan.visit(format!("task:job-{n}"), path.clone());
             }
-            assert_eq!(cold.facts, regular.facts);
-        });
+            scan.visit("task:gone".into(), missing.clone());
+            scan.visit("task:large".into(), large.clone());
+            scan.finish_batch();
+            assert!(scan.truncated);
+            assert!(scan.pending.is_empty());
+            assert_eq!(scan.facts.len(), 260);
+            assert_eq!(scan.facts[0].command, "local -a");
+            assert!(!scan.facts[0].enabled);
+            assert_eq!(scan.facts[258].id, "task:job-258");
+            assert_eq!(scan.facts[259].partial.as_deref(), Some("task-unreadable"));
+        }
+        assert_eq!(cold.facts, regular.facts);
         fs::remove_file(path).unwrap();
         fs::remove_file(large).unwrap();
         fs::remove_dir(dir).unwrap();

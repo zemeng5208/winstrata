@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { postCommand, runningPhase } from './api'
 import { ProgramSizes } from './activity-program'
 import { copyFor, requestCount, resolveLanguage } from './copy'
-import { appendPage, dependencyTraceRequest, programChoices, type DependencyStartupCoverage, type ProgramList, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
+import { appendPage, programChoices, type ProgramList, type DependencyPage, type DependencyRow, type FileState } from './dependency-query'
 import { cardSurface, useHost, usePrivateView, useRefreshState } from './shell'
 
 type Providers = { sourcePid: number; dependencyPid: number }
@@ -27,17 +27,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   const apps = state.plugins.find((p) => p.id === 'strata.apps')
   const selectedApps = apps?.enabled && state.onboarding.optedIn.includes(apps.id) && !apps.pending.length
   const appsPid = selectedApps && runningPhase(apps) === 'running' ? apps.pid ?? null : null
-  const servicesPlugin = state.plugins.find((p) => p.id === 'strata.services')
-  const selectedServices = !!servicesPlugin?.enabled && state.onboarding.optedIn.includes(servicesPlugin.id) && !servicesPlugin.pending.length
-  const servicesPid = selectedServices && runningPhase(servicesPlugin) === 'running' ? servicesPlugin.pid ?? null : null
-  const startupPlugin = state.plugins.find((p) => p.id === 'strata.startup')
-  const selectedStartup = !!startupPlugin?.enabled && state.onboarding.optedIn.includes(startupPlugin.id) && !startupPlugin.pending.length
-  const startupPid = selectedStartup && runningPhase(startupPlugin) === 'running' ? startupPlugin.pid ?? null : null
   const loadingDetails = useRef<{ appsPid: number; task: AbortController } | null>(null)
-  const flightProviders = useRef<{ servicesPid: number | null; startupPid: number | null; task: AbortController } | null>(null)
-  const resultProviders = useRef<{ servicesPid: number | null; startupPid: number | null } | null>(null)
-  const [boundServices, setBoundServices] = useState<number | null>(null)
-  const [boundStartup, setBoundStartup] = useState<number | null>(null)
   const [choices, setChoices] = useState<ProgramList | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [input, setInput] = useState('')
@@ -54,8 +44,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   }, [request])
   const discard = useCallback(() => {
     loadingDetails.current = null
-    flightProviders.current = null
-    resultProviders.current = null
     pending.current?.abort()
     pending.current = null
     release(displayed.current)
@@ -64,8 +52,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   const reset = useCallback(() => {
     discard()
     setInput('')
-    setBoundServices(null)
-    setBoundStartup(null)
     setChoices(null)
     setSelected([])
     setResult(null)
@@ -74,38 +60,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
   }, [discard])
 
   usePrivateView(reset, discard)
-
-  // 可选共享 Services/Startup 退出或暂停时，仅解除其绑定与对应结果，不破坏纯 Process+Dependency 查询。
-  useLayoutEffect(() => {
-    if (boundServices !== null && boundServices !== servicesPid) setBoundServices(null)
-    if (boundStartup !== null && boundStartup !== startupPid) setBoundStartup(null)
-    if (flightProviders.current) {
-      const flight = flightProviders.current
-      const lost =
-        (flight.servicesPid !== null && flight.servicesPid !== servicesPid) ||
-        (flight.startupPid !== null && flight.startupPid !== startupPid)
-      if (lost) {
-        flightProviders.current = null
-        if (pending.current === flight.task) {
-          flight.task.abort()
-          pending.current = null
-          setProgress('')
-        }
-      }
-    }
-    if (resultProviders.current) {
-      const bound = resultProviders.current
-      const lost =
-        (bound.servicesPid !== null && bound.servicesPid !== servicesPid) ||
-        (bound.startupPid !== null && bound.startupPid !== startupPid)
-      if (lost) {
-        resultProviders.current = null
-        release(displayed.current)
-        displayed.current = null
-        setResult(null)
-      }
-    }
-  }, [boundServices, boundStartup, servicesPid, startupPid, release])
 
   // Apps 失效只清除额外字段和相关请求。依赖图、翻页操作和手动选择仍归原来的两个实例。
   useLayoutEffect(() => {
@@ -164,17 +118,11 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
         return
       }
       // 即使用户在首个响应前离开，也要用返回的精确游标释放迟到的结果。
-      const traceServices = boundServices
-      const traceStartup = boundStartup
-      const traceCmd = dependencyTraceRequest(sourcePid, dependencyPid, selected, traceServices, traceStartup)
-      if (!traceCmd) throw new Error('invalid_input')
-      flightProviders.current = { servicesPid: traceServices, startupPid: traceStartup, task }
-      const expectedShared = { sharedServices: traceServices !== null, sharedStartup: traceStartup !== null }
-      const first = await postCommand<DependencyPage>(traceCmd)
+      const first = await postCommand<DependencyPage>({ ...request, op: 'trace', paths: selected })
       if (first.data?.sample) received = { sample: first.data.sample, reader: first.data.reader }
       if (!current()) return
       if (!first.ok) throw new Error(first.error ?? 'unavailable')
-      graph = appendPage(null, first.data, expectedShared)
+      graph = appendPage(null, first.data)
       while (graph && graph.next !== null) {
         setProgress(zh ? `已核对 ${graph.next} / ${graph.total} 行` : `Checked ${graph.next} of ${graph.total} rows`)
         const reply: Awaited<ReturnType<typeof postCommand<DependencyPage>>> = await postCommand<DependencyPage>({
@@ -182,13 +130,12 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
         }, task.signal)
         if (!current()) return
         if (!reply.ok) throw new Error(reply.error ?? 'unavailable')
-        graph = appendPage(graph, reply.data, expectedShared)
+        graph = appendPage(graph, reply.data)
       }
       if (!graph) throw new Error('invalid_record')
       await refresh()
       if (!current()) return
       displayed.current = { sample: graph.sample, reader: graph.reader }
-      resultProviders.current = { servicesPid: traceServices, startupPid: traceStartup }
       received = null
       setResult(graph)
     } catch (reason) {
@@ -196,7 +143,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
         if (!list) {
           release(displayed.current)
           displayed.current = null
-          resultProviders.current = null
           setResult(null)
         }
         setError(reason instanceof Error ? reason.message : 'unavailable')
@@ -205,7 +151,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
     } finally {
       release(received)
       if (loadingDetails.current?.task === task) loadingDetails.current = null
-      if (flightProviders.current?.task === task) flightProviders.current = null
       if (pending.current === task) {
         pending.current = null
         setProgress('')
@@ -293,60 +238,12 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
           })}
         </div>
       ) : null}
-      <div className='flex min-w-0 flex-col gap-1.5'>
-        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5'>
-          <label className='flex min-w-0 items-center gap-2 text-xs'>
-            <Checkbox
-              checked={boundServices !== null}
-              disabled={busy || servicesPid === null}
-              onCheckedChange={(checked) => {
-                if (busy) return
-                discard()
-                setError(null)
-                setResult(null)
-                setBoundServices(checked === true ? servicesPid : null)
-              }}
-            />
-            <span>{zh ? '复用 StrataServices 服务配置（避免重复扫描服务控制管理器）' : 'Reuse StrataServices configuration (skip duplicate service scan)'}</span>
-          </label>
-          {servicesPid === null ? (
-            <Link className='text-xs underline text-primary' to='/plugins'>
-              {selectedServices
-                ? (zh ? '在插件中心恢复或重启 StrataServices' : 'Resume or restart StrataServices in Plugins')
-                : (zh ? '在插件中心开启 StrataServices' : 'Turn on StrataServices in Plugins')}
-            </Link>
-          ) : null}
-        </div>
-        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5'>
-          <label className='flex min-w-0 items-center gap-2 text-xs'>
-            <Checkbox
-              checked={boundStartup !== null}
-              disabled={busy || startupPid === null}
-              onCheckedChange={(checked) => {
-                if (busy) return
-                discard()
-                setError(null)
-                setResult(null)
-                setBoundStartup(checked === true ? startupPid : null)
-              }}
-            />
-            <span>{zh ? '关联 StrataStartup 启动项与计划任务' : 'Link StrataStartup items and scheduled tasks'}</span>
-          </label>
-          {startupPid === null ? (
-            <Link className='text-xs underline text-primary' to='/plugins'>
-              {selectedStartup
-                ? (zh ? '在插件中心恢复或重启 StrataStartup' : 'Resume or restart StrataStartup in Plugins')
-                : (zh ? '在插件中心开启 StrataStartup' : 'Turn on StrataStartup in Plugins')}
-            </Link>
-          ) : null}
-        </div>
-      </div>
       <div className='flex flex-wrap items-center gap-2'>
         <Button size='sm' disabled={busy || !selected.length} onClick={() => void inspect(false)}>
           {result ? (zh ? '重新检查并对比' : 'Check again and compare') : (zh ? '检查依赖' : 'Check dependencies')}
         </Button>
         <Badge variant='secondary'>{zh ? '已选' : 'Selected'} {selected.length}/8</Badge>
-        {busy || available.length || input || error || choices || boundServices !== null || boundStartup !== null ? (
+        {busy || available.length || input || error || choices ? (
           <Button size='sm' variant='outline' onClick={reset}>
             {busy ? (zh ? '取消并清除' : 'Cancel and clear') : (zh ? '清除选择和结果' : 'Clear selection and results')}
           </Button>
@@ -356,8 +253,6 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
       {error ? (
         <p role='alert' className='break-words text-sm text-destructive'>
           {error === 'busy' ? (zh ? '同时查看的请求较多，请稍后再试。' : 'Several requests are in progress. Try again shortly.')
-            : error === 'paused'
-            ? (zh ? '所选采集器已暂停。请在插件中心恢复，或取消勾选对应共享源。' : 'A selected collector is paused. Resume it in Plugins or uncheck that shared source.')
             : error === 'resource_limit' || error === 'invalid_input'
             ? (zh ? '请选择不重复的本机程序。路径过长或结果过大时，请减少选择。' : 'Choose distinct local programs. Select fewer if the paths or results are too large.')
             : error === 'missing' || error === 'changed_during_inspection'
@@ -383,7 +278,6 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
   const libraries = result.rows.filter((r) => r.kind === 'module')
   const prior = result.rows.filter((r) => r.kind === 'prior_mapping')
   const services = result.rows.filter((r) => r.kind === 'service' || r.kind === 'driver')
-  const startupRows = result.rows.filter((r) => r.kind === 'startup' || r.kind === 'task')
   const program = (index: number) => `${index + 1} · ${basename(paths[index] ?? '—')}`
   const byProcess = new Map(processes.map((r) => [r.id, r]))
   const pids = (ids: number[]) => ids.map((id) => byProcess.get(id)?.pid ?? '—').join(', ')
@@ -399,12 +293,6 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
     active_only: zh ? '仅活动服务' : 'Active services only',
     unavailable: zh ? '暂不可用' : 'Unavailable',
   }
-  const startupCoverage: Record<DependencyStartupCoverage, string> = {
-    windows: zh ? 'Windows 启动配置' : 'Windows startup',
-    host_files: zh ? '宿主启动文件' : 'Host files',
-    partial: zh ? '部分覆盖' : 'Partial coverage',
-    unavailable: zh ? '暂不可用' : 'Unavailable',
-  }
   const match = search.trim().toLocaleLowerCase(locale)
   const matches = (r: DependencyRow) => 'name' in r && r.name.toLocaleLowerCase(locale).includes(match)
   const filtered = libraries.filter((r) => (!sharedOnly || r.shared) && matches(r))
@@ -414,17 +302,9 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
     <>
       <div role='status' className='flex flex-wrap items-center gap-2 text-xs'>
         <Badge variant='secondary'>{zh ? '进程样本' : 'Process sample'} #{result.processSequence}</Badge>
-        {result.servicesSequence ? (
-          <Badge variant='outline'>{zh ? '服务样本' : 'Services sample'} #{result.servicesSequence}</Badge>
-        ) : null}
-        {result.startupSequence ? (
-          <Badge variant='outline'>{zh ? '启动项样本' : 'Startup sample'} #{result.startupSequence}</Badge>
-        ) : null}
         {result.requests ? <span>{requestCount(zh, result.requests)}</span> : null}
         <span>{zh ? '采样完成于' : 'Sample completed'} {time(result.sampledNs)} · {result.source}</span>
         <span>{zh ? '服务' : 'Services'} · {coverage[result.services]}</span>
-        {result.startup && (result.startupSequence || result.startup !== 'unavailable')
-          ? <span>{zh ? '启动项' : 'Startup'} · {startupCoverage[result.startup]}</span> : null}
       </div>
       <p className='text-xs text-muted-foreground'>
         {zh ? '检查可使用正在采集的进程样本。如果刚启动或关闭了程序，请再检查一次。'
@@ -535,33 +415,6 @@ function DependencyResults({ result, paths }: { result: DependencyPage; paths: s
             : <span>{zh ? '配置路径' : 'Configured path'} · {program(r.app)} · {r.state} · {time(r.sampledNs)}</span>}
         </div>
       ))}
-      {result.startupSequence || startupRows.length > 0 ? (
-        <>
-          <h2 className='text-sm font-semibold'>{zh ? '关联启动项与计划任务' : 'Related startup items and scheduled tasks'} · {startupRows.length}</h2>
-          {!startupRows.length ? (
-            <p className='text-xs text-muted-foreground'>
-              {zh ? '本次可见范围内没有关联启动项或计划任务。' : 'No related startup items or scheduled tasks were visible in this sample.'}
-            </p>
-          ) : null}
-          {startupRows.map((r, i) => {
-            const stateLabel = r.state
-              ?? (typeof r.enabled === 'boolean' ? (r.enabled ? (zh ? '已开启' : 'Active') : (zh ? '已停用' : 'Disabled')) : null)
-            return (
-              <div key={i} className='flex flex-wrap items-center gap-2 break-all text-sm'>
-                <Badge variant='outline'>{r.kind === 'task' ? (zh ? '计划任务' : 'Task') : (zh ? '启动项' : 'Startup')}</Badge>
-                <span className='font-medium'>{r.name}</span>
-                <span>
-                  {program(r.app)}
-                  {r.origin ? ` · ${r.origin}` : ''}
-                  {r.scope ? ` · ${r.scope}` : ''}
-                  {stateLabel ? ` · ${stateLabel}` : ''}
-                  {r.sampledNs ? ` · ${time(r.sampledNs)}` : ''}
-                </span>
-              </div>
-            )
-          })}
-        </>
-      ) : null}
     </>
   )
 }

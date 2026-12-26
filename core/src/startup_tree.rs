@@ -259,6 +259,42 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn exited_child_without_resident_memory_is_a_gap_until_reaped() {
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+
+        // 子进程已退出但仍在进程表内，stat 还可读，status 不再提供 VmRSS。
+        let mut child = Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        let path = format!("/proc/{pid}/status");
+        let start = Instant::now();
+        let exited = loop {
+            if std::fs::read_to_string(&path).unwrap().lines()
+                .any(|line| line.starts_with("State:") && line.split_whitespace().nth(1) == Some("Z"))
+            {
+                break true;
+            }
+            if start.elapsed() >= Duration::from_secs(1) {
+                break false;
+            }
+            std::thread::yield_now();
+        };
+        let mut child_memory = None;
+        let result = StartupFootprint::collect(ProcessResources::current(), None, |id, _, usage| {
+            if id == pid {
+                child_memory = Some(usage.rss_kib);
+            }
+        });
+        child.wait().unwrap();
+        assert!(exited);
+        assert_eq!(child_memory, Some(None));
+        assert!(result.tree_processes.unwrap() >= 2);
+        assert!(result.tree_rss_kib.is_none());
+        assert!(result.tree_gaps.unwrap() >= 1);
+    }
+
     #[test]
     fn live_child_is_counted_without_logging_process_identity() {
         use std::process::{Command, Stdio};
