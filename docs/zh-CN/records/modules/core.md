@@ -702,6 +702,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 对锁定依赖的工作区执行警告视为错误的构建。Core 在测试前停止。activity 模块重复导出两个未使用类型。persistence.rs 读取服务与启动项序号时消费了两个可选帧，取时间戳时报 E0382。
 - 移除多余导出，按引用从同一帧取序号和时间。
 - [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) 04:03:23 UTC 也报告相同的三项编译错误。`01d42da4` [复测](https://github.com/zemeng5208/winstrata/actions/runs/51894071994)在 Linux 通过 290 项，在 Windows 通过 317 项。待候选与主线复验。
+- 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 共享帧构建和两端工作区均通过。
 
 <a id="err-188"></a>
 
@@ -720,6 +721,9 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 在 `shared_activity` 后运行 `plugin_activation`，`cross_consumer_persistence_and_dependency_share_one_sample` 第 2488 行 `deliver_persistence` 在首张配对依赖图前返回 `unavailable`，其余 23 项通过。原因未知。在托管 Windows 分段测量两个既有采样器、传输和分组用时，按原有期限复验双向配对。
 - [冷启动分段复现](https://github.com/zemeng5208/winstrata/actions/runs/51896687687/job/160450387592) · Windows Startup 首次采集耗时 5974.343 毫秒，配对读取在 2013.390 毫秒超时。Services 同次请求等待 50.180 毫秒。其他两台机器 Startup 首次采集 1879.066 和 1643.332 毫秒。后续轮次通过。复核 [ERR-150](strata-startup.md#err-150) 的计划任务冷读及目录枚举。
 - Windows 分段诊断 [51897183730](https://github.com/zemeng5208/winstrata/actions/runs/51897183730) · 165 个任务，原 4 读者枚举 841.568 毫秒，再读 XML，总计 1775.700 毫秒。改为枚举和读取重叠，[51897955626](https://github.com/zemeng5208/winstrata/actions/runs/51897955626) 四台机器在原期限内各跑两轮 24 项激活测试，192/192 通过。正式方案最多同时读 4 个文件，两台对应机器任务阶段分别为 995.840、2281.931 毫秒。不同机器不推算加速比。
+- 2026-12-26 07:28:55 UTC · [#102 首个合并候选](https://github.com/zemeng5208/winstrata/pull/102) `e94b80de2bbc2f8bb7597f0e795e6b175587ea09`（头提交 `efc3b0aa`）的 [Windows Server 2022 共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51914620280/job/160507519714)再次在 `plugin_activation.rs:2488` 返回 `unavailable`。先执行 `shared_activity`，再并行运行 `plugin_activation`，其余 23 项通过。原日志没有两个采样器的分项耗时。这次的具体阻塞位置尚未确定。保留草稿，在同一执行顺序测量首次枚举、XML 读取、采样等待与分块传输，按原期限复验。
+- [四台原方案](https://github.com/zemeng5208/winstrata/actions/runs/51915837344)同顺序 192/192 通过，冷枚举 1647～2436 毫秒，任务总耗时 1846～2672 毫秒。[六台预取对照](https://github.com/zemeng5208/winstrata/actions/runs/51916185161)均保持原时限，288/288 通过。四线程组任务耗时 1222、1378、2294 毫秒，八线程组 1023、1886、2227 毫秒。保留四线程，改为共用工作队列预读相邻目录的首批条目，按原顺序消费并保留深度上限。不同机器不折算加速比。
+- 2026-12-26 07:43:10 UTC · [51916681635](https://github.com/zemeng5208/winstrata/actions/runs/51916681635)（四台 Windows Server 2022 `trace_windows (4, 1..4)`：`160514118057`、`160514117982`、`160514117762`、`160514118004`）在原时限下 4/4 通过（含新增 `cold_directory_batches_preserve_order_and_depth_limit` 单测）。合入 [ERR-186](strata-apps.md#err-186) 进程会话修复后，[51922376031](https://github.com/zemeng5208/winstrata/actions/runs/51922376031) 双端及四台 Windows 5/5 通过。待 PR #102 新候选与主线全量复验。
 
 <a id="err-192"></a>
 
@@ -737,6 +741,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [全局登记](../ERRORS.md#err-193) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40 UTC · 双端代码审查 `e5bfa6a0`。
 - 核对已传部分分块或已构造首页、尚未绑定宿主读者时的失败路径。传输、解析、授权复核或期限错误可能在 Security 留下部分输入或未绑定缓存。此时仅按组号清理找不到新样本。未观察到未授权投递。
 - 首页安装失败均清空宿主游标并发送 `forget`。补部分输入、未取完的响应和随后空构建回归。待验。
+- 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 两端均通过部分分块和待发响应的清理测试。
 
 <a id="err-194"></a>
 

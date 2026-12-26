@@ -162,16 +162,17 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-182 | 090 并发预览测试在写入基线后启用加密，调整顺序后双端复测通过 | [桌面](modules/desktop.md#err-182)<a id="err-182"></a> |
 | ERR-183 | 091 Core 磁盘模块命名冲突已修复，候选与主线复验通过 | [Core](modules/core.md#err-183)<a id="err-183"></a> |
 | ERR-184 | 091 磁盘与存储页溢出、图表告警和离页重挂载已修复，候选与主线复验通过 | [桌面](modules/desktop.md#err-184)<a id="err-184"></a> |
-| ERR-185 | 092 共用帧所有权和多余导入导致编译失败，双端开发复测通过，待候选复验 | [Core](modules/core.md#err-185)<a id="err-185"></a> |
-| ERR-186 | 091 主线 Apps 首次读取超时，已定位原采样线程漏唤醒，092 复测中 | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
+| ERR-185 | 092 共享帧所有权和多余导入导致编译失败，修复后双端工作区通过 | [Core](modules/core.md#err-185)<a id="err-185"></a> |
+| ERR-186 | 091 主线 Apps 首次读取超时；`views_windows`（`51916702782`）复发后已消除首轮重复复制与检查点阻塞，双端及压测 5/5 通过（`51922376031`） | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
 | ERR-187 | 092 内存路由改验目标页标题，双端界面与隐私复测 10/10 通过 | [桌面](modules/desktop.md#err-187)<a id="err-187"></a> |
 | ERR-188 | Windows 高分辨率计时复测九段完整通过 | [Core](modules/core.md#err-188)<a id="err-188"></a> |
-| ERR-189 | Windows 首次配对读取超时，已复现 Startup 冷采集耗时过长 | [Core](modules/core.md#err-189)<a id="err-189"></a> |
-| ERR-190 | Windows 隐私场景三个提供方均运行时安全页首次读取失败 | [桌面](modules/desktop.md#err-190)<a id="err-190"></a> |
+| ERR-189 | Windows 首次配对读取在 #102 首个候选再次不可用，四线程预取四台 Windows 复测 4/4 通过（`51916681635`） | [Core](modules/core.md#err-189)<a id="err-189"></a> |
+| ERR-190 | Windows 安全页三提供方首次读取失败，锁定、退出与恢复复验通过，原单次根因仍未知 | [桌面](modules/desktop.md#err-190)<a id="err-190"></a> |
 | ERR-191 | 依赖图已恢复原行容量，双端满页复测通过 | [StrataDependency](modules/strata-dependency.md#err-191)<a id="err-191"></a> |
 | ERR-192 | 跨组旧帧投递已修复，双端两种次序复测通过 | [Core](modules/core.md#err-192)<a id="err-192"></a> |
-| ERR-193 | 092 首次分页失败可能遗留安全插件临时数据，已补清理 | [Core](modules/core.md#err-193)<a id="err-193"></a> |
+| ERR-193 | 安全首页失败可能残留输入，双端分块和待发响应清理复验通过 | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux 进程树已计入内存缺失，三项回归通过 | [Core](modules/core.md#err-194)<a id="err-194"></a> |
+| ERR-195 | 手动刷新下网络页未识别暂停，复用只读状态检查与实例重置后双端 2/2 通过（`51916446640`） | [桌面](modules/desktop.md#err-195)<a id="err-195"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

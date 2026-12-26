@@ -12,7 +12,7 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 从活动页或服务、启动项插件详情进入安全状况或程序依赖。[共享视图](../architecture/PLUGINS.md#shared-persistence)复用现有采样线程、宿主登记、权限检查及共享组件。安全页每页 24 项，分类、标记和翻页不重新测量。依赖页可选择来源。中间组不向后来者转交旧实测。暂停、撤权、锁定和退出失效。
 
-[双端开发测试](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) 初次修复后 Linux 290 项、Windows 317 项通过。[界面构建](https://github.com/zemeng5208/winstrata/actions/runs/51897999400) 27/27，8 个文件哈希匹配。实际页面和隐私恢复 [10/10](https://github.com/zemeng5208/winstrata/actions/runs/51895147044)，后续 Windows 首次读取失败和复测见 [ERR-185 至 ERR-194](ERRORS.md#err-185)。下表为开发提交 `a6dfec0e` 的独立性能作业。完整候选、主线与 [OI-067](OPEN_ITEMS.md#oi-067) 客户端验收仍开放。
+[双端开发测试](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) 初次修复后 Linux 290 项、Windows 317 项通过。[界面构建](https://github.com/zemeng5208/winstrata/actions/runs/51897999400) 27/27，8 个文件哈希匹配。实际页面和隐私恢复 [10/10](https://github.com/zemeng5208/winstrata/actions/runs/51895147044)。后续首轮候选验证通过安全套件 `f` [7/7](https://github.com/zemeng5208/winstrata/actions/runs/51914502773)，并暴露 [ERR-189](modules/core.md#err-189)（`51914620280`）、[ERR-195](modules/desktop.md#err-195)（`51915204930`）与 [ERR-186](modules/strata-apps.md#err-186) 复发（`51916702782` `views_windows` `160514186264`，同次 `views_linux` `160514186478` 通过）。在重读 AG-65 修订 `efc3b0aa64302b9017665a5334030ef0bb6bd67f` 后完成定向修复与复测：Startup 四线程预取 [4/4](https://github.com/zemeng5208/winstrata/actions/runs/51916681635)、Network 访问绑定隐私验证及 8 份 `dist` 双端 SHA-256 核验 [2/2](https://github.com/zemeng5208/winstrata/actions/runs/51916446640)、Process 首轮去重复制与读者唤醒修复 [5/5](https://github.com/zemeng5208/winstrata/actions/runs/51922376031)（`views_linux` 297 项、`views_windows` 324 项、3 台 Windows × 4 轮压测与 `plugin_activation` 324/324）。详见 [ERR-185 至 ERR-195](ERRORS.md#err-185)。下表为开发提交 `a6dfec0e` 的独立性能作业。最终候选、主线与 [OI-067](OPEN_ITEMS.md#oi-067) 客户端验收仍开放。
 
 [25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各实测 60 个完整间隔，每段至少 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写均为十进制 MB。进程逻辑读写包含 IPC，整机磁盘计数包含虚拟机其他负载。SSD 物理磨损未知。
 
@@ -81,6 +81,34 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 `U04_MATCHED 48 real frames match reopened memory points exactly once`
 
 `U04_DRAIN pulse_us=43406 all_us=730278 verified 2812 actual memory points and reopened settings`
+
+<a id="review-092"></a>
+
+### 092 第二次候选复核
+
+已复读 AG-65 修订 `44b164a40d2c2cbe2f526f36793a1202bb7397ac`。合并候选 `306d011b146818c4b365373a0e3a4a1bf28d0a8e` 的父提交和文件树与 [#102](https://github.com/zemeng5208/winstrata/pull/102) 相符。核对全部作业日志，安全与依赖页面的 48 组并发请求逐一匹配。784 次翻页追加采样为零。重开后核实 2,800 个内存实测点。四线程冷枚举顺序、进程序列化和清理回归均通过。复核后更正进程缓冲和启动目录预取说明。新候选及主线另验。
+
+**合并候选 · 100/100** [工作区](https://github.com/zemeng5208/winstrata/actions/runs/51923324141) · [产物和历史](https://github.com/zemeng5208/winstrata/actions/runs/51923773946) · [原生和界面](https://github.com/zemeng5208/winstrata/actions/runs/51923758770) · [共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51923742455) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51923725568) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51923710062) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51923694714) · [程序](https://github.com/zemeng5208/winstrata/actions/runs/51923679292) · [资源预览](https://github.com/zemeng5208/winstrata/actions/runs/51923663305) · [磁盘与存储](https://github.com/zemeng5208/winstrata/actions/runs/51923646650) · [服务和启动项](https://github.com/zemeng5208/winstrata/actions/runs/51923627858)。Windows 通过 470 项，Ubuntu 通过 437 项。三台机器共 18 次正式窗口退出均确认 WebView2 释放，等待 246～1891 毫秒，中位 304 毫秒。
+
+[25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/51923627858/job/160536495739) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各实测 60 个完整间隔，每段至少 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写均为十进制 MB。进程逻辑读写包含 IPC，整机磁盘计数包含虚拟机其他负载。SSD 物理磨损未知。
+
+| 阶段 | 秒 | CPU 秒 | 平均核数 | 整机占比 % | P95 核数 | 峰值核数 | 平均 RSS | 峰值 RSS | 平均私有提交 | 进程逻辑读 | 进程逻辑写 | 整机磁盘读 | 整机磁盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.118 | 21.969 | 0.365 | 9.136 | 0.437 | 0.468 | 357.522 | 358.826 | 174.185 | 152.055 | 1.284 | 0.328 | 32.104 | 1.135 |
+| one | 60.125 | 25.234 | 0.420 | 10.492 | 0.546 | 0.608 | 360.769 | 362.308 | 177.259 | 182.227 | 28.157 | 0.000 | 6.341 | 1.140 |
+| two | 60.131 | 23.281 | 0.387 | 9.679 | 0.483 | 0.546 | 361.538 | 362.963 | 178.087 | 167.704 | 15.189 | 0.000 | 6.001 | 1.139 |
+| six | 60.131 | 23.094 | 0.384 | 9.601 | 0.452 | 0.499 | 361.715 | 362.504 | 178.147 | 157.618 | 6.229 | 9.764 | 12.309 | 1.140 |
+| six2 | 60.127 | 22.641 | 0.377 | 9.414 | 0.468 | 0.515 | 362.731 | 363.782 | 179.604 | 157.619 | 6.229 | 0.234 | 8.518 | 1.140 |
+| two2 | 60.129 | 24.188 | 0.402 | 10.056 | 0.546 | 0.562 | 363.652 | 365.257 | 180.930 | 167.706 | 15.155 | 0.078 | 5.845 | 1.109 |
+| one2 | 60.126 | 24.516 | 0.408 | 10.193 | 0.561 | 0.608 | 363.373 | 364.663 | 180.294 | 181.743 | 28.125 | 0.000 | 5.874 | 1.110 |
+| burst | 60.154 | 27.344 | 0.455 | 11.364 | 0.623 | 0.670 | 364.614 | 365.597 | 181.262 | 187.114 | 30.899 | 3.154 | 7.762 | 1.112 |
+| paired | 60.144 | 27.547 | 0.458 | 11.450 | 0.593 | 0.654 | 366.378 | 367.743 | 183.252 | 193.631 | 39.819 | 0.008 | 7.221 | 1.112 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=841 zero_writes=true median_us=459317 p95_us=658877 max_us=668843`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=36248 all_us=905638 verified 2800 actual memory points and reopened settings`
 
 <a id="post-091"></a>
 

@@ -4,58 +4,15 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  views_linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - name: Run isolated regression checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
-          git show -s --format='%H %T %P'
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-protocols -p winstrata-strata-services -p winstrata-strata-startup -p winstrata-strata-disk --no-fail-fast
-          cargo test --locked -p winstrata-strata-security -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
-  views_windows:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Run isolated regression checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
-          git show -s --format='%H %T %P'
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-protocols -p winstrata-strata-services -p winstrata-strata-startup -p winstrata-strata-disk --no-fail-fast
-          cargo test --locked -p winstrata-strata-security -p winstrata-strata-process -p winstrata-strata-apps -p winstrata-strata-dependency -p winstrata-strata-trust -p winstrata-core -p winstrata-desktop --no-fail-fast
-  stress186_windows:
-    runs-on: windows-2022
-    timeout-minutes: 15
+  module-privacy-linux:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3]
+        provider: [net]
+    env:
+      TEST_PROVIDER: ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -65,17 +22,89 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - name: Repeat ERR-186 and ERR-189 regression on clean workspace
+          mkdir "$RUNNER_TEMP/win-092"
+          cp .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-092/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d8c01e0b25502b33b3d6b412e08496646cdd2bb5
+          git checkout --quiet --detach d8c01e0b25502b33b3d6b412e08496646cdd2bb5
+          test "$(git rev-parse HEAD)" = "d8c01e0b25502b33b3d6b412e08496646cdd2bb5"
+          test "$(git rev-parse HEAD^1)" = "a35be39a663b76b67c394d9ff653d130cc2b7cb6"
+          test "$(git rev-parse HEAD^2)" = "4e9fb7748b21cc52bebda25fec01fc9b768f7472"
+          test "$(git rev-parse HEAD^{tree})" = "c18866a199e8cffa98c3f90ff14010dc4073ce05"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
         shell: bash
         run: |
           set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-092/module-privacy.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-092/net_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
           cargo build --locked --workspace
-          for round in 1 2 3 4; do
-            echo "=== ROUND $round ==="
-            cargo test --locked -p winstrata-strata-apps --test host shared_activity
-            cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps --no-fail-fast
-          done
-          cargo test --locked -p winstrata-desktop --test plugin_activation
+          node "$RUNNER_TEMP/u01-gui.mjs"
+  module-privacy-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [net]
+    env:
+      TEST_PROVIDER: ${{ matrix.provider }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-092"
+          cp .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-092/"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" d8c01e0b25502b33b3d6b412e08496646cdd2bb5
+          git checkout --quiet --detach d8c01e0b25502b33b3d6b412e08496646cdd2bb5
+          test "$(git rev-parse HEAD)" = "d8c01e0b25502b33b3d6b412e08496646cdd2bb5"
+          test "$(git rev-parse HEAD^1)" = "a35be39a663b76b67c394d9ff653d130cc2b7cb6"
+          test "$(git rev-parse HEAD^2)" = "4e9fb7748b21cc52bebda25fec01fc9b768f7472"
+          test "$(git rev-parse HEAD^{tree})" = "c18866a199e8cffa98c3f90ff14010dc4073ce05"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-092/module-privacy.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-092/net_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"
