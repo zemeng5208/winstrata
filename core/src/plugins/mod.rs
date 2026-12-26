@@ -440,6 +440,7 @@ pub struct PluginHost {
     trust_storage: TrustStorage,
     trust_job: Option<trust::Active>,
     dependency_sample: Option<Box<dependency::Active>>,
+    persistence_sample: Option<Box<activity::PersistenceActive>>,
     apps_caller: Option<String>,
     activity_readers: activity::Readers,
     update_caller: Option<String>,
@@ -535,6 +536,7 @@ impl PluginHost {
             trust_storage,
             trust_job: None,
             dependency_sample: None,
+            persistence_sample: None,
             apps_caller: None,
             activity_readers,
             update_caller: None,
@@ -660,6 +662,7 @@ impl PluginHost {
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
             self.activity_readers.clear();
             self.forget_dependencies()?;
+            self.forget_persistence()?;
             self.forget_apps()?;
             self.forget_updates()?;
             self.forget_security()?;
@@ -1015,6 +1018,7 @@ impl PluginHost {
         self.invalidate_activity(id);
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
+        self.detach_persistence_provider(id);
         self.detach_apps_caller(id);
         self.detach_update_caller(id);
         self.detach_security_caller(id);
@@ -1101,6 +1105,7 @@ impl PluginHost {
                 Ok(candidate) => {
                     self.invalidate_activity(id);
                     self.detach_dependency_caller(id);
+                    self.detach_persistence_provider(id);
                     self.detach_apps_caller(id);
                     self.detach_update_caller(id);
                     self.detach_security_caller(id);
@@ -1155,6 +1160,7 @@ impl PluginHost {
         let code = Self::stop_live(live, "fault");
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
+        self.detach_persistence_provider(id);
         self.detach_apps_caller(id);
         self.detach_update_caller(id);
         self.detach_security_caller(id);
@@ -1276,8 +1282,17 @@ impl PluginHost {
         if (matches!(permission, Permission::HistoryRead | Permission::PluginCall)
             && (id == dependency::PLUGIN || self.owns_dependency_sample(id)))
             || (id == PROCESS_PLUGIN && self.has_shared_dependencies())
+            || (id == SERVICES_PLUGIN && self.dependency_uses_services())
+            || (id == STARTUP_PLUGIN && self.dependency_uses_startup())
         {
             self.forget_dependencies()?;
+        }
+        if (matches!(permission, Permission::HistoryRead | Permission::StoragePrivate)
+            && id == security::PLUGIN)
+            || (id == SERVICES_PLUGIN && self.persistence_uses_services())
+            || (id == STARTUP_PLUGIN && self.persistence_uses_startup())
+        {
+            self.forget_persistence()?;
         }
         if matches!(
             permission,
@@ -1427,6 +1442,9 @@ impl PluginHost {
             return self.disk_call(capability, payload);
         }
         if provider == dependency::PLUGIN {
+            if payload.starts_with("services-v1/") || payload.starts_with("startup-v1/") {
+                return Err(PluginError::new("permission_denied", "host-only dependency transfer"));
+            }
             return self.inspect_dependencies(id, payload);
         }
         if provider == apps::PLUGIN {
@@ -1436,6 +1454,9 @@ impl PluginHost {
             return self.update_call(id, capability, payload);
         }
         if provider == security::PLUGIN {
+            if payload.starts_with("persistence-v1/") {
+                return Err(PluginError::new("permission_denied", "host-only persistence transfer"));
+            }
             return self.security_call(id, capability, payload);
         }
         if provider == snapshot::PLUGIN {
@@ -1819,6 +1840,7 @@ impl PluginHost {
         self.invalidate_activity(id);
         if id == trust::PLUGIN { self.trust_job = None; }
         self.detach_dependency_caller(id);
+        self.detach_persistence_provider(id);
         self.detach_apps_caller(id);
         self.detach_update_caller(id);
         self.detach_security_caller(id);
@@ -3358,8 +3380,18 @@ impl PluginHost {
         capability: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
-        if provider == PROCESS_PLUGIN && payload.starts_with("activity-v1/") {
+        if matches!(provider, PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN)
+            && payload.starts_with("activity-v1/")
+        {
             return Err(PluginError::new("permission_denied", "host-only process transfer"));
+        }
+        if provider == security::PLUGIN && payload.starts_with("persistence-v1/") {
+            return Err(PluginError::new("permission_denied", "host-only persistence transfer"));
+        }
+        if provider == dependency::PLUGIN
+            && (payload.starts_with("services-v1/") || payload.starts_with("startup-v1/"))
+        {
+            return Err(PluginError::new("permission_denied", "host-only dependency transfer"));
         }
         if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
@@ -3443,6 +3475,7 @@ impl PluginHost {
                 }
                 self.remember_budget_plugin(update.as_ref());
                 self.activity_readers.clear();
+                self.forget_persistence()?;
                 self.budget_paused = true;
                 Ok(())
             }

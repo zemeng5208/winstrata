@@ -63,9 +63,6 @@ export function programChoices(
 }
 
 // 宿主逐页核验。只有来源、时间、序号和页位置都连续，才展示同一批次的结果。
-export const DEPENDENCY_STARTUP_COVERAGES = ['unavailable', 'partial', 'windows', 'host_files'] as const
-export type DependencyStartupCoverage = (typeof DEPENDENCY_STARTUP_COVERAGES)[number]
-
 export type FileState = 'missing' | 'present' | 'unknown' | null
 export type DependencyRow =
   | { kind: 'image'; app: number; observed: number; nameCollision: boolean }
@@ -74,7 +71,6 @@ export type DependencyRow =
   | { kind: 'prior_mapping'; app: number; name: string; previous: string; localFile: FileState; stillObserved: boolean; remnantCandidate: boolean }
   | { kind: 'service' | 'driver'; name: string; via: 'pid'; process: number }
   | { kind: 'service' | 'driver'; name: string; via: 'configured_path'; app: number; sampledNs: string; state: string }
-  | { kind: 'startup' | 'task'; name: string; via: string; app: number; sampledNs?: string; state?: string; origin?: string; scope?: string; enabled?: boolean }
 
 export type DependencyPage = {
   sample: string
@@ -82,70 +78,16 @@ export type DependencyPage = {
   requests?: number
   sampledNs: string
   processSequence: string
-  servicesSequence?: string | null
-  startupSequence?: string | null
   source: string
   services: 'unavailable' | 'partial' | 'active_only' | 'complete'
-  startup?: DependencyStartupCoverage | null
   partial: boolean
   total: number
   next: number | null
   rows: DependencyRow[]
 }
 
-export type DependencyTraceCommand =
-  | {
-      command: 'shared-dependencies'
-      op: 'trace'
-      sourcePid: number
-      dependencyPid: number
-      paths: string[]
-    }
-  | {
-      command: 'shared-dependencies'
-      op: 'trace'
-      sourcePid: number
-      dependencyPid: number
-      paths: string[]
-      servicesPid: number | null
-      startupPid: number | null
-    }
-
-const validPid = (n: unknown): n is number =>
-  typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 0xffffffff
-
-// 纯 Process+Dependency 保持原 5 键请求；启用任一共享持久化源时使用 7 键请求。
-export function dependencyTraceRequest(
-  sourcePid: number,
-  dependencyPid: number,
-  paths: string[],
-  servicesPid: number | null = null,
-  startupPid: number | null = null,
-): DependencyTraceCommand | null {
-  if (!validPid(sourcePid) || !validPid(dependencyPid) || sourcePid === dependencyPid) return null
-  if (!Array.isArray(paths) || paths.length < 1 || paths.length > 8 || !paths.every(validPath)) return null
-  if (new Set(paths).size !== paths.length) return null
-  if (servicesPid === null && startupPid === null) {
-    return { command: 'shared-dependencies', op: 'trace', sourcePid, dependencyPid, paths }
-  }
-  if (servicesPid !== null && !validPid(servicesPid)) return null
-  if (startupPid !== null && !validPid(startupPid)) return null
-  const pids = [sourcePid, dependencyPid, servicesPid, startupPid].filter((v): v is number => v !== null)
-  if (new Set(pids).size !== pids.length) return null
-  return { command: 'shared-dependencies', op: 'trace', sourcePid, dependencyPid, paths, servicesPid, startupPid }
-}
-
-export type DependencySharedExpected = {
-  sharedServices?: boolean
-  sharedStartup?: boolean
-}
-
-export function appendPage(
-  previous: DependencyPage | null,
-  page: DependencyPage,
-  expected?: DependencySharedExpected,
-): DependencyPage | null {
-  if (!page?.sample || !positive(page.processSequence) || !positive(page.sampledNs) ||
+export function appendPage(previous: DependencyPage | null, page: DependencyPage): DependencyPage | null {
+  if (!page?.sample || !/^[1-9]\d*$/.test(page.processSequence) || !/^[1-9]\d*$/.test(page.sampledNs) ||
       !Number.isInteger(page.total) || page.total < 1 || page.total > 512 ||
       !Array.isArray(page.rows) || !page.rows.length) return null
   const { reader, requests } = page
@@ -154,32 +96,8 @@ export function appendPage(
         typeof requests !== 'number' || !Number.isInteger(requests) ||
         requests < 2 || requests > 16 || reader < 1 || reader > requests) return null
   }
-  const servicesSeq = page.servicesSequence ?? null
-  const startupSeq = page.startupSequence ?? null
-  const startupCov = page.startup ?? null
-  if (servicesSeq !== null && !positive(servicesSeq)) return null
-  if (startupSeq !== null && !positive(startupSeq)) return null
-  if (startupCov !== null && !(DEPENDENCY_STARTUP_COVERAGES as readonly string[]).includes(startupCov)) return null
-  if (startupSeq === null && startupCov !== null && startupCov !== 'unavailable') return null
-  if (expected) {
-    if (expected.sharedServices !== undefined && (servicesSeq !== null) !== expected.sharedServices) return null
-    if (expected.sharedStartup === true && (startupSeq === null || startupCov === null)) return null
-    if (expected.sharedStartup === false && (startupSeq !== null || (startupCov !== null && startupCov !== 'unavailable'))) {
-      return null
-    }
-  }
-  for (const row of page.rows) {
-    if (row && (row.kind === 'startup' || row.kind === 'task')) {
-      if (startupSeq === null) return null
-      if (!validPath(row.name) || !Number.isInteger(row.app) || row.app < 0 || row.app > 7) return null
-      if (row.sampledNs !== undefined && !positive(row.sampledNs)) return null
-    }
-  }
   if (previous && (previous.reader !== reader || previous.requests !== requests || previous.next === null || previous.next !== previous.rows.length ||
       previous.sample !== page.sample || previous.processSequence !== page.processSequence ||
-      (previous.servicesSequence ?? null) !== servicesSeq ||
-      (previous.startupSequence ?? null) !== startupSeq ||
-      (previous.startup ?? null) !== startupCov ||
       previous.sampledNs !== page.sampledNs || previous.total !== page.total ||
       previous.source !== page.source || previous.services !== page.services || previous.partial !== page.partial)) return null
   const count = (previous?.rows.length ?? 0) + page.rows.length

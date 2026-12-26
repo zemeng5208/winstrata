@@ -2334,11 +2334,6 @@ export function PluginsPage() {
                         <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
                         <Link className='text-xs underline text-primary' to='/activity/security'>{copy.securityView}</Link>
                       </>
-                    ) : selectedPlugin.id === 'strata.services' || selectedPlugin.id === 'strata.startup' ? (
-                      <>
-                        <Link className='text-xs underline text-primary' to='/activity/security'>{copy.securityView}</Link>
-                        <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
-                      </>
                     ) : null}
                     <Separator />
 
