@@ -111,6 +111,7 @@ import {
   implemented,
   isSampler,
   pluginChecked,
+  pluginScopeMissing,
   pluginToggle,
   quickSteps,
   linesFromText,
@@ -2116,14 +2117,19 @@ function SamplerControls({
 
 export function PluginsPage() {
   const state = useHost()
+  const refresh = useRefreshState()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
-  const { notice, run, busy } = useCommandRunner()
+  const { notice, setNotice, run, busy } = useCommandRunner()
+  const [reloadingId, setReloadingId] = useState<string | null>(null)
+  const [reloadStatus, setReloadStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const feedback = useRef<HTMLDivElement>(null)
   const details = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (notice && !busy) feedback.current?.scrollIntoView({ block: 'nearest' })
-  }, [busy, notice])
+    if ((notice || reloadStatus) && !busy && !reloadingId) {
+      feedback.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [busy, notice, reloadStatus, reloadingId])
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const [search, setSearch] = useState('')
@@ -2133,6 +2139,76 @@ export function PluginsPage() {
   const batch = useMemo(
     () => state.plugins.filter((plugin) => plugin.id !== 'strata.rescue'),
     [state.plugins],
+  )
+
+  const pluginSummary = useMemo(() => {
+    let running = 0
+    let needScope = 0
+    let disabled = 0
+    for (const plugin of batch) {
+      if (runningPhase(plugin) !== null) {
+        running += 1
+      } else if (pluginToggle(state, plugin) === 'scope') {
+        needScope += 1
+      } else if (!pluginChecked(state, plugin)) {
+        disabled += 1
+      }
+    }
+    return { total: batch.length, running, needScope, disabled }
+  }, [batch, state])
+
+  const scopeLabel = useCallback(
+    (missing: ReturnType<typeof pluginScopeMissing>) =>
+      missing
+        .map((item) =>
+          item === 'roots'
+            ? copy.pluginsScopeNeedRoots
+            : item === 'interfaces'
+              ? copy.pluginsScopeNeedInterfaces
+              : copy.pluginsScopeNeedProcess,
+        )
+        .join(zh ? '、' : ', '),
+    [copy, zh],
+  )
+
+  const handleReload = useCallback(
+    async (plugin: PluginInfo) => {
+      if (plugin.id === 'strata.rescue' || reloadingId) return
+      setReloadingId(plugin.id)
+      setReloadStatus(null)
+      setNotice(null)
+      try {
+        const result = await postCommand<{ ok?: boolean; plugin?: PluginInfo; code?: string }>({
+          command: 'reload-plugin',
+          plugin: plugin.id,
+        })
+        await refresh()
+        if (result.ok) {
+          const updated = result.data?.plugin ?? plugin
+          const pidLabel = updated.pid != null ? String(updated.pid) : copy.pluginReloadInProcess
+          setReloadStatus({
+            ok: true,
+            text: zh
+              ? `${copy.pluginReloadSuccess}：${updated.name}（${updated.phase}，PID ${pidLabel}）`
+              : `${copy.pluginReloadSuccess} ${updated.name} (${updated.phase}, PID ${pidLabel})`,
+          })
+        } else {
+          const message =
+            result.data?.code === 'control_busy'
+              ? copy.pluginFileBusy
+              : commandMessage(result.error, copy) || copy.pluginReloadFailed
+          setReloadStatus({
+            ok: false,
+            text: zh
+              ? `${copy.pluginReloadFailed}：${message}`
+              : `${copy.pluginReloadFailed}: ${message}`,
+          })
+        }
+      } finally {
+        setReloadingId(null)
+      }
+    },
+    [copy, refresh, reloadingId, setNotice, zh],
   )
 
   const filtered = useMemo(() => {
@@ -2164,15 +2240,34 @@ export function PluginsPage() {
   }
 
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
+    <section className='flex flex-col gap-4 min-w-0'>
+      <div className='flex flex-col gap-2 min-w-0'>
         <h1 className='text-2xl font-semibold'>{copy.plugins}</h1>
         <p className='text-sm text-muted-foreground'>{copy.pluginsSwitch}</p>
+        {batch.length > 0 ? (
+          <div className='flex flex-wrap items-center gap-2 min-w-0'>
+            <Badge variant='outline'>
+              {copy.pluginsSummarySelectable}: {pluginSummary.total}
+            </Badge>
+            <Badge variant={pluginSummary.running > 0 ? 'default' : 'secondary'}>
+              {copy.pluginsSummaryRunning}: {pluginSummary.running}
+            </Badge>
+            <Badge variant={pluginSummary.needScope > 0 ? 'secondary' : 'outline'}>
+              {copy.pluginsSummaryScope}: {pluginSummary.needScope}
+            </Badge>
+            <Badge variant='outline'>
+              {copy.pluginsSummaryDisabled}: {pluginSummary.disabled}
+            </Badge>
+            <span className='text-xs text-muted-foreground'>
+              {state.onboarding.rescue ? copy.pluginsSummaryRescueOn : copy.pluginsSummaryRescueOff}
+            </span>
+          </div>
+        ) : null}
         {state.protection?.locked ? <Link to='/settings' className='text-sm underline'>{copy.unlockFirst}</Link> : null}
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
-        <CardContent className='flex flex-col gap-4 pt-6'>
+        <CardContent className='flex flex-col gap-4 pt-6 min-w-0'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
             <Input
               className='max-w-sm'
@@ -2193,11 +2288,13 @@ export function PluginsPage() {
           {state.plugins.length === 0 ? (
             <p className='text-sm text-muted-foreground'>{copy.pluginsEmpty}</p>
           ) : (
-            <div className='ws-plugins-grid-layout flex flex-col gap-4'>
+            <div className='ws-plugins-grid-layout flex flex-col gap-4 min-w-0'>
               {/* Square Tile Grid (Click any tile to inspect built-in info) */}
-              <div className='ws-plugin-tile-grid'>
+              <div className='ws-plugin-tile-grid min-w-0'>
                 {filtered.map((plugin) => {
                   const optedIn = pluginChecked(state, plugin)
+                  const tileAction = pluginToggle(state, plugin)
+                  const tileMissing = tileAction === 'scope' ? pluginScopeMissing(state, plugin.id) : []
                   const isRunning = runningPhase(plugin) === 'running'
                   const isPaused = runningPhase(plugin) === 'paused'
                   const active = selectedPlugin?.id === plugin.id
@@ -2207,6 +2304,11 @@ export function PluginsPage() {
                       key={plugin.id}
                       type='button'
                       className={`ws-plugin-tile${active ? ' active' : ''}`}
+                      title={
+                        tileMissing.length > 0
+                          ? `${copy.pluginsScopeMissingPrefix} ${scopeLabel(tileMissing)}`
+                          : plugin.name
+                      }
                       aria-controls='plugin-details'
                       aria-pressed={active}
                       onClick={() => inspectPlugin(plugin.id)}
@@ -2226,6 +2328,10 @@ export function PluginsPage() {
                       </span>
                       {optedIn ? (
                         <Badge className='text-[9px] px-1.5 py-0'>{zh ? '已选' : 'On'}</Badge>
+                      ) : tileAction === 'scope' ? (
+                        <Badge variant='outline' className='text-[9px] px-1.5 py-0 max-w-full truncate'>
+                          {copy.pluginsSummaryScope}
+                        </Badge>
                       ) : null}
                     </button>
                   )
@@ -2237,12 +2343,22 @@ export function PluginsPage() {
                 const optedIn = pluginChecked(state, selectedPlugin)
                 const route = pluginRoute(selectedPlugin.id)
                 const action = pluginToggle(state, selectedPlugin)
+                const selectedMissing = action === 'scope' ? pluginScopeMissing(state, selectedPlugin.id) : []
                 const canToggle =
                   !busy &&
+                  !reloadingId &&
                   state.onboarding.complete &&
                   !!state.protection &&
                   !state.protection.locked &&
                   (action === 'enable' || action === 'disable')
+                const canReload =
+                  selectedPlugin.id !== 'strata.rescue' &&
+                  !busy &&
+                  !reloadingId &&
+                  state.onboarding.complete &&
+                  !!state.protection &&
+                  !state.protection.locked &&
+                  (selectedPlugin.phase === 'running' || selectedPlugin.phase === 'paused')
                 return (
                   <div
                     ref={details}
@@ -2250,12 +2366,12 @@ export function PluginsPage() {
                     tabIndex={-1}
                     role='region'
                     aria-label={selectedPlugin.name}
-                    className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35'
+                    className='rounded-2xl border border-border/70 p-4 flex flex-col gap-3 bg-background/35 min-w-0'
                   >
-                    <div className='flex items-start justify-between gap-2'>
-                      <div>
-                        <div className='text-base font-semibold'>{selectedPlugin.name}</div>
-                        <div className='ws-mono text-xs text-muted-foreground'>{selectedPlugin.id}</div>
+                    <div className='flex flex-wrap items-start justify-between gap-2 min-w-0'>
+                      <div className='min-w-0'>
+                        <div className='text-base font-semibold wrap-anywhere'>{selectedPlugin.name}</div>
+                        <div className='ws-mono text-xs text-muted-foreground break-all'>{selectedPlugin.id}</div>
                       </div>
                       <Badge
                         variant={
@@ -2271,55 +2387,66 @@ export function PluginsPage() {
                     </div>
 
                     <div className='grid grid-cols-2 gap-2 text-xs'>
-                      <div className='rounded-lg border border-border/50 p-2'>
+                      <div className='rounded-lg border border-border/50 p-2 min-w-0'>
                         <div className='text-muted-foreground'>{copy.pluginsColPlan}</div>
                         <div className='ws-mono font-semibold mt-0.5'>{selectedPlugin.plan || '-'}</div>
                       </div>
-                      <div className='rounded-lg border border-border/50 p-2'>
+                      <div className='rounded-lg border border-border/50 p-2 min-w-0'>
                         <div className='text-muted-foreground'>{copy.pluginsColPhase}</div>
-                        <div className='ws-mono font-semibold mt-0.5'>
+                        <div className='ws-mono font-semibold mt-0.5 break-all'>
                           {selectedPlugin.phase}
                           {selectedPlugin.pid ? ` (${selectedPlugin.pid})` : ''}
                         </div>
                       </div>
-                      <div className='rounded-lg border border-border/50 p-2'>
+                      <div className='rounded-lg border border-border/50 p-2 min-w-0'>
                         <div className='text-muted-foreground'>{copy.pluginsColGrants}</div>
                         <div className='ws-mono font-semibold mt-0.5'>
                           {selectedPlugin.grants.length}/{selectedPlugin.grants.length + selectedPlugin.pending.length}
                         </div>
                       </div>
-                      <div className='rounded-lg border border-border/50 p-2'>
+                      <div className='rounded-lg border border-border/50 p-2 min-w-0'>
                         <div className='text-muted-foreground'>{zh ? '插件类型' : 'Kind'}</div>
                         <div className='ws-mono font-semibold mt-0.5'>{selectedPlugin.kind || 'builtin'}</div>
                       </div>
                     </div>
 
                     {selectedPlugin.grants.length > 0 ? (
-                      <div className='flex flex-col gap-1'>
+                      <div className='flex flex-col gap-1 min-w-0'>
                         <span className='text-xs text-muted-foreground'>{copy.pluginsColGrants}</span>
                         <div className='flex flex-wrap gap-1'>
                           {selectedPlugin.grants.map((g) => (
-                            <Badge key={g} variant='outline' className='ws-mono text-[10px]'>{g}</Badge>
+                            <Badge key={g} variant='outline' className='ws-mono text-[10px] break-all'>{g}</Badge>
                           ))}
                         </div>
                       </div>
                     ) : null}
 
-                    {isSampler(selectedPlugin.id) && (action === 'enable' || action === 'disable' || action === 'scope') ? (
+                    {action === 'scope' ? (
+                      <Alert className='py-2.5'>
+                        <ShieldAlert className='size-4' />
+                        <AlertDescription className='flex flex-col gap-1 text-xs'>
+                          <span>
+                            {copy.pluginsScopeMissingPrefix} {scopeLabel(selectedMissing)}
+                          </span>
+                          <Link className='underline font-medium text-primary w-fit' to='/settings'>
+                            {copy.pluginsScopeGoSettings}
+                          </Link>
+                        </AlertDescription>
+                      </Alert>
+                    ) : isSampler(selectedPlugin.id) && (action === 'enable' || action === 'disable') ? (
                       <SamplerControls
                         key={`${selectedPlugin.id}-${selectedPlugin.pid}-${selectedPlugin.phase}`}
                         plugin={selectedPlugin}
-                        busy={busy}
-                        onChange={(pause) => void run({
-                          command: pause ? 'pause-sampler' : 'resume-sampler',
-                          plugin: selectedPlugin.id,
-                          pid: selectedPlugin.pid,
-                        })}
+                        busy={busy || !!reloadingId}
+                        onChange={(pause) => {
+                          setReloadStatus(null)
+                          void run({
+                            command: pause ? 'pause-sampler' : 'resume-sampler',
+                            plugin: selectedPlugin.id,
+                            pid: selectedPlugin.pid,
+                          })
+                        }}
                       />
-                    ) : action === 'scope' ? (
-                      <Link className='text-xs underline text-primary' to='/settings'>
-                        {(selectedPlugin.id === 'strata.apps' || selectedPlugin.id === 'strata.dependency') && state.onboarding.scope.roots.length ? copy.watchProcesses : copy.pluginsScope}
-                      </Link>
                     ) : action === 'pending' || action === 'unavailable' ? (
                       <p className='text-xs text-muted-foreground'>
                         {action === 'pending'
@@ -2351,6 +2478,7 @@ export function PluginsPage() {
                           disabled={!canToggle}
                           checked={optedIn}
                           onCheckedChange={(checked) => {
+                            setReloadStatus(null)
                             const ids =
                               checked === true
                                 ? [
@@ -2367,11 +2495,23 @@ export function PluginsPage() {
                         />
                         <span>{optedIn ? copy.pluginsActive : copy.pluginsOff}</span>
                       </label>
-                      {route ? (
-                        <Button type='button' size='sm' variant='outline' asChild>
-                          <Link to={route}>{copy.pluginsOpenPage}</Link>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='outline'
+                          disabled={!canReload}
+                          onClick={() => void handleReload(selectedPlugin)}
+                        >
+                          <RefreshCw className={`size-3.5${reloadingId === selectedPlugin.id ? ' animate-spin' : ''}`} />
+                          {reloadingId === selectedPlugin.id ? copy.pluginReloading : copy.pluginReload}
                         </Button>
-                      ) : null}
+                        {route ? (
+                          <Button type='button' size='sm' variant='outline' asChild>
+                            <Link to={route}>{copy.pluginsOpenPage}</Link>
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 )
@@ -2384,6 +2524,14 @@ export function PluginsPage() {
       {notice ? (
         <Alert ref={feedback} variant='destructive' className='shrink-0'>
           <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : reloadStatus ? (
+        <Alert
+          ref={feedback}
+          variant={reloadStatus.ok ? 'default' : 'destructive'}
+          className='shrink-0'
+        >
+          <AlertDescription>{reloadStatus.text}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -2400,7 +2548,10 @@ export function PluginsPage() {
             checked={state.onboarding.rescue}
             dark={isDarkAppearance(state.theme, normalizeUiStyle(state.uiStyle))}
             label={copy.rescue}
-            onChange={(enabled) => void run({ command: 'set-rescue', enabled })}
+            onChange={(enabled) => {
+              setReloadStatus(null)
+              void run({ command: 'set-rescue', enabled })
+            }}
           />
         </AlertDescription>
       </Alert>
