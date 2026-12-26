@@ -484,6 +484,7 @@ pub struct PluginHost {
     trace_availability: String,
     trace_epoch: u64,
     trace_scope: Vec<String>,
+    trace_scope_implicit: bool,
 }
 
 impl Drop for PluginHost {
@@ -580,6 +581,7 @@ impl PluginHost {
             trace_availability: ready_availability(),
             trace_epoch: 0,
             trace_scope: Vec::new(),
+            trace_scope_implicit: false,
         };
         host.read_entries()?;
         host.seed_process_collector()?;
@@ -1068,11 +1070,23 @@ impl PluginHost {
         }
     }
 
-    /// 安全热重载单个已启用且通过清单校验的官方插件，不影响兄弟插件进程、总线或授权范围。
+    /// 安全热重载单个已启用、处于运行或暂停状态且通过清单校验的官方插件，不影响兄弟插件进程、总线或授权范围。
     pub fn reload(&mut self, id: &str) -> Result<PluginReport, PluginError> {
         let reviewed = self.monitor_candidate(id)?;
         if !reviewed.enabled {
             return Err(PluginError::new("rejected", "plugin is not enabled"));
+        }
+        let active = match id {
+            REGISTRY_PLUGIN_ID => self.registry.is_some(),
+            ENV_PLUGIN_ID => self.environment.is_some(),
+            TRACE_ID => self.trace.is_some(),
+            _ => self.live.contains_key(id),
+        };
+        if !active {
+            return Err(PluginError::new(
+                "rejected",
+                "plugin is not running or paused",
+            ));
         }
         if matches!(id, REGISTRY_PLUGIN_ID | ENV_PLUGIN_ID | TRACE_ID) {
             let started = match id {
@@ -1095,10 +1109,7 @@ impl PluginHost {
                         session.stop();
                     }
                     self.trace_paused = false;
-                    if self.trace_scope.is_empty() && !self.collection_scope.roots.is_empty() {
-                        let _ = self.set_trace_scope(&self.collection_scope.roots.clone());
-                    }
-                    self.start_trace()
+                    self.start_trace_with_fallback()
                 }
                 _ => unreachable!(),
             };
@@ -1114,9 +1125,7 @@ impl PluginHost {
             };
         }
         let view_only = self.live.get(id).is_some_and(|live| live.view_only);
-        if self.live.contains_key(id) {
-            self.finish_process(id, "stop", "ready")?;
-        }
+        self.finish_process(id, "stop", "ready")?;
         self.monitor_candidate(id)?;
         match self.start_mode(id, view_only) {
             Ok(report) => {
@@ -1128,6 +1137,22 @@ impl PluginHost {
                 Err(error)
             }
         }
+    }
+
+    fn start_trace_with_fallback(&mut self) -> Result<PluginReport, PluginError> {
+        if !self.trace_enabled
+            || !self.trace_scope.is_empty()
+            || self.collection_scope.roots.is_empty()
+        {
+            return self.start_trace();
+        }
+        let validated = trace_fallback_scope(&self.collection_scope.roots)?;
+        self.trace_scope = validated;
+        self.trace_scope_implicit = true;
+        let result = self.start_trace();
+        self.trace_scope.clear();
+        self.trace_scope_implicit = false;
+        result
     }
 
     pub fn start(&mut self, id: &str) -> Result<PluginReport, PluginError> {
@@ -1161,10 +1186,7 @@ impl PluginHost {
             return self.start_environment();
         }
         if id == TRACE_ID {
-            if self.trace_scope.is_empty() && !self.collection_scope.roots.is_empty() {
-                let _ = self.set_trace_scope(&self.collection_scope.roots.clone());
-            }
-            return self.start_trace();
+            return self.start_trace_with_fallback();
         }
         self.absent(id)?;
         if let Some(process) = self.live.get(id) {
@@ -3748,7 +3770,11 @@ impl PluginHost {
                 .collect(),
             trace_enabled: self.trace_enabled,
             trace_availability: self.trace_availability.clone(),
-            trace_scope: self.trace_scope.clone(),
+            trace_scope: if self.trace_scope_implicit {
+                Vec::new()
+            } else {
+                self.trace_scope.clone()
+            },
         };
         files::write_json(self.anchor(), "host.json", &stored)?;
         Ok(())
@@ -3910,6 +3936,30 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("protected_target") => "protected_target",
         _ => "rejected",
     }
+}
+
+fn trace_fallback_scope(roots: &[PathBuf]) -> Result<Vec<String>, PluginError> {
+    let scope = winstrata_strata_trace::Scope::from_paths(roots)
+        .map_err(|error| PluginError::new(error.code(), error.detail()))?;
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let profile = std::env::var_os(key).map(PathBuf::from).unwrap_or_default();
+    let mut saved = Vec::with_capacity(scope.paths().len());
+    for path in scope.paths() {
+        let Some(text) = path.to_str() else {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        };
+        let Ok(metadata) = fs::symlink_metadata(path) else {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        };
+        if metadata.file_type().is_symlink()
+            || !metadata.is_dir()
+            || crate::scope::foreign_private(path, Some(&profile))
+        {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        }
+        saved.push(text.to_owned());
+    }
+    Ok(saved)
 }
 
 fn collector_beside(runtime: &Path, stem: &str) -> Option<PathBuf> {
