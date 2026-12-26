@@ -29,7 +29,7 @@ fn setup_saved_history() {
         ..Default::default()
     })
     .unwrap();
-    core.enable_encryption(&env::var("HISTORY_SECRET").unwrap(), 8)
+    core.enable_encryption(&env::var("HISTORY_SECRET").unwrap(), 12)
         .unwrap();
     core.build_baseline().unwrap();
 }

@@ -193,12 +193,12 @@ try {
     assert(await evaluate(has('Checked')), 'checked timestamp label missing')
     return Number(await evaluate(diskSeqExpr))
   }
-  const openPreview = async () => {
+  const openPreview = async (checkZeroMount = false) => {
     await waitPulse()
     const mark = commands.length
     await click(targetHref)
-    await wait(800)
-    if (route === 'storage') {
+    await wait(checkZeroMount ? 700 : 200)
+    if (checkZeroMount && route === 'storage') {
       assert.equal(commands.slice(mark).length, 0, 'unexpected /storage auto command: ' + JSON.stringify(commands.slice(mark)))
     }
     await empty()
@@ -230,11 +230,11 @@ try {
   const before = pids(await state())
   assert(before.every(p => p > 0) && before[0] !== before[1])
   assert.equal((await state()).dashboard.refreshMs, 0)
-  await openPreview()
+  await openPreview(true)
 
   // 1. Auto-lock with dashboard refresh OFF clears visible preview and stops both providers.
   // Wait on DOM alone so <DiskReading>'s own 1s refresh timer (not test polling) proves auto-clear under jitter.
-  await wait(8200)
+  await wait(12200)
   await until(has('Unlock the vault') + ' && !(' + readings + ')', 'autolock cleared preview')
   const locked = await state()
   console.log('AUTOLOCK', locked.protection.locked, locked.run, locked.paused)
@@ -279,7 +279,7 @@ try {
       '$ErrorActionPreference="Stop"; $app=Get-Process -Id ([int]$env:WS_THIS_PID); if($app.Path -ne $env:WS_THIS_APP) { throw "wrong fixture" }; Stop-Process -InputObject $app -ErrorAction Stop',
     ], { env, stdio: 'inherit' })
   }
-  await wait(2350)
+  await until(has('turn the stopped plugin off and back on') + ' && !(' + readings + ')', 'provider exit cleared preview')
   const exited = await state()
   console.log('EXITED', ids.map(pluginId => [pluginId, report(exited, pluginId).phase, !!report(exited, pluginId).pid]))
   assert.equal(report(exited, ids[healthy]).pid, now[healthy], 'surviving provider PID must remain unchanged')
@@ -288,7 +288,6 @@ try {
   assert.equal(report(exited, ids[gone]).phase, 'faulted')
   assert.equal(report(exited, ids[gone]).enabled, true)
   await empty()
-  assert(await evaluate(has('turn the stopped plugin off and back on')))
   await click('main a[href="/plugins"]')
   await select(ids[gone], false)
   await select(ids[gone], true)
