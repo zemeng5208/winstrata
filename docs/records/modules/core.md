@@ -692,3 +692,56 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Root cause: `core/src/plugins/activity.rs` declared `mod disk;` and also imported `super::disk` in the same namespace.
 - Fix: alias `super::disk as disk_plugin` in `core/src/plugins/activity.rs` and reference `disk_plugin::PLUGIN` / `disk_plugin::inject_host_context` across `activity.rs`, `activity/disk.rs` and `activity/readers.rs`.
 - Retest: `b2ff5679` passed `WinStrata CI` ([run 51805364770](https://github.com/zemeng5208/winstrata/actions/runs/51805364770), after a same-commit rerun of a single Windows 3 s budget timeout in `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses`), and subsequent heads `be3acca5` ([51884087979](https://github.com/zemeng5208/winstrata/actions/runs/51884087979)) and `d73a7ddb` ([51886403969](https://github.com/zemeng5208/winstrata/actions/runs/51886403969)) passed all three CI jobs cleanly on both targets.
+- 2026-12-26 UTC · [091 candidate and merged main](../STATUS.md#post-091) each passed 89/89. Windows passed 451 and Ubuntu 418 tests, including disk preview and host isolation.
+
+<a id="err-185"></a>
+
+## ERR-185
+
+- [Register](../ERRORS.md#err-185) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:01:02 UTC · `49f16e6f` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440500545).
+- Build the locked workspace with warnings denied. Core stopped before tests. The activity module re-exported two unused types. In persistence.rs, consuming the service and startup options to extract sequence numbers made both unavailable for timestamps (E0382).
+- Remove the unused re-exports. Borrow each option for both fields so sequence and time come from one sample.
+- [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) reported the same three compiler errors at 04:03:23 UTC. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) of `01d42da4` passed 290 tests on Linux and 317 on Windows. Candidate and main verification remain open.
+
+<a id="err-188"></a>
+
+## ERR-188
+
+- [Register](../ERRORS.md#err-188) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:14:29 UTC · `511896f2` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51894693683/job/160444004728).
+- Run the 25-plugin persistence comparison. After the single-reader phase, sample.py:79 divided CPU time by a zero elapsed interval. The observer exited unsuccessfully and all_live rejected the run. The original fixed schedule can take adjacent readings at the same clock tick after a delay. The reason for the delay is unknown.
+- Measure each of the 60 full intervals from the preceding observation with a monotonic high-resolution counter. Keep all phases, checks and timeouts. No estimate or partial result replaces the failed measurement.
+- [160449107416](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · Nine phases of 60 full intervals passed, with 66 to 69 checks per phase of all 25 running plugins, 576 requests and a further 48 pairs. See ERR-190 for the separate GUI failure.
+
+<a id="err-189"></a>
+
+## ERR-189
+
+- [Register](../ERRORS.md#err-189) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:25:15 UTC · `c539c3d0` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896224379/job/160448905641).
+- Run `plugin_activation` after `shared_activity`. In `cross_consumer_persistence_and_dependency_share_one_sample`, `deliver_persistence` failed at line 2488 with `unavailable` before the first paired graph. The other 23 scenarios passed. Root cause unknown. Trace both existing workers, transfer and group timing on hosted Windows. Retest both orders within the same limits.
+- Windows reproduction [160450387592](https://github.com/zemeng5208/winstrata/actions/runs/51896687687/job/160450387592) · Startup cold capture took 5974.343 ms. The paired read timed out after 2013.390 ms. The Services wait in this request was 50.180 ms. Startup cold captures on two other machines took 1879.066 and 1643.332 ms. Later rounds passed. Checking cold task reads and directory enumeration against [ERR-150](strata-startup.md#err-150).
+- Windows stage trace [51897183730](https://github.com/zemeng5208/winstrata/actions/runs/51897183730) · 165 tasks. With four readers, enumeration took 841.568 ms before XML work, 1775.700 ms overall. Overlapping the two stages, [51897955626](https://github.com/zemeng5208/winstrata/actions/runs/51897955626) passed two rounds of 24 activation scenarios on four machines (192/192) within existing limits. The selected four-file bound took 995.840 and 2281.931 ms in the task stage. Timings on different hosts do not establish a speedup.
+
+<a id="err-192"></a>
+
+## ERR-192
+
+- [Register](../ERRORS.md#err-192) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:36:51 UTC · `1a058acb` · [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244860).
+- Register Security with Services alone and a graph with both sources. Read Security, then register a second view with both sources. The graph shared its new Startup frame and also forwarded the inherited Services frame to the late reader. The new test failed at line 2555 with `late reader reused servicesSequence`. This affects live freshness. No history is inserted.
+- Pin only the still-pending provider IDs at pairing. The later view gets a new sample for the other source. Verify mirrored Services and Startup order with real providers on both targets.
+- Windows also reproduced this at [160453244447](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244447) . After the fix [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) passed on both targets. Both provider orders require a strictly newer sequence for the inherited source and the same sequence for the fresh source.
+
+<a id="err-193"></a>
+
+## ERR-193
+
+- [Register](../ERRORS.md#err-193) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40 UTC · Source review of `e5bfa6a0` on both targets.
+- Walk the error paths after sending some chunks or building the first page but before binding the host reader. A transfer, parse, access or deadline error could leave partial input or an unbound cache in Security. A group-only discard cannot see that new sample yet. No unauthorized delivery was observed.
+- Clear the host cursor and send `forget` on every failed first-page installation. Add coverage of partial inputs, an outstanding response and a subsequent empty build. Verification pending.
+
+<a id="err-194"></a>
+
+## ERR-194
+
+- [Register](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729).
+- Run the locked core library tests. `live_child_is_counted_without_logging_process_identity` failed on `tree_rss_kib.unwrap()` at startup_tree.rs:284 with zero reported gaps, after both service metrics passed. 118 other tests passed. A descendant can retain its identity after losing RSS. The affected PID on this machine is unknown. Check an exited but unreaped child in isolation and keep all live-child assertions.
+- [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) reproduced both failures together. The exited child had a verifiable identity but no VmRSS. Missing counters propagated through addition without increasing the membership gap count. Count incomplete observations per member and retain other verified totals. [160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) passed all three live-child, unreaped-child and missing-host-counter cases.

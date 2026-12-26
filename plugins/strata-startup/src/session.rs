@@ -13,14 +13,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::sampler_control::{self, Control, Worker};
+use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::Event;
-use winstrata_strata_startup::{Kind, StartupTracker, capture, decode_inventory};
+use winstrata_strata_startup::{Kind, StartupSnapshot, StartupTracker, capture, decode_inventory};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
+    readers: Readers<StartupSnapshot>,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -36,6 +37,7 @@ pub struct Session {
 impl Session {
     pub fn start(state: &Path, view_only: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared {
+            readers: Readers::default(),
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
             progress: view_only.then(sampler_control::Progress::default),
@@ -47,12 +49,19 @@ impl Session {
             .name("ws-startup".to_owned())
             .spawn(move || {
                 if let Some(progress) = &worker.progress {
+                    let mut sequence = 0u64;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let snapshot = capture()?;
-                        if snapshot.source_failure.is_some() {
+                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
+                        sequence += 1;
+                        let failed = snapshot.source_failure.is_some();
+                        let partial = snapshot.truncated || !snapshot.unreadable_scopes.is_empty();
+                        if let Some(reader) = waiting {
+                            let _ = reader.try_send((sequence, snapshot));
+                        }
+                        if failed {
                             return Err(io::Error::other("source unavailable"));
                         }
-                        Ok(snapshot.truncated || !snapshot.unreadable_scopes.is_empty())
+                        Ok(partial)
                     });
                 } else {
                     sample_loop(worker, directory, commands);
@@ -65,6 +74,14 @@ impl Session {
             thread: Some(thread),
             state: state.to_path_buf(),
         })
+    }
+
+    pub fn view_only(&self) -> bool {
+        self.shared.progress.is_some()
+    }
+
+    pub fn next_shared_sample(&self) -> Result<(u64, StartupSnapshot), &'static str> {
+        self.shared.readers.request(&self.control, true)
     }
 
     pub fn status(&self) -> String {
@@ -144,12 +161,15 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 return;
             }
         }
-        let result = capture().and_then(|snapshot| {
+        let result = shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             let summary = summary(&snapshot);
-            tracker.observe(&snapshot).map(|events| (events, summary))
+            tracker
+                .observe(&snapshot)
+                .map(|events| (snapshot, waiting, events, summary))
         });
         match result {
-            Ok((events, summary)) => {
+            Ok((snapshot, waiting, events, summary)) => {
+                let mut delivered = 0u64;
                 let persist = || -> io::Result<()> {
                     append_events(&state.join("events.jsonl"), &events)?;
                     if history_error.is_none() {
@@ -165,6 +185,7 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                         previous = Some(summary);
                     }
                     let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
+                    delivered = samples;
                     shared.events.fetch_add(
                         u64::try_from(events.len()).unwrap_or(u64::MAX),
                         Ordering::Release,
@@ -178,6 +199,9 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 if let Err(error) = persist() {
                     let _ = write_error(&state, &error);
                     return;
+                }
+                if let Some(reader) = waiting {
+                    let _ = reader.try_send((delivered, snapshot));
                 }
                 if had_error && history_error.is_none() {
                     had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
@@ -325,5 +349,10 @@ mod tests {
                 })
         );
         fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn shared_startup_readers_join_in_flight_scans_and_reject_concurrent_slots() {
+        Readers::<StartupSnapshot>::assert_join_rules(true);
     }
 }
