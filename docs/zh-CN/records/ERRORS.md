@@ -162,22 +162,27 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-182 | 090 并发预览测试在写入基线后启用加密，调整顺序后双端复测通过 | [桌面](modules/desktop.md#err-182)<a id="err-182"></a> |
 | ERR-183 | 091 Core 磁盘模块命名冲突已修复，候选与主线复验通过 | [Core](modules/core.md#err-183)<a id="err-183"></a> |
 | ERR-184 | 091 磁盘与存储页溢出、图表告警和离页重挂载已修复，候选与主线复验通过 | [桌面](modules/desktop.md#err-184)<a id="err-184"></a> |
-| ERR-185 | 092 共享帧所有权和多余导入导致编译失败，修复后双端工作区通过 | [Core](modules/core.md#err-185)<a id="err-185"></a> |
-| ERR-186 | 091 主线 Apps 首次读取超时；`views_windows`（`51916702782`）复发后已消除首轮重复复制与检查点阻塞，双端及压测 5/5 通过（`51922376031`） | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
+| ERR-185 | 共享帧所有权及导入修正后双端工作区均通过，见 [092 复核](STATUS.md#post-092) | [Core](modules/core.md#err-185)<a id="err-185"></a> |
+| ERR-186 | 首次实测超时。唤醒与检查点修复后通过，保留原失败机文件耗时未知，见 [092 复核](STATUS.md#post-092) | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
 | ERR-187 | 092 内存路由改验目标页标题，双端界面与隐私复测 10/10 通过 | [桌面](modules/desktop.md#err-187)<a id="err-187"></a> |
 | ERR-188 | Windows 高分辨率计时复测九段完整通过 | [Core](modules/core.md#err-188)<a id="err-188"></a> |
-| ERR-189 | Windows 首次配对读取在 #102 首个候选再次不可用，四线程预取四台 Windows 复测 4/4 通过（`51916681635`） | [Core](modules/core.md#err-189)<a id="err-189"></a> |
-| ERR-190 | Windows 安全页三提供方首次读取失败，锁定、退出与恢复复验通过，原单次根因仍未知 | [桌面](modules/desktop.md#err-190)<a id="err-190"></a> |
+| ERR-189 | Windows 冷启动配对读取超时已修复，保留原期限，见 [092 复核](STATUS.md#post-092) | [Core](modules/core.md#err-189)<a id="err-189"></a> |
+| ERR-190 | Windows 安全页首次读取失败，两个阶段复测均通过，原单次根因未知，见 [092 复核](STATUS.md#post-092) | [桌面](modules/desktop.md#err-190)<a id="err-190"></a> |
 | ERR-191 | 依赖图已恢复原行容量，双端满页复测通过 | [StrataDependency](modules/strata-dependency.md#err-191)<a id="err-191"></a> |
 | ERR-192 | 跨组旧帧投递已修复，双端两种次序复测通过 | [Core](modules/core.md#err-192)<a id="err-192"></a> |
-| ERR-193 | 安全首页失败可能残留输入，双端分块和待发响应清理复验通过 | [Core](modules/core.md#err-193)<a id="err-193"></a> |
+| ERR-193 | 首次分页失败后分块、响应和宿主游标清理回归通过，见 [092 复核](STATUS.md#post-092) | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux 进程树已计入内存缺失，三项回归通过 | [Core](modules/core.md#err-194)<a id="err-194"></a> |
-| ERR-195 | 手动刷新下网络页未识别暂停，复用只读状态检查与实例重置后双端 2/2 通过（`51916446640`） | [桌面](modules/desktop.md#err-195)<a id="err-195"></a> |
-| ERR-196 | WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`156.27 s` 逻辑写 `650.449 MB` / 物理写 `481.22 MB`）；PR 093 修复中 | [桌面](modules/desktop.md#err-196)<a id="err-196"></a> |
-| ERR-197 | `strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，约 `1.46 GB/day`）与 `latest.json` D 盘写入；PR 093 修复中 | [核心](modules/core.md#err-197)<a id="err-197"></a> |
-| ERR-198 | `Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（读 `258.713 MB` / CPU `14.578 s`）；PR 093 修复中 | [核心](modules/core.md#err-198)<a id="err-198"></a> |
-| ERR-199 | GUI 仅接入 13/25 官方插件（屏蔽 11 个非救援插件）且缺少热重载动作；PR 093 修复中 | [桌面](modules/desktop.md#err-199)<a id="err-199"></a> |
-| ERR-200 | 仅无头基准盲区（`all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言；PR 093 修复中（另开 AG-60 PR 修订 `TESTING.md`） | [桌面](modules/desktop.md#err-200)<a id="err-200"></a> |
+| ERR-195 | 手动刷新下网络页未识别暂停，复用只读状态检查与实例重置后双端 2/2 通过（`51916446640`），见 [092 复核](STATUS.md#post-092) | [桌面](modules/desktop.md#err-195)<a id="err-195"></a> |
+| ERR-196 | WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`156.27 s` 逻辑写 `650.449 MB` / 同期 C 盘系统写 `481.22 MB`）；[093 开发复验](STATUS.md#pr-093)通过 | [桌面](modules/desktop.md#err-196)<a id="err-196"></a> |
+| ERR-197 | `strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，约 `1.46 GB/day`）与 `latest.json` D 盘写入；[093 开发复验](STATUS.md#pr-093)通过 | [核心](modules/core.md#err-197)<a id="err-197"></a> |
+| ERR-198 | `Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（读 `258.713 MB` / CPU `14.578 s`）；[093 开发复验](STATUS.md#pr-093)通过 | [核心](modules/core.md#err-198)<a id="err-198"></a> |
+| ERR-199 | GUI 仅接入 13/25 官方插件（屏蔽 11 个非救援插件）且缺少热重载动作；[093 开发复验](STATUS.md#pr-093)通过 | [桌面](modules/desktop.md#err-199)<a id="err-199"></a> |
+| ERR-200 | 仅无头基准盲区（`all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言；[093 开发复验](STATUS.md#pr-093)通过（另开 AG-60 PR 修订 `TESTING.md`） | [桌面](modules/desktop.md#err-200)<a id="err-200"></a> |
+| ERR-201 | 标记缓存用例重复提交同一段 | [Core](modules/core.md#err-201)<a id="err-201"></a> |
+| ERR-202 | Pulse 暂停测试仍读取旧文件 | [桌面](modules/desktop.md#err-202)<a id="err-202"></a> |
+| ERR-203 | WebView2 环境选项无效 | [桌面](modules/desktop.md#err-203)<a id="err-203"></a> |
+| ERR-204 | 窗口测试可能读到上次附加状态 | [桌面](modules/desktop.md#err-204)<a id="err-204"></a> |
+| ERR-205 | 市场测试定位了错误的救援控件 | [桌面](modules/desktop.md#err-205)<a id="err-205"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
