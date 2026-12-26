@@ -4,6 +4,54 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-091"></a>
+
+## 2026-12-26 · Plan 091 · Shared disk, Pulse and storage preview
+
+Develop `pr/091-shared-disk-view` ([#101](https://github.com/zemeng5208/winstrata/pull/101)) from merged 090 main `827a5b54d6ced8cf466211c4e6ab376ac5ab2799` ([#100](https://github.com/zemeng5208/winstrata/pull/100)). Reread handover, status, errors, open items, architecture, protocols, acceptance and AG-65 at `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`. Use GitHub-hosted runners exclusively for compilation, UI asset builds, tests and 25-plugin load checks.
+
+Add [Disk preview](../architecture/PLUGINS.md#disk-preview) (`packages/ui/compose/disk-reading.tsx` and `disk-query.ts`) mounted on `/disks` and `/storage` using the shared shadcn-admin Card, Badge and Button primitives, all three themes and `providerStep` guidance. Register `strata.disk` and `strata.pulse` by PID on the existing 16-request, 3 s host queue via `disk-preview` ([PROTOCOLS.md](../architecture/PROTOCOLS.md#disk-preview)). `strata.disk` serves read-only `preview-v1` via host-only `invoke_raw` (`collect_volumes(false)` + `collect_physical_drives` on Windows; `collect_volumes()` + `collect_block_drives` on Linux reserve; skips `collect_processes()`, reuses SMART cooldown cache, `<= 940 B`, zero disk writes); Core `storage_policy::preview` reads threshold state without writing `storage-alerts.json`, consuming `decline.json` or exposing proposal IDs/filenames. Keep `/storage` free of automatic commands and `enable`/`grant` literals, and reject public `PluginHost::call("strata.disk", "disk.observe", "preview-v1")` with `invalid_input`. No new dependency, background thread, platform API or packaged doc. Update bilingual architecture, protocols, GUI sources, platform isolation record, roadmap (`000`–`091`, 92 entries in `.github/scripts/merge-policy.test.mjs`), requirements, acceptance, errors, open items and handover.
+
+Initial `WinStrata CI` [51804225740](https://github.com/zemeng5208/winstrata/actions/runs/51804225740) exposed [ERR-183](modules/core.md#err-183) (`activity.rs` `disk` module collision); fixed in `b2ff5679` and passed `WinStrata CI` on `b2ff5679` ([51805364770](https://github.com/zemeng5208/winstrata/actions/runs/51805364770)), `be3acca5` ([51884087979](https://github.com/zemeng5208/winstrata/actions/runs/51884087979)) and `d73a7ddb` ([51886403969](https://github.com/zemeng5208/winstrata/actions/runs/51886403969)). Hosted Linux + Windows UI builds ([51803474135](https://github.com/zemeng5208/winstrata/actions/runs/51803474135), [51883570866](https://github.com/zemeng5208/winstrata/actions/runs/51883570866), [51885893164](https://github.com/zemeng5208/winstrata/actions/runs/51885893164)) verified 23/23 UI tests and bit-for-bit identical SHA-256 across all eight `packages/ui/dist/*` files. Isolated Suite `i` runs ([51806421743](https://github.com/zemeng5208/winstrata/actions/runs/51806421743), [51884283476](https://github.com/zemeng5208/winstrata/actions/runs/51884283476), [51886580380](https://github.com/zemeng5208/winstrata/actions/runs/51886580380)) exposed [ERR-184](modules/desktop.md#err-184) (narrow-width CSS grid overflow, long Linux mount titles, Recharts initial-render warnings and `MotionEntrance` route-leave remount); after fixing all four, final 89-job candidate validation (`a..i`) runs against the rebuilt PR #101 candidate. Keep [OI-067](OPEN_ITEMS.md#oi-067) open.
+
+### 091 · Development measurements
+
+For 48 `disk-preview` requests per phase across all 25 running plugins, underlying `strata.disk` evaluations converged from 48 (width 1) to 24 (width 2) and 8 (width 6), with zero plugin writes (`self_written=0`) and zero `storage-alerts.json` mutations across 576 delivered requests (208 evaluations, 184 SMART cooldown cache hits). In forward and reverse phases, mean CPU averaged 0.373 logical cores at width 1 (`one`/`one2`) and 0.382 logical cores at width 6 (`six`/`six2`), with mean summed RSS 360.366 and 361.070 MB respectively. Grouping reduces duplicate disk evaluations; it does not establish lower whole-machine load or physical SSD wear.
+
+[Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51806421743/job/160161171233) · AMD EPYC 7763 64-Core Processor · 4 logical processors, 17174.36 MB (45 tracked processes, Rescue unprivileged, 9 × 60 s phases).
+
+| Phase | Readers | Evaluations | Requests | SMART queries | Cache hits | Self write B | Median us | P95 us | Max us |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| one | 1 | 48 | 48 | 4 | 44 | 0 | 6631 | 8764 | 9832 |
+| two | 2 | 24 | 48 | 7 | 65 | 0 | 7981 | 12191 | 12524 |
+| six | 6 | 8 | 48 | 10 | 70 | 0 | 12419 | 15652 | 15652 |
+| six2 | 6 | 8 | 48 | 13 | 75 | 0 | 12914 | 21073 | 21073 |
+| two2 | 2 | 24 | 48 | 16 | 96 | 0 | 7556 | 8910 | 11466 |
+| one2 | 1 | 48 | 48 | 20 | 140 | 0 | 6178 | 9468 | 9792 |
+| burst | 6 | 48 | 288 | 24 | 184 | 0 | 12399 | 20158 | 31847 |
+
+Decimal MB (10⁶ bytes) throughout. Logical I/O includes pipes. VM disk counters include unrelated activity. Growth measures the workspace. Physical SSD wear is unknown.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.500 | 0.392 | 9.792 | 0.453 | 0.469 | 358.337 | 359.506 | 175.277 | 150.937 | 1.250 | 0.688 | 7.762 | 1.135 |
+| one | 60.000 | 23.484 | 0.391 | 9.785 | 0.469 | 0.523 | 359.531 | 360.071 | 174.820 | 151.831 | 1.327 | 0.205 | 6.427 | 1.106 |
+| two | 60.000 | 23.016 | 0.384 | 9.590 | 0.469 | 0.500 | 360.331 | 360.731 | 176.000 | 151.170 | 1.288 | 0.033 | 6.210 | 1.105 |
+| six | 60.000 | 22.844 | 0.381 | 9.518 | 0.500 | 0.516 | 360.624 | 361.247 | 176.185 | 151.660 | 1.266 | 3.568 | 11.899 | 1.108 |
+| six2 | 60.000 | 22.938 | 0.382 | 9.557 | 0.453 | 0.469 | 361.516 | 362.500 | 177.565 | 151.660 | 1.300 | 3.286 | 8.020 | 1.138 |
+| two2 | 60.000 | 22.688 | 0.378 | 9.453 | 0.469 | 0.563 | 362.329 | 362.742 | 178.759 | 151.730 | 1.290 | 0.078 | 6.185 | 1.138 |
+| one2 | 60.000 | 21.328 | 0.355 | 8.887 | 0.469 | 0.469 | 361.201 | 361.595 | 176.746 | 151.833 | 1.328 | 0.033 | 6.095 | 1.107 |
+| burst | 60.000 | 21.844 | 0.364 | 9.102 | 0.469 | 0.531 | 361.400 | 361.939 | 177.190 | 153.042 | 1.329 | 0.033 | 6.156 | 1.107 |
+| frame | 60.000 | 21.875 | 0.365 | 9.115 | 0.438 | 0.484 | 361.695 | 362.185 | 177.325 | 151.557 | 1.297 | 3.154 | 10.036 | 1.107 |
+
+`U04_FRAMES phase=frame requests=48 calls=48 median_us=804 p95_us=1114 max_us=1209`
+
+`U04_PROVEN 208 identified disk-preview pulse frames match reopened memory readings, 208 underlying disk evaluations across 576 delivered requests, zero disk writes`
+
+`U04_MATCHED 48 real frames match reopened memory points exactly once`
+
+`U04_DRAIN pulse_us=43406 all_us=730278 verified 2812 actual memory points and reopened settings`
+
 <a id="pr-090"></a>
 
 ## 2026-12-25 · Plan 090 · Shared resource preview across Pulse, Health and Budget
@@ -51,6 +99,15 @@ Decimal MB (10⁶ bytes) throughout. Logical I/O includes pipes. VM disk counter
 `U04_PROVEN 208 identified preview frames match reopened memory readings, one point per metric per timestamp, unchanged reports`
 
 `U04_DRAIN pulse_us=30114 all_us=946255 verified 2768 actual memory points and reopened settings`
+
+<a id="post-090"></a>
+
+### 090 candidate and merged main · 2026-12-25 UTC
+
+Reviewed all 54 files in [#100](https://github.com/zemeng5208/winstrata/pull/100) and merged normally under protected policy (`Approve gate policy at 2536bd912a75b7caefd9614f981271716766ffda`, policy run [51800719115](https://github.com/zemeng5208/winstrata/actions/runs/51800719115)). Candidate `c9b761451432eff6d59384b285f2491e56876dd1` and merged main `827a5b54d6ced8cf466211c4e6ab376ac5ab2799` share both parents (`046ade268ed0e20d9bcc750be54399de4e708449`, `2536bd912a75b7caefd9614f981271716766ffda`) and tree `c2677e2bf70dc384572c891f96caab6c709a30e0`.
+
+- **Candidate · 80/80**: [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51797235509) · [Artifacts & history](https://github.com/zemeng5208/winstrata/actions/runs/51797618507) · [Native & GUI](https://github.com/zemeng5208/winstrata/actions/runs/51797634567) · [Readers](https://github.com/zemeng5208/winstrata/actions/runs/51797648777) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51797602810) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/51797582412) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51797546203) · [Program views](https://github.com/zemeng5208/winstrata/actions/runs/51797518884) · [Resource preview & 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51797491190). Windows passed 441 tests and Ubuntu passed 408. All 18 window exits passed (browser wait 248.3–347.5 ms, median 283.5 ms). Suite `h` verified 48→24→8 convergence, 208 preview frames matched reopened memory points, and `U04_DRAIN` verified 2843 actual memory points.
+- **Merged main · 80/80**: [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51801116282) · [Artifacts & history](https://github.com/zemeng5208/winstrata/actions/runs/51803080730) · [Native & GUI](https://github.com/zemeng5208/winstrata/actions/runs/51803095724) · [Readers](https://github.com/zemeng5208/winstrata/actions/runs/51803113789) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51803062702) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/51803033927) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51802986371) · [Program views](https://github.com/zemeng5208/winstrata/actions/runs/51802959401) · [Resource preview & 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51802932431). Windows passed 441 tests and Ubuntu passed 408. First launch of `official_gui_windows (3)` ([job 160150617575](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160150617575)) reproduced [ERR-147](modules/desktop.md#err-147) (10 s cold attachment timeout; launches #2–#6 on the same host passed); same-commit `--failed` rerun ([job 160154183687](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160154183687)) passed 6/6 with unchanged deadlines (18/18 exits, browser wait 253.5–355.3 ms, median 283.9 ms). [Suite `h` 25-plugin run](https://github.com/zemeng5208/winstrata/actions/runs/51802932431/job/160150105267) passed all 9 phases (48→24→8, burst 288, mean 0.350–0.380 cores, RSS 357.1–360.3 MB, `U04_FRAMES` median 785 us, 208 preview frames matched, `U04_DRAIN` 2806 points); [Suite `g` 25-plugin run](https://github.com/zemeng5208/winstrata/actions/runs/51802959401/job/160150191299) passed (`U04_FRAMES` median 793 us, `U04_DRAIN` 3119 points).
 
 <a id="pr-089"></a>
 

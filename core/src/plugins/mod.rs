@@ -64,7 +64,11 @@ use crate::platform::Anchor;
 use crate::schedule::SchedulerHandle;
 use crate::scope::CollectionScope;
 
-pub use activity::{ActivityProgram, ActivityProcess, ActivityRequest, ActivityRequests, DependencyPrograms, ResourcePreview, SharedActivity};
+pub use activity::{
+    ActivityProcess, ActivityProgram, ActivityRequest, ActivityRequests, DependencyPrograms,
+    DiskMetricState, DiskPreview, DiskPulseSummary, DiskStorageSummary, DiskSummary,
+    ResourcePreview, SharedActivity,
+};
 pub(crate) use activity::ActivitySessions;
 pub use security::SecurityReading;
 pub use language::LanguageRequirement;

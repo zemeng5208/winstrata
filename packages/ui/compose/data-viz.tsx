@@ -484,8 +484,8 @@ export function StructuredDataView({
                     <span className='ws-badge-blue'>{arr.length} {zh ? '条' : 'rows'}</span>
                   </div>
                   {chartRows.length >= 2 ? (
-                    <div className='h-40 w-full ws-sub-pill p-2'>
-                      <ResponsiveContainer width='100%' height='100%'>
+                    <div className='h-40 w-full min-w-0 ws-sub-pill p-2'>
+                      <ResponsiveContainer width='100%' height={144} minWidth={1}>
                         <BarChart data={chartRows} margin={{ top: 6, right: 8, left: -12, bottom: 0 }}>
                           <CartesianGrid strokeDasharray='3 3' opacity={0.22} />
                           <XAxis dataKey='name' tick={{ fontSize: 10 }} />

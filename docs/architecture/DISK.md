@@ -41,3 +41,11 @@ Per-process I/O attribution uses Win32 `CreateToolhelp32Snapshot` + `OpenProcess
 [061](../records/CLIENT_061.md) connects `/disks` to a running Disk instance. Automatic `disk.observe` requests use the fixed `volumes_only` option and retrieve up to 26 volumes in pages. Free space reflects the caller’s quota. Automatic refresh stops while hidden and runs no SMART or process I/O probes. Separate manual requests can read SMART, I/O or budget status. Missing readings stay empty.
 
 Elevated Windows NVMe/ATA tests, USB/RAID bridge limits and the full [PR 042](../roadmap/PLAN.md#pr-042) page remain tracked by [OI-047](../records/OPEN_ITEMS.md#oi-047), [OI-051](../records/OPEN_ITEMS.md#oi-051) and [OI-063](../records/OPEN_ITEMS.md#oi-063).
+
+<a id="disk-preview"></a>
+
+## 091 · Shared read-only preview
+
+[Disk preview](PLUGINS.md#disk-preview) adds an internal `disk.observe` payload `preview-v1` invoked only by the host through `invoke_raw` (rejected by public `PluginHost::call`). It runs a dedicated read-only collector (`collect_disk_only_with_smart_cache`, `force_smart = false`): Windows calls `collect_volumes(false)` (fixed and RAM drives only, never removable, network or optical drives) plus `collect_physical_drives(!cooldown_active)`, Linux calls `collect_volumes()` plus `collect_block_drives(!cooldown_active)`, and both targets skip `collect_processes()`.
+
+The preview reuses the existing `last_smart_at` / `cached_drives` / `min_smart_interval_ms` SMART cooldown cache and monotonic `preview_sequence`, never writes `stats.json`, never commits Hybrid metrics, and leaves `warnings_raised`, `budget_lost`, `metrics_committed` and `self_plugin_written_bytes` unchanged. When paused it returns `Err("paused")`. `os_w` is freshly sampled (`cached = false`); `smart_w` preserves `cached = smart_cached`; unavailable or denied fields stay `null` and never fabricate `0`. The compact internal response stays within 940 bytes (`MAX_FRAME_JSON_BYTES`, worst-case ~565 B) without dropping fields.

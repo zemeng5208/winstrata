@@ -1575,3 +1575,329 @@ fn security_view_requires_current_providers_and_exact_fields() {
     command(&bridge, "pause");
     exchange(&bridge, request, 403);
 }
+
+#[test]
+fn pending_disk_previews_share_only_during_continuous_authorization() {
+    use std::sync::Arc;
+    if !in_isolated_layout("pending_disk_previews_share_only_during_continuous_authorization") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.disk", "strata.pulse"];
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    }).unwrap();
+    core.enable_encryption("disk-preview-test-091", 0).unwrap();
+    core.build_baseline().unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    assert!(host.monitor_candidate("strata.storage").is_err());
+    let scope = core.onboarding().unwrap().scope;
+    assert!(!scope.watch_processes && scope.processes.is_empty() && scope.interfaces.is_empty());
+    host.set_collection_scope(scope.clone()).unwrap();
+    let [mut disk, mut pulse] = ids.map(|id| host.enable(id).unwrap().pid.unwrap());
+
+    // 公开 PluginHost::call 绝不能绕过 inject_host_context 触发 preview-v1。
+    assert_eq!(
+        host.call("strata.disk", "disk.observe", "preview-v1")
+            .unwrap_err()
+            .code(),
+        "invalid_input"
+    );
+
+    let inbox = host.activity_requests();
+    let register_pair = |d: u32, p: u32| inbox.register_disk(d, p).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match host.deliver_disk(register_pair(disk, pulse)) {
+            Ok(result) => {
+                assert_eq!(result.requests, 1);
+                assert_eq!(result.source_pid, disk);
+                assert_eq!(result.pulse_pid, pulse);
+                assert!(result.disk.vault_locked);
+                break;
+            }
+            Err(e) if e.code() == "unavailable" && start.elapsed() < Duration::from_secs(8) => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            Err(e) => panic!("missing first disk preview: {e:?}"),
+        }
+    }
+    assert!(inbox.register_disk(disk, disk).is_err());
+    assert!(inbox.register_disk(disk, 0).is_err());
+    assert!(inbox.register_disk(0, pulse).is_err());
+
+    let other = Fixture::new();
+    other.select(&ids);
+    let mut foreign = other.core().open_plugins(&runtime()).unwrap();
+    assert!(foreign.deliver_disk(register_pair(disk, pulse)).is_err());
+    drop(foreign);
+
+    let mut readers: Vec<_> = (0..16).map(|_| register_pair(disk, pulse)).collect();
+    assert!(matches!(inbox.register_disk(disk, pulse), Err(e) if e.code() == "resource_limit"));
+    drop(readers.pop().unwrap());
+    let first = host.deliver_disk(readers.pop().unwrap()).unwrap();
+    assert_eq!(first.requests, 15);
+    let next = register_pair(disk, pulse);
+    for reader in readers {
+        let same = host.deliver_disk(reader).unwrap();
+        assert!(Arc::ptr_eq(&first, &same));
+    }
+    let next = host.deliver_disk(next).unwrap();
+    assert_eq!(next.requests, 1);
+    assert!(!Arc::ptr_eq(&first, &next));
+    assert!(
+        next.disk_sequence.parse::<u64>().unwrap()
+            > first.disk_sequence.parse::<u64>().unwrap()
+    );
+    if next.disk.drives > 0 {
+        assert!(next.disk.smart_cached);
+    }
+
+    // 预览必须零写盘且不改变磁盘插件计数或存储告警文件。
+    let budget: Value = serde_json::from_str(
+        &host.call("strata.disk", "disk.budget", "{}").unwrap()
+    ).unwrap();
+    assert_eq!(budget["self_plugin_written_bytes"], 0);
+    assert_eq!(budget["warnings_raised"], 0);
+    assert_eq!(budget["budget_lost"], 0);
+    assert_eq!(budget["metrics_committed"], 0);
+    let user_dir = root.0.join("data").join(core.current_user());
+    assert!(!user_dir.join("storage-alerts.json").exists());
+    assert!(!user_dir.join("plugins/state/strata.disk/stats.json").exists());
+
+    // 已封组和未封组请求都不能跨越任一提供方的暂停与恢复。
+    for id in ids {
+        let saved = register_pair(disk, pulse);
+        assert_eq!(host.deliver_disk(register_pair(disk, pulse)).unwrap().requests, 2);
+        let waiting = register_pair(disk, pulse);
+        host.pause(id).unwrap();
+        assert_eq!(
+            host.deliver_disk(register_pair(disk, pulse)).unwrap_err().code(),
+            "paused"
+        );
+        host.resume(id).unwrap();
+        for ticket in [saved, waiting] {
+            assert!(host.deliver_disk(ticket).is_err());
+        }
+    }
+
+    // Disk 与 Pulse 分别异常退出后，旧 PID 被拒、重启后的新 PID 可正常恢复。
+    for id in ids {
+        let stale = register_pair(disk, pulse);
+        host.fault(id).unwrap();
+        assert!(host.deliver_disk(stale).is_err());
+        let restarted = host.start(id).unwrap().pid.unwrap();
+        let old = (disk, pulse);
+        if id == "strata.disk" {
+            disk = restarted;
+        } else {
+            pulse = restarted;
+        }
+        if old != (disk, pulse) {
+            assert!(host.deliver_disk(register_pair(old.0, old.1)).is_err());
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            match host.deliver_disk(register_pair(disk, pulse)) {
+                Ok(recovered) => {
+                    assert_eq!(recovered.source_pid, disk);
+                    assert_eq!(recovered.pulse_pid, pulse);
+                    break;
+                }
+                Err(e) if e.code() == "unavailable" && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                Err(e) => panic!("disk preview did not recover after {id} fault: {e:?}"),
+            }
+        }
+    }
+
+    let waiting = register_pair(disk, pulse);
+    host.set_collection_scope(CollectionScope::default()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+
+    let waiting = register_pair(disk, pulse);
+    core.opt_in(&["strata.pulse".to_owned()]).unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+
+    let waiting = register_pair(disk, pulse);
+    core.lock().unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+    drop(host);
+    assert!(inbox.register_disk(disk, pulse).is_err());
+}
+
+#[test]
+fn disk_preview_is_read_only_and_bound_to_disk_and_pulse() {
+    if !in_isolated_layout("disk_preview_is_read_only_and_bound_to_disk_and_pulse") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.disk", "strata.pulse"];
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let [disk, pulse] = ids.map(|id| {
+        let provider = plugin(&bridge, id);
+        assert_eq!(provider["phase"], "running", "{id}: {provider}");
+        provider["pid"].as_u64().unwrap()
+    });
+    let request = json!({"command":"disk-preview","sourcePid":disk,"pulsePid":pulse});
+    for (key, value) in [
+        ("sourcePid", json!(null)),
+        ("sourcePid", json!(0)),
+        ("pulsePid", json!(0)),
+        ("pulsePid", json!(disk)),
+        ("sourcePid", json!(pulse)),
+        ("pulsePid", json!(u32::MAX)),
+        ("payload", json!("preview-v1")),
+        ("force_smart", json!(true)),
+    ] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+
+    let read_pulse = || exchange(&bridge, json!({"command":"pulse-query"}), 200);
+    let wait_pulse = || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            let r = read_pulse();
+            if r["sample"]["sequence"].is_string() {
+                break r;
+            }
+            assert!(std::time::Instant::now() < deadline, "no live pulse frame: {r}");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+    let _ = wait_pulse();
+
+    // 6 路并发请求应合并共享，且每批成员响应完全一致。
+    let records = std::thread::scope(|threads| {
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let tasks: Vec<_> = (0..6)
+            .map(|_| {
+                let gate = gate.clone();
+                let bridge = &bridge;
+                let body = request.clone();
+                threads.spawn(move || {
+                    gate.wait();
+                    exchange(bridge, body, 200)
+                })
+            })
+            .collect();
+        tasks.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+    });
+    let mut batches = std::collections::BTreeMap::<&str, Vec<&Value>>::new();
+    for sample in &records {
+        assert_eq!(sample["sourcePid"], disk);
+        assert_eq!(sample["pulsePid"], pulse);
+        let seq = sample["diskSequence"].as_str().unwrap();
+        assert!(seq.parse::<u64>().unwrap() > 0);
+        batches.entry(seq).or_default().push(sample);
+    }
+    for group in batches.values() {
+        assert_eq!(group[0]["requests"], group.len());
+        assert!(group.iter().all(|r| *r == group[0]));
+    }
+
+    let sample = &records[0];
+    assert!(sample["diskSampledNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+    assert!(sample["pulseSequence"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    assert!(sample["pulseSampledNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+    assert!(sample["checkedNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+
+    let p = &sample["pulse"];
+    let measured = p["measured"].as_u64().unwrap();
+    let cached = p["cached"].as_u64().unwrap();
+    let unavailable = p["unavailable"].as_u64().unwrap();
+    assert_eq!(measured + cached + unavailable, 8);
+    assert!(cached <= 2);
+    assert!(matches!(
+        p["storage"].as_str(),
+        Some("pending" | "saved" | "live_only" | "failed" | "gap" | "unknown")
+    ));
+
+    let d = &sample["disk"];
+    assert!(d["drives"].as_u64().unwrap() <= 64);
+    assert!(d["volumes"].as_u64().unwrap() <= 64);
+    let vol_total = d["volTotalBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    let vol_free = d["volFreeBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(vol_free <= vol_total);
+    let _ = d["wsLogicalBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    let _ = d["hybridBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(d["vaultLocked"].is_boolean());
+    let os_state = d["osWrite"]["state"].as_str().unwrap();
+    assert!(matches!(os_state, "ok" | "inaccessible" | "unsupported"));
+    assert_eq!(d["osWrite"]["value"].is_string(), os_state == "ok");
+    assert!(d["osWrite"].get("os_err").is_none());
+    let smart_state = d["smartWrite"]["state"].as_str().unwrap();
+    assert!(matches!(smart_state, "ok" | "cached" | "inaccessible" | "unsupported"));
+    assert_eq!(
+        d["smartWrite"]["value"].is_string(),
+        matches!(smart_state, "ok" | "cached")
+    );
+    assert!(d["smartWrite"].get("os_err").is_none());
+    assert!(d["warnCodes"].is_array());
+
+    let s = &sample["storage"];
+    let _ = s["captureUsageBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(s["captureArmedBytes"].as_str().unwrap().parse::<u64>().unwrap() >= 1);
+    let _ = s["logsUsageBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(s["logsArmedBytes"].as_str().unwrap().parse::<u64>().unwrap() >= 1);
+    assert_eq!(
+        s["pending"].as_bool().unwrap(),
+        s["capturePending"].as_bool().unwrap() || s["logsPending"].as_bool().unwrap()
+    );
+    assert_eq!(s["hasProposal"], false);
+    for forbidden in ["proposal_id", "proposal", "id", "logs"] {
+        assert!(s.get(forbidden).is_none(), "storage leaked {forbidden}: {s}");
+    }
+
+    // 确认零写盘且不改变插件计数。
+    let state = exchange(&bridge, Value::Null, 200);
+    let user_dir = root.0.join("data").join(state["user"].as_str().unwrap());
+    assert!(!user_dir.join("storage-alerts.json").exists());
+    assert!(!user_dir.join("plugins/state/strata.disk/stats.json").exists());
+    let budget = exchange(
+        &bridge,
+        json!({"command":"disk-query","capability":"disk.budget","payload":"{}"}),
+        200,
+    );
+    assert_eq!(budget["self_plugin_written_bytes"], 0);
+    assert_eq!(budget["warnings_raised"], 0);
+    assert_eq!(budget["budget_lost"], 0);
+    assert_eq!(budget["metrics_committed"], 0);
+
+    // 取消勾选任一提供方时预览被拒，但另一提供方进程保持原 PID 不受干扰。
+    choose(&bridge, &["strata.pulse"]);
+    exchange(&bridge, request.clone(), 403);
+    assert_eq!(read_pulse()["sourcePid"], pulse);
+    choose(&bridge, &ids);
+    let disk2 = plugin(&bridge, "strata.disk")["pid"].as_u64().unwrap();
+    if disk2 != disk {
+        exchange(&bridge, request.clone(), 403);
+    }
+    let request2 = json!({"command":"disk-preview","sourcePid":disk2,"pulsePid":pulse});
+    assert_eq!(exchange(&bridge, request2.clone(), 200)["sourcePid"], disk2);
+
+    choose(&bridge, &["strata.disk"]);
+    exchange(&bridge, request2, 403);
+    assert_eq!(plugin(&bridge, "strata.disk")["pid"], disk2);
+    choose(&bridge, &ids);
+    let pulse2 = plugin(&bridge, "strata.pulse")["pid"].as_u64().unwrap();
+    let _ = wait_pulse();
+    let request3 = json!({"command":"disk-preview","sourcePid":disk2,"pulsePid":pulse2});
+    assert_eq!(exchange(&bridge, request3.clone(), 200)["pulsePid"], pulse2);
+
+    command(&bridge, "pause");
+    exchange(&bridge, request3, 403);
+    command(&bridge, "stop");
+}
