@@ -25,6 +25,7 @@ jobs:
           git show -s --format='%H %T %P'
           cargo test --locked -p winstrata-core --test u05_pipeline_policy --no-fail-fast
           cargo test --locked -p winstrata-desktop --test policy_gui --no-fail-fast
+          rustup component add rustfmt
           rustfmt --edition 2024 --check core/src/pipeline.rs core/src/capture_policy.rs core/tests/u05_pipeline_policy.rs apps/desktop/src/policy.rs apps/desktop/tests/policy_gui.rs
   policy_windows:
     runs-on: windows-2022
@@ -48,4 +49,5 @@ jobs:
           git show -s --format='%H %T %P'
           cargo test --locked -p winstrata-core --test u05_pipeline_policy --no-fail-fast
           cargo test --locked -p winstrata-desktop --test policy_gui --no-fail-fast
+          rustup component add rustfmt
           rustfmt --edition 2024 --check core/src/pipeline.rs core/src/capture_policy.rs core/tests/u05_pipeline_policy.rs apps/desktop/src/policy.rs apps/desktop/tests/policy_gui.rs
