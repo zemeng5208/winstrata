@@ -305,8 +305,8 @@ export function DisksPage() {
                 <CardTitle className='text-base'>{copy.disksChartTitle}</CardTitle>
                 <CardDescription className='text-xs'>{zh ? '已用 GiB (蓝) vs 可用 GiB (绿)' : 'Used GiB vs Free GiB'}</CardDescription>
               </CardHeader>
-              <CardContent className='h-56'>
-                <ResponsiveContainer width='100%' height='100%'>
+              <CardContent className='h-56 min-w-0'>
+                <ResponsiveContainer width='100%' height={224} minWidth={1}>
                   <BarChart data={volumeChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                     <XAxis dataKey='name' tick={{ fontSize: 11 }} />

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::{
     DependencyPrograms, DiskPreview, PluginError, PluginHost, SharedActivity, Subscription,
-    PULSE_PLUGIN, ResourcePreview, apps, budget, check_time, denied, dependency, disk, health, security,
+    PULSE_PLUGIN, ResourcePreview, apps, budget, check_time, denied, dependency, disk_plugin, health, security,
 };
 
 const LIMIT: usize = 16;
@@ -78,7 +78,7 @@ impl View {
             Self::Programs | Self::Graph(_) => dependency::PLUGIN,
             Self::Security { .. } => security::PLUGIN,
             Self::Resources(_) => health::PLUGIN,
-            Self::Disk => disk::PLUGIN,
+            Self::Disk => disk_plugin::PLUGIN,
         }
     }
 }
@@ -136,7 +136,7 @@ impl ActivitySessions {
 
     pub(crate) fn selection_changed(&mut self, old: &[String], new: &[String]) {
         let changed = |id: &str| old.iter().any(|p| p == id) != new.iter().any(|p| p == id);
-        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN, disk::PLUGIN] {
+        for id in [super::PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN, disk_plugin::PLUGIN] {
             if changed(id) { self.cancel_for(Some(id)); }
         }
     }
@@ -345,7 +345,7 @@ impl Readers {
 impl PluginHost {
     pub(in crate::plugins) fn invalidate_activity(&self, id: &str) {
         if matches!(id, super::PROCESS_PLUGIN | apps::PLUGIN | dependency::PLUGIN | security::PLUGIN
-            | PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN | disk::PLUGIN) {
+            | PULSE_PLUGIN | health::PLUGIN | budget::PLUGIN | disk_plugin::PLUGIN) {
             self.activity_readers.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(Some(id));
         }
     }
@@ -576,7 +576,7 @@ mod tests {
         let _dsk = inbox.register_disk(30, 20).unwrap();
 
         // Disk 变化仅失效 View::Disk，不误伤 Activity 与 Resources。
-        readers.0.lock().unwrap().cancel(Some(disk::PLUGIN));
+        readers.0.lock().unwrap().cancel(Some(disk_plugin::PLUGIN));
         {
             let q = readers.0.lock().unwrap();
             assert_eq!(q.groups.len(), 2);
@@ -606,7 +606,7 @@ mod tests {
 
         // selection_changed 对 strata.disk 变更触发失效。
         let _dsk3 = inbox.register_disk(30, 20).unwrap();
-        sessions.selection_changed(&[disk::PLUGIN.into()], &[]);
+        sessions.selection_changed(&[disk_plugin::PLUGIN.into()], &[]);
         assert!(!readers.0.lock().unwrap().groups.iter().any(|g| matches!(g.view, View::Disk)));
     }
 }
