@@ -168,13 +168,13 @@ export function DisksPage() {
             const used = Math.max(0, total - free)
             const pct = total > 0 ? Math.round((used / total) * 100) : 0
             return (
-              <Card key={vol.mount ?? idx} className='glass ws-card-glass py-3.5 gap-2' data-kind={cardKind}>
+              <Card key={vol.mount ?? idx} className='glass ws-card-glass min-w-0 py-3.5 gap-2' data-kind={cardKind}>
                 <CardHeader className='pb-0'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <CardTitle className='text-base'>{vol.mount ?? '-'}</CardTitle>
-                    <span className={pct > 85 ? 'ws-badge-red' : 'ws-badge-blue'}>{pct}%</span>
+                  <div className='flex items-center justify-between gap-2 min-w-0'>
+                    <CardTitle className='text-base min-w-0 break-all'>{vol.mount ?? '-'}</CardTitle>
+                    <span className={`${pct > 85 ? 'ws-badge-red' : 'ws-badge-blue'} shrink-0`}>{pct}%</span>
                   </div>
-                  <CardDescription className='text-xs'>
+                  <CardDescription className='text-xs wrap-anywhere'>
                     {formatBytes(used)} / {formatBytes(total)} · {vol.fs ?? '-'} · {zh ? '可用' : 'Free'} {formatBytes(free)}
                   </CardDescription>
                 </CardHeader>
