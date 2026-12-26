@@ -84,7 +84,11 @@ Only roots, file types, processes, software and the process observation flag tra
 
 [ERR-163](../records/modules/core.md#err-163) · The program picker and Apps still register before enumeration starts. A module check can join an active scan only if the kernel completion time strictly follows registration. On equality, rollback or unavailable time, wait for a new scan. Preserve the original completion time and sequence. The UI suggests another check after starting or stopping a program. A two-second timeout cancels only that wait. No snapshot cache or new history point.
 
-A pending check can advance the existing worker's next scan when idle. Starts stay at least 200 ms apart under demand. Without demand the worker waits 200 ms from completion. Taking the request releases its wake token. One signal can be pending on the shared control channel. Pause takes priority and reads cannot trigger a scan while paused. Services and Startup use pause and resume only.
+A pending check can advance the existing worker's next scan when idle. Starts stay at least 200 ms apart under demand. Without demand the worker waits 200 ms from completion. Taking the request releases its wake token. One signal can be pending on the shared control channel. Pause takes priority and reads cannot trigger a scan while paused.
+
+[092 · ERR-186](../records/modules/strata-apps.md#err-186) · Process, Services and Startup reuse the single waiting slot in `plugins/sampler_control.rs`, one per instance. Apps and the program picker also wake the original worker but accept only scans that start after registration. Modules, Services and Startup may join a scan completed after registration. Both modes retain the real sequence and time, two-second wait and pause priority.
+
+A 16 KiB buffer groups event writes within one batch. Flush and check for errors before publishing counters. Move the module and node arrays into the checkpoint without re-encoding intermediate values. Preserve ordering, fields, decimal strings and byte comparison.
 
 [086](DEPENDENCY.md#dependency-readers) groups program lists and graph requests in the host with the two timing rules above. Keep the measurement sequence and completion time. Count observations separately from readers.
 

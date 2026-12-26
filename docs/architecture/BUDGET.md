@@ -46,6 +46,8 @@ An orderly exit before the first state or location request records `closedBefore
 
 [061](../records/STATUS.md#pr-061) · The existing launch record adds nullable `treeProcesses`, `treeGaps`, `treeRssKiB`, `treeCpuUs`, `treeReadBytes`, `treeWriteBytes`, `serviceRssKiB` and `serviceCpuUs`. Only the connected server is sampled separately. At most 512 tree entries and 65,536 table entries are considered. Unknown totals stay null. Summed working sets can count shared pages more than once. The record covers one moment, excludes later launches and contains no process identity.
 
+[092 · ERR-194](../records/modules/core.md#err-194) · For identified members, count one gap per process missing RSS, CPU or I/O counters or causing overflow. Keep the affected field empty and retain other verified totals. Unresolved membership still invalidates all tree totals.
+
 If another session holds the exclusive workspace lock, the new window shows a localized busy message. Its startup sample stays in memory. After the other window exits, the next refresh or orderly close tries to save the original counters through Core. A window closed while the lock is still held cannot append to that workspace. A pending sample is never written to an alternate directory. [ERR-086](../records/modules/desktop.md#err-086).
 
 ## 090 · Current limits in a preview

@@ -105,6 +105,23 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 [宿主](PLUGINS.md#disk-preview)通过 `invoke_raw` 向 `strata.disk` 发送内部原始载荷 `preview-v1`（紧凑内部 JSON 最坏约 565 B `<= 940 B` `MAX_FRAME_JSON_BYTES`），并沿用 `live-v1` 读取 `strata.pulse`。公开 `PluginHost::call` 拒绝 `preview-v1`。无外部 SDK、跨平台接口或历史格式变化。
 
+<a id="shared-persistence"></a>
+
+## 092 · 共享持久化视图与可选依赖源
+
+已认证桌面命令 `shared-persistence` 按操作严控精确键数：
+
+- `op: "open"`（**固定 6 键**）：`{ command, op: "open", securityPid, servicesPid, startupPid, kind }`。禁止在 `open` 传入 `reader` 或 `flaggedOnly`，每次 `open` 均将 `flaggedOnly` 重置为 `false`。`servicesPid` 与 `startupPid` 至少一项非空，且所有非空 PID 须为互异正整数；`kind` 为 `"service" | "driver"` 时要求 `servicesPid != null`，为 `"startup" | "task"` 时要求 `startupPid != null`（否则返回 HTTP 400 `invalid_input`）。
+- `op: "page"`（单读者 **9 键** / 多读者附 `reader` 为 **10 键**）：`{ command, op: "page", securityPid, servicesPid, startupPid, sample, kind, flaggedOnly, offset, reader? }`。每页 24 行的零重采服务端翻页，调用 `trust_access(false)` 且绝不续期空闲锁。
+- `op: "clear"`（单读者 **6 键** / 多读者附 `reader` 为 **7 键**）：`{ command, op: "clear", securityPid, servicesPid, startupPid, sample, reader? }`。重复释放无害返回 `{"ok":true}`。
+- **错误码映射**：键数或字段非法、PID 为 0/重复/全空、`open` 带 `reader`、跨宿主凭据、PID 失配、`locked`、`permission_denied` 或 `not_running` 返回 **HTTP 403** `{"error":"forbidden"}`；16 槽队列满载返回 **HTTP 400** `{"error":"busy"}`；`paused`、`unavailable`、`missing`、`invalid_input`、`resource_limit` 与 `invalid_record` 返回 **HTTP 400** `{"error":"<code>"}`。
+
+成功返回 `PersistencePage`（`PAGE_LIMIT = 24`，单读者 20 个顶层键；同组多读者附加 `reader`（`1..=16`）与 `requests`（`2..=16`）共 22 键），含 `sample`（`<= 80 B`）、`servicesPid`、`startupPid`、`securityPid`、可空规范十进制字符串 `servicesSequence`/`servicesSampledNs` 与 `startupSequence`/`startupSampledNs`（`u64 > 0`、`i64 > 0`）、`servicesCoverage`（`complete` | `active_only` | `partial`）、`startupCoverage`（`windows` | `host_files` | `partial`）、`checkedNs`、`partial`、`counts`（`services`、`drivers`、`startup`、`tasks`、`flagged`）、`kind`（`all` | `service` | `driver` | `startup` | `task`）、`flaggedOnly`、`total`、`matched`、`offset`、`nextOffset` 及至多 24 条 `rows`（`PersistenceRow`）。行内 `flags` 严格限定为 **9 项客观配置标记白名单**（严禁启发式或恶意软件定性）：`auto_start`、`non_system_path`、`unquoted_spaces`、`config_unavailable`、`exit_nonzero`、`binary_absent`、`disabled`、`partial_read`、`machine_scope`。
+
+`shared-dependencies` 100% 兼容原有 5 键 `op: "trace"`，新增可选 **7 键** `op: "trace"` 附加 `servicesPid: u32 | null` 与 `startupPid: u32 | null`（至少一项非空且与 `sourcePid`/`dependencyPid` 互异）。`page` 与 `clear` 形态不变，宿主每页复核绑定的可选提供方。依赖图响应页可携带 `servicesSequence`、`startupSequence`、`startup` 覆盖率及 `kind: "startup" | "task"` 行。保留原有 640 B 单行与 680 B 分页打包上限。三种序号、时间、来源与覆盖状态均取最长表示时，包含 640 B 行的满页仍在 1,024 B 帧内。
+
+内部协议定义于 `protocols/src/persistence_view.rs`（`ServiceSample`、`ServiceFact`、`StartupSample`、`StartupFact`、`PersistenceRow`、`PersistencePage` 全部启用 `#[serde(deny_unknown_fields)]`）。鉴于 Windows 实机 500–800 条服务/启动项约 80–130 KiB 超出 64 KiB `MAX_SCOPE` 通道，[宿主](PLUGINS.md#shared-persistence)通过 `plugins/activity_transfer.rs`（`wire::Transfer`，单帧 `<= 1,024 B`，总上限 `MAX_TRANSFER = 384 × 1,023 = 392,832 B`）分块投递：从 Services/Startup 经 `activity-v1/{take,next,clear}` 拉取，向 Security 经 `persistence-v1/{services/<chunk>,startup/<chunk>,build,page/<json>,next,forget,clear}` 投递（24 行单页 `<= 32` 帧），向 Dependency 经 `services-v1/<chunk>` 与 `startup-v1/<chunk>` 投递。宿主 `invoke_payload` 拦截公开 `PluginHost::call` 的全部上述内部前缀。无外部 SDK 或存储格式变更。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)
