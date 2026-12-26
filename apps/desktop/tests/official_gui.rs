@@ -1639,22 +1639,47 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     assert!(loader_present(), "WebView2Loader.dll was not discovered");
 
-    fn dir_bytes(path: &Path) -> u64 {
-        let Ok(entries) = std::fs::read_dir(path) else {
-            return 0;
+    fn snapshot_dir(
+        root: &Path,
+        current: &Path,
+        out: &mut std::collections::BTreeMap<String, (u64, Option<std::time::SystemTime>)>,
+    ) {
+        let Ok(entries) = std::fs::read_dir(current) else {
+            return;
         };
-        let mut total = 0u64;
         for entry in entries.flatten() {
+            let path = entry.path();
             let Ok(meta) = entry.metadata() else {
                 continue;
             };
             if meta.is_dir() {
-                total = total.saturating_add(dir_bytes(&entry.path()));
+                snapshot_dir(root, &path, out);
             } else if meta.is_file() {
-                total = total.saturating_add(meta.len());
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .into_owned();
+                out.insert(rel, (meta.len(), meta.modified().ok()));
             }
         }
-        total
+    }
+
+    fn cache_snapshot(
+        dir: &Path,
+    ) -> std::collections::BTreeMap<String, (u64, Option<std::time::SystemTime>)> {
+        let mut out = std::collections::BTreeMap::new();
+        if dir.is_dir() {
+            snapshot_dir(dir, dir, &mut out);
+        }
+        out
+    }
+
+    fn snapshot_total(
+        snap: &std::collections::BTreeMap<String, (u64, Option<std::time::SystemTime>)>,
+    ) -> u64 {
+        snap.values()
+            .fold(0u64, |acc, (len, _)| acc.saturating_add(*len))
     }
 
     fn current_process_read_bytes() -> u64 {
@@ -1754,22 +1779,49 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
 
     // Let initial page load settle (~3 s), then measure steady-state polling over 5 s (~8 s total).
     std::thread::sleep(std::time::Duration::from_secs(3));
-    let reads_before = current_process_read_bytes();
-    std::thread::sleep(std::time::Duration::from_secs(5));
-    let read_delta = current_process_read_bytes().saturating_sub(reads_before);
     let cache_dir = added[0]
         .join("EBWebView")
         .join("Default")
         .join("Cache")
         .join("Cache_Data");
-    let cache_bytes = if cache_dir.is_dir() {
-        dir_bytes(&cache_dir)
-    } else {
-        0
-    };
+    let cache_snap_before = cache_snapshot(&cache_dir);
+    let cache_before = snapshot_total(&cache_snap_before);
+    let reads_before = current_process_read_bytes();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let read_delta = current_process_read_bytes().saturating_sub(reads_before);
+    let cache_snap_after = cache_snapshot(&cache_dir);
+    let cache_after = snapshot_total(&cache_snap_after);
+    let cache_delta = cache_after.saturating_sub(cache_before);
+    let mut changed_data_files = Vec::new();
+    let all_names: std::collections::BTreeSet<&str> = cache_snap_before
+        .keys()
+        .chain(cache_snap_after.keys())
+        .map(String::as_str)
+        .collect();
+    for name in all_names {
+        let leaf = Path::new(name)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(name);
+        if leaf.starts_with("data_") && cache_snap_before.get(name) != cache_snap_after.get(name) {
+            changed_data_files.push(format!(
+                "{name} ({:?} -> {:?})",
+                cache_snap_before.get(name).map(|(len, _)| *len),
+                cache_snap_after.get(name).map(|(len, _)| *len),
+            ));
+        }
+    }
     let _ = writeln!(
         std::io::stderr(),
-        "WebView2 live poll bounds: cache_bytes={cache_bytes} read_delta_5s={read_delta}"
+        "WebView2 live poll bounds: cache_before={cache_before} cache_after={cache_after} cache_delta={cache_delta} changed_data={changed_data_files:?} read_delta_5s={read_delta}"
+    );
+    let _ = writeln!(
+        std::io::stderr(),
+        "WebView2 Cache_Data before: {cache_snap_before:?}"
+    );
+    let _ = writeln!(
+        std::io::stderr(),
+        "WebView2 Cache_Data after: {cache_snap_after:?}"
     );
     assert!(close_current_window());
     thread.join().unwrap();
@@ -1778,8 +1830,16 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(profile_cleaned, "WebView2 profile still present after exit");
     assert!(
-        cache_bytes < 512 * 1024,
-        "WebView2 HTTP cache grew to {cache_bytes} bytes (>= 512 KiB)"
+        cache_after < 1024 * 1024,
+        "WebView2 HTTP cache grew to {cache_after} bytes (>= 1 MiB)"
+    );
+    assert!(
+        cache_delta <= 16 * 1024,
+        "WebView2 HTTP cache grew by {cache_delta} bytes during 5s steady-state polling (> 16 KiB)"
+    );
+    assert!(
+        changed_data_files.is_empty(),
+        "WebView2 Cache_Data data_* files mutated during 5s steady-state polling: {changed_data_files:?}"
     );
     assert!(
         read_delta < 2 * 1024 * 1024,
