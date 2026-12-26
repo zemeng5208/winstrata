@@ -517,6 +517,7 @@
 - 2026-12-24 12:08:56 UTC · [088](../STATUS.md#pr-088) 第二版 [Windows Server 2022 首轮](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159424713316)在 `official_gui.rs:1025` 复现。12:08:46.504 请求环境，47.934 请求控制器，50.903 返回 0。10 秒内未观察到控制器回调，线程仍在。尚未运行新增加的退出逻辑，原因未知。保留原期限，重跑该作业，并在四台新托管机核对。
 - [原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/51581594955/job/159426808345)在 `62c4c538` 上 12/12 通过，首次 5.442 秒，三台的最终作业合计 36/36。[四台托管机](https://github.com/zemeng5208/winstrata/actions/runs/51582242569)另跑 96 轮，首次分别为 5.844、5.506、5.287、7.006 秒。补充消息测试后的[最终验证](https://github.com/zemeng5208/winstrata/actions/runs/51582638318) 36/36 通过，首次分别为 4.535、8.769、5.646 秒。未变更两个 10 秒期限。保留首次失败、未知原因和 [U01 客户端验收](../OPEN_ITEMS.md)。
 - 2026-12-25 15:00:06 UTC · [090 主线](../STATUS.md#post-090)（`827a5b54`，[#100](https://github.com/zemeng5208/winstrata/pull/100)）在 [Windows Server 2022 机器 3](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160150617575) 首次冷启动复现（`official_gui.rs:1025`）。14:59:56.728 请求环境，57.249 请求控制器，57.343 返回 0；10 秒内未观察到回调且窗口线程仍在（`OFFICIAL_FAILED 1`，其余 23 项与同机第 2–6 轮在 1.613 秒及 201.8–402.8 毫秒通过）。原因未知。保持原 10 秒期限对同提交复跑（[job 160154183687](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160154183687)）6/6 通过，三机合计 18/18 退出释放（浏览器等待 253.5–355.3 毫秒，中位 283.9 毫秒）。保留首次失败记录，[U01 客户端验收](../OPEN_ITEMS.md)继续保持开放。
+- 2026-12-26 UTC · [091 候选及合并主线](../STATUS.md#post-091)分别通过 89/89 项。首次启动 [160425999377](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160425999377) 未在 10 秒内收到控制器回调，后五轮通过，同提交 [160431619757](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160431619757) 复跑 6/6。候选及主线各 18 次均释放浏览器。保留首次失败，冷启动根因及客户端验收仍开放。
 
 <a id="err-148"></a>
 
@@ -685,3 +686,20 @@
 - 证据：(1) `module-view-linux (disks)` 在 480 px 溢出 4 px（`area=458`、`content=462`），根因是 `shell.css` `@media (max-width: 1060px)` 单列用了 `1fr` 而非 `minmax(0, 1fr)`；在 1024 px 溢出 5 px（`area=754`、`content=759`），根因是 `disks-page.tsx` 卷卡片标题缺少 `min-w-0 break-all` 导致 Ubuntu 长挂载路径 `/snap/snapd/28332` 撑宽卡片；(2) `module-view-* (storage)` 与 `module-privacy-* (disk)` 捕获 Recharts `console.warn`（`width/height should be greater than 0`），源于 `storage-page.tsx`、`disks-page.tsx` 与 `data-viz.tsx` 中 `<ResponsiveContainer height="100%">` 初始渲染；(3) 从 `/disks` 点击互链跳转 `/storage` 瞬间触发 4 个 `disk-query`，根因是 `shell.tsx` `<MotionEntrance key={pathname}>` 在 `<Outlet />` 切换前按目标路径重挂载了尚未卸载的 `DisksPage`；(4) `net_seed.rs` 8 秒自动锁配合固定 `wait(2350)` 在 Windows 强退恢复窗口过紧。
 - 修复：将 `shell.css` `@media` 单列改为 `minmax(0, 1fr)`；为 `storage-page.tsx`、`disks-page.tsx`、`data-viz.tsx` 的 `ResponsiveContainer` 指定像素高度与 `minWidth={1}`；在 `shell.tsx` 改用 `resolvedPathname` 键控 `<MotionEntrance>`、在 `disks-page.tsx` 为 `loadAll` 补充卸载 `AbortController` 并给卷卡片标题加 `min-w-0 break-all`；隔离脚本 `net_seed.rs` 调整为 12 秒并在 `module-privacy.mjs` 用 DOM 引导等待强退生效，未放宽任何布局、零命令、零写盘或零控制台告警断言。
 - 复测：`d73a7ddb` 通过 `WinStrata CI`（[run 51886403969](https://github.com/zemeng5208/winstrata/actions/runs/51886403969)）及 [run 51886580380](https://github.com/zemeng5208/winstrata/actions/runs/51886580380) 中 7/8 个桌面/隐私作业；`disks-page.tsx` 长挂载名断行修复待托管重建 `dist` 后进入全量 89 项候选复验。
+- 2026-12-26 UTC · [091 候选及合并主线](../STATUS.md#post-091)分别通过 89/89 项。重建后的双端界面均通过磁盘与存储各页、窄屏布局、三主题、双语、锁定和单独退出。
+
+<a id="err-187"></a>
+
+## ERR-187
+
+- [全局登记](../ERRORS.md#err-187) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:09:53 UTC · `511896f2` · [GitHub Windows 和 Linux](https://github.com/zemeng5208/winstrata/actions/runs/51894693683)。
+- 四项页面和六项隐私作业从活动页进入，均停在路由断言。安全状况标题已经出现，entry.tsx 使用 `createMemoryHistory`，浏览器 `location.pathname` 仍是 `/`。
+- 保留点击、期限和功能断言，按两种语言检查目标页实际显示的标题。待复测。
+- 开发提交 `85c44571` [51895147044](https://github.com/zemeng5208/winstrata/actions/runs/51895147044) 的 4 项真实界面与 6 项隐私恢复全部通过。
+
+<a id="err-190"></a>
+
+## ERR-190
+
+- [全局登记](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376)。
+- 关仪表盘刷新，解锁并选中 Services、Startup 和 Security，启动实时监测后在安全页核对服务与启动项。显示读取失败，没有采样序号，三个提供方均报告运行。作业在空闲锁断言前停止。与 [ERR-189](core.md#err-189) 的关系未知。跟踪原操作并在真实界面复测自动锁、单独退出和重连。

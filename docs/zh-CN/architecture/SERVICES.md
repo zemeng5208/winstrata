@@ -43,3 +43,13 @@ Linux 只覆盖当前活动集合。消失的服务是 `service.stopped`，不�
 ## 仍保留的限制
 
 启动项和计划任务属于[计划 023](STARTUP.md)。E2E-03 和 E2E-14 未完成。Windows 10 和 Windows 11、已签名驱动加载、Secure Boot 和 HVCI 均未运行。
+
+<a id="shared-persistence"></a>
+
+## 092 · 共享只读视图
+
+[共享持久化视图](PLUGINS.md#shared-persistence)在既有 200 ms `ws-services` 采样线程上复用 `Readers` 单等待槽（`Mutex<Option<Waiting>>` + `sync_channel(1)` + `Arc/Weak` 票据，覆盖 `Progress::observe` 与 `sample_loop`，零新增线程）。`--activity-view` 模式下零磁盘写入，后台模式 `ServiceTracker`、`events.jsonl` 与 `state.json` 保持零改动。
+
+`next_shared_sample()` 允许加入完成时刻晚于登记时刻的在途采样（`after = Some(now_ns)` + `control.notify(None, read)`），等待上限 `2,000 ms`（严守 2.6 s 暂停确认与 3 s 宿主预算），绝不抢占 `pause`。仅 Windows 的 `plugins/strata-services/src/windows.rs` 将 `sampled_unix_ns` 移至采样完成处写入（与 Linux `strata-services/src/linux.rs` 及 Windows `strata-startup/src/windows.rs` 对齐），确保在途 SCM 扫描可被共享加入而非触发第二次枚举。
+
+插件嵌入 `plugins/activity_transfer.rs`（`MAX_TRANSFER = 384 × 1,023 = 392,832 B`），仅响应宿主 `invoke_raw` 的 `activity-v1/{take,next,clear}`（公开 `PluginHost::call` 由宿主 `invoke_payload` 拦截拒绝）。`phase != "running"` 时除 `clear` 外立即清空传输并返回 `Err("paused")`；非 `invoke` 帧清空 `transfer`；`view_only` 模式下仍拒绝 `read_state`。条目按 `(kind, name)` 确定性排序，头部填入真实总数 `totalServices` 与 `totalDrivers`，超限时在服务与驱动两类间均分字节预算且余量互济（截断时置 `truncated = true`）以防止驱动被大量服务饿死。Windows 保留 088 `ERR-179` 有界 SCM 枚举（64→256 KiB、`MAX_EACH = 1024`、8 KiB 对齐 `ConfigBuffer`、保留单项 `config_error`），Linux 技术储备保留 `/proc/*/cgroup` 与 `/proc/modules`（`Coverage::ActiveOnly`、`evidence = "procfs"`）。

@@ -143,6 +143,7 @@ Phase 4 验收：生态真实可用、外部 Agent 接口而非内置模型、�
 | <a id="pr-089"></a>089 | U04 · 程序列表和软件活动共用一次进程采样 | 088 | [程序依赖](../architecture/DEPENDENCY.md#program-details)可选查看占用和进程号。核对同时登记、逐份授权、跨目录同名排除、单独退出和清理。比较相同投递量下的实际采样数，并复验双端界面和全 25 插件。 |
 | <a id="pr-090"></a>090 | U04 · Pulse、Health 与 Budget 共用资源读数 | 089 | [资源诊断预览](../architecture/PLUGINS.md#resource-preview)分列采样与诊断时间，按当前限额预估。核对并发共用、撤权、零订阅释放、报告与调节状态、双端界面、全 25 插件和重开后的历史点。 |
 | <a id="pr-091"></a>091 | U04 · Disk、Pulse 与存储阈值共用预览读数 | 090 | [磁盘与存储预览](../architecture/PLUGINS.md#disk-preview)组合单次只读 Disk 快照、单帧 Pulse 实测和 Core 只读存储阶梯，跳过无关进程扫描、零落盘且不启用 `strata.storage`。核对并发共用、SMART 冷却、撤权、锁定、零订阅释放、`/disks` 与 `/storage` 界面、全 25 插件和重开后的历史点。 |
+| <a id="pr-092"></a>092 | U04 · Services 与 Startup 实测跨安全与依赖共享 | 091 | [共享持久化视图](../architecture/PLUGINS.md#shared-persistence)经 `MAX_TRANSFER` 分块复用单次 `strata.services` 与 `strata.startup` 采集，供 `strata.security` 提供 24 行分页客观持久化核对（`shared-persistence`），并供 `strata.dependency` 可选复用共享服务/启动项（`shared-dependencies`）以消除重复 Windows SCM 扫描。核对同组并发合并、跨消费者配对、不续期空闲锁的独立翻页与末位释放、`services_generation`/`startup_generation` 精准隔离、宿主 `invoke_payload` 拦截、`/activity/security`、`/activity/dependencies` 与 `/plugins` 界面及全 25 插件负载。 |
 
 Phase 5 不作为推迟早期问题或测试的容器。前序确认问题必须先修复、重验并阻断下一合并；048/049 仅收敛真实整体验收发现的新增问题或经批准的优化，不预留降低质量的借口。若无相应变更，按审批流程调整 PR 计划。正式安装版/便携版不在本阶段交付。
 

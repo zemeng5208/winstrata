@@ -4,6 +4,36 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-092"></a>
+
+## 2026-12-26 · 计划 092 · 安全和依赖共享服务、驱动、启动项与计划任务
+
+在已合并 [091](#post-091) 主线 `a35be39a663b76b67c394d9ff653d130cc2b7cb6` 上增量整合原生、界面与双语记录。已复读交接、进度、全部开放项、错误、架构、协议、测试验收及 AG-65 修订 `df9ca8a5b0381ebdb63a91a7a143351f186ef5df`。本轮构建和测试均在 GitHub 托管机运行。
+
+从活动页或服务、启动项插件详情进入安全状况或程序依赖。[共享视图](../architecture/PLUGINS.md#shared-persistence)复用现有采样线程、宿主登记、权限检查及共享组件。安全页每页 24 项，分类、标记和翻页不重新测量。依赖页可选择来源。中间组不向后来者转交旧实测。暂停、撤权、锁定和退出失效。
+
+[双端开发测试](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) 初次修复后 Linux 290 项、Windows 317 项通过。[界面构建](https://github.com/zemeng5208/winstrata/actions/runs/51897999400) 27/27，8 个文件哈希匹配。实际页面和隐私恢复 [10/10](https://github.com/zemeng5208/winstrata/actions/runs/51895147044)，后续 Windows 首次读取失败和复测见 [ERR-185 至 ERR-194](ERRORS.md#err-185)。下表为开发提交 `a6dfec0e` 的独立性能作业。完整候选、主线与 [OI-067](OPEN_ITEMS.md#oi-067) 客户端验收仍开放。
+
+[25 插件对照](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各实测 60 个完整间隔，每段至少 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写均为十进制 MB。进程逻辑读写包含 IPC，整机磁盘计数包含虚拟机其他负载。SSD 物理磨损未知。
+
+| 阶段 | 秒 | CPU 秒 | 平均核数 | 整机占比 % | P95 核数 | 峰值核数 | 平均 RSS | 峰值 RSS | 平均私有提交 | 进程逻辑读 | 进程逻辑写 | 整机磁盘读 | 整机磁盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.102 | 21.141 | 0.352 | 8.794 | 0.406 | 0.421 | 356.275 | 357.511 | 174.180 | 152.614 | 1.284 | 0.643 | 23.491 | 1.135 |
+| one | 60.150 | 22.141 | 0.368 | 9.202 | 0.452 | 0.512 | 359.808 | 361.165 | 177.570 | 184.011 | 28.158 | 334.936 | 97.293 | 1.110 |
+| two | 60.099 | 21.063 | 0.350 | 8.762 | 0.406 | 0.483 | 360.696 | 361.697 | 178.657 | 168.839 | 15.208 | 0.147 | 6.980 | 1.141 |
+| six | 60.100 | 19.359 | 0.322 | 8.053 | 0.390 | 0.406 | 361.080 | 362.615 | 178.975 | 159.301 | 6.163 | 0.213 | 6.263 | 1.076 |
+| six2 | 61.202 | 21.109 | 0.345 | 8.623 | 0.406 | 0.468 | 362.054 | 363.114 | 180.273 | 162.096 | 6.199 | 9.395 | 13.464 | 1.108 |
+| two2 | 60.102 | 20.266 | 0.337 | 8.430 | 0.421 | 0.452 | 363.124 | 364.298 | 181.641 | 168.871 | 15.208 | 0.583 | 7.277 | 1.140 |
+| one2 | 63.015 | 21.922 | 0.348 | 8.697 | 0.484 | 0.624 | 362.631 | 363.811 | 180.517 | 191.281 | 28.194 | 0.033 | 6.218 | 1.141 |
+| burst | 60.106 | 22.328 | 0.371 | 9.287 | 0.484 | 0.593 | 363.101 | 364.044 | 180.992 | 188.266 | 30.966 | 0.000 | 5.964 | 1.141 |
+| paired | 60.116 | 23.328 | 0.388 | 9.701 | 0.499 | 0.515 | 364.731 | 365.707 | 182.570 | 195.912 | 39.897 | 3.154 | 10.318 | 1.142 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=841 zero_writes=true median_us=382170 p95_us=516537 max_us=558282`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=44312 all_us=736364 verified 2797 actual memory points and reopened settings`
+
 <a id="pr-091"></a>
 
 ## 2026-12-26 · 计划 091 · 磁盘、Pulse 与存储共享只读预览
@@ -51,6 +81,44 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 `U04_MATCHED 48 real frames match reopened memory points exactly once`
 
 `U04_DRAIN pulse_us=43406 all_us=730278 verified 2812 actual memory points and reopened settings`
+
+<a id="post-091"></a>
+
+### 091 合并候选与主线复核 · 2026-12-26 UTC
+
+[#101](https://github.com/zemeng5208/winstrata/pull/101) 的候选 `36be83134961475de06f7a18b2923a4c7cd0677f` 和主线 `a35be39a663b76b67c394d9ff653d130cc2b7cb6` 具有相同的父提交 `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`、`94dd55577b5df8a426f0cff17eeedea4af3eefa0` 和文件树 `fc2778a47573af932eacf05f2fffbbb4d100393b`。
+
+**合并候选 · 89/89** [工作区](https://github.com/zemeng5208/winstrata/actions/runs/51888662954) · [产物和历史](https://github.com/zemeng5208/winstrata/actions/runs/51889062070) · [原生和界面](https://github.com/zemeng5208/winstrata/actions/runs/51889075601) · [共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51889092649) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51889007109) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51888966657) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51888931088) · [程序](https://github.com/zemeng5208/winstrata/actions/runs/51888907688) · [资源预览](https://github.com/zemeng5208/winstrata/actions/runs/51888882454) · [磁盘与存储](https://github.com/zemeng5208/winstrata/actions/runs/51888860445)。Windows 通过 451 项，Ubuntu 通过 418 项。三台机器共 18 次正式窗口退出均确认 WebView2 释放，等待 256～432 毫秒，中位 287 毫秒。
+
+**合并主线 · 89/89** [工作区](https://github.com/zemeng5208/winstrata/actions/runs/51892598687) · [产物和历史](https://github.com/zemeng5208/winstrata/actions/runs/51893235097) · [原生和界面](https://github.com/zemeng5208/winstrata/actions/runs/51893291630) · [共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51893284652) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51892887922) · [依赖](https://github.com/zemeng5208/winstrata/actions/runs/51892870397) · [安全](https://github.com/zemeng5208/winstrata/actions/runs/51892840057) · [程序](https://github.com/zemeng5208/winstrata/actions/runs/51892813910) · [资源预览](https://github.com/zemeng5208/winstrata/actions/runs/51892795050) · [磁盘与存储](https://github.com/zemeng5208/winstrata/actions/runs/51892772777)。Windows 通过 451 项，Ubuntu 通过 418 项。三台机器共 18 次正式窗口退出均确认 WebView2 释放，等待 255～681 毫秒，中位 285 毫秒。
+
+两次验证都在 Windows 和 Linux 核对了磁盘与存储页的两种语言、三套主题、窄窗长挂载名、暂停与取消选择、自动锁定和提供方退出。576 次预览请求合并为 208 次磁盘评估，预览自身写入 0 B，重开后单独对照的 48 个 Pulse 实测帧逐一匹配且各出现一次。客户端、提权 SMART 和长期负载验收仍开放。
+
+ERR-147 · [候选首次启动](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160425999377) 在 10 秒内未见控制器回调，[同提交复跑](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160431619757) 6/6 通过。ERR-186 · [主线原作业](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160439475993) 在软件活动首次读取返回 unavailable，[原提交复跑](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160444565249) 通过。[独立计时](https://github.com/zemeng5208/winstrata/actions/runs/51894968702/job/160444884341) 再现超时，进入 092 修复和复验。保留首次失败和原有期限。
+
+#### 091 主线磁盘与存储实测
+
+[25 插件实测](https://github.com/zemeng5208/winstrata/actions/runs/51892772777/job/160437832152) · Windows Server 2022 · 4 个逻辑核，内存 17174.36 MB。九段各 60 秒，每段 66 次确认全部 25 个插件运行，统计 45 个进程。内存和读写以十进制 MB 计。进程逻辑读写包含管道，虚拟机磁盘计数包含其他负载，SSD 物理磨损未知。
+
+| 阶段 | 秒 | CPU 秒 | 平均核数 | 整机占比 % | P95 核数 | 峰值核数 | 平均 RSS | 峰值 RSS | 平均私有提交 | 进程逻辑读 | 进程逻辑写 | 整机磁盘读 | 整机磁盘写 | 数据净增 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.000 | 23.016 | 0.384 | 9.590 | 0.469 | 0.547 | 357.880 | 359.203 | 176.296 | 151.496 | 1.288 | 243.068 | 8.971 | 1.139 |
+| one | 60.000 | 22.063 | 0.368 | 9.193 | 0.469 | 0.516 | 359.260 | 359.895 | 176.014 | 151.831 | 1.329 | 14.370 | 32.937 | 1.108 |
+| two | 60.000 | 22.938 | 0.382 | 9.557 | 0.453 | 0.500 | 360.110 | 360.583 | 177.008 | 151.729 | 1.290 | 8.814 | 13.153 | 1.107 |
+| six | 60.000 | 22.547 | 0.376 | 9.395 | 0.438 | 0.516 | 360.136 | 360.690 | 176.953 | 151.661 | 1.358 | 0.488 | 7.526 | 1.140 |
+| six2 | 60.000 | 22.578 | 0.376 | 9.408 | 0.469 | 0.484 | 361.262 | 362.353 | 178.659 | 151.724 | 1.300 | 0.283 | 6.447 | 1.138 |
+| two2 | 60.000 | 21.688 | 0.361 | 9.036 | 0.469 | 0.500 | 361.909 | 362.443 | 179.513 | 151.730 | 1.326 | 0.000 | 5.902 | 1.138 |
+| one2 | 60.000 | 21.672 | 0.361 | 9.030 | 0.453 | 0.484 | 360.908 | 361.558 | 177.643 | 151.833 | 1.327 | 0.066 | 6.140 | 1.106 |
+| burst | 60.000 | 23.313 | 0.389 | 9.714 | 0.500 | 0.547 | 361.148 | 361.624 | 178.314 | 151.924 | 1.329 | 0.041 | 7.553 | 1.107 |
+| frame | 60.000 | 22.656 | 0.378 | 9.440 | 0.484 | 0.516 | 361.345 | 361.828 | 178.549 | 151.557 | 1.298 | 0.090 | 6.955 | 1.107 |
+
+`U04_FRAMES phase=frame requests=48 calls=48 median_us=774 p95_us=1012 max_us=1124`
+
+`U04_PROVEN 208 identified disk-preview pulse frames match reopened memory readings, 208 underlying disk evaluations across 576 delivered requests, zero disk writes`
+
+`U04_MATCHED 48 real frames match reopened memory points exactly once`
+
+`U04_DRAIN pulse_us=40095 all_us=872075 verified 2815 actual memory points and reopened settings`
 
 <a id="pr-090"></a>
 

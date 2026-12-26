@@ -1,5 +1,5 @@
-// Isolated encrypted GitHub account workspace for Plan 092 persistence privacy and recovery checks.
-// Minimal scope only: roots without watch_processes or network interfaces.
+// Isolated encrypted GitHub account workspace for Net privacy and recovery checks.
+// Minimal scope only: roots with loopback interface.
 use std::{env, fs, path::PathBuf};
 use winstrata_core::{CollectionScope, Core};
 #[test]
@@ -22,6 +22,7 @@ fn setup_saved_history() {
     core.opt_in(&[]).unwrap();
     core.set_collection_scope(CollectionScope {
         roots: vec![scope],
+        interfaces: vec![if cfg!(windows) { "Loopback Pseudo-Interface 1" } else { "lo" }.into()],
         ..Default::default()
     })
     .unwrap();

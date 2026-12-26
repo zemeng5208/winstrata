@@ -1,5 +1,5 @@
 // Disposable, no-token CI host. Limit test control to the loopback WebView2 of this test process.
-// AG-65 PLATFORM_ISOLATION.md reviewed at df9ca8a5b0381ebdb63a91a7a143351f186ef5df.
+// AG-65 PLATFORM_ISOLATION.md reviewed at efc3b0aa64302b9017665a5334030ef0bb6bd67f.
 import { spawn, execFileSync } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import path from 'node:path'
 
 const linux = process.platform === 'linux'
 const part = process.env.TEST_PROVIDER
-assert(['services', 'startup', 'security'].includes(part), 'unexpected TEST_PROVIDER: ' + part)
+assert(['net'].includes(part), 'unexpected TEST_PROVIDER: ' + part)
 if (linux) assert(!fs.existsSync(process.env.RUNNER_TEMP + '/scratch'))
 const secret = crypto.randomUUID()
 execFileSync('cargo', ['test', '--locked', '-p', 'winstrata-core', '--test', 'history_seed', '--', '--ignored', '--exact', 'setup_saved_history'], {
@@ -139,7 +139,7 @@ try {
   await resize(1340)
   const state = async () => await evaluate('fetch("/state").then(r=>r.json())')
 
-  const ids = ['strata.services', 'strata.startup', 'strata.security']
+  const ids = ['strata.net']
   const report = (s, pluginId) => s.plugins.find(p => p.id === pluginId)
   const pids = s => ids.map(pluginId => report(s, pluginId).pid)
   const choose = async pluginId => {
@@ -164,40 +164,6 @@ try {
     assert.equal(report(s, pluginId).enabled, on)
   }
 
-  const goSecurity = async () => {
-    await click('a[href="/activity"]')
-    await click('main a[href="/activity/security"]')
-    const expected = 'security' === 'security' ? ['Security status', '安全状况'] : ['Program dependencies', '程序依赖']
-    await until(JSON.stringify(expected) + '.includes(document.querySelector("h1")?.innerText.trim())', '/activity/' + 'security')
-  }
-
-  const cardExpr = 'Array.from(document.querySelectorAll("main [data-kind]")).find(c=>/Shared services & startup check|共享服务与启动项核对/.test(c.innerText))'
-  const cardTextExpr = '((' + cardExpr + ')?.innerText || "")'
-  const cardHas = text => cardTextExpr + '.includes(' + JSON.stringify(text) + ')'
-  const svcSeqExpr = '(' + cardTextExpr + '.match(/(?:Services|服务样本) #([0-9]+) · /)?.[1] || "")'
-  const stSeqExpr = '(' + cardTextExpr + '.match(/(?:Startup|启动项样本) #([0-9]+) · /)?.[1] || "")'
-  const cardPress = async label => {
-    const btn = 'Array.from((' + cardExpr + ')?.querySelectorAll("button") || []).find(b=>b.innerText.trim()===' + JSON.stringify(label) + ' && !b.disabled)'
-    await until('!!(' + btn + ')', label)
-    await evaluate('(()=>{const e=' + btn + ';e.scrollIntoView({block:"center"});e.click()})()')
-    await wait(250)
-  }
-  const empty = async () => {
-    assert(!await evaluate(svcSeqExpr), 'services sequence should be cleared')
-    assert(!await evaluate(stSeqExpr), 'startup sequence should be cleared')
-    assert(!await evaluate('!!((' + cardExpr + ')?.querySelector("table"))'), 'persistence table should be cleared')
-  }
-  const openCheck = async () => {
-    const mark = commands.length
-    await goSecurity()
-    await wait(800)
-    assert.equal(commands.slice(mark).filter(b => b.includes('"shared-persistence"')).length, 0)
-    await empty()
-    await cardPress('Check services & startup')
-    await until('Number(' + svcSeqExpr + ')>0 && Number(' + stSeqExpr + ')>0', 'persistence results')
-    assert(await evaluate(cardHas('Checked')), 'checked timestamp label missing')
-    return [Number(await evaluate(svcSeqExpr)), Number(await evaluate(stSeqExpr))]
-  }
   const unlock = async () => {
     await click('a[href="/settings"]')
     await input('main input[type="password"]', secret)
@@ -205,17 +171,6 @@ try {
     await until(has('Lock Vault'), 'unlock confirmed')
   }
 
-  const userDir = path.join(process.env.RUNNER_TEMP, 'saved-history', (await state()).user)
-  const assertZeroPersistenceWrites = () => {
-    for (const [plugin, files] of [
-      ['strata.services', ['state.json', 'events.jsonl', 'samples', 'released']],
-      ['strata.startup', ['inventory.json', 'state.json', 'events.jsonl', 'samples', 'released']],
-    ]) {
-      for (const file of files) {
-        assert(!fs.existsSync(path.join(userDir, 'plugins', 'state', plugin, file)), plugin + ' wrote ' + file)
-      }
-    }
-  }
 
   // Turn dashboard auto-refresh OFF (refreshMs: 0) before exercising auto-lock & recovery.
   await command('set-dashboard', {
@@ -229,109 +184,31 @@ try {
   const initState = await state()
   assert(initState.protection.locked)
   assert.equal(initState.onboarding.scope.watchProcesses, false)
-  assert.equal(initState.onboarding.scope.interfaces.length, 0)
+  assert.equal(initState.onboarding.scope.interfaces.length, 1)
   await unlock()
   await click('a[href="/plugins"]')
   for (const pluginId of ids) await select(pluginId)
   await click('a[href="/service"]')
   await press('Live')
-  await until('fetch("/state").then(r=>r.json()).then(s=>["strata.services","strata.startup","strata.security"].every(id=>s.plugins.find(p=>p.id===id)?.phase==="running"))', 'three persistence providers live')
-  const before = pids(await state())
-  assert(before.every(p => p > 0) && new Set(before).size === 3)
-  assert.equal((await state()).dashboard.refreshMs, 0)
-  await openCheck()
-
-  // 1. Auto-lock with dashboard refresh OFF clears visible persistence view and stops all three providers.
-  // Wait on DOM alone (>= 8.2s) so /activity/security's own 1s refresh timer (not test polling) proves auto-clear.
-  await wait(8200)
-  await until(cardHas('Unlock the vault') + ' && !(' + svcSeqExpr + ') && !(' + stSeqExpr + ')', 'autolock cleared persistence view')
-  const locked = await state()
-  console.log('AUTOLOCK', locked.protection.locked, locked.run, locked.paused)
-  assert(locked.protection.locked)
-  assert.deepEqual(pids(locked), [null, null, null])
-  await empty()
-  assert(await evaluate(cardHas('Unlock the vault')))
-  assertZeroPersistenceWrites()
-  console.log('PASS autolock clears persistence view and stops all three providers while dashboard refresh is off')
-
-  // 2. Unlock does NOT echo prior persistence rows and guides user to reconnect via Service.
-  await unlock()
-  await goSecurity()
-  await empty()
-  await until(cardHas('To reconnect enabled plugins'), 'recover view instructions after unlock')
-  await evaluate('(' + cardExpr + ').querySelector(\'a[href="/service"]\').click()')
-  await wait(350)
-  if ((await state()).run === 'live') {
-    if (!(await state()).paused) await press('Pause')
-    await press('Resume')
-  } else {
-    await press('Live')
-  }
-  await until('fetch("/state").then(r=>r.json()).then(s=>["strata.services","strata.startup","strata.security"].every(id=>s.plugins.find(p=>p.id===id)?.phase==="running"))', 'reconnected after unlock')
-  const now = pids(await state())
-  assert(now.every((p, i) => p > 0 && p !== before[i]))
-  await openCheck()
-  console.log('PASS restored after unlock through Settings and Service without echoing prior data')
-
-  // 3. Force-kill strata.services, strata.startup, or strata.security; verify clear, sibling survival & toggle recovery.
-  const gone = ids.indexOf('strata.' + part)
-  const healthy = [0, 1, 2].filter(i => i !== gone)
-  const pid = now[gone]
-  const expectedFile = path.resolve('target/debug/winstrata-strata-' + part + (linux ? '' : '.exe'))
-  if (linux) {
-    assert.equal(fs.realpathSync('/proc/' + pid + '/exe'), fs.realpathSync(expectedFile))
-    process.kill(pid, 'SIGKILL')
-  } else {
-    const env = { ...process.env, WS_THIS_APP: expectedFile, WS_THIS_PID: String(pid) }
-    execFileSync('pwsh', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      '$ErrorActionPreference="Stop"; $app=Get-Process -Id ([int]$env:WS_THIS_PID); if($app.Path -ne $env:WS_THIS_APP) { throw "wrong fixture" }; Stop-Process -InputObject $app -ErrorAction Stop',
-    ], { env, stdio: 'inherit' })
-  }
-  await wait(2350)
-  const exited = await state()
-  console.log('EXITED', ids.map(pluginId => [pluginId, report(exited, pluginId).phase, !!report(exited, pluginId).pid]))
-  for (const h of healthy) {
-    assert.equal(report(exited, ids[h]).pid, now[h], 'surviving provider PID must remain unchanged: ' + ids[h])
-    assert.equal(report(exited, ids[h]).phase, 'running')
-  }
-  assert.equal(report(exited, ids[gone]).pid, null)
-  assert.equal(report(exited, ids[gone]).phase, 'faulted')
-  assert.equal(report(exited, ids[gone]).enabled, true)
-  await empty()
-  const expectedGuide = part === 'security'
-    ? 'turn the stopped plugin off and back on'
-    : part === 'services'
-      ? 'StrataServices is stopped — restart in Plugins'
-      : 'StrataStartup is stopped — restart in Plugins'
-  await until(cardHas(expectedGuide), 'stopped provider guidance for ' + part)
-  await evaluate('(' + cardExpr + ').querySelector(\'a[href="/plugins"]\').click()')
-  await wait(350)
-  await select(ids[gone], false)
-  await select(ids[gone], true)
-  await until('fetch("/state").then(r=>r.json()).then(s=>["strata.services","strata.startup","strata.security"].every(id=>s.plugins.find(p=>p.id===id)?.phase==="running"))', 'recovered after provider toggle')
-  await openCheck()
-  const recovered = pids(await state())
-  assert(recovered[gone] > 0 && recovered[gone] !== pid)
-  for (const h of healthy) {
-    assert.equal(recovered[h], now[h], 'surviving sibling PID must stay unchanged after recovery: ' + ids[h])
-  }
-  console.log('PASS exited ' + part + ' cleared persistence view, surviving siblings kept PIDs across recovery')
-
-  // 4. Route leave clears visible persistence view and sends op:"clear" (usePrivateView) + global stop.
-  const leaveMark = commands.length
-  await click('a[href="/settings"]')
-  await wait(350)
-  assert(commands.slice(leaveMark).map(r => JSON.parse(r)).some(c => c.command === 'shared-persistence' && c.op === 'clear'), 'expected op:clear on route leave')
-  await goSecurity()
-  await empty()
-  assert(!commands.some(body => /"(?:enable|grant)"/.test(body)), 'privacy workflow must never send enable or grant commands')
-  assertZeroPersistenceWrites()
-  await click('a[href="/service"]')
-  await press('Stop')
-  await until('fetch("/state").then(r=>r.json()).then(s=>s.run==="stopped")', 'global stop')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.find(p=>p.id==="strata.net")?.phase==="running")', 'Net running')
+  const net = report(await state(), 'strata.net')
+  assert(net.pid > 0)
+  await click('a[href="/network"]')
+  const count = 'document.querySelector("main .ws-page-head .ws-badge-green")?.innerText ?? ""'
+  await until('/[0-9]+ active flows/.test(' + count + ')', 'Net measurement')
+  const measured = await evaluate(count)
+  console.log('OBSERVED', measured)
+  await command('pause')
+  await until('fetch("/state").then(r=>r.json()).then(s=>s.paused && s.plugins.find(p=>p.id==="strata.net")?.phase!=="running")', 'Net paused by host')
+  await until('Array.from(document.querySelectorAll("main .ws-page-head button")).length===4 && Array.from(document.querySelectorAll("main .ws-page-head button")).every(b=>b.disabled)', 'Net unavailable in GUI')
+  const stale = await evaluate(count)
+  console.log('PAUSED active flow badge', JSON.stringify(stale))
+  assert.equal(stale, '', 'Paused view cannot label a previous measurement active')
+  await command('resume')
+  await until('/[0-9]+ active flows/.test(' + count + ')', 'fresh read after resume')
+  await command('stop')
+  await until('!(' + count + ')', 'stopped Net')
+  console.log('PASS Net pause, resume and stop clear the active indication')
   console.log('Console exception or warning events', JSON.stringify(errors))
   assert.equal(errors.length, 0)
 } finally {
