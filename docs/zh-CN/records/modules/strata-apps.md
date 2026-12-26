@@ -42,3 +42,14 @@
 - 复查同类复制后启动的测试。Apps 与 Security 使用同一份 `sample_app.rs`。将既有编译函数放到 `tests/support/program_pair.rs`。Linux 的同名程序分别交给独立 rustc 进程生成，等进程退出再运行。核对文件名相同和设备号、inode 组成的身份不同。Windows 保留复制。仅修改测试准备，不加等待、重试或外部依赖。原失败的具体持有者仍未知。
 - [双端复验](https://github.com/zemeng5208/winstrata/actions/runs/51585670915) `baab09f3`。三台 Ubuntu 逐台验证副本写打开时启动得到 26，关闭后读到真实 PID。每台十轮，各轮并行执行原三项和另测 Security 过滤。定向 120/120 通过。随后三台 Ubuntu 和一台 Windows 各通过 7 项 Apps、4 项 Security，合计 44/44。保留首次失败，候选和主线继续复验。
 - 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端真实同名文件、进程投影及安全范围过滤通过。
+
+<a id="err-186"></a>
+
+## ERR-186
+
+- [全局登记](../ERRORS.md#err-186) · 091 / #101 · `main` · 2026-12-26 04:03:28 UTC · `a35be39a` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160439475993)。
+- `sharing_windows` 的三项 shared_activity 定向用例和 21 项桌面启用测试通过。接着运行软件包测试时，`shared_activity_joins_the_existing_process_worker_without_starting_another` 在 host.rs 第 728 行失败。启用 Process 后首次读取返回 `unavailable`，其余七项宿主测试通过。
+- 原因未知。在托管 Windows 复跑原作业并排查 Process 至 Apps 传递过程。保留首次失败，问题解决前阻断下一项合并。
+- 2026-12-26 04:13 UTC · [Windows baseline](https://github.com/zemeng5208/winstrata/actions/runs/51894968702/job/160444884341) · `7d89d00f` · 已复现同一行失败。严格读取等待 2012.481 ms 后 `RecvTimeoutError::Timeout`，并发工作线程首轮采集至保存耗时 1455.335 和 1466.251 ms。新一轮枚举约 285 ms。待核对唤醒提前量及投递顺序，保留原 2 秒预算。
+- 原提交复跑 [160444565249](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160444565249) 通过，首次失败保留。严格请求未像模块请求一样唤醒原线程。首轮保存后仍从结束时再等 200 毫秒，第二轮保存比读者超时晚约 32 毫秒。将唤醒与加入在途采样分开。只有模块请求可加入在途采样，Apps 仍在枚举前领取。对照 [160444884076](https://github.com/zemeng5208/winstrata/actions/runs/51894968702/job/160444884076) 在另一台机器完成四轮软件包测试，129 次严格等待最长 1008.418 毫秒。不同机器耗时不作加速比。待正式修复的原流程复测。
+- 2026-12-26 04:43:04 UTC · [160454396637](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396637) · 在第三台 Windows 机器上，提供方故障重开后首次读取（host.rs:752）再次不可用。另两台机器各四轮通过。保留唤醒，去除进程树二次装配，合并同批事件的物理写调用，发布前刷新。复验中，未认定原失败机的具体文件耗时。
