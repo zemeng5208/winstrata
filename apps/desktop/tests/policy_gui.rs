@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,8 +56,26 @@ fn http(bridge: &Bridge, method: &str, path: &str, body: Option<&str>, cookie: b
         body.len()
     );
     stream.write_all(request.as_bytes()).unwrap();
+    // Oversize requests can be rejected before the peer drains their
+    // body. Read precisely the advertised response, without waiting for EOF.
+    let mut reader = BufReader::new(stream);
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    loop {
+        assert!(reader.read_line(&mut response).unwrap() > 0);
+        assert!(response.len() <= 8192);
+        if response.ends_with("\r\n\r\n") {
+            break;
+        }
+    }
+    let len: usize = response
+        .lines()
+        .find_map(|line| line.strip_prefix("Content-Length: "))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut bytes = vec![0; len];
+    reader.read_exact(&mut bytes).unwrap();
+    response.push_str(std::str::from_utf8(&bytes).unwrap());
     response
 }
 
