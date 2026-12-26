@@ -22,7 +22,7 @@
 
 <a id="task-scan"></a>
 
-**Windows 计划任务读取。** [ERR-150](../records/modules/strata-startup.md#err-150) 仅在首次扫描时启用并发。复用目录条目的类型信息，每批最多 256 条路径。达到 8 条时，由调用线程和最多三个[临时线程](https://doc.rust-lang.org/std/thread/struct.Builder.html#method.spawn_scoped)共享队列。线程创建失败时其余读取者继续处理同一队列。返回前等待全部线程结束，按目录原顺序提交。后续扫描仅使用原采样线程。每轮重新读文件，保留深度 16、进入原分类上限前最多 4,096 条事实的限制。打开文件时拒绝跟随末级重解析点，读取最多 1 MiB 加一个溢出判定字节。超限标记截断，无法读取保留不可读记录。
+**Windows 计划任务读取。** [ERR-150](../records/modules/strata-startup.md#err-150) 仅在首次扫描时启用并发。复用目录条目的类型信息，每批最多 256 条路径。[092 · ERR-189](../records/modules/core.md#err-189) 在发现第 8 条路径后启动至多四个[作用域线程](https://doc.rust-lang.org/std/thread/struct.Builder.html#method.spawn_scoped)，枚举后续目录的同时读取 XML。线程创建失败时剩余读者或调用线程继续处理。每批按目录原顺序提交，采样返回前等待全部线程退出。后续扫描仅使用原采样线程。每轮重新读文件，保留深度 16、进入原分类上限前最多 4,096 条事实的限制。打开文件时拒绝跟随末级重解析点，读取最多 1 MiB 加一个溢出判定字节。超限标记截断，无法读取保留不可读记录。
 
 按 ID 比较每条事实的所有字段，顺序和时间变化不触发保存。采集失败时不推断删除。本次会话保留无法访问或版本更高的清单，发出缺口并留下错误标记，下次启动重试。替换成功后才清除待保存标记。首次采样、文件缺失或摘要变化时写 `state.json`。通过 `startup.observe` 获取实时计数，首个样本、每隔 30 秒、暂停和正常退出时保存计数。异常退出可能留下较早的计数，事实和事件日志独立保存。
 
@@ -52,3 +52,11 @@ Linux 的覆盖范围是主机文件。它不是 Windows 启动项。采集器�
 ## 仍保留的限制
 
 这台 Linux 编写主机没有观察到 Windows 的 Run 键、启动文件夹、`StartupApproved`、快捷方式本地路径和任务计划程序。该缺口是 [OI-049](../../records/OPEN_ITEMS.md#oi-049)。通过 Linux 自启动和 timer 测试不能关闭它。Windows Server 2022 不是 Windows 10 或 Windows 11（[OI-001](../../records/OPEN_ITEMS.md#oi-001)）。E2E-03 和 E2E-14 未完成。服务控制管理器观测仍属于 [OI-043](../../records/OPEN_ITEMS.md#oi-043)。[ERR-021](../../records/modules/strata-services.md#err-021) 仍留在服务登记中。本计划不复测它，也不关闭它。
+
+<a id="shared-persistence"></a>
+
+## 092 · 共享只读视图
+
+[共享持久化视图](PLUGINS.md#shared-persistence)在既有 200 ms `ws-startup` 采样线程上挂载 `Readers` 单等待槽（零新增线程，`--activity-view` 零写 `inventory.json`、`events.jsonl` 与 `state.json`，后台 `StartupTracker` 保持不变）。`next_shared_sample()` 在 `2,000 ms` 等待上限内加入完成时刻晚于登记时刻的在途扫描，绝不抢占 2.6 s 暂停确认。
+
+插件嵌入 `plugins/activity_transfer.rs`（`MAX_TRANSFER = 384 × 1,023 = 392,832 B`），仅响应宿主 `invoke_raw` 的 `activity-v1/{take,next,clear}`（公开 `PluginHost::call` 由宿主 `invoke_payload` 拦截拒绝）。暂停态清空传输并返回 `Err("paused")`；非 `invoke` 帧清空 `transfer`；`view_only` 模式下仍拒绝 `read_state`。条目按 `(kind, id)` 确定性排序，头部填入真实总数 `totalStartup` 与 `totalTasks`，超限时在启动项与计划任务两类间均分字节预算且余量互济（截断时置 `truncated = true`）。视图字段超 512 字节按 UTF-8 字符边界截断并标注 `partial = "field-truncated"`，不改写原始 `inventory.json`。Windows 保留 079 `ERR-150` 冷扫界限（8 组 Run/RunOnce/PolicyRun + `StartupApproved` + 2 启动目录 + 任务计划程序 XML 深度 16、单文件 1 MiB+1 溢检、重解析点校验、4,096 事实上限再裁至每类 `MAX_EACH = 1024`、最多 4 条作用域线程全量 `join` 后返回），Linux 技术储备保留 XDG 自启动（`getpwuid_r`）、cron 与 systemd `.timer` 解析（`Coverage::HostFiles`、`evidence = "host-files"`）。
