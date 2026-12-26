@@ -198,3 +198,12 @@ Debian x64，每种程序各启动 8 次。主分支 `ad4a14f` 可用插件 16 �
 - 只保留已核验的同目录候选。先核对全部完整别名，无精确匹配时才使用该目录。不访问其他程序上报的路径。
 - [Windows Server 2022 修复前](https://github.com/zemeng5208/winstrata/actions/runs/51006859023/job/157473110597)的 `28ff0558` 分别复制两个实际可执行文件，通过 `GetShortPathNameW` 取得短名，先验证规范文件身份相同，再调用匹配代码。第二个短名 08:06:59 UTC 误配。[修复后](https://github.com/zemeng5208/winstrata/actions/runs/51006970164/job/157473486988) `9472bd78` 同一测试正逆序均通过。候选及主线须重跑。
 - 2026-12-23 · 085 的[候选与合并主线](../STATUS.md#post-085)各 54 项通过。保留 Windows 真实短名正反序验证。
+
+<a id="err-191"></a>
+
+## ERR-191
+
+- [全局登记](../ERRORS.md#err-191) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:33 UTC · 双端 · 对照已合并 091 审查 `a6dfec0e`。
+- `Graph::push` 原可接收 640 B，新增可选头部时统一缩减 60 B。即使未选择附加来源，581～640 B 行也可能被丢弃，不影响既有存储数据。
+- 恢复单行 640 B、页面打包 680 B。补 512 行、最长序号、时间、覆盖说明和来源的满页回归，核对最后两行、续页标记和 1,024 B 帧。[Linux](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244860) 依赖插件测试通过，后续桌面测试另见 [ERR-192](core.md#err-192)。待双端复验。
+- [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) · Windows 和 Linux 的原行容量、最长头部满页和配对真实依赖图验证通过。

@@ -198,3 +198,12 @@ At `4d0a82b`, [Linux](https://github.com/zemeng5208/winstrata/actions/runs/48918
 - Keep only a verified sibling directory as fallback. Check all exact aliases first. Do not access paths reported by unrelated processes.
 - [Before the fix on Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51006859023/job/157473110597), `28ff0558` copied two actual executables, queried `GetShortPathNameW`, verified canonical identity for each alias and invoked the resolver. The second alias mismatched at 08:06:59 UTC. [After the fix](https://github.com/zemeng5208/winstrata/actions/runs/51006970164/job/157473486988), `9472bd78` passed the same test in both orders. Rerun on the candidate and main.
 - 2026-12-23 · All 54 checks passed on both the [085 candidate and merged main](../STATUS.md#post-085). Repeated the Windows short-name fixture in both orders.
+
+<a id="err-191"></a>
+
+## ERR-191
+
+- [Register](../ERRORS.md#err-191) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:33 UTC · Git review of `a6dfec0e` against merged 091 · Both targets.
+- `Graph::push` discarded rows over 580 B where the existing graph accepted 640 B. New optional header fields had prompted a blanket 60 B reduction. Rows of 581–640 B could disappear even without optional inputs. No stored data changed.
+- Restored 640 B per row and 680 B per page packing. Added a full 512-row case including the longest sequence, time, coverage and source fields. Check both final rows, the continuation marker and 1,024 B frame. [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244860) passed the dependency package before the separate [ERR-192](core.md#err-192) failure. Dual-platform retest pending.
+- [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) · Original row capacity, full page with maximum-width fields and paired real graphs passed on Windows and Linux.

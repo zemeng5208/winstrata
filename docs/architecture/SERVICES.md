@@ -43,3 +43,13 @@ Linux is active-only. A disappeared service is `service.stopped`, not `service.d
 ## Limits that remain
 
 Startup items and scheduled tasks are [plan 023](STARTUP.md). E2E-03 and E2E-14 are not complete. Windows 10 and Windows 11, signed driver load, Secure Boot, and HVCI were not run.
+
+<a id="shared-persistence"></a>
+
+## 092 · Shared read-only view
+
+[Shared persistence](PLUGINS.md#shared-persistence) adds a `Readers` single-waiter slot (`Mutex<Option<Waiting>>` + `sync_channel(1)` + `Arc/Weak` ticket) on the existing 200 ms `ws-services` sampler thread (`Progress::observe` and `sample_loop`, zero new threads). Under `--activity-view` it performs zero disk writes; background `ServiceTracker`, `events.jsonl` and `state.json` remain unchanged.
+
+`next_shared_sample()` joins an in-flight capture completing after registration (`after = Some(now_ns)` + `control.notify(None, read)`), bounded to `2,000 ms` within the 2.6 s pause acknowledgment and 3 s host budget without preempting `pause`. In Windows-only `plugins/strata-services/src/windows.rs`, `sampled_unix_ns` is recorded at capture completion (matching Linux `strata-services/src/linux.rs` and Windows `strata-startup/src/windows.rs`) so an in-flight SCM enumeration can be joined rather than triggering a second scan.
+
+The plugin embeds `plugins/activity_transfer.rs` (`MAX_TRANSFER = 384 × 1,023 = 392,832 B`) for host-only `invoke_raw` `activity-v1/{take,next,clear}` (blocked from public `PluginHost::call` by host `invoke_payload`). When `phase != "running"`, commands other than `clear` drop transfer state and return `Err("paused")`; non-invoke frames clear `transfer`; `read_state` stays rejected in `view_only` mode. Rows sort deterministically by `(kind, name)`, headers report exact `totalServices` and `totalDrivers`, and oversized payloads split the byte budget evenly across services and drivers with remainder sharing (`truncated = true`) so drivers are never starved. Windows retains the 088 `ERR-179` bounded SCM enumeration (64→256 KiB, `MAX_EACH = 1024`, aligned 8 KiB `ConfigBuffer`, per-item `config_error`), and the Linux technical reserve retains `/proc/*/cgroup` and `/proc/modules` (`Coverage::ActiveOnly`, `evidence = "procfs"`).

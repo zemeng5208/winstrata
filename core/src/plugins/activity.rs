@@ -1,10 +1,12 @@
 //! 同一宿主的读者可共用一次实测。按授权路径向 Apps 发送去重后的镜像。
 
 mod disk;
+mod persistence;
 mod readers;
 mod resources;
 
 pub use disk::{DiskMetricState, DiskPreview, DiskPulseSummary, DiskStorageSummary, DiskSummary};
+pub(in crate::plugins) use persistence::{PairedPersistenceData, PersistenceActive};
 pub use resources::ResourcePreview;
 
 pub use readers::{ActivityRequest, ActivityRequests};
@@ -17,7 +19,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use winstrata_protocols::Permission;
 
-use super::{CollectionScope, PROCESS_PLUGIN, PULSE_PLUGIN, PluginError, PluginHost, apps, budget, dependency, disk as disk_plugin, health, security};
+use super::{
+    CollectionScope, PROCESS_PLUGIN, PULSE_PLUGIN, PluginError, PluginHost, SERVICES_PLUGIN,
+    STARTUP_PLUGIN, apps, budget, dependency, disk as disk_plugin, health, security,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,7 +131,19 @@ impl PluginHost {
     /// 在已有状态读取和订阅边界核对子进程句柄。只回收已经退出的实例。
     pub fn reap_activity_providers(&mut self) -> Result<(), PluginError> {
         self.release_idle_graph()?;
-        for id in [PROCESS_PLUGIN, apps::PLUGIN, dependency::PLUGIN, security::PLUGIN, PULSE_PLUGIN, health::PLUGIN, budget::PLUGIN, disk_plugin::PLUGIN] {
+        self.release_idle_persistence()?;
+        for id in [
+            PROCESS_PLUGIN,
+            SERVICES_PLUGIN,
+            STARTUP_PLUGIN,
+            apps::PLUGIN,
+            dependency::PLUGIN,
+            security::PLUGIN,
+            PULSE_PLUGIN,
+            health::PLUGIN,
+            budget::PLUGIN,
+            disk_plugin::PLUGIN,
+        ] {
             let Some(live) = self.live.get_mut(id) else { continue };
             let Some(code) = live.exit_status()? else { continue };
             self.take_process(id).expect("observed activity provider").join_exited();
