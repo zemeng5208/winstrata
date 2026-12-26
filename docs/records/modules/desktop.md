@@ -703,3 +703,12 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376).
 - Disable dashboard refresh, unlock, select Services, Startup and Security, start Live and check Services and Startup in Security. The page displayed a read failure and no sample identifiers. All three providers reported running. The job stopped before the idle lock assertion. Relationship to [ERR-189](core.md#err-189) unknown. Trace the original operation and verify lock, exit and reconnect in the real GUI.
+
+<a id="err-195"></a>
+
+## ERR-195
+
+- [Register](../ERRORS.md#err-195) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 07:31:19 UTC · `34e3710b` / `efc3b0aa` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51915204930/job/160509378759) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51915204930/job/160509378995).
+- Use an encrypted workspace with loopback selected and dashboard auto-refresh off. Open the live Network page, wait for a flow count and pause from the host. Both systems reported a stopped Net provider without a PID. The page did not disable its actions. The initial assertion stopped before checking the count after pause.
+- Network missed host access polling. Its local result and selection also outlived the plugin instance. Reuse the Activity state check and bind the whole view to user, workspace, scope, vault, run state and Net instance. Discard the previous results on invalidation, without polling collection commands. Recheck pause, resume, lock and stop using the original settings.
+- 2026-12-26 07:39:10 UTC · [51916446640](https://github.com/zemeng5208/winstrata/actions/runs/51916446640) passed 2/2 (`module-privacy-linux (net)` `160513348735` and `module-privacy-windows (net)` `160513348802`). Both targets verified bit-for-bit identical SHA-256 across all eight rebuilt `packages/ui/dist/*` files (`shell.js` `8df286ab6de03994...`, `stamp.json` `22afbe965cb69fa3...`), confirmed auto-lock cleared the live Net snapshot without extra sampling and confirmed Net pause, resume and stop cleared the active indication with dashboard auto-refresh off. Full PR #102 candidate and main verification pending.
