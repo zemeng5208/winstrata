@@ -115,6 +115,7 @@ pub struct DiskEngine {
     metrics_committed: u64,
     self_plugin_written_bytes: u64,
     warnings_raised: u64,
+    preview_sequence: u64,
 }
 
 impl DiskEngine {
@@ -133,6 +134,7 @@ impl DiskEngine {
             metrics_committed: 0,
             self_plugin_written_bytes: 0,
             warnings_raised: 0,
+            preview_sequence: 0,
         })
     }
 
@@ -166,6 +168,10 @@ impl DiskEngine {
     }
 
     fn handle_observe(&mut self, payload: &str) -> Result<String, EngineError> {
+        // 宿主专用只读预览通道：跳过进程枚举与可移动/网络卷，不写盘、不改计数。
+        if payload == "preview-v1" {
+            return self.handle_preview();
+        }
         let args: ObserveArgs = parse_args(payload)?;
         if self.paused || args.budget_paused {
             self.budget_lost = self.budget_lost.saturating_add(1);
@@ -445,6 +451,111 @@ impl DiskEngine {
         })))
     }
 
+    fn handle_preview(&mut self) -> Result<String, EngineError> {
+        if self.paused {
+            return Err(EngineError::new("paused", "disk preview is paused"));
+        }
+        let (snapshot, smart_cached) = self.collect_disk_only_with_smart_cache();
+        let footprint = Core::plugin_workspace_footprint(&self.state)
+            .map_err(|e| EngineError::new("unavailable", e.to_string()))?;
+        let winstrata_logical_bytes = footprint
+            .data_bytes
+            .saturating_add(footprint.saved_logs_bytes);
+        let hybrid_bytes = footprint.hybrid_bytes.unwrap_or(footprint.data_bytes);
+        let warning_codes = self.evaluate_warnings(&snapshot, winstrata_logical_bytes);
+
+        let vols_total: u64 = snapshot
+            .volumes
+            .iter()
+            .map(|v| v.total_bytes)
+            .fold(0u64, u64::saturating_add);
+        let vols_free: u64 = snapshot
+            .volumes
+            .iter()
+            .map(|v| v.available_bytes.min(v.total_bytes))
+            .fold(0u64, u64::saturating_add)
+            .min(vols_total);
+        let os_write = preview_metric_sum(
+            snapshot.drives.iter().map(|d| &d.os_logical_write_bytes),
+            false,
+        );
+        let smart_write = preview_metric_sum(
+            snapshot
+                .drives
+                .iter()
+                .map(|d| &d.smart.physical_data_written_bytes),
+            smart_cached,
+        );
+        let top_temp = snapshot
+            .drives
+            .iter()
+            .filter_map(|d| match d.smart.temperature_c.state {
+                FieldState::Ok | FieldState::Cached => d.smart.temperature_c.value,
+                FieldState::Unsupported | FieldState::Inaccessible => None,
+            })
+            .filter(|t| (-100..=300).contains(t))
+            .max();
+        let max_wear = snapshot
+            .drives
+            .iter()
+            .filter_map(|d| match d.smart.wear_used_percent.state {
+                FieldState::Ok | FieldState::Cached => d.smart.wear_used_percent.value,
+                FieldState::Unsupported | FieldState::Inaccessible => None,
+            })
+            .map(|w| w.min(100))
+            .max();
+
+        let next_seq = self
+            .preview_sequence
+            .checked_add(1)
+            .ok_or_else(|| EngineError::new("unavailable", "preview sequence exhausted"))?;
+        let encoded = encode_preview_json(
+            next_seq,
+            unix_ns(),
+            snapshot.drives.len(),
+            snapshot.volumes.len(),
+            vols_total,
+            vols_free,
+            smart_cached,
+            winstrata_logical_bytes,
+            hybrid_bytes,
+            footprint.vault_locked,
+            os_write,
+            smart_write,
+            top_temp,
+            max_wear,
+            &warning_codes,
+        )?;
+        self.preview_sequence = next_seq;
+        Ok(encoded)
+    }
+
+    fn collect_disk_only_with_smart_cache(&mut self) -> (PlatformSnapshot, bool) {
+        let now = Instant::now();
+        let cooldown_active = !self.cached_drives.is_empty()
+            && self.last_smart_at.is_some_and(|prev| {
+                now.duration_since(prev).as_millis() < self.thresholds.min_smart_interval_ms as u128
+            });
+        let mut snapshot = collect_disk_only(!cooldown_active);
+        if cooldown_active {
+            self.smart_cache_hits = self.smart_cache_hits.saturating_add(1);
+            for drive in &mut snapshot.drives {
+                if let Some(prev) = self
+                    .cached_drives
+                    .iter()
+                    .find(|d| d.device_id == drive.device_id)
+                {
+                    drive.smart = prev.smart.clone();
+                }
+            }
+        } else {
+            self.smart_queries = self.smart_queries.saturating_add(1);
+            self.last_smart_at = Some(now);
+            self.cached_drives = snapshot.drives.clone();
+        }
+        (snapshot, cooldown_active)
+    }
+
     fn collect_with_smart_cache(&mut self, force_smart: bool) -> (PlatformSnapshot, bool) {
         let now = Instant::now();
         let cooldown_active = !force_smart
@@ -639,6 +750,121 @@ fn volume_page(volumes: &[VolumeInfo], offset: usize) -> Result<String, EngineEr
         }
     }
     Ok(compact_json(&page))
+}
+
+fn collect_disk_only(include_smart: bool) -> PlatformSnapshot {
+    #[cfg(windows)]
+    {
+        let volumes = windows::collect_volumes(false);
+        let drives = windows::collect_physical_drives(include_smart);
+        PlatformSnapshot {
+            drives,
+            volumes,
+            processes: Vec::new(),
+            total_processes_seen: 0,
+            inaccessible_processes: 0,
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let volumes = linux::collect_volumes();
+        let drives = linux::collect_block_drives(include_smart);
+        PlatformSnapshot {
+            drives,
+            volumes,
+            processes: Vec::new(),
+            total_processes_seen: 0,
+            inaccessible_processes: 0,
+        }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = include_smart;
+        PlatformSnapshot::default()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_preview_json(
+    seq: u64,
+    sampled_ns: i64,
+    drives: usize,
+    volumes: usize,
+    vol_total: u64,
+    vol_free: u64,
+    smart_cached: bool,
+    ws_logical_w: u64,
+    hybrid_b: u64,
+    vault_locked: bool,
+    os_w: Value,
+    smart_w: Value,
+    max_temp_c: Option<i16>,
+    max_wear_pct: Option<u8>,
+    warn_codes: &[&str],
+) -> Result<String, EngineError> {
+    let encoded = compact_json(&json!({
+        "seq": seq.to_string(),
+        "ns": sampled_ns.to_string(),
+        "drives": drives,
+        "volumes": volumes,
+        "vol_total": vol_total.to_string(),
+        "vol_free": vol_free.to_string(),
+        "smart_cached": smart_cached,
+        "ws_logical_w": ws_logical_w.to_string(),
+        "hybrid_b": hybrid_b.to_string(),
+        "vault_locked": vault_locked,
+        "os_w": os_w,
+        "smart_w": smart_w,
+        "max_temp_c": max_temp_c,
+        "max_wear_pct": max_wear_pct,
+        "warn_codes": warn_codes,
+    }));
+    if encoded.len() > MAX_FRAME_JSON_BYTES {
+        return Err(EngineError::new(
+            "invalid_record",
+            "disk preview exceeds frame limit",
+        ));
+    }
+    Ok(encoded)
+}
+
+fn preview_metric_sum<'a, I>(iter: I, cached: bool) -> Value
+where
+    I: Iterator<Item = &'a MetricVal<u64>>,
+{
+    let mut sum = 0u64;
+    let mut ok_count = 0usize;
+    let mut inaccessible = false;
+    for item in iter {
+        match item.state {
+            FieldState::Ok => {
+                if let Some(v) = item.value {
+                    ok_count += 1;
+                    sum = sum.saturating_add(v);
+                }
+            }
+            FieldState::Inaccessible => {
+                inaccessible = true;
+            }
+            FieldState::Unsupported | FieldState::Cached => {}
+        }
+    }
+    if ok_count > 0 {
+        json!({
+            "s": if cached { "cached" } else { "ok" },
+            "v": sum.to_string(),
+        })
+    } else if inaccessible {
+        json!({
+            "s": "inaccessible",
+            "v": Value::Null,
+        })
+    } else {
+        json!({
+            "s": "unsupported",
+            "v": Value::Null,
+        })
+    }
 }
 
 fn collect_platform(include_smart: bool) -> PlatformSnapshot {
@@ -837,5 +1063,122 @@ mod tests {
         let v2 = sum_ok_or_state(unsup.iter(), false);
         assert_eq!(v2["s"], "unsupported");
         assert!(v2["v"].is_null());
+    }
+
+    #[test]
+    fn preview_metric_sum_never_invents_zero_or_exposes_os_error() {
+        let denied = [MetricVal::<u64>::inaccessible(Some(5), "denied")];
+        let v = preview_metric_sum(denied.iter(), true);
+        assert_eq!(v, json!({"s": "inaccessible", "v": Value::Null}));
+        assert!(v.get("os_err").is_none());
+
+        let unsup = [MetricVal::<u64>::unsupported("no smart")];
+        let v2 = preview_metric_sum(unsup.iter(), true);
+        assert_eq!(v2, json!({"s": "unsupported", "v": Value::Null}));
+
+        let ok = [MetricVal::ok(100u64), MetricVal::ok(250u64)];
+        assert_eq!(
+            preview_metric_sum(ok.iter(), false),
+            json!({"s": "ok", "v": "350"})
+        );
+        assert_eq!(
+            preview_metric_sum(ok.iter(), true),
+            json!({"s": "cached", "v": "350"})
+        );
+    }
+
+    #[test]
+    fn preview_worst_case_payload_fits_within_frame_limit() {
+        let warns = [
+            "winstrata_logical_high",
+            "drive_critical",
+            "drive_warning",
+            "smart_predict_failure",
+            "wear_high",
+            "temp_high",
+            "volume_free_low",
+        ];
+        let encoded = encode_preview_json(
+            u64::MAX,
+            i64::MAX,
+            64,
+            64,
+            u64::MAX,
+            u64::MAX,
+            true,
+            u64::MAX,
+            u64::MAX,
+            true,
+            json!({"s": "inaccessible", "v": u64::MAX.to_string()}),
+            json!({"s": "inaccessible", "v": u64::MAX.to_string()}),
+            Some(-100),
+            Some(100),
+            &warns,
+        )
+        .expect("worst-case preview must fit within 940 bytes");
+        assert!(
+            encoded.len() <= MAX_FRAME_JSON_BYTES,
+            "encoded length {} > {}",
+            encoded.len(),
+            MAX_FRAME_JSON_BYTES
+        );
+        let parsed: Value = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(parsed["warn_codes"].as_array().unwrap().len(), 7);
+    }
+
+    #[test]
+    fn preview_v1_is_monotonic_read_only_and_paused_keeps_budget_lost_zero() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "winstrata-disk-preview-unit-{}-{stamp}",
+            std::process::id()
+        ));
+        let locator = root.join("locator");
+        let data = root.join("data");
+        std::fs::create_dir_all(&locator).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let mut core = Core::open_at(&locator, None).unwrap();
+        core.select_directory(&data).unwrap();
+        let state = data
+            .join(core.current_user())
+            .join("plugins")
+            .join("state")
+            .join("strata.disk");
+        std::fs::create_dir_all(&state).unwrap();
+
+        let mut engine = DiskEngine::open(&state).unwrap();
+        let first_raw = engine.dispatch("disk.observe", "preview-v1").unwrap();
+        let first: Value = serde_json::from_str(&first_raw).unwrap();
+        assert_eq!(first["seq"], "1");
+        assert!(first["ns"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+        assert_eq!(engine.self_plugin_written_bytes, 0);
+        assert_eq!(engine.warnings_raised, 0);
+        assert_eq!(engine.metrics_committed, 0);
+        assert_eq!(engine.budget_lost, 0);
+        assert!(!state.join("stats.json").exists());
+
+        let second_raw = engine.dispatch("disk.observe", "preview-v1").unwrap();
+        let second: Value = serde_json::from_str(&second_raw).unwrap();
+        assert_eq!(second["seq"], "2");
+        if second["drives"].as_u64().unwrap() > 0 {
+            assert_eq!(second["smart_cached"], true);
+            assert!(engine.smart_cache_hits >= 1);
+        }
+        assert_eq!(engine.self_plugin_written_bytes, 0);
+        assert_eq!(engine.warnings_raised, 0);
+        assert_eq!(engine.metrics_committed, 0);
+
+        engine.pause();
+        let paused = engine.dispatch("disk.observe", "preview-v1").unwrap_err();
+        assert_eq!(paused.code, "paused");
+        assert_eq!(engine.budget_lost, 0);
+        assert_eq!(engine.preview_sequence, 2);
+
+        drop(engine);
+        drop(core);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -1575,3 +1575,958 @@ fn security_view_requires_current_providers_and_exact_fields() {
     command(&bridge, "pause");
     exchange(&bridge, request, 403);
 }
+
+#[test]
+fn pending_disk_previews_share_only_during_continuous_authorization() {
+    use std::sync::Arc;
+    if !in_isolated_layout("pending_disk_previews_share_only_during_continuous_authorization") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.disk", "strata.pulse"];
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    }).unwrap();
+    core.enable_encryption("disk-preview-test-091", 0).unwrap();
+    core.build_baseline().unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    assert!(host.monitor_candidate("strata.storage").is_err());
+    let scope = core.onboarding().unwrap().scope;
+    assert!(!scope.watch_processes && scope.processes.is_empty() && scope.interfaces.is_empty());
+    host.set_collection_scope(scope.clone()).unwrap();
+    let [mut disk, mut pulse] = ids.map(|id| host.enable(id).unwrap().pid.unwrap());
+
+    // 公开 PluginHost::call 绝不能绕过 inject_host_context 触发 preview-v1。
+    assert_eq!(
+        host.call("strata.disk", "disk.observe", "preview-v1")
+            .unwrap_err()
+            .code(),
+        "invalid_input"
+    );
+
+    let inbox = host.activity_requests();
+    let register_pair = |d: u32, p: u32| inbox.register_disk(d, p).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match host.deliver_disk(register_pair(disk, pulse)) {
+            Ok(result) => {
+                assert_eq!(result.requests, 1);
+                assert_eq!(result.source_pid, disk);
+                assert_eq!(result.pulse_pid, pulse);
+                assert!(result.disk.vault_locked);
+                break;
+            }
+            Err(e) if e.code() == "unavailable" && start.elapsed() < Duration::from_secs(8) => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            Err(e) => panic!("missing first disk preview: {e:?}"),
+        }
+    }
+    assert!(inbox.register_disk(disk, disk).is_err());
+    assert!(inbox.register_disk(disk, 0).is_err());
+    assert!(inbox.register_disk(0, pulse).is_err());
+
+    let other = Fixture::new();
+    other.select(&ids);
+    let mut foreign = other.core().open_plugins(&runtime()).unwrap();
+    assert!(foreign.deliver_disk(register_pair(disk, pulse)).is_err());
+    drop(foreign);
+
+    let mut readers: Vec<_> = (0..16).map(|_| register_pair(disk, pulse)).collect();
+    assert!(matches!(inbox.register_disk(disk, pulse), Err(e) if e.code() == "resource_limit"));
+    drop(readers.pop().unwrap());
+    let first = host.deliver_disk(readers.pop().unwrap()).unwrap();
+    assert_eq!(first.requests, 15);
+    let next = register_pair(disk, pulse);
+    for reader in readers {
+        let same = host.deliver_disk(reader).unwrap();
+        assert!(Arc::ptr_eq(&first, &same));
+    }
+    let next = host.deliver_disk(next).unwrap();
+    assert_eq!(next.requests, 1);
+    assert!(!Arc::ptr_eq(&first, &next));
+    assert!(
+        next.disk_sequence.parse::<u64>().unwrap()
+            > first.disk_sequence.parse::<u64>().unwrap()
+    );
+    if next.disk.drives > 0 {
+        assert!(next.disk.smart_cached);
+    }
+
+    // 预览必须零写盘且不改变磁盘插件计数或存储告警文件。
+    let budget: Value = serde_json::from_str(
+        &host.call("strata.disk", "disk.budget", "{}").unwrap()
+    ).unwrap();
+    assert_eq!(budget["self_plugin_written_bytes"], 0);
+    assert_eq!(budget["warnings_raised"], 0);
+    assert_eq!(budget["budget_lost"], 0);
+    assert_eq!(budget["metrics_committed"], 0);
+    let user_dir = root.0.join("data").join(core.current_user());
+    assert!(!user_dir.join("storage-alerts.json").exists());
+    assert!(!user_dir.join("plugins/state/strata.disk/stats.json").exists());
+
+    // 已封组和未封组请求都不能跨越任一提供方的暂停与恢复。
+    for id in ids {
+        let saved = register_pair(disk, pulse);
+        assert_eq!(host.deliver_disk(register_pair(disk, pulse)).unwrap().requests, 2);
+        let waiting = register_pair(disk, pulse);
+        host.pause(id).unwrap();
+        assert_eq!(
+            host.deliver_disk(register_pair(disk, pulse)).unwrap_err().code(),
+            "paused"
+        );
+        host.resume(id).unwrap();
+        for ticket in [saved, waiting] {
+            assert!(host.deliver_disk(ticket).is_err());
+        }
+    }
+
+    // Disk 与 Pulse 分别异常退出后，旧 PID 被拒、重启后的新 PID 可正常恢复。
+    for id in ids {
+        let stale = register_pair(disk, pulse);
+        host.fault(id).unwrap();
+        assert!(host.deliver_disk(stale).is_err());
+        let restarted = host.start(id).unwrap().pid.unwrap();
+        let old = (disk, pulse);
+        if id == "strata.disk" {
+            disk = restarted;
+        } else {
+            pulse = restarted;
+        }
+        if old != (disk, pulse) {
+            assert!(host.deliver_disk(register_pair(old.0, old.1)).is_err());
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            match host.deliver_disk(register_pair(disk, pulse)) {
+                Ok(recovered) => {
+                    assert_eq!(recovered.source_pid, disk);
+                    assert_eq!(recovered.pulse_pid, pulse);
+                    break;
+                }
+                Err(e) if e.code() == "unavailable" && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                Err(e) => panic!("disk preview did not recover after {id} fault: {e:?}"),
+            }
+        }
+    }
+
+    let waiting = register_pair(disk, pulse);
+    host.set_collection_scope(CollectionScope::default()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+
+    let waiting = register_pair(disk, pulse);
+    core.opt_in(&["strata.pulse".to_owned()]).unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+
+    let waiting = register_pair(disk, pulse);
+    core.lock().unwrap();
+    assert!(host.deliver_disk(waiting).is_err());
+    drop(host);
+    assert!(inbox.register_disk(disk, pulse).is_err());
+}
+
+#[test]
+fn disk_preview_is_read_only_and_bound_to_disk_and_pulse() {
+    if !in_isolated_layout("disk_preview_is_read_only_and_bound_to_disk_and_pulse") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.disk", "strata.pulse"];
+    root.select(&[]);
+    let bridge = root.bridge();
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let [disk, pulse] = ids.map(|id| {
+        let provider = plugin(&bridge, id);
+        assert_eq!(provider["phase"], "running", "{id}: {provider}");
+        provider["pid"].as_u64().unwrap()
+    });
+    let request = json!({"command":"disk-preview","sourcePid":disk,"pulsePid":pulse});
+    for (key, value) in [
+        ("sourcePid", json!(null)),
+        ("sourcePid", json!(0)),
+        ("pulsePid", json!(0)),
+        ("pulsePid", json!(disk)),
+        ("sourcePid", json!(pulse)),
+        ("pulsePid", json!(u32::MAX)),
+        ("payload", json!("preview-v1")),
+        ("force_smart", json!(true)),
+    ] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        exchange(&bridge, bad, 403);
+    }
+
+    let read_pulse = || exchange(&bridge, json!({"command":"pulse-query"}), 200);
+    let wait_pulse = || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            let r = read_pulse();
+            if r["sample"]["sequence"].is_string() {
+                break r;
+            }
+            assert!(std::time::Instant::now() < deadline, "no live pulse frame: {r}");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+    let _ = wait_pulse();
+
+    // 6 路并发请求应合并共享，且每批成员响应完全一致。
+    let records = std::thread::scope(|threads| {
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let tasks: Vec<_> = (0..6)
+            .map(|_| {
+                let gate = gate.clone();
+                let bridge = &bridge;
+                let body = request.clone();
+                threads.spawn(move || {
+                    gate.wait();
+                    exchange(bridge, body, 200)
+                })
+            })
+            .collect();
+        tasks.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+    });
+    let mut batches = std::collections::BTreeMap::<&str, Vec<&Value>>::new();
+    for sample in &records {
+        assert_eq!(sample["sourcePid"], disk);
+        assert_eq!(sample["pulsePid"], pulse);
+        let seq = sample["diskSequence"].as_str().unwrap();
+        assert!(seq.parse::<u64>().unwrap() > 0);
+        batches.entry(seq).or_default().push(sample);
+    }
+    for group in batches.values() {
+        assert_eq!(group[0]["requests"], group.len());
+        assert!(group.iter().all(|r| *r == group[0]));
+    }
+
+    let sample = &records[0];
+    assert!(sample["diskSampledNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+    assert!(sample["pulseSequence"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    assert!(sample["pulseSampledNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+    assert!(sample["checkedNs"].as_str().unwrap().parse::<i64>().unwrap() >= 0);
+
+    let p = &sample["pulse"];
+    let measured = p["measured"].as_u64().unwrap();
+    let cached = p["cached"].as_u64().unwrap();
+    let unavailable = p["unavailable"].as_u64().unwrap();
+    assert_eq!(measured + cached + unavailable, 8);
+    assert!(cached <= 2);
+    assert!(matches!(
+        p["storage"].as_str(),
+        Some("pending" | "saved" | "live_only" | "failed" | "gap" | "unknown")
+    ));
+
+    let d = &sample["disk"];
+    assert!(d["drives"].as_u64().unwrap() <= 64);
+    assert!(d["volumes"].as_u64().unwrap() <= 64);
+    let vol_total = d["volTotalBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    let vol_free = d["volFreeBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(vol_free <= vol_total);
+    let _ = d["wsLogicalBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    let _ = d["hybridBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(d["vaultLocked"].is_boolean());
+    let os_state = d["osWrite"]["state"].as_str().unwrap();
+    assert!(matches!(os_state, "ok" | "inaccessible" | "unsupported"));
+    assert_eq!(d["osWrite"]["value"].is_string(), os_state == "ok");
+    assert!(d["osWrite"].get("os_err").is_none());
+    let smart_state = d["smartWrite"]["state"].as_str().unwrap();
+    assert!(matches!(smart_state, "ok" | "cached" | "inaccessible" | "unsupported"));
+    assert_eq!(
+        d["smartWrite"]["value"].is_string(),
+        matches!(smart_state, "ok" | "cached")
+    );
+    assert!(d["smartWrite"].get("os_err").is_none());
+    assert!(d["warnCodes"].is_array());
+
+    let s = &sample["storage"];
+    let _ = s["captureUsageBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(s["captureArmedBytes"].as_str().unwrap().parse::<u64>().unwrap() >= 1);
+    let _ = s["logsUsageBytes"].as_str().unwrap().parse::<u64>().unwrap();
+    assert!(s["logsArmedBytes"].as_str().unwrap().parse::<u64>().unwrap() >= 1);
+    assert_eq!(
+        s["pending"].as_bool().unwrap(),
+        s["capturePending"].as_bool().unwrap() || s["logsPending"].as_bool().unwrap()
+    );
+    assert_eq!(s["hasProposal"], false);
+    for forbidden in ["proposal_id", "proposal", "id", "logs"] {
+        assert!(s.get(forbidden).is_none(), "storage leaked {forbidden}: {s}");
+    }
+
+    // 确认零写盘且不改变插件计数。
+    let state = exchange(&bridge, Value::Null, 200);
+    let user_dir = root.0.join("data").join(state["user"].as_str().unwrap());
+    assert!(!user_dir.join("storage-alerts.json").exists());
+    assert!(!user_dir.join("plugins/state/strata.disk/stats.json").exists());
+    let budget = exchange(
+        &bridge,
+        json!({"command":"disk-query","capability":"disk.budget","payload":"{}"}),
+        200,
+    );
+    assert_eq!(budget["self_plugin_written_bytes"], 0);
+    assert_eq!(budget["warnings_raised"], 0);
+    assert_eq!(budget["budget_lost"], 0);
+    assert_eq!(budget["metrics_committed"], 0);
+
+    // 取消勾选任一提供方时预览被拒，但另一提供方进程保持原 PID 不受干扰。
+    choose(&bridge, &["strata.pulse"]);
+    exchange(&bridge, request.clone(), 403);
+    assert_eq!(read_pulse()["sourcePid"], pulse);
+    choose(&bridge, &ids);
+    let disk2 = plugin(&bridge, "strata.disk")["pid"].as_u64().unwrap();
+    if disk2 != disk {
+        exchange(&bridge, request.clone(), 403);
+    }
+    let request2 = json!({"command":"disk-preview","sourcePid":disk2,"pulsePid":pulse});
+    assert_eq!(exchange(&bridge, request2.clone(), 200)["sourcePid"], disk2);
+
+    choose(&bridge, &["strata.disk"]);
+    exchange(&bridge, request2, 403);
+    assert_eq!(plugin(&bridge, "strata.disk")["pid"], disk2);
+    choose(&bridge, &ids);
+    let pulse2 = plugin(&bridge, "strata.pulse")["pid"].as_u64().unwrap();
+    let _ = wait_pulse();
+    let request3 = json!({"command":"disk-preview","sourcePid":disk2,"pulsePid":pulse2});
+    assert_eq!(exchange(&bridge, request3.clone(), 200)["pulsePid"], pulse2);
+
+    command(&bridge, "pause");
+    exchange(&bridge, request3, 403);
+    command(&bridge, "stop");
+}
+
+#[test]
+fn pending_persistence_views_share_paginate_and_isolate_providers() {
+    if !in_isolated_layout("pending_persistence_views_share_paginate_and_isolate_providers") {
+        return;
+    }
+    let root = Fixture::new();
+    let ids = ["strata.services", "strata.startup", "strata.security", "strata.dependency"];
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![root.0.join("scope")],
+        ..Default::default()
+    })
+    .unwrap();
+    core.enable_encryption("persistence-view-test-092", 0).unwrap();
+    core.build_baseline().unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    assert!(!scope.watch_processes);
+    host.set_collection_scope(scope.clone()).unwrap();
+
+    let start_sampler = |host: &mut winstrata_core::PluginHost, id: &str| {
+        let report = host.monitor_candidate(id).unwrap();
+        host.set_monitor_enabled(&report, true).unwrap();
+        host.start_activity_view(id).unwrap().pid.unwrap()
+    };
+    let mut services = start_sampler(&mut host, "strata.services");
+    let mut startup = start_sampler(&mut host, "strata.startup");
+    let mut security = host.enable("strata.security").unwrap().pid.unwrap();
+    let _dependency = host.enable("strata.dependency").unwrap().pid.unwrap();
+
+    // 公开 PluginHost::call 必须显式以 permission_denied 拦截所有宿主专属内部传输指令。
+    for (plugin_id, cap, payload) in [
+        ("strata.services", "services.observe", "activity-v1/take"),
+        ("strata.startup", "startup.observe", "activity-v1/take"),
+        ("strata.security", "security.observe", "persistence-v1/build"),
+        ("strata.dependency", "dependency.inspect", "services-v1/x"),
+        ("strata.dependency", "dependency.inspect", "startup-v1/x"),
+    ] {
+        assert_eq!(
+            host.call(plugin_id, cap, payload).unwrap_err().code(),
+            "permission_denied",
+            "{plugin_id} {payload}"
+        );
+    }
+
+    let inbox = host.activity_requests();
+    assert!(inbox.register_persistence(None, None, security, "all").is_err());
+    assert!(inbox.register_persistence(Some(0), Some(startup), security, "all").is_err());
+    assert!(inbox.register_persistence(Some(security), Some(startup), security, "all").is_err());
+    assert_eq!(
+        inbox
+            .register_persistence(None, Some(startup), security, "service")
+            .err()
+            .unwrap()
+            .code(),
+        "invalid_input"
+    );
+    assert_eq!(
+        inbox
+            .register_persistence(Some(services), None, security, "startup")
+            .err()
+            .unwrap()
+            .code(),
+        "invalid_input"
+    );
+
+    // 跨宿主票据必须被拒绝。
+    let other = Fixture::new();
+    other.select(&ids[..3]);
+    let mut foreign = other.core().open_plugins(&runtime()).unwrap();
+    assert!(
+        foreign
+            .deliver_persistence(
+                inbox.register_persistence(Some(services), Some(startup), security, "all").unwrap(),
+                "all",
+            )
+            .is_err()
+    );
+    drop(foreign);
+
+    // 16 槽上限 + 第 17 个返回 resource_limit，同组不同初始 kind 共用一次采样并独立分页与释放。
+    let mut tickets = Vec::new();
+    for i in 0..16 {
+        let k = if i % 2 == 0 { "all" } else { "service" };
+        tickets.push((
+            k,
+            inbox
+                .register_persistence(Some(services), Some(startup), security, k)
+                .unwrap(),
+        ));
+    }
+    assert_eq!(
+        inbox
+            .register_persistence(Some(services), Some(startup), security, "all")
+            .err()
+            .unwrap()
+            .code(),
+        "resource_limit"
+    );
+    drop(tickets.pop().unwrap());
+    let (first_kind, first_ticket) = tickets.remove(0);
+    let first: Value =
+        serde_json::from_str(&host.deliver_persistence(first_ticket, first_kind).unwrap()).unwrap();
+    assert_eq!(first["requests"], 15);
+    assert_eq!(first["reader"], 1);
+    assert_eq!(first["flaggedOnly"], false);
+    assert_eq!(first["kind"], "all");
+    let sample = first["sample"].as_str().unwrap().to_owned();
+    let svc_seq = first["servicesSequence"].as_str().unwrap().to_owned();
+    let st_seq = first["startupSequence"].as_str().unwrap().to_owned();
+
+    let mut reader_ids = vec![1u8];
+    for (idx, (k, ticket)) in tickets.into_iter().enumerate() {
+        let page: Value =
+            serde_json::from_str(&host.deliver_persistence(ticket, k).unwrap()).unwrap();
+        assert_eq!(page["sample"], sample);
+        assert_eq!(page["servicesSequence"], svc_seq);
+        assert_eq!(page["startupSequence"], st_seq);
+        assert_eq!(page["requests"], 15);
+        assert_eq!(page["kind"], k);
+        assert_eq!(page["flaggedOnly"], false);
+        let r = page["reader"].as_u64().unwrap() as u8;
+        assert_eq!(r, (idx + 2) as u8);
+        reader_ids.push(r);
+    }
+
+    // 释放读者 1 后，读者 2 仍可零重采独立翻页；全部释放后触发 forget，后续翻页返回 missing。
+    host.release_persistence_reader(Some(services), Some(startup), security, &sample, Some(1))
+        .unwrap();
+    assert_eq!(
+        host.persistence_page(
+            Some(services),
+            Some(startup),
+            security,
+            &sample,
+            "all",
+            false,
+            0,
+            Some(1),
+        )
+        .unwrap_err()
+        .code(),
+        "missing"
+    );
+    let r2_page: Value = serde_json::from_str(
+        &host
+            .persistence_page(
+                Some(services),
+                Some(startup),
+                security,
+                &sample,
+                "all",
+                true,
+                0,
+                Some(2),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r2_page["sample"], sample);
+    assert_eq!(r2_page["servicesSequence"], svc_seq);
+    assert_eq!(r2_page["startupSequence"], st_seq);
+    assert_eq!(r2_page["flaggedOnly"], true);
+    assert_eq!(r2_page["reader"], 2);
+    assert_eq!(r2_page["requests"], 15);
+
+    for r in reader_ids.into_iter().skip(1) {
+        host.release_persistence_reader(Some(services), Some(startup), security, &sample, Some(r))
+            .unwrap();
+    }
+    assert_eq!(
+        host.persistence_page(
+            Some(services),
+            Some(startup),
+            security,
+            &sample,
+            "all",
+            false,
+            0,
+            Some(2),
+        )
+        .unwrap_err()
+        .code(),
+        "missing"
+    );
+
+    // --activity-view 模式下 Services/Startup 零写盘，且不污染 strata.security 的 state.json。
+    let state_base = root
+        .0
+        .join("data")
+        .join(core.current_user())
+        .join("plugins/state");
+    for id in ["strata.services", "strata.startup"] {
+        for file in ["state.json", "inventory.json", "events.jsonl", "samples", "released"] {
+            assert!(!state_base.join(id).join(file).exists(), "{id} wrote {file}");
+        }
+    }
+    assert!(!state_base.join("strata.security/state.json").exists());
+
+    // 暂停 Services 不误伤纯 Startup 持久化视图；恢复与强退重启后恢复正常。
+    let st_only: Value = serde_json::from_str(
+        &host
+            .deliver_persistence(
+                inbox.register_persistence(None, Some(startup), security, "all").unwrap(),
+                "all",
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let st_only_sample = st_only["sample"].as_str().unwrap().to_owned();
+    host.pause("strata.services").unwrap();
+    assert_eq!(
+        host.deliver_persistence(
+            inbox.register_persistence(Some(services), None, security, "all").unwrap(),
+            "all",
+        )
+        .unwrap_err()
+        .code(),
+        "paused"
+    );
+    let st_still_ok: Value = serde_json::from_str(
+        &host
+            .persistence_page(
+                None,
+                Some(startup),
+                security,
+                &st_only_sample,
+                "all",
+                false,
+                0,
+                None,
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(st_still_ok["sample"], st_only_sample);
+    host.resume("strata.services").unwrap();
+    host.release_persistence_reader(None, Some(startup), security, &st_only_sample, None)
+        .unwrap();
+
+    for id in ["strata.services", "strata.startup", "strata.security"] {
+        let stale = inbox
+            .register_persistence(Some(services), Some(startup), security, "all")
+            .unwrap();
+        host.fault(id).unwrap();
+        assert!(host.deliver_persistence(stale, "all").is_err());
+        let restarted = if id == "strata.security" {
+            host.start(id).unwrap().pid.unwrap()
+        } else {
+            host.start_activity_view(id).unwrap().pid.unwrap()
+        };
+        match id {
+            "strata.services" => services = restarted,
+            "strata.startup" => startup = restarted,
+            _ => security = restarted,
+        }
+        let recovered: Value = serde_json::from_str(
+            &host
+                .deliver_persistence(
+                    inbox
+                        .register_persistence(Some(services), Some(startup), security, "all")
+                        .unwrap(),
+                    "all",
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recovered["servicesPid"], services);
+        assert_eq!(recovered["startupPid"], startup);
+        assert_eq!(recovered["securityPid"], security);
+        host.release_persistence_reader(
+            Some(services),
+            Some(startup),
+            security,
+            recovered["sample"].as_str().unwrap(),
+            None,
+        )
+        .unwrap();
+    }
+
+    // 范围变更、取消勾选、锁库与宿主析构均阻断旧票据。
+    let waiting = inbox
+        .register_persistence(Some(services), Some(startup), security, "all")
+        .unwrap();
+    host.set_collection_scope(CollectionScope::default()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    assert!(host.deliver_persistence(waiting, "all").is_err());
+
+    let waiting = inbox
+        .register_persistence(Some(services), Some(startup), security, "all")
+        .unwrap();
+    core.opt_in(&["strata.security".to_owned()]).unwrap();
+    assert!(host.deliver_persistence(waiting, "all").is_err());
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+
+    let waiting = inbox
+        .register_persistence(Some(services), Some(startup), security, "all")
+        .unwrap();
+    core.lock().unwrap();
+    assert!(host.deliver_persistence(waiting, "all").is_err());
+    drop(host);
+    assert!(inbox.register_persistence(Some(services), Some(startup), security, "all").is_err());
+}
+
+#[test]
+fn shared_persistence_and_dependency_reuse_over_bridge() {
+    if !in_isolated_layout("shared_persistence_and_dependency_reuse_over_bridge") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let exe = std::env::current_exe().unwrap();
+    let ids = [
+        "strata.process",
+        "strata.dependency",
+        "strata.services",
+        "strata.startup",
+        "strata.security",
+    ];
+    exchange(
+        &bridge,
+        json!({
+            "command": "set-scope",
+            "roots": [exe.parent().unwrap()],
+            "watchProcesses": true,
+            "software": ["monitor-integration-test"]
+        }),
+        200,
+    );
+    choose(&bridge, &ids);
+    command(&bridge, "start-live");
+    let [process, dependency, services, startup, security] =
+        ids.map(|id| plugin(&bridge, id)["pid"].as_u64().unwrap());
+
+    let open = json!({
+        "command": "shared-persistence",
+        "op": "open",
+        "securityPid": security,
+        "servicesPid": services,
+        "startupPid": startup,
+        "kind": "all"
+    });
+    for bad in [
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":null,"startupPid":null,"kind":"all"}),
+        json!({"command":"shared-persistence","op":"open","securityPid":0,"servicesPid":services,"startupPid":startup,"kind":"all"}),
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":security,"startupPid":startup,"kind":"all"}),
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":services,"startupPid":services,"kind":"all"}),
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":services,"startupPid":startup,"kind":"all","reader":1}),
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":services,"startupPid":startup,"kind":"all","flaggedOnly":true}),
+        json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":services,"startupPid":startup,"kind":"unknown"}),
+    ] {
+        exchange(&bridge, bad, 403);
+    }
+    assert_eq!(
+        exchange(
+            &bridge,
+            json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":null,"startupPid":startup,"kind":"service"}),
+            400,
+        )["error"],
+        "invalid_input"
+    );
+    assert_eq!(
+        exchange(
+            &bridge,
+            json!({"command":"shared-persistence","op":"open","securityPid":security,"servicesPid":services,"startupPid":null,"kind":"task"}),
+            400,
+        )["error"],
+        "invalid_input"
+    );
+
+    // 6 线程并发打开持久化视图，每批合流共享同一采样且初始 flaggedOnly 恒为 false。
+    let pages = std::thread::scope(|threads| {
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let tasks: Vec<_> = (0..6)
+            .map(|_| {
+                let gate = gate.clone();
+                let bridge = &bridge;
+                let body = open.clone();
+                threads.spawn(move || {
+                    gate.wait();
+                    exchange(bridge, body, 200)
+                })
+            })
+            .collect();
+        tasks.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+    });
+    let mut groups = std::collections::BTreeMap::<String, Vec<&Value>>::new();
+    for page in &pages {
+        assert_eq!(page["securityPid"], security);
+        assert_eq!(page["servicesPid"], services);
+        assert_eq!(page["startupPid"], startup);
+        assert_eq!(page["flaggedOnly"], false);
+        assert!(page["rows"].as_array().unwrap().len() <= 24);
+        groups
+            .entry(page["sample"].as_str().unwrap().to_owned())
+            .or_default()
+            .push(page);
+    }
+    for (sample, batch) in &groups {
+        let first_svc = batch[0]["servicesSequence"].as_str().unwrap();
+        let first_st = batch[0]["startupSequence"].as_str().unwrap();
+        let mut seen_readers = std::collections::BTreeSet::new();
+        for item in batch {
+            assert_eq!(item["servicesSequence"], first_svc);
+            assert_eq!(item["startupSequence"], first_st);
+            if batch.len() == 1 {
+                assert!(item.get("reader").is_none());
+                assert!(item.get("requests").is_none());
+            } else {
+                assert_eq!(item["requests"], batch.len());
+                assert!(seen_readers.insert(item["reader"].as_u64().unwrap()));
+            }
+        }
+        // 清理每批读者，重复 clear 无害返回 ok:true。
+        for item in batch {
+            let mut clear = json!({
+                "command": "shared-persistence",
+                "op": "clear",
+                "securityPid": security,
+                "servicesPid": services,
+                "startupPid": startup,
+                "sample": sample
+            });
+            if let Some(reader) = item.get("reader") {
+                clear["reader"] = reader.clone();
+            }
+            assert_eq!(exchange(&bridge, clear.clone(), 200)["ok"], true);
+            assert_eq!(exchange(&bridge, clear, 200)["ok"], true);
+        }
+    }
+
+    // 7 键 shared-dependencies 复用共享 Services + Startup，并校验与纯 Process+Dependency 隔离。
+    let list = exchange(
+        &bridge,
+        json!({"command":"shared-dependencies","op":"programs","sourcePid":process,"dependencyPid":dependency}),
+        200,
+    );
+    let paths = list["paths"].clone();
+    exchange(
+        &bridge,
+        json!({"command":"shared-dependencies","op":"trace","sourcePid":process,"dependencyPid":dependency,"paths":paths,"servicesPid":null,"startupPid":null}),
+        403,
+    );
+    let traced = exchange(
+        &bridge,
+        json!({"command":"shared-dependencies","op":"trace","sourcePid":process,"dependencyPid":dependency,"paths":paths,"servicesPid":services,"startupPid":startup}),
+        200,
+    );
+    assert!(traced["servicesSequence"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    assert!(traced["startupSequence"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    assert!(matches!(
+        traced["startup"].as_str(),
+        Some("windows" | "host_files" | "partial")
+    ));
+    let traced_sample = traced["sample"].as_str().unwrap().to_owned();
+    assert_eq!(
+        exchange(
+            &bridge,
+            json!({"command":"shared-dependencies","op":"page","sourcePid":process,"dependencyPid":dependency,"paths":paths,"sample":traced_sample,"offset":0}),
+            200,
+        )["servicesSequence"],
+        traced["servicesSequence"]
+    );
+
+    // 暂停 Services 必须使绑定 services 的依赖图失效，但不能误伤纯 Process+Dependency 图。
+    exchange(
+        &bridge,
+        json!({"command":"pause-sampler","plugin":"strata.services","pid":services}),
+        200,
+    );
+    assert_eq!(
+        exchange(
+            &bridge,
+            json!({"command":"shared-dependencies","op":"page","sourcePid":process,"dependencyPid":dependency,"paths":paths,"sample":traced_sample,"offset":0}),
+            400,
+        )["error"],
+        "missing"
+    );
+    exchange(
+        &bridge,
+        json!({"command":"resume-sampler","plugin":"strata.services","pid":services}),
+        200,
+    );
+    let pure = exchange(
+        &bridge,
+        json!({"command":"shared-dependencies","op":"trace","sourcePid":process,"dependencyPid":dependency,"paths":paths}),
+        200,
+    );
+    assert!(pure.get("servicesSequence").is_none());
+    let pure_sample = pure["sample"].as_str().unwrap().to_owned();
+    exchange(
+        &bridge,
+        json!({"command":"pause-sampler","plugin":"strata.services","pid":services}),
+        200,
+    );
+    assert_eq!(
+        exchange(
+            &bridge,
+            json!({"command":"shared-dependencies","op":"page","sourcePid":process,"dependencyPid":dependency,"paths":paths,"sample":pure_sample,"offset":0}),
+            200,
+        )["sample"],
+        pure_sample
+    );
+    exchange(
+        &bridge,
+        json!({"command":"resume-sampler","plugin":"strata.services","pid":services}),
+        200,
+    );
+
+    // 确认 --activity-view 零写盘。
+    let state = exchange(&bridge, Value::Null, 200);
+    let base = root
+        .0
+        .join("data")
+        .join(state["user"].as_str().unwrap())
+        .join("plugins/state");
+    for id in ["strata.services", "strata.startup"] {
+        for file in ["state.json", "inventory.json", "events.jsonl", "samples", "released"] {
+            assert!(!base.join(id).join(file).exists(), "{id} wrote {file}");
+        }
+    }
+    command(&bridge, "stop");
+}
+
+#[test]
+fn cross_consumer_persistence_and_dependency_share_one_sample() {
+    if !in_isolated_layout("cross_consumer_persistence_and_dependency_share_one_sample") {
+        return;
+    }
+    let root = Fixture::new();
+    let exe = std::env::current_exe().unwrap();
+    let ids = [
+        "strata.process",
+        "strata.dependency",
+        "strata.services",
+        "strata.startup",
+        "strata.security",
+    ];
+    let mut core = root.core();
+    core.choose_location(&root.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&ids.map(str::to_owned)).unwrap();
+    core.set_collection_scope(CollectionScope {
+        roots: vec![exe.parent().unwrap().to_owned()],
+        watch_processes: true,
+        software: vec!["monitor-integration-test".to_owned()],
+        ..Default::default()
+    })
+    .unwrap();
+    core.build_baseline().unwrap();
+    let mut host = core.open_plugins(&runtime()).unwrap();
+    let scope = core.onboarding().unwrap().scope;
+    host.set_collection_scope(scope).unwrap();
+    let start_sampler = |host: &mut winstrata_core::PluginHost, id: &str| {
+        let report = host.monitor_candidate(id).unwrap();
+        host.set_monitor_enabled(&report, true).unwrap();
+        host.start_activity_view(id).unwrap().pid.unwrap()
+    };
+    let process = start_sampler(&mut host, "strata.process");
+    let services = start_sampler(&mut host, "strata.services");
+    let startup = start_sampler(&mut host, "strata.startup");
+    let dependency = host.enable("strata.dependency").unwrap().pid.unwrap();
+    let security = host.enable("strata.security").unwrap().pid.unwrap();
+
+    let inbox = host.activity_requests();
+    let trace = json!({"op":"trace","paths":[exe]}).to_string();
+
+    // 方向 1：Persistence 先封组，Dependency 复用同一份 Services + Startup 采样。
+    let per_ticket = inbox
+        .register_persistence(Some(services), Some(startup), security, "all")
+        .unwrap();
+    let dep_ticket = inbox
+        .register_dependencies_with_persistence(
+            process,
+            dependency,
+            &trace,
+            Some(services),
+            Some(startup),
+        )
+        .unwrap();
+    let per: Value =
+        serde_json::from_str(&host.deliver_persistence(per_ticket, "all").unwrap()).unwrap();
+    let dep: Value = serde_json::from_str(&host.deliver_dependencies(dep_ticket).unwrap()).unwrap();
+    assert_eq!(dep["servicesSequence"], per["servicesSequence"]);
+    assert_eq!(dep["startupSequence"], per["startupSequence"]);
+    host.release_persistence_reader(
+        Some(services),
+        Some(startup),
+        security,
+        per["sample"].as_str().unwrap(),
+        None,
+    )
+    .unwrap();
+    host.release_dependency_reader(process, dependency, dep["sample"].as_str().unwrap(), None)
+        .unwrap();
+
+    // 方向 2：Dependency 先封组，Persistence 复用同一份 Services + Startup 采样。
+    let dep_ticket2 = inbox
+        .register_dependencies_with_persistence(
+            process,
+            dependency,
+            &trace,
+            Some(services),
+            Some(startup),
+        )
+        .unwrap();
+    let per_ticket2 = inbox
+        .register_persistence(Some(services), Some(startup), security, "service")
+        .unwrap();
+    let dep2: Value = serde_json::from_str(&host.deliver_dependencies(dep_ticket2).unwrap()).unwrap();
+    let per2: Value =
+        serde_json::from_str(&host.deliver_persistence(per_ticket2, "service").unwrap()).unwrap();
+    assert_eq!(per2["servicesSequence"], dep2["servicesSequence"]);
+    assert_eq!(per2["startupSequence"], dep2["startupSequence"]);
+    assert_eq!(per2["kind"], "service");
+    host.release_persistence_reader(
+        Some(services),
+        Some(startup),
+        security,
+        per2["sample"].as_str().unwrap(),
+        None,
+    )
+    .unwrap();
+    host.release_dependency_reader(process, dependency, dep2["sample"].as_str().unwrap(), None)
+        .unwrap();
+}

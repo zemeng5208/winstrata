@@ -26,7 +26,11 @@
 
 [088 / #98](https://github.com/zemeng5208/winstrata/pull/98) 正常合并至 `120146bfcb934821e74bdeaa20b4aeefc18ab03c`。[修订候选和实际主线](STATUS.md#post-088) 均 62/62。36 次真实窗口正常退出和清理通过。原并发图请求失败的原因仍未知，保留客户端复测。
 
-接续 [089](STATUS.md#pr-089) `pr/089-shared-program-sample`，复读 AG-65 `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`。仅在 GitHub 托管机编译、测试和压测。保留本地工作、运行目录和旧暂存。独立验证脚本不进入产品。
+[089 / #99](https://github.com/zemeng5208/winstrata/pull/99) 正常合并至 `046ade268ed0e20d9bcc750be54399de4e708449`。[候选和实际主线](STATUS.md#post-089) 双亲与文件树一致，各通过 71/71（Windows 436、Ubuntu 403，各 18 次窗口退出）。
+
+[090 / #100](https://github.com/zemeng5208/winstrata/pull/100) 正常合并至 `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`。[候选和实际主线](STATUS.md#post-090) 双亲与文件树（`c2677e2b`）一致，各通过 80/80（Windows 441、Ubuntu 408，各 18 次窗口退出；保留首启 [ERR-147](modules/desktop.md#err-147) job `160150617575` 及同提交复跑 `160154183687` 6/6 通过记录）。
+
+接续 [091](STATUS.md#pr-091) `pr/091-shared-disk-view`（[#101](https://github.com/zemeng5208/winstrata/pull/101)），复读 AG-65 `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`。仅在 GitHub 托管机编译、测试和压测。保留本地工作、运行目录和旧暂存。独立验证脚本不进入产品。
 
 ### 实施清单 · 2026-12-25
 
@@ -41,7 +45,9 @@
 - [087](STATUS.md#post-087) 完成 10/10（100%）。主线的退出问题在 088 修复，并在实际主线复验。
 - [088](STATUS.md#post-088) 完成 10/10（100%）。保留原退出期限、目录安全校验、服务覆盖和所有失败记录。
 - [#98](https://github.com/zemeng5208/winstrata/pull/98) 首轮 60/62。已复查 [ERR-176](modules/core.md#err-176) 至 [ERR-180](modules/desktop.md#err-180)，含 [ERR-179](modules/strata-services.md#err-179) 服务查询及 [ERR-177](modules/strata-apps.md#err-177) 测试文件。089 保留退出、服务和测试修复。
-- [089](STATUS.md#pr-089) 完成 8/10（80%）。需求复核、原生共享、授权和桥接、共用界面、隐私清理、25 插件对照、双端复测、工程记录和自审。接续候选与门禁、合并和主线复验。
+- [089](STATUS.md#post-089) 完成 10/10（100%），含候选 71/71、受保护合并至 `046ade26` 与主线复验 71/71。
+- [090](STATUS.md#post-090) 完成 10/10（100%），含候选 80/80、受保护合并至 `827a5b54` 与主线复验 80/80（保留 ERR-147 首启超时 `160150617575` 与同提交复跑 `160154183687` 6/6 通过）。
+- [091](STATUS.md#pr-091) 完成 8/10（80%）。已完成 Disk/Pulse/Storage 共享只读预览、宿主内部 `preview-v1`、只读 `storage_policy::preview`、ERR-183 与 ERR-184 修复、双端 `WinStrata CI` 全绿、23/23 界面单测与 8/8 托管产物哈希一致、25 插件 9 阶段性能对照（48→24→8 收敛，208 评估/576 交付/0 写盘）及双语工程记录。接续对 [#101](https://github.com/zemeng5208/winstrata/pull/101) 执行全量 89/89 候选复验、门禁确认、受保护合并与主线复测。
 - U03 的 072–077 已合并。长时交替写入、断电、迁移与 Windows 客户端仍在[未验收项](OPEN_ITEMS.md)。U04 两个消费者试点后继续[八类来源](OPEN_ITEMS.md#oi-067)。
 - [升级清单](../roadmap/UPGRADE.md)中有主线增量的工作包为 U01 自身监测、U02 减写、U03 历史、U04 共享采集，共 4/11（36.4%）。完整验收 0/11。继续按前置关系推进 U04 共享采集、U05 保存策略与应用档案、U06 留存与恢复、U07 按需运行、U08 网络视图、U09 提供方与插件、U10 历史回放、U11 完整回归与交付。
 

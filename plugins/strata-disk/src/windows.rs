@@ -134,7 +134,7 @@ pub(super) fn collect_volumes(include_removable: bool) -> Vec<VolumeInfo> {
     out
 }
 
-fn collect_physical_drives(include_smart: bool) -> Vec<PhysicalDriveInfo> {
+pub(super) fn collect_physical_drives(include_smart: bool) -> Vec<PhysicalDriveInfo> {
     let mut drives = Vec::new();
     for index in 0..MAX_PHYSICAL_DRIVES {
         let device_id = format!(r"\\.\PhysicalDrive{index}");

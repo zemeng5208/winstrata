@@ -157,3 +157,23 @@
 [程序占用和进程号](DEPENDENCY.md#program-details)使用现有宿主队列。详情请求一起登记列表与软件活动。总计最多 16 份，空位不足时两份都拒绝，沿用较早登记起算的 3 秒预算。单独登记也可加入。只合并同一用户、工作区、受信宿主、Process 实例、范围和下一实测语义完全相同的两类请求。
 
 在发出取样前固定两组。锁内只处理登记，不进行插件调用或路径核验。每组分别复核运行实例、授权与权限代次。原始帧只转交给另一组一次。各自投影并按读者授权交付。取消、撤权或超时使相关登记失效。最后一位离开时释放。后来的读者不得复用完成的结果。依赖图与安全查询保持各自的采样时序。
+
+<a id="resource-preview"></a>
+
+## 090 · 同组读者共用一次资源诊断预览
+
+桌面按 Pulse、Health 和 Budget 三个进程号在原宿主登记。固定字段的预览占一份登记，与其他查看共用 16 份、3 秒的上限。开始读取前的相同请求共用不可变结果。后到者重新读取诊断计数，可能仍看到同一 Pulse 序号和实测时间。没有新增采集器或历史点。
+
+读取前、插件调用后和逐份交付前核对用户、工作区、保险库、范围、已保存选择、权限、运行实例和请求有效期。预览无须开启进程监视或选择程序路径。授权变化、暂停或退出清除受影响登记和预览 CPU 基线。最后一位读者离开后释放结果，宿主单独保留一份供下次比较的 CPU 基线。宿主读取和插件调用在登记锁外进行。
+
+每组读取一次最近已发布的 [Pulse 帧](PULSE.md)、已接入计数、宿主 CPU 和驻留内存。[Health](HEALTH.md) 统计实测和故障，[Budget](BUDGET.md) 在调节器副本上评估。仅宿主经[桌面命令](PROTOCOLS.md#resource-preview)交付选定字段。原有独立操作仍可用。
+
+<a id="disk-preview"></a>
+
+## 091 · 同组读者共用一次磁盘与存储预览
+
+桌面按 Disk 与 Pulse 两个进程号在原宿主登记。固定字段的预览占共享 16 份、3 秒登记队列中的一个槽位（`View::Disk`）。开始采集前到达的相同请求共用一份不可变 `DiskPreview`，后到读者进入下一组。`strata.storage` 保持不在 `MONITORS` 与 `monitor_candidate` 中，删除确认与阈值阶梯继续留在 Core。
+
+读取前、插件调用后和逐份交付前，核对用户、工作区、保险库未锁及代次、`host_restricted`、`saved.complete`、运行与已保存的 `collection_scope` 一致、已保存选择、权限（`storage.private` 与 `history.read`）、`!budget_paused`、运行阶段和匹配的两个实例号。预览无须开启进程监视，也不额外强制根目录列表非空。`strata.disk` 变更仅失效 `View::Disk`，不误伤 Process、Apps、Dependency、Security 或资源预览；`strata.pulse` 变更失效 `View::Resources` 与 `View::Disk`；全局锁定或范围变更清空全部待交付组。最后一位读者离开即释放 `Arc<DiskPreview>`。全部宿主校验与插件 IPC 均在登记锁外执行。
+
+宿主通过 `invoke_raw` 直接向 [Disk](DISK.md#disk-preview) 发送 `preview-v1`，绕过 `disk_call`（不发布总线事件、不递增 `live.sequence`、零磁盘写入），读取最近一帧 [Pulse `live-v1`](PULSE.md#disk-preview)，并调用 Core 纯只读[存储预览](STORAGE.md#disk-preview)。公开 `PluginHost::call` 拒绝 `preview-v1`。仅宿主经[桌面命令](PROTOCOLS.md#disk-preview)交付选定字段。原有独立的磁盘、性能与存储操作继续保留。

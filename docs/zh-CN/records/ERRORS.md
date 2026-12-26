@@ -124,7 +124,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | 088 再现首次挂载超时，原期限复测和独立对照通过，客户端仍需复验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 088 与 090 主线再现首次挂载超时，原期限复测和独立对照通过，客户端仍需复验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -158,6 +158,10 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-178 | 088 追加诊断按钮名已修正，四台 28 组通过 | [桌面](modules/desktop.md#err-178)<a id="err-178"></a> |
 | ERR-179 | 088 服务枚举改为严格增长，真实小缓冲清单通过，修订候选与主线均通过 | [StrataServices](modules/strata-services.md#err-179)<a id="err-179"></a> |
 | ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，修订候选与主线均通过 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
+| ERR-181 | 090 联合预览测试遗漏桌面启用，修正后双端复测通过 | [桌面](modules/desktop.md#err-181)<a id="err-181"></a> |
+| ERR-182 | 090 并发预览测试在写入基线后启用加密，调整顺序后双端复测通过 | [桌面](modules/desktop.md#err-182)<a id="err-182"></a> |
+| ERR-183 | 091 `activity.rs` 同时声明 `mod disk;` 与导入 `super::disk` 触发 E0255/E0425，改别名 `disk_plugin` 后双端 CI 通过 | [Core](modules/core.md#err-183)<a id="err-183"></a> |
+| ERR-184 | 091 磁盘与存储页窄窗栅格/长挂载名溢出、Recharts 初始高度告警与离页预挂载，修复后经托管 CI 与 Suite `i` 复测 | [桌面](modules/desktop.md#err-184)<a id="err-184"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

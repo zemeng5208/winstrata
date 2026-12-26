@@ -79,3 +79,13 @@ Linux 开发宿主的每个采集会话至多有一轮温度和电池扫描。�
 在这台 Linux x86_64 主机上，脉冲测试读取了 `/proc/stat`、`/proc/meminfo` 和 `/proc/loadavg`。这台主机没有 DRM GPU 计数器、cpufreq、温度区、hwmon、电池或 RAPL 目录，因此这些读数是不支持。观测测试要求测得的内存总量、不超过总量的可用内存、等于二者之差的已用内存、0 到 1,000,000 ppm 的 CPU 差分、至少为 1 的进程数、首行历史里没有数值的 CPU 基线、内存总量峰值、已提交的混合序列 `pulse.memory.total.bytes`，以及不支持的 GPU 读数没有对应的混合序列。暂停期间采样计数不变。禁用写入了 `joined`。工作区运行的计数见[工程记录](../records/STATUS.md)。
 
 最初的 Linux 主机未运行 Windows 测试。后续 [061 Windows 11 实测](../records/CLIENT_061.md)观察到 GPU 利用率变化、专用显存和热区温度。该设备没有可用的 CPU 温度读数。E2E-08 仍未完成。
+
+## 090 · 预览时间
+
+[资源诊断预览](PLUGINS.md#resource-preview)沿用移至 Core 的 live-v1 解码。以帧序号和时间标识实测。对同一帧重复预览时身份相同，缓存温度单列。整机内存使用率只取本帧实测的已用与总字节数。缺失时显示未提供。原采样节奏和历史写入保持不变。
+
+<a id="disk-preview"></a>
+
+## 091 · 磁盘预览配对
+
+[磁盘与存储预览](PLUGINS.md#disk-preview)直接复用同一 `live-v1` 解码，不修改 `strata.pulse`。响应同步携带 `pulseSequence`、`pulseSampledNs`、保存进度与八项读数分项（`measured`、`cached`、`unavailable`），与 Disk 快照和 Core 存储阶梯并列展示。缓存温度仍不计入 `measured`，尚无首帧时返回 `unavailable`，原采样节奏和历史写入保持不变。

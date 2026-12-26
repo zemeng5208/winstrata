@@ -141,6 +141,8 @@ Phase 4 验收：生态真实可用、外部 Agent 接口而非内置模型、�
 | <a id="pr-087"></a>087 | U04 · 在安全观测中复用范围内的模块 | 086 | 复用 [037](../architecture/SECURITY_PLUGIN.md)、进程采样与读者登记。完成插件和活动入口、只读系统与权限检查、可选模块、实时比较。双端核对授权、释放及全 25 插件负载。 |
 | <a id="pr-088"></a>088 | U04 · 安全退出与临时目录清理 | 087 | 修复 [ERR-174](../records/modules/desktop.md#err-174)。核对浏览器释放、替换保护、原时限、托盘恢复和完全退出。保留双端与全插件回归。补测 [并发依赖查询](../records/modules/core.md#err-176) 并修复 [ERR-177](../records/modules/strata-apps.md#err-177)。修正同一路径的服务枚举 [ERR-179](../records/modules/strata-services.md#err-179)。 |
 | <a id="pr-089"></a>089 | U04 · 程序列表和软件活动共用一次进程采样 | 088 | [程序依赖](../architecture/DEPENDENCY.md#program-details)可选查看占用和进程号。核对同时登记、逐份授权、跨目录同名排除、单独退出和清理。比较相同投递量下的实际采样数，并复验双端界面和全 25 插件。 |
+| <a id="pr-090"></a>090 | U04 · Pulse、Health 与 Budget 共用资源读数 | 089 | [资源诊断预览](../architecture/PLUGINS.md#resource-preview)分列采样与诊断时间，按当前限额预估。核对并发共用、撤权、零订阅释放、报告与调节状态、双端界面、全 25 插件和重开后的历史点。 |
+| <a id="pr-091"></a>091 | U04 · Disk、Pulse 与存储阈值共用预览读数 | 090 | [磁盘与存储预览](../architecture/PLUGINS.md#disk-preview)组合单次只读 Disk 快照、单帧 Pulse 实测和 Core 只读存储阶梯，跳过无关进程扫描、零落盘且不启用 `strata.storage`。核对并发共用、SMART 冷却、撤权、锁定、零订阅释放、`/disks` 与 `/storage` 界面、全 25 插件和重开后的历史点。 |
 
 Phase 5 不作为推迟早期问题或测试的容器。前序确认问题必须先修复、重验并阻断下一合并；048/049 仅收敛真实整体验收发现的新增问题或经批准的优化，不预留降低质量的借口。若无相应变更，按审批流程调整 PR 计划。正式安装版/便携版不在本阶段交付。
 
