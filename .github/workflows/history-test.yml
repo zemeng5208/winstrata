@@ -8,7 +8,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [1, 2, 3]
+        variant: [4, 8, 12]
+        host: [1, 2]
     env:
       VARIANT: ${{ matrix.variant }}
     runs-on: windows-2022
@@ -53,10 +54,12 @@ jobs:
               ('let startup = if let Some(st_pid) = access.providers.startup_pid {','eprintln!("TRACE189 after_services={} us", opened.elapsed().as_micros()); let startup = if let Some(st_pid) = access.providers.startup_pid {'),
               ('let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?;', 'eprintln!("TRACE189 after_startup_transfer={} us", opened.elapsed().as_micros()); let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?; eprintln!("TRACE189 built={} us", opened.elapsed().as_micros());')
           ])
+          edit('plugins/strata-startup/src/windows.rs', [('for _ in 0..3 {', 'for _ in 0..'+str(int(os.environ['VARIANT'])-1)+' {')])
           PY
           cargo build --locked --workspace
           result=0
-          for round in 1 2 3; do
+          cargo test --locked -p winstrata-desktop --test plugin_activation cross_consumer_persistence_and_dependency_share_one_sample -- --exact --nocapture || result=1
+          for round in 1 2; do
             echo "TRACE189 round $round"
             cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture || result=1
           done
