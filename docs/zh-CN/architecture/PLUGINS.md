@@ -167,3 +167,13 @@
 读取前、插件调用后和逐份交付前核对用户、工作区、保险库、范围、已保存选择、权限、运行实例和请求有效期。预览无须开启进程监视或选择程序路径。授权变化、暂停或退出清除受影响登记和预览 CPU 基线。最后一位读者离开后释放结果，宿主单独保留一份供下次比较的 CPU 基线。宿主读取和插件调用在登记锁外进行。
 
 每组读取一次最近已发布的 [Pulse 帧](PULSE.md)、已接入计数、宿主 CPU 和驻留内存。[Health](HEALTH.md) 统计实测和故障，[Budget](BUDGET.md) 在调节器副本上评估。仅宿主经[桌面命令](PROTOCOLS.md#resource-preview)交付选定字段。原有独立操作仍可用。
+
+<a id="disk-preview"></a>
+
+## 091 · 同组读者共用一次磁盘与存储预览
+
+桌面按 Disk 与 Pulse 两个进程号在原宿主登记。固定字段的预览占共享 16 份、3 秒登记队列中的一个槽位（`View::Disk`）。开始采集前到达的相同请求共用一份不可变 `DiskPreview`，后到读者进入下一组。`strata.storage` 保持不在 `MONITORS` 与 `monitor_candidate` 中，删除确认与阈值阶梯继续留在 Core。
+
+读取前、插件调用后和逐份交付前，核对用户、工作区、保险库未锁及代次、`host_restricted`、`saved.complete`、运行与已保存的 `collection_scope` 一致、已保存选择、权限（`storage.private` 与 `history.read`）、`!budget_paused`、运行阶段和匹配的两个实例号。预览无须开启进程监视，也不额外强制根目录列表非空。`strata.disk` 变更仅失效 `View::Disk`，不误伤 Process、Apps、Dependency、Security 或资源预览；`strata.pulse` 变更失效 `View::Resources` 与 `View::Disk`；全局锁定或范围变更清空全部待交付组。最后一位读者离开即释放 `Arc<DiskPreview>`。全部宿主校验与插件 IPC 均在登记锁外执行。
+
+宿主通过 `invoke_raw` 直接向 [Disk](DISK.md#disk-preview) 发送 `preview-v1`，绕过 `disk_call`（不发布总线事件、不递增 `live.sequence`、零磁盘写入），读取最近一帧 [Pulse `live-v1`](PULSE.md#disk-preview)，并调用 Core 纯只读[存储预览](STORAGE.md#disk-preview)。公开 `PluginHost::call` 拒绝 `preview-v1`。仅宿主经[桌面命令](PROTOCOLS.md#disk-preview)交付选定字段。原有独立的磁盘、性能与存储操作继续保留。

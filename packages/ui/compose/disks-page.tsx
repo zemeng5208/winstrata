@@ -21,6 +21,7 @@ import {
 import { formatBytes, postCommand } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { StructuredDataView } from './data-viz'
+import { DiskReading } from './disk-reading'
 import { useHost } from './shell'
 
 type DiskVolume = {
@@ -52,8 +53,8 @@ export function DisksPage() {
   const [failed, setFailed] = useState(false)
   const [expandedMount, setExpandedMount] = useState<string | null>(null)
 
-  const loadAll = useCallback(async () => {
-    if (!running) return
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    if (!running || signal?.aborted) return
     setBusy(true)
     setNotice(null)
     setFailed(false)
@@ -65,17 +66,21 @@ export function DisksPage() {
       ['io', 'disk.io'],
       ['budget', 'disk.budget'],
     ] as const) {
+      if (signal?.aborted) return
       try {
-        const res = await postCommand({ command: 'disk-query', capability: cap })
+        const res = await postCommand({ command: 'disk-query', capability: cap }, signal)
+        if (signal?.aborted) return
         if (res.ok && res.data && typeof res.data === 'object') {
           next[key] = res.data as Record<string, unknown>
         } else if (!firstError && res.error) {
           firstError = res.error
         }
       } catch (err) {
+        if (signal?.aborted) return
         if (!firstError) firstError = String(err)
       }
     }
+    if (signal?.aborted) return
     setSections((prev) => ({ ...prev, ...next }))
     if (firstError) {
       setFailed(true)
@@ -89,7 +94,9 @@ export function DisksPage() {
       setSections({})
       return
     }
-    void loadAll()
+    const controller = new AbortController()
+    void loadAll(controller.signal)
+    return () => controller.abort()
   }, [running, loadAll])
 
   const volumes = Array.isArray(sections.observe?.volumes)
@@ -150,6 +157,8 @@ export function DisksPage() {
         </Alert>
       ) : null}
 
+      <DiskReading zh={zh} />
+
       {/* Section 1: Animated Volume Hero Cards + Live D1 I/O Pulse */}
       {volumes.length > 0 ? (
         <div className='grid grid-cols-1 gap-3 md:grid-cols-3'>
@@ -159,13 +168,13 @@ export function DisksPage() {
             const used = Math.max(0, total - free)
             const pct = total > 0 ? Math.round((used / total) * 100) : 0
             return (
-              <Card key={vol.mount ?? idx} className='glass ws-card-glass py-3.5 gap-2' data-kind={cardKind}>
+              <Card key={vol.mount ?? idx} className='glass ws-card-glass min-w-0 py-3.5 gap-2' data-kind={cardKind}>
                 <CardHeader className='pb-0'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <CardTitle className='text-base'>{vol.mount ?? '-'}</CardTitle>
-                    <span className={pct > 85 ? 'ws-badge-red' : 'ws-badge-blue'}>{pct}%</span>
+                  <div className='flex items-center justify-between gap-2 min-w-0'>
+                    <CardTitle className='text-base min-w-0 break-all'>{vol.mount ?? '-'}</CardTitle>
+                    <span className={`${pct > 85 ? 'ws-badge-red' : 'ws-badge-blue'} shrink-0`}>{pct}%</span>
                   </div>
-                  <CardDescription className='text-xs'>
+                  <CardDescription className='text-xs wrap-anywhere'>
                     {formatBytes(used)} / {formatBytes(total)} · {vol.fs ?? '-'} · {zh ? '可用' : 'Free'} {formatBytes(free)}
                   </CardDescription>
                 </CardHeader>
@@ -302,8 +311,8 @@ export function DisksPage() {
                 <CardTitle className='text-base'>{copy.disksChartTitle}</CardTitle>
                 <CardDescription className='text-xs'>{zh ? '已用 GiB (蓝) vs 可用 GiB (绿)' : 'Used GiB vs Free GiB'}</CardDescription>
               </CardHeader>
-              <CardContent className='h-56'>
-                <ResponsiveContainer width='100%' height='100%'>
+              <CardContent className='h-56 min-w-0'>
+                <ResponsiveContainer width='100%' height={224} minWidth={1}>
                   <BarChart data={volumeChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                     <XAxis dataKey='name' tick={{ fontSize: 11 }} />
