@@ -223,6 +223,14 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     .unwrap();
     assert_eq!(rep_eval.result.accounting.aggregated_input, 25);
     assert_eq!(rep_eval.result.accounting.duplicate_delivery, 0);
+    // Empty defaults are omitted on the wire. Substantive fields still
+    // count against the 12 KiB limit even below the 32-item ceiling.
+    let mut oversized = sample_fact("strata.trace", 26, "file.cache_write", path.clone());
+    oversized.full_text = Some("x".repeat(1024));
+    let over = PreviewSample::Custom {
+        items: vec![oversized; 13],
+    };
+    assert!(validate_preview_sample(&over).is_err());
 
     // 有界去重超限时显式驱逐并暴露 dedup_bounded / dedup_evicted
     let many: Vec<PreviewFactInput> = (1..=10)
@@ -238,6 +246,7 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
 fn protect_keeps_external_winstrata_changes_and_critical_never_leaks_sensitive_data() {
     let dir = TestDir::new("protect");
     let scope = CollectionScope {
+        interfaces: vec!["Ethernet".to_owned()],
         roots: vec![dir.chosen()],
         ..CollectionScope::default()
     };
@@ -300,12 +309,14 @@ fn protect_keeps_external_winstrata_changes_and_critical_never_leaks_sensitive_d
 
     // 3. 未标记原包即使标记 critical 仍被前置保护丢弃
     let mut untagged_raw = sample_fact("strata.net", 3, "packet.raw", PathBuf::new());
+    untagged_raw.iface = "Ethernet".to_owned();
     untagged_raw.raw_packet = true;
     untagged_raw.risk_tagged = false;
     untagged_raw.critical = true;
 
     // 4. 风险标记原包允许通过
     let mut tagged_raw = sample_fact("strata.net", 4, "packet.raw", PathBuf::new());
+    tagged_raw.iface = "Ethernet".to_owned();
     tagged_raw.raw_packet = true;
     tagged_raw.risk_tagged = true;
     tagged_raw.critical = true;

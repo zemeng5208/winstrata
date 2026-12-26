@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use winstrata_core::{
-    Core, PolicyDraft, PreviewSample, StorageState, is_unsupported_version,
+    Core, MAX_CUSTOM_JSON_BYTES, PolicyDraft, PreviewSample, StorageState, is_unsupported_version,
     revision_conflict_current, validate_preview_sample,
 };
 
@@ -120,6 +120,16 @@ pub(super) fn respond(slot: &mut Option<Core>, locator: &Path, body: &[u8]) -> O
             .capture_policy()
             .and_then(|store| serde_json::to_value(store).map_err(std::io::Error::other)),
         Request::Preview { draft, sample } => {
+            // Count fields explicitly supplied by a client before normalizing
+            // defaults. A short request cannot exceed the item budget.
+            if body.len() > MAX_CUSTOM_JSON_BYTES && matches!(&sample, PreviewSample::Custom { .. })
+            {
+                let raw: Value = serde_json::from_slice(body).ok()?;
+                let items = raw.pointer("/request/sample/items")?;
+                if serde_json::to_vec(items).ok()?.len() > MAX_CUSTOM_JSON_BYTES {
+                    return Some(json!({"ok": false, "code": "invalid_input"}));
+                }
+            }
             if let Err(err) = validate_preview_sample(&sample) {
                 return Some(error_reply(core, &err));
             }
