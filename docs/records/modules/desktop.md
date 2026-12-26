@@ -793,3 +793,19 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-205) · 093 · 2026-12-26 15:13:12 UTC · [51966295868](https://github.com/zemeng5208/winstrata/actions/runs/51966295868) · GitHub Actions
 - The GUI probe searched ordinary tiles for Rescue, then missed the shared switch inside its shadow root in 51966597145. Inspect the independent switch in either shared implementation. Require it off, no Rescue tile, a 403 response to reload and unchanged permissions.
 - [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51966914528) passed. Recheck the candidate and main.
+
+<a id="err-206"></a>
+
+## ERR-206
+
+- [Register](../ERRORS.md#err-206) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:33:15 UTC · [51968578892](https://github.com/zemeng5208/winstrata/actions/runs/51968578892) · GitHub Actions
+- On Ubuntu the onboarding test saw a 49,850 millic sysfs.hwmon value from an earlier frame. Its numeric-value assertion only recognized measured rows. The 075 [live contract](../../architecture/PULSE.md) allows two cached temperatures. Check the exact IDs, source, unit, integer value and earlier observation time. For other rows retain the measured-only assertion and reject observation times. Leave history, exports and the 10 s deadline unchanged. The failed job also blocked the aggregate workspace check.
+- Candidate `175a0a97` failed. Recheck the corrected candidate and merged main.
+
+<a id="err-207"></a>
+
+## ERR-207
+
+- [Register](../ERRORS.md#err-207) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:35:43 UTC · [51968834571](https://github.com/zemeng5208/winstrata/actions/runs/51968834571) · GitHub Actions
+- On Windows and Linux with a directory selected and no process scope, open Process, Apps or Dependency. Generic Settings text replaced the required action. The normal UI paths stopped before enabling monitoring ([more cases](https://github.com/zemeng5208/winstrata/actions/runs/51968940046)). Reuse the bilingual process switch label for this link and the monitoring scope label for other prerequisites. Keep the missing scope list, existing route, grants and the original UI checks.
+- Candidate `175a0a97` failed. Recheck the corrected candidate and merged main.
