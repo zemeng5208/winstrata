@@ -1235,7 +1235,8 @@ fn desktop_pause_and_stop_wait_for_pulse_history() {
     let status = exchange(&bridge, Value::Null, 200);
     let state = root.0.join("data").join(status["user"].as_str().unwrap())
         .join("plugins/state/strata.pulse");
-    let mut previous_rows = 0;
+    let mut previous_latest_ns = 0i64;
+    let mut previous_points = 0usize;
     for (start, stop) in [("start-live", "pause"), ("resume", "stop")] {
         command(&bridge, start);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -1253,16 +1254,36 @@ fn desktop_pause_and_stop_wait_for_pulse_history() {
         assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
         assert!(!state.join("history.jsonl").exists());
         assert!(!state.join("latest.json").exists());
-        let rows: u64 = fs::read_to_string(state.join("samples"))
+        let local_samples: u64 = fs::read_to_string(state.join("samples"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        assert!(rows > previous_rows);
+        assert!(local_samples >= 1);
         let peaks: Value =
             serde_json::from_str(&fs::read_to_string(state.join("peaks.json")).unwrap()).unwrap();
         assert!(peaks["pulse.memory.total.bytes"].as_i64().unwrap() > 0);
-        previous_rows = rows;
+        // samples 是进程内序号，重启后会归零；通过压缩 Hybrid 最新页确认真实提交持续推进。
+        let page = exchange(
+            &bridge,
+            json!({"command":"history-v1","request":{"action":"pulse","series":"memory.total.bytes","limit":50}}),
+            200,
+        );
+        assert_eq!(page["ok"], true, "{page}");
+        let points = page["result"]["points"].as_array().unwrap();
+        assert!(!points.is_empty(), "{page}");
+        let latest_ns = points
+            .iter()
+            .map(|p| p["unix_ns"].as_str().unwrap().parse::<i64>().unwrap())
+            .max()
+            .unwrap();
+        assert!(
+            latest_ns > previous_latest_ns,
+            "expected newer Hybrid pulse point after {stop}: {latest_ns} <= {previous_latest_ns}"
+        );
+        assert!(points.len() >= previous_points);
+        previous_latest_ns = latest_ns;
+        previous_points = points.len();
         fs::remove_file(state.join("released")).unwrap();
     }
 }
