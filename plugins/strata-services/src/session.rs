@@ -8,76 +8,20 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::sampler_control::{self, Control, Worker};
+use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::Event;
 use winstrata_strata_services::{Kind, ServiceSnapshot, ServiceTracker, capture};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
-type Reply = SyncSender<(u64, ServiceSnapshot)>;
-
-struct Waiting {
-    reply: Reply,
-    after: Option<i64>,
-    ticket: Arc<()>,
-}
-
-// 只有一个等待位置，不缓存已完成的服务快照。在途扫描完成时刻晚于登记时可直接共享。
-#[derive(Default)]
-struct Readers(Mutex<Option<Waiting>>);
-
-impl Readers {
-    fn request(&self, control: &Control) -> Result<(u64, ServiceSnapshot), &'static str> {
-        let (reply, result) = sync_channel(1);
-        let ticket = Arc::new(());
-        let read = Arc::downgrade(&ticket);
-        {
-            let mut slot = self.0.lock().map_err(|_| "unavailable")?;
-            if slot.is_some() {
-                return Err("busy");
-            }
-            let after = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()
-                .and_then(|d| i64::try_from(d.as_nanos()).ok());
-            *slot = Some(Waiting { reply, after, ticket });
-            control.notify(None, read.clone());
-        }
-        result.recv_timeout(Duration::from_secs(2)).map_err(|_| {
-            if let Ok(mut slot) = self.0.lock() {
-                slot.take_if(|reader| read.ptr_eq(&Arc::downgrade(&reader.ticket)));
-            }
-            "unavailable"
-        })
-    }
-
-    fn take(&self, completed: Option<i64>) -> Option<Reply> {
-        self.0
-            .lock()
-            .ok()?
-            .take_if(|reader| {
-                completed.is_none_or(|end| reader.after.is_some_and(|start| start < end))
-            })
-            .map(|reader| reader.reply)
-    }
-
-    fn sample(&self) -> io::Result<(ServiceSnapshot, Option<Reply>)> {
-        let waiting = self.take(None);
-        let snapshot = capture()?;
-        let reader = waiting.or_else(|| self.take(Some(snapshot.sampled_unix_ns)));
-        Ok((snapshot, reader))
-    }
-}
-
 struct Shared {
-    readers: Readers,
+    readers: Readers<ServiceSnapshot>,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -107,7 +51,7 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0u64;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let (snapshot, waiting) = worker.readers.sample()?;
+                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let failed = snapshot.source_failure.is_some();
                         let partial = snapshot.truncated || snapshot.permission_denied;
@@ -137,7 +81,7 @@ impl Session {
     }
 
     pub fn next_shared_sample(&self) -> Result<(u64, ServiceSnapshot), &'static str> {
-        self.shared.readers.request(&self.control)
+        self.shared.readers.request(&self.control, true)
     }
 
     pub fn status(&self) -> String {
@@ -189,7 +133,7 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 return;
             }
         }
-        match shared.readers.sample().and_then(|(snapshot, waiting)| {
+        match shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             let summary = summary(&snapshot);
             tracker
                 .observe(&snapshot)
@@ -397,19 +341,6 @@ mod tests {
 
     #[test]
     fn shared_service_readers_join_in_flight_scans_and_reject_concurrent_slots() {
-        let readers = Readers::default();
-        let (control, _worker) = sampler_control::channel();
-        for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
-            let (reply, _result) = sync_channel(1);
-            *readers.0.lock().unwrap() = Some(Waiting {
-                reply,
-                after,
-                ticket: Arc::new(()),
-            });
-            assert!(matches!(readers.request(&control), Err("busy")));
-            assert_eq!(readers.take(Some(10)).is_some(), joins);
-            assert_eq!(readers.take(None).is_some(), !joins);
-            assert!(readers.take(None).is_none());
-        }
+        Readers::<ServiceSnapshot>::assert_join_rules(true);
     }
 }
