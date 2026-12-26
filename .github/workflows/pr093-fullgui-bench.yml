@@ -1,0 +1,92 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-private-webview]
+permissions: {}
+jobs:
+  pr093-fullgui-windows:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Stage measurement harness and checkout exact target commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/fullgui-093"
+          cp ".github/scripts/measure_fullgui.py" "$RUNNER_TEMP/fullgui-093/measure_fullgui.py"
+          cp ".github/scripts/pr093_fullgui_bench.rs" "$RUNNER_TEMP/fullgui-093/pr093_fullgui_bench.rs"
+          python -m py_compile "$RUNNER_TEMP/fullgui-093/measure_fullgui.py"
+          git show -s --format='%H %T %P %s'
+          test -z "$(git status --porcelain)"
+      - name: Record windows-2022 host hardware and toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Output "Target: $env:GITHUB_SHA"
+          rustc --version
+          cargo --version
+          python --version
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List
+          Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,FileSystem,Size,FreeSpace | Format-Table -AutoSize
+      - name: Build Debug workspace binaries for integration tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --workspace --bins
+      - name: 1. Run official_gui tests (no-store, WebView2 live poll bounds, tray/exit cleanup)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --locked -p winstrata-desktop --test official_gui -- --nocapture
+      - name: 2. Run all-24-official-plugins toggle, live run, hot-reload & rescue-off test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact --nocapture
+      - name: Build locked Windows x64 Release workspace and stage portable bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --workspace --release
+          $stage = Join-Path $env:RUNNER_TEMP 'fullgui-093/release-stage'
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'ui') | Out-Null
+          Copy-Item -Path 'packages/ui/dist/*' -Destination (Join-Path $stage 'ui') -Recurse -Force
+          Get-ChildItem -Path 'target/release' -Filter 'winstrata-*.exe' | Copy-Item -Destination $stage -Force
+          Get-ChildItem -Path $stage -Filter 'winstrata-*.exe' | Select-Object Name,Length | Format-Table -AutoSize
+      - name: 3. Run Release live-GUI + all-24-plugins 45s measurement (production EnvOptions intact)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
+          $stage = Join-Path $env:RUNNER_TEMP 'fullgui-093/release-stage'
+          $env:FULLGUI_RELEASE_STAGE = $stage
+          $env:FULLGUI_MEASURE_SCRIPT = Join-Path $env:RUNNER_TEMP 'fullgui-093/measure_fullgui.py'
+          $env:FULLGUI_DURATION = '45'
+          $env:FULLGUI_JSON_OUT = Join-Path $env:RUNNER_TEMP 'fullgui-093/report.json'
+          $env:FULLGUI_MD_OUT = Join-Path $env:RUNNER_TEMP 'fullgui-093/report.md'
+          $benchTest = 'apps/desktop/tests/pr093_fullgui_bench.rs'
+          if (Test-Path $benchTest) { throw "Unexpected pre-existing $benchTest" }
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'fullgui-093/pr093_fullgui_bench.rs') -Destination $benchTest
+          $code = 1
+          try {
+            cargo test --release --locked -p winstrata-desktop --test pr093_fullgui_bench -- --ignored --exact pr093_fullgui_release_live_measurement --nocapture
+            $code = $LASTEXITCODE
+          } finally {
+            Remove-Item -LiteralPath $benchTest -Force -ErrorAction SilentlyContinue
+          }
+          if (Test-Path $env:FULLGUI_MD_OUT) {
+            Get-Content -Raw -Path $env:FULLGUI_MD_OUT | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          }
+          if ($code -ne 0) { exit $code }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
