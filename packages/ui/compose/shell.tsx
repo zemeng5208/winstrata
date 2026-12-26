@@ -474,6 +474,7 @@ function CommandDialog({
       { to: '/storage', label: copy.storageNav },
       { to: '/service', label: copy.service },
       { to: '/settings', label: copy.settings },
+      { to: '/settings/capture-policy', label: copy.capturePolicyNav },
       { to: '/self-usage', label: copy.selfUsage },
     ],
     [copy],
@@ -768,6 +769,8 @@ export function Shell() {
         return copy.selfUsage
       case '/settings':
         return copy.settings
+      case '/settings/capture-policy':
+        return copy.capturePolicyNav
       default:
         return copy.product
     }
@@ -2695,9 +2698,14 @@ export function SettingsPage() {
             {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
           </p>
         </div>
-        <Button size='sm' variant='outline' asChild>
-          <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
-        </Button>
+        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/settings/capture-policy'><SlidersHorizontal />{copy.capturePolicyNav}</Link>
+          </Button>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
+          </Button>
+        </div>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
@@ -2965,6 +2973,22 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Capture & Save Policy Entry */}
+      <Card className={card.className} data-kind={card.kind}>
+        <CardHeader>
+          <CardTitle>{copy.capturePolicyTitle}</CardTitle>
+          <CardDescription>{copy.capturePolicySubtitle}</CardDescription>
+          <CardAction>
+            <Button size='sm' variant='outline' asChild>
+              <Link to='/settings/capture-policy'>
+                <SlidersHorizontal className='size-3.5' />
+                {copy.capturePolicyOpen}
+              </Link>
+            </Button>
+          </CardAction>
+        </CardHeader>
+      </Card>
 
       {/* Encrypted Vault & Privacy Boundary */}
       <Card className={card.className} data-kind={card.kind}>

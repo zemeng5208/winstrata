@@ -16,6 +16,29 @@ import {
 } from '../compose/persistence-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue, resourcePreview } from '../compose/pulse-series.ts'
 import { DISK_WARN_CODES, PULSE_STORAGE_STATES, diskPreview } from '../compose/disk-query.ts'
+import {
+  MAX_CUSTOM_ITEMS,
+  MAX_CUSTOM_JSON_BYTES,
+  MAX_PORTABLE_JSON_BYTES,
+  MAX_RULES,
+  MAX_SOURCES,
+  OFFICIAL_DEFAULT_ID,
+  SAMPLE_CUSTOM_ITEMS,
+  buildActivateRequest,
+  buildExportPortableRequest,
+  buildGetRequest,
+  buildImportPortableRequest,
+  buildPreviewRequest,
+  buildRestoreOfficialRequest,
+  buildRollbackRequest,
+  buildSaveRequest,
+  parseCustomSampleJson,
+  parseExportReply,
+  parseImportReply,
+  parsePreviewReply,
+  parseStoreReply,
+  verifyStandard10043,
+} from '../compose/capture-policy-query.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
 
 test('Security requires only its own opt-in for system settings and rejects unsolicited module data', () => {
@@ -796,4 +819,375 @@ test('Plan 092 UI files stay free of enable/grant literals, inline styles and he
       assert.ok(!source.includes(forbidden), `${rel} must not contain heuristic label ${forbidden}`)
     }
   }
+})
+
+test('policy-v1 builds all 8 strict requests and enforces custom 1..=32, <=12 KiB, rescue and revision limits', () => {
+  const draft = {
+    name: 'Balanced Policy',
+    rules: [
+      {
+        id: 'exclude-temp',
+        field: 'event',
+        action: 'exclude',
+        pattern: 'file.temp_noise',
+        mode: 'live_only',
+        priority: 200,
+      },
+    ],
+    sources: [
+      {
+        source: 'strata.trace',
+        mode: 'aggregate',
+        aggregate_window_secs: 10,
+        flush_interval_secs: 300,
+      },
+    ],
+  }
+
+  // 1. get
+  const reqGet = buildGetRequest()
+  assert.equal(reqGet.ok, true)
+  assert.deepEqual(reqGet.body, { command: 'policy-v1', request: { action: 'get' } })
+
+  // 2. preview (presets & bounded custom)
+  const reqPreset = buildPreviewRequest(null, { kind: 'preset', preset: 'standard_10043' })
+  assert.equal(reqPreset.ok, true)
+  assert.deepEqual(reqPreset.body, {
+    command: 'policy-v1',
+    request: {
+      action: 'preview',
+      draft: null,
+      sample: { kind: 'preset', preset: 'standard_10043' },
+    },
+  })
+  assert.equal(buildPreviewRequest(draft, { kind: 'preset', preset: 'small_mix' }).ok, true)
+  assert.equal(buildPreviewRequest(null, { kind: 'custom', items: SAMPLE_CUSTOM_ITEMS }).ok, true)
+  assert.equal(buildPreviewRequest(null, { kind: 'preset', preset: 'unknown' }).ok, false)
+  assert.equal(buildPreviewRequest(null, { kind: 'custom', items: [] }).ok, false)
+  assert.equal(
+    buildPreviewRequest(null, {
+      kind: 'custom',
+      items: Array.from({ length: MAX_CUSTOM_ITEMS + 1 }, (_, i) => ({
+        provider: 'strata.trace',
+        sequence: i + 1,
+        event: 'file.cache_write',
+      })),
+    }).ok,
+    false,
+  )
+  const over12k = Array.from({ length: 18 }, (_, i) => ({
+    provider: 'strata.trace',
+    sequence: i + 1,
+    event: 'file.cache_write',
+    diff_preview: 'p'.repeat(660),
+  }))
+  assert.ok(new TextEncoder().encode(JSON.stringify(over12k)).length > MAX_CUSTOM_JSON_BYTES)
+  assert.equal(buildPreviewRequest(null, { kind: 'custom', items: over12k }).ok, false)
+  assert.equal(
+    buildPreviewRequest(null, {
+      kind: 'custom',
+      items: [{ provider: 'strata.trace', sequence: 1, event: 'bad\nevent' }],
+    }).ok,
+    false,
+  )
+  assert.equal(
+    buildPreviewRequest(null, {
+      kind: 'custom',
+      items: [{ provider: 'strata.trace', sequence: 1, event: 'ok', extra: 1 }],
+    }).ok,
+    false,
+  )
+  assert.equal(parseCustomSampleJson(JSON.stringify(SAMPLE_CUSTOM_ITEMS)).ok, true)
+  assert.equal(parseCustomSampleJson('{not-json').ok, false)
+
+  // 3. save (valid + draft limit rejections)
+  const reqSave = buildSaveRequest(0, draft, true)
+  assert.equal(reqSave.ok, true)
+  assert.deepEqual(reqSave.body, {
+    command: 'policy-v1',
+    request: { action: 'save', expected_revision: 0, draft, activate: true },
+  })
+  assert.equal(buildSaveRequest(-1, draft, false).ok, false)
+  assert.equal(buildSaveRequest(0, { ...draft, name: ' padded ' }, false).ok, false)
+  assert.equal(
+    buildSaveRequest(
+      0,
+      {
+        ...draft,
+        sources: [{ source: 'strata.rescue', mode: 'summary', aggregate_window_secs: 10, flush_interval_secs: 300 }],
+      },
+      false,
+    ).ok,
+    false,
+  )
+  assert.equal(
+    buildSaveRequest(
+      0,
+      {
+        ...draft,
+        rules: Array.from({ length: MAX_RULES + 1 }, (_, i) => ({
+          id: `r-${i}`,
+          field: 'event',
+          action: 'exclude',
+          pattern: 'x',
+          mode: 'live_only',
+          priority: 1,
+        })),
+      },
+      false,
+    ).ok,
+    false,
+  )
+  assert.equal(
+    buildSaveRequest(
+      0,
+      {
+        ...draft,
+        sources: Array.from({ length: MAX_SOURCES + 1 }, (_, i) => ({
+          source: `strata.s${i}`,
+          mode: 'summary',
+          aggregate_window_secs: 10,
+          flush_interval_secs: 300,
+        })),
+      },
+      false,
+    ).ok,
+    false,
+  )
+  assert.equal(
+    buildSaveRequest(
+      0,
+      {
+        ...draft,
+        sources: [{ source: 'strata.trace', mode: 'aggregate', aggregate_window_secs: 9, flush_interval_secs: 300 }],
+      },
+      false,
+    ).ok,
+    false,
+  )
+
+  // 4. activate / 5. restore_official / 6. rollback / 7. export_portable
+  assert.deepEqual(buildActivateRequest(2, 'v1'), {
+    ok: true,
+    body: { command: 'policy-v1', request: { action: 'activate', expected_revision: 2, version_id: 'v1' } },
+  })
+  assert.equal(buildActivateRequest(2, 'bad id').ok, false)
+  assert.deepEqual(buildRestoreOfficialRequest(3), {
+    ok: true,
+    body: { command: 'policy-v1', request: { action: 'restore_official', expected_revision: 3 } },
+  })
+  assert.deepEqual(buildRollbackRequest(4), {
+    ok: true,
+    body: { command: 'policy-v1', request: { action: 'rollback', expected_revision: 4 } },
+  })
+  assert.deepEqual(buildExportPortableRequest(null), {
+    ok: true,
+    body: { command: 'policy-v1', request: { action: 'export_portable', version_id: null } },
+  })
+  assert.equal(buildExportPortableRequest('v1').ok, true)
+
+  // 8. import_portable (preview vs apply + 12 KiB limit)
+  const portable = JSON.stringify({
+    schema_version: 1,
+    name: 'Shared',
+    redacted: true,
+    rules: [],
+    sources: [],
+  })
+  assert.deepEqual(buildImportPortableRequest(portable, false, null), {
+    ok: true,
+    body: {
+      command: 'policy-v1',
+      request: { action: 'import_portable', portable_json: portable, apply: false, expected_revision: null },
+    },
+  })
+  assert.deepEqual(buildImportPortableRequest(portable, true, 5), {
+    ok: true,
+    body: {
+      command: 'policy-v1',
+      request: { action: 'import_portable', portable_json: portable, apply: true, expected_revision: 5 },
+    },
+  })
+  assert.equal(buildImportPortableRequest(portable, true, null).ok, false)
+  assert.equal(buildImportPortableRequest('x'.repeat(MAX_PORTABLE_JSON_BYTES + 1), false, null).ok, false)
+  assert.equal(buildImportPortableRequest('not-json', false, null).ok, false)
+})
+
+test('policy-v1 validates revision_conflict, 10,043 preview accounting with 4 byte metrics and import diff preview', () => {
+  const store = {
+    schema_version: 1,
+    revision: 3,
+    persisted: true,
+    active_version_id: 'v1',
+    last_healthy_version_id: OFFICIAL_DEFAULT_ID,
+    official_default_id: OFFICIAL_DEFAULT_ID,
+    versions: [
+      {
+        id: OFFICIAL_DEFAULT_ID,
+        name: 'Official Default',
+        built_in: true,
+        created_unix_s: 0,
+        rules: [],
+        sources: [],
+      },
+      {
+        id: 'v1',
+        name: 'Custom V1',
+        built_in: false,
+        created_unix_s: 1700000000,
+        rules: [],
+        sources: [],
+      },
+    ],
+  }
+
+  // Store & error parsing (including revision_conflict with mandatory current_revision)
+  const okStore = parseStoreReply({ ok: true, result: store })
+  assert.ok(okStore && okStore.ok)
+  assert.equal(okStore.result.revision, 3)
+  assert.equal(parseStoreReply({ ok: true, result: { ...store, extra: 1 } }), null)
+  assert.equal(parseStoreReply({ ok: true, result: { ...store, schema_version: 2 } }), null)
+
+  const conflict = parseStoreReply({ ok: false, code: 'revision_conflict', current_revision: 5 })
+  assert.deepEqual(conflict, { ok: false, code: 'revision_conflict', current_revision: 5 })
+  assert.equal(parseStoreReply({ ok: false, code: 'revision_conflict' }), null)
+  assert.equal(parseStoreReply({ ok: false, code: 'revision_conflict', current_revision: -1 }), null)
+  assert.deepEqual(parseStoreReply({ ok: false, code: 'locked' }), { ok: false, code: 'locked' })
+  assert.deepEqual(parseStoreReply({ ok: false, code: 'unsupported_version' }), {
+    ok: false,
+    code: 'unsupported_version',
+  })
+  assert.equal(parseStoreReply({ ok: false, code: 'locked', extra: true }), null)
+
+  // Standard 10,043 preview parsing + four independent byte metrics
+  const preview10043 = {
+    policy_version_id: OFFICIAL_DEFAULT_ID,
+    sample_kind: 'preset:standard_10043',
+    realtime_visible: 10_001,
+    history_persisted_records: 61,
+    max_buffer_kib: 4096,
+    worst_flush_ordinary_sec: 300,
+    worst_flush_metric_sec: 1800,
+    rule_hits: [
+      {
+        rule_id: 'source:strata.trace',
+        action: 'include',
+        mode: 'aggregate',
+        count: 10_000,
+        reason: 'source_default',
+      },
+      {
+        rule_id: 'official-exclude-temp-noise',
+        action: 'exclude',
+        mode: 'live_only',
+        count: 40,
+        reason: 'excluded_by_rule',
+      },
+      {
+        rule_id: 'source:strata.startup',
+        action: 'include',
+        mode: 'summary',
+        count: 1,
+        reason: 'source_default',
+      },
+    ],
+    conflict_keys: [],
+    accounting: {
+      total_input: 10_043,
+      protected_dropped: 0,
+      duplicate_delivery: 2,
+      key_conflicts: 0,
+      excluded: 40,
+      live_only: 0,
+      aggregated_input: 10_000,
+      aggregated_buckets: 60,
+      distinct_changes: 1,
+      lost: 0,
+      dedup_evicted: 0,
+      dedup_bounded: false,
+      raw_bytes: 2_610_000,
+      after_filter_bytes: 2_600_000,
+      after_aggregate_bytes: 18_400,
+      compressed_bytes: 3_200,
+    },
+  }
+  const parsedPreview = parsePreviewReply({ ok: true, result: preview10043 })
+  assert.ok(parsedPreview && parsedPreview.ok)
+  assert.equal(verifyStandard10043(parsedPreview.result), true)
+  assert.equal(parsedPreview.result.accounting.raw_bytes, 2_610_000)
+  assert.equal(parsedPreview.result.accounting.after_filter_bytes, 2_600_000)
+  assert.equal(parsedPreview.result.accounting.after_aggregate_bytes, 18_400)
+  assert.equal(parsedPreview.result.accounting.compressed_bytes, 3_200)
+
+  // Reject inconsistent accounting conservation or missing byte metric
+  assert.equal(
+    parsePreviewReply({
+      ok: true,
+      result: {
+        ...preview10043,
+        accounting: { ...preview10043.accounting, lost: 1 },
+      },
+    }),
+    null,
+  )
+  const { compressed_bytes: _drop, ...missingBytes } = preview10043.accounting
+  assert.equal(parsePreviewReply({ ok: true, result: { ...preview10043, accounting: missingBytes } }), null)
+
+  // Export & Import diff preview parsing
+  const exp = parseExportReply({
+    ok: true,
+    result: {
+      schema_version: 1,
+      version_id: 'v1',
+      redacted: true,
+      portable_json: '{"schema_version":1,"name":"Custom","redacted":true,"rules":[],"sources":[]}',
+    },
+  })
+  assert.ok(exp && exp.ok)
+  assert.equal(parseExportReply({ ok: true, result: { schema_version: 1, version_id: 'v1', redacted: false, portable_json: '{}' } }), null)
+
+  const diff = {
+    rules_added: 2,
+    rules_changed: 1,
+    rules_removed: 0,
+    sources_changed: 1,
+    scope_warnings: ["path rule 'r1' uses a redacted local path placeholder"],
+    protected_overrides_rejected: 1,
+  }
+  const impPreview = parseImportReply({ ok: true, result: { applied: false, diff, store: null } })
+  assert.ok(impPreview && impPreview.ok && !impPreview.result.applied && impPreview.result.store === null)
+  assert.equal(parseImportReply({ ok: true, result: { applied: false, diff, store } }), null)
+  const impApplied = parseImportReply({ ok: true, result: { applied: true, diff, store } })
+  assert.ok(impApplied && impApplied.ok && impApplied.result.applied && impApplied.result.store?.revision === 3)
+  assert.equal(parseImportReply({ ok: true, result: { applied: true, diff, store: null } }), null)
+})
+
+test('capture-policy and filter pages enforce AG-64 routes, CSP style-src self and zero enable/grant literals', () => {
+  for (const rel of [
+    '../compose/filter-page.tsx',
+    '../compose/capture-policy-page.tsx',
+    '../compose/capture-policy-query.ts',
+  ]) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!source.includes('"enable"'), `${rel} must not contain "enable"`)
+    assert.ok(!source.includes("'enable'"), `${rel} must not contain 'enable'`)
+    assert.ok(!source.includes('"grant"'), `${rel} must not contain "grant"`)
+    assert.ok(!source.includes("'grant'"), `${rel} must not contain 'grant'`)
+  }
+  for (const rel of ['../compose/filter-page.tsx', '../compose/capture-policy-page.tsx']) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!/\bstyle\s*=/.test(source), `${rel} must satisfy style-src self without inline styles`)
+  }
+  const entry = readFileSync(new URL('../compose/entry.tsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../compose/shell.tsx', import.meta.url), 'utf8')
+  const filter = readFileSync(new URL('../compose/filter-page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../compose/capture-policy-page.tsx', import.meta.url), 'utf8')
+  assert.ok(entry.includes("path: '/settings/capture-policy'"))
+  assert.ok(shell.includes("to: '/settings/capture-policy'"))
+  assert.ok(shell.includes("to='/settings/capture-policy'"))
+  assert.ok(filter.includes("to='/settings/capture-policy'"))
+  assert.ok(filter.includes('filter-apply'))
+  assert.ok(page.includes('usePrivateView'))
+  assert.ok(page.includes('cardSurface'))
+  assert.ok(page.includes('copyFor'))
 })

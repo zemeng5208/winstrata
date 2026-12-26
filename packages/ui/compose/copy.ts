@@ -33,6 +33,11 @@ export type Copy = {
   storageNav: string
   service: string
   settings: string
+  capturePolicyNav: string
+  capturePolicyTitle: string
+  capturePolicySubtitle: string
+  capturePolicyOpen: string
+  capturePolicyFilterHint: string
   commandSearch: string
   commandTitle: string
   commandPlaceholder: string
@@ -408,6 +413,11 @@ const en: Copy = {
   storageNav: 'Storage',
   service: 'Service & Modes',
   settings: 'Settings',
+  capturePolicyNav: 'Capture & Save Policy',
+  capturePolicyTitle: 'Capture & Save Policy',
+  capturePolicySubtitle: 'Manage versioned capture modes, declarative rules, in-memory 10,043 dry-run checks, and redacted portable policies.',
+  capturePolicyOpen: 'Open Capture Policy',
+  capturePolicyFilterHint: 'Edit persistent capture policies, run in-memory 10,043 checks, and manage version rollbacks in Settings without altering plugin state.',
   commandSearch: 'Quick Search',
   commandTitle: 'Command & Navigation',
   commandPlaceholder: 'Jump to page, switch theme or language…',
@@ -783,6 +793,11 @@ const zh: Copy = {
   storageNav: '存储与清理',
   service: '服务与模式',
   settings: '设置与外观',
+  capturePolicyNav: '采集与保存策略',
+  capturePolicyTitle: '采集与保存策略',
+  capturePolicySubtitle: '管理版本化采集与保存模式、声明式分流规则、纯内存 10,043 试算与脱敏导入导出。',
+  capturePolicyOpen: '前往采集与保存策略',
+  capturePolicyFilterHint: '在“设置 → 采集与保存策略”中管理持久化模式、运行 10,043 纯内存试算与版本回退，不改变插件状态。',
   commandSearch: '快捷搜索',
   commandTitle: '快捷导航与命令面板',
   commandPlaceholder: '搜索页面路由、切换主题或语言…',
