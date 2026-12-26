@@ -850,6 +850,16 @@ fn dependency_response(
     command: &Value,
 ) -> io::Result<()> {
     let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0);
+    let opt_pid = |key: &str| match command.get(key) {
+        Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .map(Some)
+            .ok_or(()),
+        None => Err(()),
+    };
     let (Some(source), Some(consumer)) = (pid("sourcePid"), pid("dependencyPid")) else {
         return denied(stream);
     };
@@ -865,10 +875,27 @@ fn dependency_response(
         }
         _ => return denied(stream),
     };
+    let mut extra_services = None;
+    let mut extra_startup = None;
     let mut request = match (op, size - usize::from(reader.is_some())) {
         ("programs", 4) | ("activity", 5) => None,
         ("clear", 5) if command["sample"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 80) => None,
         ("trace", 5) if command["paths"].is_array() => Some(json!({"op":op,"paths":command["paths"]})),
+        ("trace", 7) if command["paths"].is_array() => {
+            let (Ok(svc), Ok(st)) = (opt_pid("servicesPid"), opt_pid("startupPid")) else {
+                return denied(stream);
+            };
+            if (svc.is_none() && st.is_none())
+                || svc.is_some_and(|id| id == source || id == consumer)
+                || st.is_some_and(|id| id == source || id == consumer)
+                || svc.is_some_and(|id| st == Some(id))
+            {
+                return denied(stream);
+            }
+            extra_services = svc;
+            extra_startup = st;
+            Some(json!({"op":op,"paths":command["paths"]}))
+        }
         ("page", 7) if command["paths"].is_array() && command["sample"].is_string()
             && command["offset"].is_u64() => Some(json!({
                 "op":op,"paths":command["paths"],"sample":command["sample"],"offset":command["offset"]
@@ -884,7 +911,15 @@ fn dependency_response(
         let intake = session.activity.lock().map_err(|_| io::Error::other("activity lock"))?.clone();
         let Some(intake) = intake else { return denied(stream) };
         let pending = match &request {
-            Some(body) => intake.register_dependencies(source, consumer, &body.to_string()).map(Pending::Single),
+            Some(body) => intake
+                .register_dependencies_with_persistence(
+                    source,
+                    consumer,
+                    &body.to_string(),
+                    extra_services,
+                    extra_startup,
+                )
+                .map(Pending::Single),
             None if op == "activity" => {
                 let Some(apps) = pid("appsPid") else { return denied(stream) };
                 intake.register_program_details(source, consumer, apps).map(Pending::Details)
@@ -907,7 +942,13 @@ fn dependency_response(
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream) };
     let host = &mut active.host;
-    for (id, expected) in [("strata.process", source), ("strata.dependency", consumer)] {
+    for (id, expected) in [
+        ("strata.process", Some(source)),
+        ("strata.dependency", Some(consumer)),
+        ("strata.services", extra_services),
+        ("strata.startup", extra_startup),
+    ] {
+        let Some(expected) = expected else { continue };
         if !host.report(id).is_ok_and(|p| p.pid == Some(expected)) { return denied(stream); }
     }
     let result = if let Some(Pending::Details(pair)) = ticket {
@@ -944,6 +985,200 @@ fn dependency_response(
         Err(error) => write_status(stream, 400, "application/json", &serde_json::to_vec(&json!({
             "error": error.code()
         }))?),
+    }
+}
+
+// 共享服务与启动项持久化视图。op:"open" 固定 6 键且 flaggedOnly 初始为 false。
+fn persistence_response(
+    stream: &TcpStream,
+    shared: &Mutex<Shared>,
+    session: &BridgeSession,
+    command: &Value,
+) -> io::Result<()> {
+    let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0);
+    let opt_pid = |key: &str| match command.get(key) {
+        Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| n > 0)
+            .map(Some)
+            .ok_or(()),
+        None => Err(()),
+    };
+    let Some(security_pid) = pid("securityPid") else {
+        return denied(stream);
+    };
+    let (Ok(services_pid), Ok(startup_pid)) = (opt_pid("servicesPid"), opt_pid("startupPid")) else {
+        return denied(stream);
+    };
+    if (services_pid.is_none() && startup_pid.is_none())
+        || services_pid == Some(security_pid)
+        || startup_pid == Some(security_pid)
+        || services_pid.is_some_and(|svc| startup_pid == Some(svc))
+    {
+        return denied(stream);
+    }
+    let op = command["op"].as_str().unwrap_or_default();
+    let size = command.as_object().map_or(0, |args| args.len());
+    let reader = match command.get("reader") {
+        None => None,
+        Some(value) if matches!(op, "page" | "clear") => {
+            let Some(id) = value
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|&n| (1..=16).contains(&n))
+            else {
+                return denied(stream);
+            };
+            Some(id)
+        }
+        _ => return denied(stream),
+    };
+    enum Action<'a> {
+        Open {
+            kind: &'a str,
+            ticket: winstrata_core::ActivityRequest,
+        },
+        Page {
+            sample: &'a str,
+            kind: &'a str,
+            flagged_only: bool,
+            offset: usize,
+        },
+        Clear {
+            sample: &'a str,
+        },
+    }
+    let valid_kind = |k: &str| matches!(k, "all" | "service" | "driver" | "startup" | "task");
+    let kind_mismatch = |k: &str| {
+        (matches!(k, "service" | "driver") && services_pid.is_none())
+            || (matches!(k, "startup" | "task") && startup_pid.is_none())
+    };
+    let action = match (op, size - usize::from(reader.is_some())) {
+        ("open", 6) => {
+            let Some(kind) = command["kind"].as_str().filter(|k| valid_kind(k)) else {
+                return denied(stream);
+            };
+            if kind_mismatch(kind) {
+                return write_status(stream, 400, "application/json", br#"{"error":"invalid_input"}"#);
+            }
+            let intake = session
+                .activity
+                .lock()
+                .map_err(|_| io::Error::other("activity lock"))?
+                .clone();
+            let Some(intake) = intake else {
+                return denied(stream);
+            };
+            match intake.register_persistence(services_pid, startup_pid, security_pid, kind) {
+                Ok(ticket) => Action::Open { kind, ticket },
+                Err(error) if error.code() == "resource_limit" => {
+                    return write_status(stream, 400, "application/json", br#"{"error":"busy"}"#);
+                }
+                Err(error) if error.code() == "invalid_input" => {
+                    return write_status(stream, 400, "application/json", br#"{"error":"invalid_input"}"#);
+                }
+                Err(_) => return denied(stream),
+            }
+        }
+        ("page", 9) => {
+            let Some(sample) = command["sample"]
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 80)
+            else {
+                return denied(stream);
+            };
+            let Some(kind) = command["kind"].as_str().filter(|k| valid_kind(k)) else {
+                return denied(stream);
+            };
+            let Some(flagged_only) = command["flaggedOnly"].as_bool() else {
+                return denied(stream);
+            };
+            let Some(offset) = command["offset"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+            else {
+                return denied(stream);
+            };
+            if kind_mismatch(kind) {
+                return write_status(stream, 400, "application/json", br#"{"error":"invalid_input"}"#);
+            }
+            Action::Page {
+                sample,
+                kind,
+                flagged_only,
+                offset,
+            }
+        }
+        ("clear", 6) => {
+            let Some(sample) = command["sample"]
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 80)
+            else {
+                return denied(stream);
+            };
+            Action::Clear { sample }
+        }
+        _ => return denied(stream),
+    };
+    let mut guard = shared
+        .lock()
+        .map_err(|_| io::Error::other("preference lock"))?;
+    guard.check_monitor();
+    let Some(active) = guard.monitor.as_mut() else {
+        return denied(stream);
+    };
+    let host = &mut active.host;
+    for (id, expected) in [
+        ("strata.security", Some(security_pid)),
+        ("strata.services", services_pid),
+        ("strata.startup", startup_pid),
+    ] {
+        let Some(expected) = expected else { continue };
+        if !host.report(id).is_ok_and(|p| p.pid == Some(expected)) {
+            return denied(stream);
+        }
+    }
+    let result = match action {
+        Action::Open { kind, ticket } => host.deliver_persistence(ticket, kind).map(String::into_bytes),
+        Action::Page {
+            sample,
+            kind,
+            flagged_only,
+            offset,
+        } => host
+            .persistence_page(
+                services_pid,
+                startup_pid,
+                security_pid,
+                sample,
+                kind,
+                flagged_only,
+                offset,
+                reader,
+            )
+            .map(String::into_bytes),
+        Action::Clear { sample } => host
+            .release_persistence_reader(services_pid, startup_pid, security_pid, sample, reader)
+            .map(|()| br#"{"ok":true}"#.to_vec()),
+    };
+    guard.check_monitor();
+    if guard.monitor.is_none() {
+        return denied(stream);
+    }
+    drop(guard);
+    match result {
+        Ok(bytes) => write_status(stream, 200, "application/json", &bytes),
+        Err(error) if matches!(error.code(), "locked" | "permission_denied" | "not_running") => {
+            denied(stream)
+        }
+        Err(error) => write_status(
+            stream,
+            400,
+            "application/json",
+            &serde_json::to_vec(&json!({ "error": error.code() }))?,
+        ),
     }
 }
 
@@ -1007,6 +1242,7 @@ fn command_response(
         }
         "shared-activity" | "security-view" | "resource-preview" | "disk-preview" => return activity_response(stream, shared, session, &command),
         "shared-dependencies" => return dependency_response(stream, shared, session, &command),
+        "shared-persistence" => return persistence_response(stream, shared, session, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
         }

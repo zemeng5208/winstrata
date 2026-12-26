@@ -30,3 +30,13 @@
 用户另行启用 StrataProcess，授权进程范围并勾选加载文件后，宿主才请求一次[实际进程采样](PROCESS.md#module-projection)。进程、程序映像和加载路径都须满足当前范围，限 32 条。只读检查显示样本序号和原采样时间。勾选项默认关闭。停用 Process 不影响独立检查。撤回 Security 后两种检查都失效，见 [ERR-172](../records/modules/core.md#err-172)。
 
 重新检查时比较当前页面的两次结果。属性用完整路径，加载文件用 PID、启动时间和路径，其余按类别与来源标识匹配。未再次观测到的项目保留上次证据，不推断删除。切换目标、清空、离开或隐藏页面、锁定、撤权或相关实例变化时丢弃旧数据。保留原有原生扫描、审计和事件接口。详见[内部协议](PROTOCOLS.md#security-view)、[授权与并发](PLUGINS.md#security-view)及 [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)。
+
+<a id="shared-persistence"></a>
+
+## 092 · 共享持久化核对
+
+[共享持久化视图](PLUGINS.md#shared-persistence)在 `security.observe` 上新增仅限宿主 `invoke_raw` 的内部指令：`persistence-v1/services/<chunk>`（`<= MAX_TRANSFER`）、`persistence-v1/startup/<chunk>`（`<= MAX_TRANSFER`）、`persistence-v1/build`、`persistence-v1/page/<json>`、`persistence-v1/next`、`persistence-v1/forget` 与 `persistence-v1/clear`。宿主 `invoke_payload` 拦截公开 `PluginHost::call` 的 `persistence-v1/` 前缀，公开入口同时通过严格 JSON 反序列化拒绝非 JSON 指令。
+
+`persistence-v1/build` 在内存中构建单一不可变 `PersistenceCache`，并通过 `wire::Transfer` 返回第 0 页（每页 24 行，`<= 32` 帧）。后续 `page` 按 `kind`、`flaggedOnly` 与 `offset` 零重采翻页且不续期空闲锁。`pause`、`stop`、`disable`、`fault` 与末位读者 `persistence-v1/forget` 立即释放 `PersistenceCache`。该路径与 037 `SecurityEngine`（`security.json`、基线、游标）及 087 `security-view` 完全隔离。
+
+条目仅使用 **9 项客观配置标记白名单**（`auto_start`、`non_system_path`、`unquoted_spaces`、`config_unavailable`、`exit_nonzero`、`binary_absent`、`disabled`、`partial_read`、`machine_scope`），绝不输出启发式或恶意软件定性。`/activity/security` 以独立卡片挂载 `<PersistenceReading />`，支持可选勾选运行中的 `StrataServices` 与 `StrataStartup`，每次重新 `open` 同步重置 `flaggedOnly = false`，并在离开、隐藏、锁定、范围变更或提供方 PID 变化时即时清除。详见[协议](PROTOCOLS.md#shared-persistence)与 [E2E-14](../roadmap/ACCEPTANCE.md#e2e-14)。

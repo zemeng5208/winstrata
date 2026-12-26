@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use graph::Graph;
 use serde::Deserialize;
+use winstrata_protocols::persistence_view::{ServiceSample, StartupSample};
 use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 use winstrata_protocols::{Manifest, PluginFrame, Startup, read_plugin_frame, write_plugin_frame};
 
@@ -50,6 +51,8 @@ struct Session {
     cache: Option<(Selection, Graph)>,
     sequence: u64,
     pending: String,
+    pending_services: String,
+    pending_startup: String,
     #[cfg(windows)]
     services: Option<ServiceQuery>,
 }
@@ -58,6 +61,8 @@ impl Session {
     fn cancel(&mut self) {
         self.cache = None;
         self.pending = String::new();
+        self.pending_services = String::new();
+        self.pending_startup = String::new();
         #[cfg(windows)]
         self.services.take();
     }
@@ -80,7 +85,31 @@ impl Session {
             self.pending.push_str(part);
             return Ok("accepted".into());
         }
+        if let Some(part) = payload.strip_prefix("services-v1/") {
+            if self.paused
+                || part.is_empty()
+                || self.pending_services.len() + part.len() > MAX_TRANSFER
+            {
+                self.cancel();
+                return Err("invalid_input");
+            }
+            self.pending_services.push_str(part);
+            return Ok("accepted".into());
+        }
+        if let Some(part) = payload.strip_prefix("startup-v1/") {
+            if self.paused
+                || part.is_empty()
+                || self.pending_startup.len() + part.len() > MAX_TRANSFER
+            {
+                self.cancel();
+                return Err("invalid_input");
+            }
+            self.pending_startup.push_str(part);
+            return Ok("accepted".into());
+        }
         let pending = std::mem::take(&mut self.pending);
+        let pending_services = std::mem::take(&mut self.pending_services);
+        let pending_startup = std::mem::take(&mut self.pending_startup);
         #[cfg(windows)]
         let services = self.services.take();
         let request: Request = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
@@ -93,7 +122,10 @@ impl Session {
             _ if self.paused => Err("paused"),
             #[cfg(windows)]
             Request::Prepare { selection } => {
-                if !pending.is_empty() {
+                if !pending.is_empty()
+                    || !pending_services.is_empty()
+                    || !pending_startup.is_empty()
+                {
                     return Err("invalid_input");
                 }
                 let targets = module_sample::targets(&selection)?;
@@ -117,16 +149,59 @@ impl Session {
                     .map(|(_, g)| g);
                 self.sequence = self.sequence.checked_add(1).ok_or("unavailable")?;
                 let graph = if shared {
-                    let frame: Sample = serde_json::from_str(&pending).map_err(|_| "invalid_record")?;
+                    let frame: Sample =
+                        serde_json::from_str(&pending).map_err(|_| "invalid_record")?;
+                    let shared_services = if pending_services.is_empty() {
+                        None
+                    } else {
+                        let parsed: ServiceSample = serde_json::from_str(&pending_services)
+                            .map_err(|_| "invalid_record")?;
+                        if !parsed.valid() {
+                            return Err("invalid_record");
+                        }
+                        Some(parsed)
+                    };
+                    let shared_startup = if pending_startup.is_empty() {
+                        None
+                    } else {
+                        let parsed: StartupSample = serde_json::from_str(&pending_startup)
+                            .map_err(|_| "invalid_record")?;
+                        if !parsed.valid() {
+                            return Err("invalid_record");
+                        }
+                        Some(parsed)
+                    };
                     #[cfg(windows)]
-                    let config = services.filter(|query| query.selection == selection)
-                        .and_then(|query| query.result).ok_or("invalid_record")?;
+                    let config = if shared_services.is_some() {
+                        if services.is_some() {
+                            return Err("invalid_record");
+                        }
+                        None
+                    } else {
+                        Some(
+                            services
+                                .filter(|query| query.selection == selection)
+                                .and_then(|query| query.result)
+                                .ok_or("invalid_record")?,
+                        )
+                    };
                     Graph::shared(
-                        &selection, previous, self.sequence, frame,
+                        &selection,
+                        previous,
+                        self.sequence,
+                        frame,
+                        shared_services,
+                        shared_startup,
                         #[cfg(windows)]
                         config,
                     )?
                 } else {
+                    if !pending.is_empty()
+                        || !pending_services.is_empty()
+                        || !pending_startup.is_empty()
+                    {
+                        return Err("invalid_input");
+                    }
                     Graph::capture(&selection, previous, self.sequence)?
                 };
                 let page = graph.page(0)?;

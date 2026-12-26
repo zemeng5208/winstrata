@@ -692,3 +692,56 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 根因：`core/src/plugins/activity.rs` 同时声明子模块 `mod disk;` 并导入 `super::disk`，触发类型命名空间冲突。
 - 修复：在 `core/src/plugins/activity.rs` 将 `super::disk` 改别名为 `disk_plugin`，并在 `activity.rs`、`activity/disk.rs` 与 `activity/readers.rs` 统一改用 `disk_plugin::PLUGIN` 与 `disk_plugin::inject_host_context`。
 - 复测：`b2ff5679` 通过 `WinStrata CI`（[run 51805364770](https://github.com/zemeng5208/winstrata/actions/runs/51805364770)，其中 Windows 偶发 `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses` 3 秒预算超时，同提交复跑全过）；后续提交 `be3acca5`（[51884087979](https://github.com/zemeng5208/winstrata/actions/runs/51884087979)）与 `d73a7ddb`（[51886403969](https://github.com/zemeng5208/winstrata/actions/runs/51886403969)）在双端三项 CI 作业均一次全绿。
+- 2026-12-26 UTC · [091 候选及合并主线](../STATUS.md#post-091)分别通过 89/89 项。Windows 451 项和 Ubuntu 418 项通过，包含磁盘预览和宿主隔离。
+
+<a id="err-185"></a>
+
+## ERR-185
+
+- [全局登记](../ERRORS.md#err-185) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:01:02 UTC · `49f16e6f` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440500545)。
+- 对锁定依赖的工作区执行警告视为错误的构建。Core 在测试前停止。activity 模块重复导出两个未使用类型。persistence.rs 读取服务与启动项序号时消费了两个可选帧，取时间戳时报 E0382。
+- 移除多余导出，按引用从同一帧取序号和时间。
+- [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) 04:03:23 UTC 也报告相同的三项编译错误。`01d42da4` [复测](https://github.com/zemeng5208/winstrata/actions/runs/51894071994)在 Linux 通过 290 项，在 Windows 通过 317 项。待候选与主线复验。
+
+<a id="err-188"></a>
+
+## ERR-188
+
+- [全局登记](../ERRORS.md#err-188) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:14:29 UTC · `511896f2` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51894693683/job/160444004728)。
+- 同时开启 25 个插件运行共享持久化视图对照。单读者阶段后，sample.py 第 79 行用 CPU 时间除以零时长，观察进程退出，all_live 判定失败。按固定时刻追赶进度可能在延迟后于同一时钟刻度连续取样，具体延迟来源未知。
+- 改为从上次观测计起，以高分辨率单调时钟实测 60 个完整间隔，保留全部阶段、断言和超时。失败批次不作为有效测量。
+- [160449107416](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · 60 个完整间隔 × 9 段，25 插件每段 66～69 次运行核验，576 次请求和另 48 组配对通过。界面失败单列为 ERR-190。
+
+<a id="err-189"></a>
+
+## ERR-189
+
+- [全局登记](../ERRORS.md#err-189) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:25:15 UTC · `c539c3d0` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896224379/job/160448905641)。
+- 在 `shared_activity` 后运行 `plugin_activation`，`cross_consumer_persistence_and_dependency_share_one_sample` 第 2488 行 `deliver_persistence` 在首张配对依赖图前返回 `unavailable`，其余 23 项通过。原因未知。在托管 Windows 分段测量两个既有采样器、传输和分组用时，按原有期限复验双向配对。
+- [冷启动分段复现](https://github.com/zemeng5208/winstrata/actions/runs/51896687687/job/160450387592) · Windows Startup 首次采集耗时 5974.343 毫秒，配对读取在 2013.390 毫秒超时。Services 同次请求等待 50.180 毫秒。其他两台机器 Startup 首次采集 1879.066 和 1643.332 毫秒。后续轮次通过。复核 [ERR-150](strata-startup.md#err-150) 的计划任务冷读及目录枚举。
+- Windows 分段诊断 [51897183730](https://github.com/zemeng5208/winstrata/actions/runs/51897183730) · 165 个任务，原 4 读者枚举 841.568 毫秒，再读 XML，总计 1775.700 毫秒。改为枚举和读取重叠，[51897955626](https://github.com/zemeng5208/winstrata/actions/runs/51897955626) 四台机器在原期限内各跑两轮 24 项激活测试，192/192 通过。正式方案最多同时读 4 个文件，两台对应机器任务阶段分别为 995.840、2281.931 毫秒。不同机器不推算加速比。
+
+<a id="err-192"></a>
+
+## ERR-192
+
+- [全局登记](../ERRORS.md#err-192) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:36:51 UTC · `1a058acb` · [Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244860)。
+- 先登记只读 Services 的安全视图和双来源依赖图。读取安全视图后再登记一个双来源视图。依赖图在共享新 Startup 帧时也将继承的 Services 帧转交给后到读者，新增回归第 2555 行报 `late reader reused servicesSequence`。影响实时新鲜度，没有写入历史。
+- 配对时只登记尚未采集的提供方 PID，后到视图为另一来源重新取得实测。双端分别以 Services 和 Startup 先到复验。
+- Windows 同样复现 [160453244447](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244447)。修复后 [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) 双端通过，两种继承次序均核对序号严格递增和新鲜来源相同。
+
+<a id="err-193"></a>
+
+## ERR-193
+
+- [全局登记](../ERRORS.md#err-193) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40 UTC · 双端代码审查 `e5bfa6a0`。
+- 核对已传部分分块或已构造首页、尚未绑定宿主读者时的失败路径。传输、解析、授权复核或期限错误可能在 Security 留下部分输入或未绑定缓存。此时仅按组号清理找不到新样本。未观察到未授权投递。
+- 首页安装失败均清空宿主游标并发送 `forget`。补部分输入、未取完的响应和随后空构建回归。待验。
+
+<a id="err-194"></a>
+
+## ERR-194
+
+- [全局登记](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729)。
+- 使用锁定依赖运行 Core 库测试。`live_child_is_counted_without_logging_process_identity` 中服务两项计数断言通过，树报告零缺口却在 startup_tree.rs 第 284 行取 `tree_rss_kib` 时失败。其余 118 项通过。子进程可能在失去 RSS 后仍可确认身份。原机涉及的 PID 未知。以已退出未回收的真实子进程独立验证，保留活子进程全部断言。
+- [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) 同轮复现新旧两个测试失败。已退出未回收子进程身份可核对，VmRSS 已缺失。原算法仅对身份遗漏计缺口，求和时空项却直接传播。现按成员统计一次计数缺口，其他完整项继续汇总。[160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) 原活子进程、未回收子进程和宿主缺项 3/3 通过。

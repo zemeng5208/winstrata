@@ -124,7 +124,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | 088 与 090 主线再现首次挂载超时，原期限复测和独立对照通过，客户端仍需复验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 088、090 主线和 091 候选首次挂载超时，同期限复跑通过，客户端待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -160,8 +160,18 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-180 | 088 核实前次单人请求完成，四人冷启动及重查通过，修订候选与主线均通过 | [桌面](modules/desktop.md#err-180)<a id="err-180"></a> |
 | ERR-181 | 090 联合预览测试遗漏桌面启用，修正后双端复测通过 | [桌面](modules/desktop.md#err-181)<a id="err-181"></a> |
 | ERR-182 | 090 并发预览测试在写入基线后启用加密，调整顺序后双端复测通过 | [桌面](modules/desktop.md#err-182)<a id="err-182"></a> |
-| ERR-183 | 091 `activity.rs` 同时声明 `mod disk;` 与导入 `super::disk` 触发 E0255/E0425，改别名 `disk_plugin` 后双端 CI 通过 | [Core](modules/core.md#err-183)<a id="err-183"></a> |
-| ERR-184 | 091 磁盘与存储页窄窗栅格/长挂载名溢出、Recharts 初始高度告警与离页预挂载，修复后经托管 CI 与 Suite `i` 复测 | [桌面](modules/desktop.md#err-184)<a id="err-184"></a> |
+| ERR-183 | 091 Core 磁盘模块命名冲突已修复，候选与主线复验通过 | [Core](modules/core.md#err-183)<a id="err-183"></a> |
+| ERR-184 | 091 磁盘与存储页溢出、图表告警和离页重挂载已修复，候选与主线复验通过 | [桌面](modules/desktop.md#err-184)<a id="err-184"></a> |
+| ERR-185 | 092 共用帧所有权和多余导入导致编译失败，双端开发复测通过，待候选复验 | [Core](modules/core.md#err-185)<a id="err-185"></a> |
+| ERR-186 | 091 主线 Apps 首次读取超时，已定位原采样线程漏唤醒，092 复测中 | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
+| ERR-187 | 092 内存路由改验目标页标题，双端界面与隐私复测 10/10 通过 | [桌面](modules/desktop.md#err-187)<a id="err-187"></a> |
+| ERR-188 | Windows 高分辨率计时复测九段完整通过 | [Core](modules/core.md#err-188)<a id="err-188"></a> |
+| ERR-189 | Windows 首次配对读取超时，已复现 Startup 冷采集耗时过长 | [Core](modules/core.md#err-189)<a id="err-189"></a> |
+| ERR-190 | Windows 隐私场景三个提供方均运行时安全页首次读取失败 | [桌面](modules/desktop.md#err-190)<a id="err-190"></a> |
+| ERR-191 | 依赖图已恢复原行容量，双端满页复测通过 | [StrataDependency](modules/strata-dependency.md#err-191)<a id="err-191"></a> |
+| ERR-192 | 跨组旧帧投递已修复，双端两种次序复测通过 | [Core](modules/core.md#err-192)<a id="err-192"></a> |
+| ERR-193 | 092 首次分页失败可能遗留安全插件临时数据，已补清理 | [Core](modules/core.md#err-193)<a id="err-193"></a> |
+| ERR-194 | Linux 进程树已计入内存缺失，三项回归通过 | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
