@@ -1493,13 +1493,16 @@ mod tests {
         let history = core.switch_to_history().unwrap();
         assert_eq!(core.markers().unwrap(), [live, paused, history]);
         let mut store = core.open_hybrid().unwrap();
-        let pieces: Vec<_> = store
+        let mut pieces: Vec<_> = store
             .pieces()
             .unwrap()
             .into_iter()
             .filter(|p| p.id.starts_with("mode-"))
             .map(|p| (p.category, p.segment))
             .collect();
+        pieces.sort_unstable();
+        pieces.dedup();
+        assert!(!pieces.is_empty());
         store.drop_segments(&pieces).unwrap();
         drop(store);
         assert!(core.markers().unwrap().is_empty());
