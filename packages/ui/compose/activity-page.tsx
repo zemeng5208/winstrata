@@ -24,6 +24,7 @@ import { copyFor, requestCount, resolveLanguage } from './copy'
 import { cardSurface, providerStep, useHost, usePrivateView, useRefreshState } from './shell'
 import { ProgramSizes, type SharedSample } from './activity-program'
 import { DependencyReading } from './dependency-reading'
+import { PersistenceReading } from './persistence-reading'
 import { SecurityReading } from './security-reading'
 
 const systemPluginIds = [
@@ -300,6 +301,7 @@ function ActivitySourcePage({ view }: { view: 'apps' | 'dependencies' | 'securit
           ) : null}
         </CardContent>
       </Card>
+      {security ? <PersistenceReading /> : null}
     </section>
   )
 }

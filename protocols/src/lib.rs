@@ -4,7 +4,6 @@ mod error;
 mod event;
 mod object;
 mod plugin;
-pub mod persistence_view;
 pub mod process_modules;
 pub mod security_view;
 mod scalars;

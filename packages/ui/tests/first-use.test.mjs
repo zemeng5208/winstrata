@@ -2,8 +2,18 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { blank, eventTime, openRequest } from '../compose/history-query.ts'
-import { appendPage, programChoices } from '../compose/dependency-query.ts'
+import { appendPage, dependencyTraceRequest, programChoices } from '../compose/dependency-query.ts'
 import { compareSecurity, validSecuritySample } from '../compose/security-query.ts'
+import {
+  PERSISTENCE_FLAGS,
+  PERSISTENCE_PAGE_LIMIT,
+  SERVICES_COVERAGES,
+  STARTUP_COVERAGES,
+  persistenceClearRequest,
+  persistenceOpenRequest,
+  persistencePage,
+  persistencePageRequest,
+} from '../compose/persistence-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue, resourcePreview } from '../compose/pulse-series.ts'
 import { DISK_WARN_CODES, PULSE_STORAGE_STATES, diskPreview } from '../compose/disk-query.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
@@ -477,4 +487,313 @@ test('storage-page and disk-reading stay free of enable/grant literals and inlin
   }
   const reading = readFileSync(new URL('../compose/disk-reading.tsx', import.meta.url), 'utf8')
   assert.ok(!/\bstyle\s*=/.test(reading), 'disk-reading.tsx must satisfy style-src self without inline styles')
+})
+
+test('persistence commands enforce exact 6-key open, 9/10-key page, 6/7-key clear and distinct PIDs', () => {
+  const both = { securityPid: 11, servicesPid: 22, startupPid: 33 }
+  const openCmd = persistenceOpenRequest(both, 'all')
+  assert.deepEqual(openCmd, {
+    command: 'shared-persistence',
+    op: 'open',
+    securityPid: 11,
+    servicesPid: 22,
+    startupPid: 33,
+    kind: 'all',
+  })
+  assert.equal(Object.keys(openCmd).length, 6)
+  assert.equal('reader' in openCmd, false)
+  assert.equal('flaggedOnly' in openCmd, false)
+
+  // Incompatible source/kind combinations and duplicate/zero/empty PIDs are rejected
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: null, startupPid: null }, 'all'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: 11, startupPid: null }, 'all'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: 22, startupPid: 22 }, 'all'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 0, servicesPid: 22, startupPid: null }, 'all'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: 0x100000000, startupPid: null }, 'all'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: null, startupPid: 33 }, 'service'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: null, startupPid: 33 }, 'driver'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: 22, startupPid: null }, 'startup'), null)
+  assert.equal(persistenceOpenRequest({ securityPid: 11, servicesPid: 22, startupPid: null }, 'task'), null)
+  assert.ok(persistenceOpenRequest({ securityPid: 11, servicesPid: null, startupPid: 33 }, 'task'))
+  assert.ok(persistenceOpenRequest({ securityPid: 11, servicesPid: 22, startupPid: null }, 'driver'))
+
+  const pageSingle = persistencePageRequest(both, 'sample-1', 'service', true, 24)
+  assert.equal(Object.keys(pageSingle).length, 9)
+  const pageMulti = persistencePageRequest(both, 'sample-1', 'service', true, 24, 3)
+  assert.equal(Object.keys(pageMulti).length, 10)
+  assert.equal(pageMulti.reader, 3)
+  assert.equal(persistencePageRequest(both, '', 'all', false, 0), null)
+  assert.equal(persistencePageRequest(both, 'a'.repeat(81), 'all', false, 0), null)
+  assert.equal(persistencePageRequest(both, 'bad\nsample', 'all', false, 0), null)
+  assert.equal(persistencePageRequest(both, 'sample-1', 'all', false, -1), null)
+  assert.equal(persistencePageRequest(both, 'sample-1', 'all', false, 0, 0), null)
+  assert.equal(persistencePageRequest(both, 'sample-1', 'all', false, 0, 17), null)
+
+  const clearSingle = persistenceClearRequest(both, 'sample-1')
+  assert.equal(Object.keys(clearSingle).length, 6)
+  const clearMulti = persistenceClearRequest(both, 'sample-1', 2)
+  assert.equal(Object.keys(clearMulti).length, 7)
+  assert.equal(persistenceClearRequest(both, 'sample-1', 0), null)
+})
+
+test('persistence page validates flag whitelist, 24-row pagination cursor, reader identity and rejects invalid scalars', () => {
+  const ids = { securityPid: 10, servicesPid: 20, startupPid: 30 }
+  const makeRow = (i, kind = 'service', flags = ['auto_start']) => ({
+    kind,
+    id: `${kind}-${i}`,
+    name: `Entry ${i}`,
+    state: 'running',
+    detail: 'start=auto',
+    path: `C:\\Program Files\\App\\bin${i}.exe`,
+    origin: kind === 'startup' ? 'run' : null,
+    scope: 'machine',
+    principal: null,
+    flags,
+  })
+  const firstRows = Array.from({ length: PERSISTENCE_PAGE_LIMIT }, (_, i) => makeRow(i))
+  const secondRows = [makeRow(24, 'driver', [...PERSISTENCE_FLAGS]), makeRow(25, 'task', [])]
+  const page0 = {
+    sample: 'p-1798202988-1',
+    reader: 2,
+    requests: 4,
+    securityPid: 10,
+    servicesPid: 20,
+    startupPid: 30,
+    servicesSequence: '9007199254740995',
+    servicesSampledNs: '1798202988038886000',
+    servicesCoverage: 'complete',
+    startupSequence: '42',
+    startupSampledNs: '1798202988038886100',
+    startupCoverage: 'windows',
+    checkedNs: '1798202988039000000',
+    partial: false,
+    counts: { services: 24, drivers: 1, startup: 0, tasks: 1, flagged: 25 },
+    kind: 'all',
+    flaggedOnly: false,
+    total: 26,
+    matched: 26,
+    offset: 0,
+    nextOffset: 24,
+    rows: firstRows,
+  }
+  const page1 = {
+    ...page0,
+    offset: 24,
+    nextOffset: null,
+    rows: secondRows,
+  }
+  const valid0 = persistencePage(page0, ids, { kind: 'all', flaggedOnly: false, offset: 0 })
+  assert.ok(valid0)
+  assert.equal(valid0.rows.length, 24)
+  const valid1 = persistencePage(page1, ids, { kind: 'all', flaggedOnly: false, offset: 24 }, valid0)
+  assert.ok(valid1)
+  assert.equal(valid1.rows.length, 2)
+
+  // All valid coverages and single-reader (omitting reader & requests) pass
+  const singleBase = { ...page0 }
+  delete singleBase.reader
+  delete singleBase.requests
+  for (const servicesCoverage of SERVICES_COVERAGES) {
+    for (const startupCoverage of STARTUP_COVERAGES) {
+      assert.ok(persistencePage({ ...singleBase, servicesCoverage, startupCoverage }, ids))
+    }
+  }
+
+  // Services-only empty result page passes; unsolicited startup metadata or rows fail
+  const svcOnlyIds = { securityPid: 10, servicesPid: 20, startupPid: null }
+  const emptySvc = {
+    ...singleBase,
+    startupPid: null,
+    startupSequence: null,
+    startupSampledNs: null,
+    startupCoverage: null,
+    counts: { services: 0, drivers: 0, startup: 0, tasks: 0, flagged: 0 },
+    kind: 'service',
+    flaggedOnly: true,
+    total: 0,
+    matched: 0,
+    offset: 0,
+    nextOffset: null,
+    rows: [],
+  }
+  assert.ok(persistencePage(emptySvc, svcOnlyIds, { kind: 'service', flaggedOnly: true, offset: 0 }))
+  assert.equal(persistencePage({ ...emptySvc, startupSequence: '1' }, svcOnlyIds), null)
+  assert.equal(persistencePage({ ...emptySvc, startupCoverage: 'windows' }, svcOnlyIds), null)
+  assert.equal(persistencePage({
+    ...emptySvc,
+    counts: { services: 0, drivers: 0, startup: 1, tasks: 0, flagged: 0 },
+    total: 1,
+    matched: 0,
+  }, svcOnlyIds), null)
+
+  // Reject invalid scalars, unknown flags, half reader/requests, broken cursors and unknown keys
+  const badPages = [
+    { extra: true },
+    { reader: 0 },
+    { reader: 5 },
+    { requests: 1 },
+    { requests: 17 },
+    { reader: undefined },
+    { requests: undefined },
+    { servicesSequence: '0' },
+    { servicesSequence: '18446744073709551616' },
+    { servicesSequence: 99 },
+    { servicesSampledNs: '9223372036854775808' },
+    { startupSampledNs: '0' },
+    { checkedNs: '-1' },
+    { servicesCoverage: 'windows' },
+    { startupCoverage: 'active_only' },
+    { total: 25 },
+    { counts: { ...page0.counts, flagged: 27 } },
+    { matched: 25 },
+    { nextOffset: null },
+    { nextOffset: 25 },
+    { offset: 26, nextOffset: null, rows: [] },
+    { rows: [...firstRows, makeRow(99)] },
+    { rows: firstRows.slice(0, 23), nextOffset: 23 },
+    { rows: [makeRow(0, 'service', ['malicious']), ...firstRows.slice(1)] },
+    { rows: [makeRow(0, 'service', ['auto_start', 'auto_start']), ...firstRows.slice(1)] },
+    { rows: [makeRow(0), makeRow(0), ...firstRows.slice(2)] },
+    { rows: [{ ...makeRow(0), extra: 1 }, ...firstRows.slice(1)] },
+    { flaggedOnly: true, matched: 25, rows: [makeRow(0, 'service', []), ...firstRows.slice(1)] },
+  ]
+  for (const patch of badPages) {
+    assert.equal(persistencePage({ ...page0, ...patch }, ids), null)
+  }
+
+  // Cross-page continuity rejects sample/reader/sequence/count drift
+  for (const drift of [
+    { sample: 'other-sample' },
+    { reader: 3 },
+    { requests: 3 },
+    { servicesSequence: '9007199254740996' },
+    { startupSequence: '43' },
+    { checkedNs: '1798202988039000001' },
+    { counts: { ...page1.counts, flagged: 24 } },
+  ]) {
+    assert.equal(persistencePage({ ...page1, ...drift }, ids, undefined, valid0), null)
+  }
+})
+
+test('dependency trace and paging support optional shared services/startup while preserving pure 5-key flow', () => {
+  const paths = ['C:\\Apps\\demo.exe']
+  const pure = dependencyTraceRequest(7, 9, paths)
+  assert.deepEqual(pure, {
+    command: 'shared-dependencies',
+    op: 'trace',
+    sourcePid: 7,
+    dependencyPid: 9,
+    paths,
+  })
+  assert.equal(Object.keys(pure).length, 5)
+
+  const withServices = dependencyTraceRequest(7, 9, paths, 15, null)
+  assert.deepEqual(withServices, {
+    command: 'shared-dependencies',
+    op: 'trace',
+    sourcePid: 7,
+    dependencyPid: 9,
+    paths,
+    servicesPid: 15,
+    startupPid: null,
+  })
+  assert.equal(Object.keys(withServices).length, 7)
+
+  const withBoth = dependencyTraceRequest(7, 9, paths, 15, 16)
+  assert.equal(Object.keys(withBoth).length, 7)
+  assert.equal(dependencyTraceRequest(7, 9, paths, 7, null), null)
+  assert.equal(dependencyTraceRequest(7, 9, paths, 15, 15), null)
+  assert.equal(dependencyTraceRequest(7, 9, paths, 0, null), null)
+  assert.equal(dependencyTraceRequest(7, 9, [], 15, 16), null)
+
+  const img = { kind: 'image', app: 0, observed: 1, nameCollision: false }
+  const startupRow = {
+    kind: 'startup',
+    name: 'DemoRun',
+    via: 'configured_path',
+    app: 0,
+    sampledNs: '1780000000000000010',
+    origin: 'run',
+    state: 'enabled',
+  }
+  const sharedFirst = {
+    sample: 'dep-shared-1',
+    sampledNs: '1780000000000000001',
+    processSequence: '55',
+    servicesSequence: '77',
+    startupSequence: '88',
+    source: 'toolhelp',
+    services: 'complete',
+    startup: 'windows',
+    partial: false,
+    total: 2,
+    next: 1,
+    rows: [img],
+  }
+  const sharedSecond = { ...sharedFirst, next: null, rows: [startupRow] }
+  const expected = { sharedServices: true, sharedStartup: true }
+  const pageA = appendPage(null, sharedFirst, expected)
+  assert.ok(pageA)
+  assert.equal(appendPage(pageA, { ...sharedSecond, servicesSequence: '78' }, expected), null)
+  assert.equal(appendPage(pageA, { ...sharedSecond, startupSequence: '89' }, expected), null)
+  assert.equal(appendPage(pageA, { ...sharedSecond, startup: 'partial' }, expected), null)
+  const merged = appendPage(pageA, sharedSecond, expected)
+  assert.equal(merged.rows.length, 2)
+
+  // Reject invalid shared scalars, missing expected shared sequences and unsolicited startup rows
+  assert.equal(appendPage(null, { ...sharedFirst, servicesSequence: '0' }, expected), null)
+  assert.equal(appendPage(null, { ...sharedFirst, startupSequence: '18446744073709551616' }, expected), null)
+  assert.equal(appendPage(null, { ...sharedFirst, startup: 'invalid_cov' }, expected), null)
+  assert.equal(appendPage(null, { ...sharedFirst, servicesSequence: undefined }, expected), null)
+  assert.equal(appendPage(null, sharedFirst, { sharedServices: false, sharedStartup: false }), null)
+  assert.ok(appendPage(null, {
+    ...sharedFirst,
+    servicesSequence: undefined,
+    startupSequence: undefined,
+    startup: 'unavailable',
+    total: 1,
+    next: null,
+    rows: [img],
+  }, { sharedServices: false, sharedStartup: false }))
+  assert.equal(appendPage(null, {
+    ...sharedFirst,
+    servicesSequence: undefined,
+    startupSequence: undefined,
+    startup: 'windows',
+    total: 1,
+    next: null,
+    rows: [img],
+  }, { sharedServices: false, sharedStartup: false }), null)
+  assert.equal(appendPage(null, {
+    ...sharedFirst,
+    servicesSequence: undefined,
+    startupSequence: undefined,
+    startup: undefined,
+    total: 1,
+    next: null,
+    rows: [startupRow],
+  }), null)
+})
+
+test('Plan 092 UI files stay free of enable/grant literals, inline styles and heuristic malware labels', () => {
+  const uiFiles = [
+    '../compose/persistence-query.ts',
+    '../compose/persistence-reading.tsx',
+    '../compose/dependency-query.ts',
+    '../compose/dependency-reading.tsx',
+  ]
+  for (const rel of uiFiles) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!source.includes('"enable"'), `${rel} must not contain "enable"`)
+    assert.ok(!source.includes("'enable'"), `${rel} must not contain 'enable'`)
+    assert.ok(!source.includes('"grant"'), `${rel} must not contain "grant"`)
+    assert.ok(!source.includes("'grant'"), `${rel} must not contain 'grant'`)
+    assert.ok(!/\bstyle\s*=/.test(source), `${rel} must satisfy style-src self without inline styles`)
+  }
+  for (const rel of ['../compose/persistence-query.ts', '../compose/persistence-reading.tsx']) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8').toLowerCase()
+    for (const forbidden of ['malware', 'trojan', 'virus', 'suspicious', '恶意', '木马', '病毒', '可疑']) {
+      assert.ok(!source.includes(forbidden), `${rel} must not contain heuristic label ${forbidden}`)
+    }
+  }
 })
