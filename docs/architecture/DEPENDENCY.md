@@ -66,3 +66,14 @@ Reuse the [081 registry](PLUGINS.md#activity-readers) and [desktop contract](PRO
 The normal program list, manual path and graph work with Process and Dependency alone. [Requesting details](PROTOCOLS.md#program-details) also needs Apps. One action registers both views together. The host independently authorizes each and requires the same Process sequence, sampling time and reader count before returning both. A mismatch delivers neither view to that caller.
 
 Match by full path. Keep distinct directories separate. Preserve unknown allocation and mark missing details as partial. The list cannot expose the Apps projection to a plain reader. An Apps exit discards its extra fields without releasing the separate graph. Continue to validate later module and service queries against their own observation times and selections.
+
+<a id="shared-persistence"></a>
+
+## 092 · Optional shared Services and Startup sources
+
+[Shared persistence](PLUGINS.md#shared-persistence) keeps the existing 5-key `shared-dependencies` `op: "trace"` 100% unchanged and adds an optional 7-key form carrying `servicesPid: u32 | null` and `startupPid: u32 | null` (at least one non-null and distinct from `sourcePid`/`dependencyPid`). Both optional checkboxes default to off on `/activity/dependencies` so 085/086/089 behavior stays intact.
+
+- When `servicesPid` is non-null, Windows **skips `prepare`** (eliminating the duplicate `winstrata_strata_services::capture()` SCM enumeration inside `strata.dependency`) and receives the shared `ServiceSample` via host-only `services-v1/<chunk>`. When a concurrent `shared-persistence` request targets the same `servicesPid`, cross-consumer pairing delivers the exact same `servicesSequence` to both consumers from one SCM capture.
+- When `startupPid` is non-null, the host delivers the shared `StartupSample` via host-only `startup-v1/<chunk>`. Both Windows and Linux parse executable paths strictly by quoted or non-space token boundaries (never guessing unquoted paths containing spaces) to emit `kind: "startup" | "task"` association rows.
+- `Graph::page(offset)` · Keep the existing 640 B row and 680 B page packing limits. A full page containing a 640 B row fits a 1,024 B frame even with maximum-width timestamps, three sequences, source and coverage fields.
+- Host `invoke_payload` blocks public `services-v1/` and `startup-v1/` calls (`permission_denied`). `services_generation` and `startup_generation` stay separate from pure-process `graph_generation`, so pausing, revoking or losing Services or Startup invalidates only graphs bound to that optional source and leaves pure Process+Dependency queries intact. See [protocol](PROTOCOLS.md#shared-persistence).

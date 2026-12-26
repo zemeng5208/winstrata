@@ -13,14 +13,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::sampler_control::{self, Control, Worker};
+use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::Event;
-use winstrata_strata_services::{Kind, ServiceTracker, capture};
+use winstrata_strata_services::{Kind, ServiceSnapshot, ServiceTracker, capture};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
+    readers: Readers<ServiceSnapshot>,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -36,6 +37,7 @@ pub struct Session {
 impl Session {
     pub fn start(state: &Path, view_only: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared {
+            readers: Readers::default(),
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
             progress: view_only.then(sampler_control::Progress::default),
@@ -47,12 +49,19 @@ impl Session {
             .name("ws-services".to_owned())
             .spawn(move || {
                 if let Some(progress) = &worker.progress {
+                    let mut sequence = 0u64;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let snapshot = capture()?;
-                        if snapshot.source_failure.is_some() {
+                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
+                        sequence += 1;
+                        let failed = snapshot.source_failure.is_some();
+                        let partial = snapshot.truncated || snapshot.permission_denied;
+                        if let Some(reader) = waiting {
+                            let _ = reader.try_send((sequence, snapshot));
+                        }
+                        if failed {
                             return Err(io::Error::other("source unavailable"));
                         }
-                        Ok(snapshot.truncated || snapshot.permission_denied)
+                        Ok(partial)
                     });
                 } else {
                     sample_loop(worker, directory, commands);
@@ -65,6 +74,14 @@ impl Session {
             thread: Some(thread),
             state: state.to_path_buf(),
         })
+    }
+
+    pub fn view_only(&self) -> bool {
+        self.shared.progress.is_some()
+    }
+
+    pub fn next_shared_sample(&self) -> Result<(u64, ServiceSnapshot), &'static str> {
+        self.shared.readers.request(&self.control, true)
     }
 
     pub fn status(&self) -> String {
@@ -116,11 +133,13 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 return;
             }
         }
-        match capture().and_then(|snapshot| {
+        match shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             let summary = summary(&snapshot);
-            tracker.observe(&snapshot).map(|events| (events, summary))
+            tracker
+                .observe(&snapshot)
+                .map(|events| (snapshot, waiting, events, summary))
         }) {
-            Ok((events, summary)) => {
+            Ok((snapshot, waiting, events, summary)) => {
                 // 数量不变时，服务状态仍然可能变化，每个事件都必须保留。
                 if let Err(error) = append_events(&state.join("events.jsonl"), &events)
                     .and_then(|()| checkpoint.summary(&state, summary))
@@ -140,6 +159,9 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 {
                     let _ = write_error(&state, &error);
                     return;
+                }
+                if let Some(reader) = waiting {
+                    let _ = reader.try_send((samples, snapshot));
                 }
                 if had_error {
                     had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
@@ -315,5 +337,10 @@ mod tests {
         checkpoint.summary(&state, changed.clone()).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), changed);
         fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn shared_service_readers_join_in_flight_scans_and_reject_concurrent_slots() {
+        Readers::<ServiceSnapshot>::assert_join_rules(true);
     }
 }

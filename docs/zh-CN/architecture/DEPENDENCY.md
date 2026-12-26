@@ -66,3 +66,14 @@ Windows 共享路径通过[内部准备请求](PROTOCOLS.md)并行读取服务�
 普通列表、手动输入和依赖图仍只需要 Process 和 Dependency。[查看详情](PROTOCOLS.md#program-details)还需 Apps。一次操作同时登记两份视图。宿主分别授权，进程序号、采样时刻、请求数一致才一起返回。不一致时本次请求两份都不交付。
 
 按完整路径匹配，区分不同目录的同名程序。无法取得分配量时保留未知，缺少详情时标为部分结果。普通列表不能取得 Apps 字段。Apps 退出后只清除附加字段，独立依赖图仍可使用。后续模块和服务检查仍按各自的实测时刻与选择核验。
+
+<a id="shared-persistence"></a>
+
+## 092 · 可选复用共享服务与启动项来源
+
+[共享持久化视图](PLUGINS.md#shared-persistence) 100% 保留原有 5 键 `shared-dependencies` `op: "trace"`，新增可选 7 键形态附加 `servicesPid: u32 | null` 与 `startupPid: u32 | null`（至少一项非空且与 `sourcePid`/`dependencyPid` 互异）。`/activity/dependencies` 上的两项可选复选框默认不勾选，保持 085/086/089 既有行为不变。
+
+- `servicesPid` 非空时，Windows **跳过 `prepare`**（彻底消除 `strata.dependency` 内部第二次 `winstrata_strata_services::capture()` SCM 枚举），由宿主经 `services-v1/<chunk>` 投递共享 `ServiceSample`。若同时存在同 `servicesPid` 的 `shared-persistence` 请求，跨消费者配对使两侧从单次 SCM 扫描共享同一 `servicesSequence`。
+- `startupPid` 非空时，宿主经 `startup-v1/<chunk>` 投递共享 `StartupSample`。Windows 与 Linux 均严格按引号或非空白边界解析可执行路径（绝不猜测含空格的无引号路径），生成 `kind: "startup" | "task"` 关联行。
+- `Graph::page(offset)` · 保留原有 640 B 单行与 680 B 分页打包上限。三种序号、时间、来源与覆盖状态均取最长表示时，包含 640 B 行的满页仍在 1,024 B 帧内。
+- 宿主 `invoke_payload` 拦截公开 `services-v1/` 与 `startup-v1/` 调用（返回 `permission_denied`）。`services_generation` 与 `startup_generation` 独立于纯进程 `graph_generation`，Services 或 Startup 暂停、撤权或退出仅失效绑定对应可选源的依赖图，不破坏纯 Process+Dependency 查询。详见[协议](PROTOCOLS.md#shared-persistence)。

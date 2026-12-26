@@ -46,6 +46,8 @@ Linux 编写主机没有运行 Windows 测试。后续 Windows Server 2022 结�
 
 [061](../records/STATUS.md#pr-061) · 原启动记录新增可空字段 `treeProcesses`、`treeGaps`、`treeRssKiB`、`treeCpuUs`、`treeReadBytes`、`treeWriteBytes`、`serviceRssKiB`、`serviceCpuUs`。仅单列已连接的服务。进程树上限 512 项，进程表上限 65,536 项。无法确认的合计留空。工作集相加可能重复计算共享页。记录只代表启动采样瞬间，不覆盖后启动的进程，不含进程身份。
 
+[092 · ERR-194](../records/modules/core.md#err-194) · 已确认身份的成员若缺少 RSS、CPU 或任一读写计数，或求和溢出，每个进程计一次缺口。缺失项留空。其他完整合计保留。身份无法确认时整树合计仍留空。
+
 另一个会话持有独占锁时，新窗口提示工作区被占用，启动样本暂存内存。原窗口完全退出后，下一次刷新或正常关闭会经 Core 尝试保存原始计数。若关闭时仍被占用，则不能写入，也不会改写到其他目录。见 [ERR-086](../records/modules/desktop.md#err-086)。
 
 ## 090 · 按当前限额预估

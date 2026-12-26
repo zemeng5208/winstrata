@@ -58,7 +58,7 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
     let mut snapshot = ServiceSnapshot {
         device,
         boot,
-        sampled_unix_ns: super::unix_now()?,
+        sampled_unix_ns: 0,
         facts: Vec::new(),
         coverage: Coverage::Complete,
         truncated: false,
@@ -84,6 +84,7 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
         } else {
             snapshot.source_failure = Some(format!("scm:{error}"));
         }
+        snapshot.sampled_unix_ns = super::unix_now()?;
         return Ok(snapshot);
     }
     let manager = Manager(handle);
@@ -104,6 +105,7 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
     } else if identity_denied {
         snapshot.source_failure = Some("identity:5".to_owned());
     }
+    snapshot.sampled_unix_ns = super::unix_now()?;
     Ok(snapshot)
 }
 
