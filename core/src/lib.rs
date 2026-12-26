@@ -1,6 +1,7 @@
 mod backup;
 mod bench;
 mod bus;
+mod capture_policy;
 mod crypto;
 mod export;
 mod file_registry;
@@ -12,6 +13,7 @@ mod mcp_dev;
 mod migration;
 mod network;
 mod onboarding;
+mod pipeline;
 mod platform;
 mod plugins;
 mod process;
@@ -36,6 +38,15 @@ use storage::{
 
 pub use backup::{BackupKind, BackupReport, RestoreReport};
 pub use bench::{PerfBudget, PerfReport, run_core_perf_suite};
+pub use capture_policy::{
+    CaptureMode, DEFAULT_AGGREGATE_WINDOW_SECS, DEFAULT_MAX_BUFFER_KIB, DEFAULT_METRIC_FLUSH_SECS,
+    DEFAULT_ORDINARY_FLUSH_SECS, ExportPortableResult, ImportPortableResult, MAX_PATTERN_BYTES,
+    MAX_POLICY_FILE_BYTES, MAX_PORTABLE_JSON_BYTES, MAX_RULE_ID_BYTES, MAX_RULES, MAX_SOURCES,
+    MAX_VERSION_NAME_BYTES, MAX_VERSIONS, OFFICIAL_DEFAULT_ID, POLICY_FILE_NAME,
+    POLICY_SCHEMA_VERSION, PolicyDraft, PolicyRule, PolicyStore, PolicyVersion, PortableDiff,
+    PortablePolicy, RuleAction, RuleField, SourcePolicy, is_unsupported_version,
+    official_default_version, revision_conflict_current,
+};
 pub use crypto::sha256_reader;
 pub use export::{ExportFormat, ExportReport, ExportRequest};
 pub use migration::file_identity;
@@ -63,6 +74,12 @@ pub use network::{
     flow_event, interface_event,
 };
 pub use onboarding::{ModeMarker, Onboarding};
+pub use pipeline::{
+    AggregateBucket, MAX_CUSTOM_ITEMS, MAX_CUSTOM_JSON_BYTES, MAX_DEDUP_ENTRIES,
+    MAX_DIFF_PREVIEW_BYTES, PersistedSummaryRecord, PipelineAccounting, PipelineEvaluation,
+    PreviewFactInput, PreviewPreset, PreviewResult, PreviewSample, RuleHit, evaluate_pipeline,
+    evaluate_pipeline_bounded, validate_preview_sample,
+};
 #[cfg(windows)]
 #[doc(hidden)]
 pub use plugins::ScriptChild;
@@ -959,6 +976,100 @@ impl Core {
         let report = backup::restore_incremental(root, &self.user, base, package)?;
         self.seal = None;
         Ok(report)
+    }
+
+    fn policy_access(&mut self) -> io::Result<(Anchor, Config)> {
+        let (dir, config) = self.active(0)?;
+        if vault::exists(&dir)? {
+            let Some(seal) = &self.seal else {
+                self.activity.cancel();
+                return Err(vault::locked_error());
+            };
+            if seal.authorize_read().is_err() {
+                self.activity.cancel();
+                return Err(vault::locked_error());
+            }
+            if seal.user() != self.user || seal.workspace() != config.workspace_id() {
+                return Err(io::Error::new(
+                    ErrorKind::InvalidData,
+                    "vault identity does not match this workspace",
+                ));
+            }
+        }
+        Ok((dir, config))
+    }
+
+    pub fn capture_policy(&mut self) -> io::Result<PolicyStore> {
+        let (dir, _) = self.policy_access()?;
+        capture_policy::read_store(&dir)
+    }
+
+    pub fn preview_capture_policy(
+        &mut self,
+        draft: Option<&PolicyDraft>,
+        sample: &PreviewSample,
+    ) -> io::Result<PreviewResult> {
+        let (dir, _) = self.policy_access()?;
+        let policy_version = match draft {
+            Some(draft) => PolicyVersion::from_draft("draft".to_owned(), draft.clone(), 0)?,
+            None => capture_policy::read_store(&dir)?.active_version().clone(),
+        };
+        let scope = self.onboarding()?.scope;
+        let evaluation = pipeline::evaluate_pipeline(&policy_version, &scope, sample)?;
+        Ok(evaluation.result)
+    }
+
+    pub fn save_capture_policy(
+        &mut self,
+        expected_revision: u64,
+        draft: PolicyDraft,
+        activate: bool,
+    ) -> io::Result<PolicyStore> {
+        let (dir, _) = self.policy_access()?;
+        capture_policy::save_version(&dir, expected_revision, draft, activate)
+    }
+
+    pub fn activate_capture_policy(
+        &mut self,
+        expected_revision: u64,
+        version_id: &str,
+    ) -> io::Result<PolicyStore> {
+        let (dir, _) = self.policy_access()?;
+        capture_policy::activate_version(&dir, expected_revision, version_id)
+    }
+
+    pub fn restore_official_capture_policy(
+        &mut self,
+        expected_revision: u64,
+    ) -> io::Result<PolicyStore> {
+        let (dir, _) = self.policy_access()?;
+        capture_policy::restore_official(&dir, expected_revision)
+    }
+
+    pub fn rollback_capture_policy(&mut self, expected_revision: u64) -> io::Result<PolicyStore> {
+        let (dir, _) = self.policy_access()?;
+        capture_policy::rollback_version(&dir, expected_revision)
+    }
+
+    pub fn export_portable_capture_policy(
+        &mut self,
+        version_id: Option<&str>,
+    ) -> io::Result<ExportPortableResult> {
+        let (dir, _) = self.policy_access()?;
+        let user = self.user.clone();
+        let root = self.selected_root().map(Path::to_path_buf);
+        capture_policy::export_portable(&dir, version_id, &user, root.as_deref())
+    }
+
+    pub fn import_portable_capture_policy(
+        &mut self,
+        portable_json: &str,
+        apply: bool,
+        expected_revision: Option<u64>,
+    ) -> io::Result<ImportPortableResult> {
+        let (dir, _) = self.policy_access()?;
+        let scope = self.onboarding()?.scope;
+        capture_policy::import_portable(&dir, portable_json, apply, expected_revision, &scope)
     }
 
     fn require_idle(&self) -> io::Result<()> {

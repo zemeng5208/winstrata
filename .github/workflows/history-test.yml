@@ -1,0 +1,51 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u05-capture-review]
+permissions: {}
+jobs:
+  policy_linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          git show -s --format='%H %T %P'
+          cargo test --locked -p winstrata-core --test u05_pipeline_policy --no-fail-fast
+          cargo test --locked -p winstrata-desktop --test policy_gui --no-fail-fast
+          cargo fmt --all -- --check
+  policy_windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          git show -s --format='%H %T %P'
+          cargo test --locked -p winstrata-core --test u05_pipeline_policy --no-fail-fast
+          cargo test --locked -p winstrata-desktop --test policy_gui --no-fail-fast
+          cargo fmt --all -- --check

@@ -6,6 +6,7 @@
 mod bridge;
 mod history;
 mod observe;
+mod policy;
 mod prefs;
 mod processes;
 mod session;

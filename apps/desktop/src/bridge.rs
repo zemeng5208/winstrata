@@ -1556,6 +1556,21 @@ fn command_response(
             let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "policy-v1" => {
+            let locator = guard.locator.clone();
+            let reply = crate::policy::respond(&mut guard.core, &locator, body);
+            drop(guard);
+            let Some(reply) = reply else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "index-search" => {
             let query_text = command
                 .get("query")
