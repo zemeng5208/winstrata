@@ -4,64 +4,16 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  module-privacy-linux:
+  trace_windows:
     strategy:
       fail-fast: false
       matrix:
-        provider: [net]
+        variant: [4]
+        host: [1, 2, 3, 4]
     env:
-      TEST_PROVIDER: ${{ matrix.provider }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/win-092"
-          cp .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-092/"
-          git show -s --format='%H %T %P'
-          test -z "$(git status --porcelain)"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-092/module-privacy.mjs" "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp "$RUNNER_TEMP/win-092/net_seed.rs" core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
-      - run: bash .github/scripts/install-ci-toolchain.sh
-      - run: |
-          set -euo pipefail
-          google-chrome --version
-          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
-          if ! fc-list :lang=zh family | grep -q .; then
-            mkdir -p "$XDG_DATA_HOME/fonts"
-            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
-            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
-            fc-cache "$XDG_DATA_HOME/fonts"
-          fi
-          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
-          test -n "$(fc-list :lang=zh family)"
-          node packages/ui/build.mjs
-          git diff --exit-code --stat -- packages/ui/dist
-          sha256sum packages/ui/dist/*
-          cargo build --locked --workspace
-          node "$RUNNER_TEMP/u01-gui.mjs"
-  module-privacy-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [net]
-    env:
-      TEST_PROVIDER: ${{ matrix.provider }}
+      VARIANT: ${{ matrix.variant }}
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -71,28 +23,49 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/win-092"
-          cp .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-092/"
-          git show -s --format='%H %T %P'
-          test -z "$(git status --porcelain)"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-092/module-privacy.mjs" "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp "$RUNNER_TEMP/win-092/net_seed.rs" core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
+      - name: Run isolated regression checks
+        shell: bash
         run: |
-          node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code --stat -- packages/ui/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash packages/ui/dist/*
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          git show -s --format='%H %T %P'
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          def edit(file, changes):
+              p = Path(file)
+              s = p.read_text(encoding='utf-8')
+              for a,b in changes:
+                  assert s.count(a) == 1, a
+                  s = s.replace(a,b)
+              p.write_text(s,encoding='utf-8')
+          edit("core/src/plugins/process.rs", [(".stderr(Stdio::null());",".stderr(Stdio::inherit());")])
+          edit("apps/desktop/tests/plugin_activation.rs", [("    let stdout = String::from_utf8_lossy(&result.stdout);", '    for msg in String::from_utf8_lossy(&result.stderr).lines().filter(|msg| msg.contains("TRACE189")) { eprintln!("{test} {msg}"); } let stdout = String::from_utf8_lossy(&result.stdout);')])
+          edit('plugins/sampler_control.rs',[
+              ("result.recv_timeout(Duration::from_secs(2)).map_err(|_| {", 'let t=Instant::now(); let value=result.recv_timeout(Duration::from_secs(2)); eprintln!("TRACE189 {} wait={} result={:?}", std::any::type_name::<T>(), t.elapsed().as_micros(), value.as_ref().map(|v| v.0)); value.map_err(|_| {'),
+              ("let snapshot = capture()?;", 'let t=Instant::now(); let snapshot=capture()?; if t.elapsed().as_millis()>350 || waiting.is_some() {eprintln!("TRACE189 {} capture={} original_reader={}",std::any::type_name::<T>(), t.elapsed().as_micros(), waiting.is_some());}')
+          ])
+          edit('plugins/strata-startup/src/windows.rs',[
+              ('match walk_tasks(root, root, &mut scan, 0) {','let timer = std::time::Instant::now(); match walk_tasks(root, root, &mut scan, 0) {'),
+              ('scan.finish_batch();\n            Scope::Rows(scan.facts, scan.truncated)', 'let walk_us=timer.elapsed().as_micros(); let batch = scan.replies.len(); scan.finish_batch(); let total=timer.elapsed().as_micros(); if scan.scope.is_some() || total>350_000 {eprintln!("TRACE189 tasks walk_us={walk_us} batch={batch} rows={} total_us={total}",scan.facts.len());} Scope::Rows(scan.facts, scan.truncated)'),
+              ('let bytes = match task_bytes(path) {','let ts=std::time::Instant::now(); let bytes = match task_bytes(path) {'),
+              ('let xml = decode_xml(&bytes);', 'if ts.elapsed().as_millis()>=300 {eprintln!("TRACE189 slow_file_us={}",ts.elapsed().as_micros());} let xml = decode_xml(&bytes);')
+          ])
+          edit('core/src/plugins/activity/persistence.rs',[
+              ('let services = if let Some(svc_pid) = access.providers.services_pid {','eprintln!("TRACE189 begin={} us", opened.elapsed().as_micros()); let services = if let Some(svc_pid) = access.providers.services_pid {'),
+              ('let startup = if let Some(st_pid) = access.providers.startup_pid {','eprintln!("TRACE189 after_services={} us", opened.elapsed().as_micros()); let startup = if let Some(st_pid) = access.providers.startup_pid {'),
+              ('let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?;', 'eprintln!("TRACE189 after_startup_transfer={} us", opened.elapsed().as_micros()); let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?; eprintln!("TRACE189 built={} us", opened.elapsed().as_micros());')
+          ])
+          PY
           cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node "$env:RUNNER_TEMP/u01-gui.mjs"
+          cargo test --locked -p winstrata-strata-startup cold_
+          result=0
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture || result=1
+          for round in 1 2; do
+            echo "TRACE189 round $round"
+            cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture || result=1
+          done
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps || result=1
+          exit "$result"
