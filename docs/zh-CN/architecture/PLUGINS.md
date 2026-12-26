@@ -8,7 +8,9 @@
 
 ## 061 桌面监控
 
-[061 Windows 客户端实测](../records/CLIENT_061.md)在测试构建中识别出 16 个实现。桌面通过 `/state` 的 `supportedMonitors` 提供性能、健康、预算、网络、磁盘、过滤和脚本七项实时开关。其他条目保留各自入口或显示为不可用。第三方安装、授权及通用生命周期接口保持独立。
+[061 Windows 客户端实测](../records/CLIENT_061.md)在测试构建中识别出 16 个实现。061 的桌面控件只接入了七项。
+
+[093](../roadmap/PLAN.md#pr-093) 的 `/state` 通过 `supportedMonitors` 列出 24 个非救援插件。选择仍受完成引导、工作区、根目录、网络接口、进程范围、平台和已有权限约束。只有处于实时状态且未锁定的宿主能按[协议](PROTOCOLS.md#reload-plugin)重载单项。重新检查清单与权限，释放旧实例和相关订阅，保留其他插件。进程内采集器替换会话，进程外插件保留原采集模式并获得新进程号。救援通道始终单独处理。
 
 - 引导期间，`opt-in` 记录选择。完成引导时，宿主为符合条件的选择保存启用状态，并核对已安装程序、清单及已有授权。待批权限会阻止启用。监测必须指定目录，已选网络插件补齐网卡后可启用。
 - 引导完成后，在已就绪且解锁的工作区选择一次即可切换启用状态。`changed` 标识本次变更或重试的单项。发生故障、失去范围或权限后，仍可取消选择以停用插件。开关不能授予新权限、授权救援或确认删除。
@@ -172,7 +174,7 @@
 
 ## 091 · 同组读者共用一次磁盘与存储预览
 
-桌面按 Disk 与 Pulse 两个进程号在原宿主登记。固定字段的预览占共享 16 份、3 秒登记队列中的一个槽位（`View::Disk`）。开始采集前到达的相同请求共用一份不可变 `DiskPreview`，后到读者进入下一组。`strata.storage` 保持不在 `MONITORS` 与 `monitor_candidate` 中，删除确认与阈值阶梯继续留在 Core。
+桌面按 Disk 与 Pulse 两个进程号在原宿主登记。固定字段的预览占共享 16 份、3 秒登记队列中的一个槽位（`View::Disk`）。开始采集前到达的相同请求共用一份不可变 `DiskPreview`，后到读者进入下一组。093 已将 `strata.storage` 纳入 `MONITORS` 与 `monitor_candidate`，手动启用和重载独立于预览。删除确认与阈值阶梯继续留在 Core。
 
 读取前、插件调用后和逐份交付前，核对用户、工作区、保险库未锁及代次、`host_restricted`、`saved.complete`、运行与已保存的 `collection_scope` 一致、已保存选择、权限（`storage.private` 与 `history.read`）、`!budget_paused`、运行阶段和匹配的两个实例号。预览无须开启进程监视，也不额外强制根目录列表非空。`strata.disk` 变更仅失效 `View::Disk`，不误伤 Process、Apps、Dependency、Security 或资源预览；`strata.pulse` 变更失效 `View::Resources` 与 `View::Disk`；全局锁定或范围变更清空全部待交付组。最后一位读者离开即释放 `Arc<DiskPreview>`。全部宿主校验与插件 IPC 均在登记锁外执行。
 

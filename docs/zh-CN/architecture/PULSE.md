@@ -60,7 +60,7 @@ Linux 开发宿主的每个采集会话至多有一轮温度和电池扫描。�
 
 [074](../records/STATUS.md#pr-074) · 打开“性能、自检与预算”。现有 Pulse 标签和提示框显示等待首批、最近一批已保存、保险库下仅实时显示、保存失败或恢复后的历史缺口。可刷新，或在设置中检查存储位置。写入失败后释放该批，下批自动尝试，不重复写入结果不明的提交。074 的桌面通过 `pulse.observe` 分别查询 `storage` 和 `summary`。083 将这条路径保留给兼容回退。旧采集器会提示无法确认保存状态。074 仅提供实时显示。077 增加按次开启的加密保存。旧明文文件保持原样。桌面正常暂停、停止或释放宿主时，先发送有等待上限的 Pulse 停止请求，再执行必要的强制清理。
 
-未加密工作区每批成功后往私有状态目录的 `history.jsonl` 追加每个样本对应的 JSON 对象，并替换一次 `latest.json`。达到 16 MiB 时，下一次追加前把日志改名为 `history.prev.jsonl`，只保留上一代。`peaks.json` 保存每个序列测得值的最大值。不支持和基线不推动峰值。`samples` 是本次会话最后发布的采样编号，允许存在缺口。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
+从 093 起，历史记录由 Hybrid 提交。停止追加 `history.jsonl`、轮换 `history.prev.jsonl` 和替换 `latest.json`。不删除已有文件。峰值变化时才更新 `peaks.json`。不支持和基线不推动峰值。`samples` 是本次会话最后发布的采样编号，允许存在缺口。单独暂停插件时停止新采样并保持进程运行。[桌面暂停](PLUGINS.md#desktop-monitors)会释放会话。禁用和停止会等待 `ws-pulse` 线程结束，把 `joined` 写入 `released`，并以 0 退出。
 
 测得的值还通过 [`PluginMetricWriter`](CORE-STORAGE.md#plugin-metric-writer) 提交到计划 012 的指标存储。Windows 上会先去掉规范化路径的 `\\?\` 前缀，再打开工作区锚点。序列 id 是 `pulse.` 加读数 id，例如 `pulse.memory.total.bytes` 和 `pulse.cpu.usage.ppm`。状态目录必须是 `<用户>/plugins/state/strata.pulse`。存在 `vault.wsv` 时，Pulse 采集器只在内存中工作，禁止直接写入指标或明文历史。未加密工作区中，没有测得值的样本标为 `private_only`，不增加指标点。这些观察不通过 `emit` 发布。`pulse.observe` 默认返回采样数、测得数和不支持数。桌面命令 `pulse-query` 向运行实例请求 `summary`，从内存中读取 CPU 利用率、内存用量和总量、GPU 利用率、专用显存用量和总量、CPU 温度及传感器最高温度。只有实测字段和明确标为上次测量的温度才带数值。
 
