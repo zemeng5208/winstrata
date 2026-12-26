@@ -404,7 +404,29 @@ fn scan_tasks(root: &Path, mut scan: TaskScan<'_, '_>) -> Scope {
 }
 
 const TASK_BATCH: usize = 256;
-type TaskRead = (String, PathBuf, SyncSender<Option<Fact>>);
+type Entries = std::iter::Peekable<fs::ReadDir>;
+
+enum TaskRead {
+    File(String, PathBuf, SyncSender<Option<Fact>>),
+    Directory(PathBuf, SyncSender<io::Result<Entries>>),
+}
+
+impl TaskRead {
+    fn run(self) {
+        match self {
+            Self::File(id, path, reply) => {
+                let _ = reply.send(read_task(id, &path));
+            }
+            Self::Directory(path, reply) => {
+                let _ = reply.send(fs::read_dir(path).map(|dir| {
+                    let mut iter = dir.peekable();
+                    let _ = iter.peek();
+                    iter
+                }));
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 struct TaskScan<'scope, 'env> {
@@ -416,7 +438,21 @@ struct TaskScan<'scope, 'env> {
     replies: Vec<Receiver<Option<Fact>>>,
 }
 
-impl TaskScan<'_, '_> {
+impl<'scope, 'env> TaskScan<'scope, 'env> {
+    fn start_readers(&mut self, scope: &'scope std::thread::Scope<'scope, 'env>) {
+        self.jobs = Some(task_readers(scope));
+        for (id, path) in std::mem::take(&mut self.pending) {
+            self.submit(id, path);
+        }
+    }
+
+    fn schedule(&self, task: TaskRead) {
+        if let Err(mpsc::SendError(task)) = self.jobs.as_ref().expect("cold task queue").send(task) {
+            // 未能启动辅助线程时，仍按原顺序在调用线程处理。
+            task.run();
+        }
+    }
+
     fn record(&mut self, fact: Option<Fact>) {
         match fact {
             Some(fact) => self.facts.push(fact),
@@ -432,10 +468,7 @@ impl TaskScan<'_, '_> {
         if self.jobs.is_none() {
             self.pending.push((id, path));
             if self.pending.len() == 8 {
-                self.jobs = Some(task_readers(scope));
-                for (id, path) in std::mem::take(&mut self.pending) {
-                    self.submit(id, path);
-                }
+                self.start_readers(scope);
             }
         } else {
             self.submit(id, path);
@@ -448,12 +481,7 @@ impl TaskScan<'_, '_> {
 
     fn submit(&mut self, id: String, path: PathBuf) {
         let (reply, result) = mpsc::sync_channel(1);
-        if let Err(mpsc::SendError((id, path, reply))) =
-            self.jobs.as_ref().expect("cold task queue").send((id, path, reply))
-        {
-            // 无法创建辅助线程时仍逐个读取，每条路径只处理一次。
-            let _ = reply.send(read_task(id, &path));
-        }
+        self.schedule(TaskRead::File(id, path, reply));
         self.replies.push(result);
     }
 
@@ -468,8 +496,7 @@ impl TaskScan<'_, '_> {
     }
 }
 
-// 仅首次扫描使用。找到前八条后，枚举后续目录的同时读取 XML。
-// 同时至多四个文件读取者。关闭队列后在采样返回前等待所有读取者退出。
+// 仅首次扫描使用。目录预取和 XML 读取共用最多 4 个线程，队列关闭后采样返回前全部退出。
 fn task_readers<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) -> SyncSender<TaskRead> {
     use std::sync::{Arc, Mutex};
     let (send, jobs) = mpsc::sync_channel::<TaskRead>(TASK_BATCH);
@@ -478,8 +505,8 @@ fn task_readers<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) -> SyncSe
         let queue = Arc::clone(&queue);
         let read = move || loop {
             let job = queue.lock().expect("task queue").recv();
-            let Ok((id, path, reply)) = job else { break };
-            let _ = reply.send(read_task(id, &path));
+            let Ok(task) = job else { break };
+            task.run();
         };
         if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
             break;
@@ -493,22 +520,56 @@ fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan<'_, '_>, depth: usize
         scan.truncated = true;
         return Ok(());
     }
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    walk_entries(root, fs::read_dir(dir)?.peekable(), scan, depth)
+}
+
+// 枚举次序仍由采样线程决定。冷目录只预取同层最多八个相邻条目的首个目录缓冲，
+// 不让子任务递归等待队列，也不重新打开已预取的目录。
+fn walk_entries(root: &Path, mut entries: Entries, scan: &mut TaskScan<'_, '_>, depth: usize) -> io::Result<()> {
+    let mut pending = std::collections::VecDeque::new();
+    loop {
+        if let Some(scope) = scan.scope {
+            while pending.len() < 8 {
+                let Some(entry) = entries.next() else { break };
+                let entry = entry?;
+                let kind = entry.file_type()?;
+                let path = entry.path();
+                let mut opened = None;
+                if kind.is_dir() && depth < 16 {
+                    if scan.jobs.is_none() {
+                        scan.start_readers(scope);
+                    }
+                    let (reply, result) = mpsc::sync_channel(1);
+                    scan.schedule(TaskRead::Directory(path.clone(), reply));
+                    opened = Some(result);
+                }
+                pending.push_back((path, kind, opened));
+            }
+        }
+        let (path, kind, opened) = if scan.scope.is_some() {
+            let Some(next) = pending.pop_front() else { break };
+            next
+        } else {
+            let Some(entry) = entries.next() else { break };
+            let entry = entry?;
+            (entry.path(), entry.file_type()?, None)
+        };
         if scan.facts.len() >= MAX_TASKS {
             scan.truncated = true;
             break;
         }
-        // Windows 目录枚举已携带类型信息，不再逐个打开文件查询。
-        let kind = entry.file_type()?;
         if kind.is_dir() {
-            walk_tasks(root, &entry.path(), scan, depth + 1)?;
+            if let Some(result) = opened {
+                let children = result.recv().map_err(|_| io::Error::other("task directory unavailable"))??;
+                walk_entries(root, children, scan, depth + 1)?;
+            } else {
+                walk_tasks(root, &path, scan, depth + 1)?;
+            }
             continue;
         }
         if !kind.is_file() {
             continue;
         }
-        let path = entry.path();
         let relative = path
             .strip_prefix(root)
             .unwrap_or(&path)
@@ -967,6 +1028,35 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_file(large).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn cold_directory_batches_preserve_order_and_depth_limit() {
+        use super::*;
+        let root = std::env::temp_dir().join(format!("winstrata-task-dirs-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let xml = b"<Task><Actions><Exec><Command>fixture</Command></Exec></Actions></Task>";
+        for n in 0..19 {
+            let child = root.join(format!("dir-{n}"));
+            fs::create_dir(&child).unwrap();
+            fs::write(child.join("inner"), xml).unwrap();
+            fs::write(root.join(format!("task-{n}")), xml).unwrap();
+        }
+        let deep = (0..17).fold(root.clone(), |dir, _| dir.join("d"));
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("outside"), xml).unwrap();
+        let Scope::Rows(serial, limited) = scan_tasks(&root, TaskScan::default()) else { panic!("serial scan failed") };
+        assert!(limited);
+        assert_eq!(serial.len(), 38);
+        for _ in 0..3 {
+            let cold = std::thread::scope(|scope| {
+                scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() })
+            });
+            let Scope::Rows(rows, truncated) = cold else { panic!("cold scan failed") };
+            assert_eq!(rows, serial);
+            assert_eq!(truncated, limited);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
