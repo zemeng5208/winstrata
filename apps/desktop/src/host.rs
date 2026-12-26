@@ -966,6 +966,13 @@ const IUNKNOWN: Guid = Guid {
     data3: 0,
     data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
 };
+// ICoreWebView2Environment10, Microsoft.Web.WebView2 1.0.2903.40, WebView2.h.
+const ENVIRONMENT10: Guid = Guid {
+    data1: 0xee0e_b9df,
+    data2: 0x6f12,
+    data3: 0x46ce,
+    data4: [0xb5, 0x3f, 0x3f, 0x47, 0xb9, 0xc9, 0x28, 0xe0],
+};
 const CONTROLLER2: Guid = Guid {
     data1: 0xc979_903e,
     data2: 0xd4ca,
@@ -1237,6 +1244,58 @@ unsafe extern "system" fn release(this: *mut Handler) -> u32 {
     remaining
 }
 
+// SAFETY: called on the UI thread with the live environment from its completed
+// handler. WebView2.h 1.0.2903.40 defines the inherited slots used below.
+// The temporary user-data folder is still needed for browser state and cleanup.
+unsafe fn request_controller(
+    environment: *mut c_void,
+    hwnd: HWND,
+    handler: *mut Handler,
+) -> i32 {
+    type Query = unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32;
+    type Release = unsafe extern "system" fn(*mut c_void) -> u32;
+    type Create = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
+    type Options = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
+    type PutBool = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+    type WithOptions = unsafe extern "system" fn(*mut c_void, HWND, *mut c_void, *mut Handler) -> i32;
+
+    let base = unsafe { *(environment as *const *const usize) };
+    let query: Query = unsafe { std::mem::transmute(*base) };
+    let mut env10: *mut c_void = null_mut();
+    let hr = unsafe { query(environment, &ENVIRONMENT10, &mut env10) };
+    if hr == E_NOINTERFACE {
+        // Older runtimes retain the isolated, cache-limited controller.
+        let create: Create = unsafe { std::mem::transmute(*base.add(3)) };
+        return unsafe { create(environment, hwnd, handler) };
+    }
+    if hr < 0 || env10.is_null() {
+        return if hr < 0 { hr } else { E_POINTER };
+    }
+
+    // Use an off-the-record HTTP cache. Even empty disk-cache block files
+    // otherwise receive metadata updates during regular dashboard polling.
+    let vtbl = unsafe { *(env10 as *const *const usize) };
+    let release_env: Release = unsafe { std::mem::transmute(*vtbl.add(2)) };
+    let options: Options = unsafe { std::mem::transmute(*vtbl.add(20)) };
+    let mut opts: *mut c_void = null_mut();
+    let mut hr = unsafe { options(env10, &mut opts) };
+    if hr >= 0 && !opts.is_null() {
+        let ovtbl = unsafe { *(opts as *const *const usize) };
+        let release_opts: Release = unsafe { std::mem::transmute(*ovtbl.add(2)) };
+        let set_private: PutBool = unsafe { std::mem::transmute(*ovtbl.add(6)) };
+        hr = unsafe { set_private(opts, 1) };
+        if hr >= 0 {
+            let create: WithOptions = unsafe { std::mem::transmute(*vtbl.add(21)) };
+            hr = unsafe { create(env10, hwnd, opts, handler) };
+        }
+        unsafe { release_opts(opts) };
+    } else if hr >= 0 {
+        hr = E_POINTER;
+    }
+    unsafe { release_env(env10) };
+    hr
+}
+
 unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, environment: *mut c_void) -> i32 {
     if result < 0 || environment.is_null() || this.is_null() {
         let _ = writeln!(std::io::stderr(), "WebView2 environment callback failed ({result:#x})");
@@ -1256,9 +1315,7 @@ unsafe extern "system" fn invoke_environment(this: *mut Handler, result: i32, en
         browser: Arc::clone(&handler.browser),
         environment: false,
     }));
-    type CreateController = unsafe extern "system" fn(*mut c_void, HWND, *mut Handler) -> i32;
-    let vtbl = unsafe { *(environment as *const *const CreateController) };
-    let result = unsafe { (*vtbl.add(3))(environment, handler.hwnd, controller) };
+    let result = unsafe { request_controller(environment, handler.hwnd, controller) };
     #[cfg(debug_assertions)]
     if result >= 0 {
         let _ = writeln!(std::io::stderr(), "WebView2 controller request returned ({result:#x})");
