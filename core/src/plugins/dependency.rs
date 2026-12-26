@@ -7,10 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 use winstrata_protocols::Permission;
 
-use super::{
-    PROCESS_PLUGIN, PluginError, PluginHost, SERVICES_PLUGIN, STARTUP_PLUGIN,
-    activity::{PairedPersistenceData, Subscription, check_time},
-};
+use super::{PROCESS_PLUGIN, PluginError, PluginHost, activity::{Subscription, check_time}};
 use winstrata_protocols::process_modules::{MAX_TRANSFER, Sample, Selection};
 
 pub(super) const PLUGIN: &str = "strata.dependency";
@@ -95,7 +92,6 @@ pub(super) struct Active {
     selection: Selection,
     images: Vec<Identity>,
     providers: Option<(u32, u32)>,
-    extra_providers: (Option<u32>, Option<u32>),
     frame: Option<Frame>,
     readers: Option<GraphReaders>,
     sample: String,
@@ -141,12 +137,8 @@ impl GraphReaders {
 
 struct Frame {
     generation: u64,
-    services_generation: Option<u64>,
-    startup_generation: Option<u64>,
     sequence: String,
     sampled_ns: String,
-    services_sequence: Option<String>,
-    startup_sequence: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -155,8 +147,6 @@ struct PageIdentity<'a> {
     sample: &'a str,
     sampled_ns: &'a str,
     process_sequence: Option<&'a str>,
-    services_sequence: Option<&'a str>,
-    startup_sequence: Option<&'a str>,
 }
 
 fn stale() -> PluginError {
@@ -178,25 +168,9 @@ impl PluginHost {
         self.dependency_sample.as_ref().is_some_and(|a| a.providers.is_some())
     }
 
-    pub(super) fn dependency_uses_services(&self) -> bool {
-        self.dependency_sample
-            .as_ref()
-            .is_some_and(|a| a.extra_providers.0.is_some())
-    }
-
-    pub(super) fn dependency_uses_startup(&self) -> bool {
-        self.dependency_sample
-            .as_ref()
-            .is_some_and(|a| a.extra_providers.1.is_some())
-    }
-
     // 来源消失时先撤销宿主游标，再通知仍在运行的消费者清空缓存。
-    // 服务/启动项暂停或退出仅失效绑定了该提供方的依赖图，不误伤纯 Process+Dependency 图。
     pub(super) fn detach_dependency_caller(&mut self, id: &str) {
-        if id == PROCESS_PLUGIN && self.has_shared_dependencies()
-            || id == SERVICES_PLUGIN && self.dependency_uses_services()
-            || id == STARTUP_PLUGIN && self.dependency_uses_startup()
-        {
+        if id == PROCESS_PLUGIN && self.has_shared_dependencies() {
             let _ = self.forget_dependencies();
         } else if id == PLUGIN || self.owns_dependency_sample(id) {
             self.dependency_sample = None;
@@ -215,7 +189,7 @@ impl PluginHost {
         caller: &str,
         payload: &str,
     ) -> Result<String, PluginError> {
-        let result = self.authorized_dependencies(caller, payload, None, (None, None), None, None);
+        let result = self.authorized_dependencies(caller, payload, None, None);
         if let Err(e) = &result
             && (e.code() == "locked"
                 || self.owns_dependency_sample(caller)
@@ -241,75 +215,34 @@ impl PluginHost {
             if (access.source_pid, access.consumer_pid) != (source_pid, dependency_pid) {
                 return Err(stale());
             }
-            let extra = match serde_json::from_str::<Request>(payload) {
-                Ok(Request::Page { .. }) => self
-                    .dependency_sample
-                    .as_ref()
-                    .filter(|a| a.providers == Some((source_pid, dependency_pid)))
-                    .map(|a| a.extra_providers)
-                    .unwrap_or((None, None)),
-                _ => (None, None),
-            };
-            self.dependency_result(&access, payload, extra, None, None)
+            self.dependency_result(&access, payload, None)
         })();
         self.clear_failed_graph(result)
-    }
-
-    fn verify_dependency_extras(
-        &self,
-        extra: (Option<u32>, Option<u32>),
-    ) -> Result<(Option<u64>, Option<u64>), PluginError> {
-        if extra.0.is_none() && extra.1.is_none() {
-            return Ok((None, None));
-        }
-        let saved = crate::onboarding::read_at(&self.trust_storage.user)?;
-        let svc_gen = if let Some(svc_pid) = extra.0 {
-            self.verify_persistence_source(SERVICES_PLUGIN, svc_pid, &saved)?;
-            Some(self.activity_readers.services_generation()?)
-        } else {
-            None
-        };
-        let st_gen = if let Some(st_pid) = extra.1 {
-            self.verify_persistence_source(STARTUP_PLUGIN, st_pid, &saved)?;
-            Some(self.activity_readers.startup_generation()?)
-        } else {
-            None
-        };
-        Ok((svc_gen, st_gen))
     }
 
     fn dependency_result(
         &mut self,
         access: &Subscription,
         payload: &str,
-        extra: (Option<u32>, Option<u32>),
         joining: Option<u64>,
-        paired: Option<(u64, PairedPersistenceData)>,
     ) -> Result<String, PluginError> {
-        let extra_gens = self.verify_dependency_extras(extra)?;
-        let result = self.authorized_dependencies(PLUGIN, payload, Some(access), extra, joining, paired)?;
-        if &self.activity_pair(PLUGIN)? != access
-            || self.verify_dependency_extras(extra)? != extra_gens
-        {
+        let result = self.authorized_dependencies(PLUGIN, payload, Some(access), joining)?;
+        if &self.activity_pair(PLUGIN)? != access {
             return Err(PluginError::new("permission_denied", "dependency source changed"));
         }
         Ok(result)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn read_grouped_graph(
         &mut self,
         access: &Subscription,
         payload: &str,
-        extra: (Option<u32>, Option<u32>),
         group: u64,
         first: Option<usize>,
-        paired: PairedPersistenceData,
         opened: Instant,
     ) -> Result<String, PluginError> {
         let joining = first.is_none().then_some(group);
-        let pairing = first.is_some().then_some((group, paired));
-        let result = self.dependency_result(access, payload, extra, joining, pairing);
+        let result = self.dependency_result(access, payload, joining);
         let page = self.clear_failed_graph(result)?;
         let active = self.dependency_sample.as_mut().ok_or_else(stale)?;
         if let Some(count) = first {
@@ -378,12 +311,6 @@ impl PluginHost {
         if self.dependency_sample.as_ref().is_some_and(|a| {
             a.frame.as_ref().is_some_and(|f| {
                 self.activity_readers.graph_generation().ok() != Some(f.generation)
-                    || f.services_generation.is_some_and(|g| {
-                        self.activity_readers.services_generation().ok() != Some(g)
-                    })
-                    || f.startup_generation.is_some_and(|g| {
-                        self.activity_readers.startup_generation().ok() != Some(g)
-                    })
             }) || a.readers.as_ref().is_some_and(|r| {
                 r.live.is_empty() && !self.activity_readers.pending(r.group)
             })
@@ -394,91 +321,33 @@ impl PluginHost {
         Ok(())
     }
 
-    fn send_dependency_chunks(&mut self, prefix: &str, raw: &str) -> Result<(), PluginError> {
-        if raw.len() > MAX_TRANSFER {
-            return Err(invalid_frame());
-        }
-        let mut remaining = raw;
-        while !remaining.is_empty() {
-            let end = remaining.floor_char_boundary(1024 - prefix.len());
-            let (part, rest) = remaining.split_at(end);
-            if self.invoke_raw(PLUGIN, INSPECT, &format!("{prefix}{part}"))? != "accepted" {
-                return Err(invalid_frame());
-            }
-            remaining = rest;
-        }
-        Ok(())
-    }
-
     fn transfer_modules(
         &mut self,
         access: &Subscription,
         request: String,
         count: usize,
-        extra: (Option<u32>, Option<u32>),
-        paired: Option<(u64, PairedPersistenceData)>,
     ) -> Result<Frame, PluginError> {
-        let extra_gens = self.verify_dependency_extras(extra)?;
-        let leader = paired.as_ref().map(|(id, _)| *id);
-        let paired_data = paired.map(|(_, data)| data).unwrap_or_default();
-        let services = if let Some(svc_pid) = extra.0 {
-            if let Some(frame) = paired_data.services.filter(|f| f.pid == svc_pid) {
-                Some(frame)
-            } else {
-                let frame = self.sample_shared_services(svc_pid).inspect_err(|e| {
-                    if let Some(id) = leader {
-                        self.activity_readers.fail_paired_persistence(id, e.code());
-                    }
-                })?;
-                Some(frame)
-            }
-        } else {
-            None
-        };
-        let startup = if let Some(st_pid) = extra.1 {
-            if let Some(frame) = paired_data.startup.filter(|f| f.pid == st_pid) {
-                Some(frame)
-            } else {
-                let frame = self.sample_shared_startup(st_pid).inspect_err(|e| {
-                    if let Some(id) = leader {
-                        self.activity_readers.fail_paired_persistence(id, e.code());
-                    }
-                })?;
-                Some(frame)
-            }
-        } else {
-            None
-        };
-        if let Some(id) = leader {
-            self.activity_readers
-                .publish_paired_persistence(id, services.clone(), startup.clone());
-        }
         let body = self.process_modules(request)?;
         if body.len() > MAX_TRANSFER {
             return Err(invalid_frame());
         }
         let projection: Sample = serde_json::from_str(&body).map_err(|_| invalid_frame())?;
-        if !projection.valid_for(count)
-            || &self.activity_pair(PLUGIN)? != access
-            || self.verify_dependency_extras(extra)? != extra_gens
-        {
+        if !projection.valid_for(count) || &self.activity_pair(PLUGIN)? != access {
             return Err(invalid_frame());
         }
-        self.send_dependency_chunks("modules-v1/", &body)?;
-        if let Some(svc) = &services {
-            self.send_dependency_chunks("services-v1/", &svc.raw)?;
-        }
-        if let Some(st) = &startup {
-            self.send_dependency_chunks("startup-v1/", &st.raw)?;
+        let mut remaining = body.as_str();
+        while !remaining.is_empty() {
+            let end = remaining.floor_char_boundary(1024 - "modules-v1/".len());
+            let (part, rest) = remaining.split_at(end);
+            if self.invoke_raw(PLUGIN, INSPECT, &format!("modules-v1/{part}"))? != "accepted" {
+                return Err(invalid_frame());
+            }
+            remaining = rest;
         }
         Ok(Frame {
             generation: access.graph_generation,
-            services_generation: extra_gens.0,
-            startup_generation: extra_gens.1,
             sequence: projection.sequence.to_string(),
             sampled_ns: projection.sampled_unix_ns.to_string(),
-            services_sequence: services.map(|s| s.sample.sequence.clone()),
-            startup_sequence: startup.map(|s| s.sample.sequence.clone()),
         })
     }
 
@@ -487,9 +356,7 @@ impl PluginHost {
         caller: &str,
         payload: &str,
         access: Option<&Subscription>,
-        extra: (Option<u32>, Option<u32>),
         joining: Option<u64>,
-        paired: Option<(u64, PairedPersistenceData)>,
     ) -> Result<String, PluginError> {
         self.require_grant(caller, Permission::HistoryRead)?;
         self.require_grant(PLUGIN, Permission::HistoryRead)?;
@@ -586,10 +453,7 @@ impl PluginHost {
         };
         let stamp = generation(&selection.paths)?;
         let same = self.dependency_sample.as_ref().is_some_and(|a| {
-            a.selection == selection
-                && a.images == stamp
-                && a.providers == providers
-                && a.extra_providers == extra
+            a.selection == selection && a.images == stamp && a.providers == providers
         });
         let fresh = cursor.is_none();
         let body = if let Some((sample, offset)) = cursor {
@@ -618,7 +482,6 @@ impl PluginHost {
                 selection,
                 images: stamp,
                 providers,
-                extra_providers: extra,
                 frame: None,
                 readers: None,
                 sample: String::new(),
@@ -630,15 +493,15 @@ impl PluginHost {
             active.sample.clear();
             active.readers = None;
             #[cfg(windows)]
-            if extra.0.is_none() {
-                // 未复用 StrataServices 共享样本时才触发插件内 SCM 准备；已绑定 servicesPid 时彻底跳过。
+            {
+                // 同一授权选择并行核对 SCM 配置。普通调用不能发出该内部命令。
                 let active = self.dependency_sample.as_ref().ok_or_else(stale)?;
                 let prepare = json!({"op":"prepare", "selection":active.selection}).to_string();
                 if prepare.len() > 1024 || self.invoke_raw(PLUGIN, INSPECT, &prepare)? != "accepted" {
                     return Err(invalid_frame());
                 }
             }
-            let frame = self.transfer_modules(access, request, count, extra, paired)?;
+            let frame = self.transfer_modules(access, request, count)?;
             self.dependency_sample.as_mut().ok_or_else(stale)?.frame = Some(frame);
         }
         let result = self.invoke_raw(PLUGIN, INSPECT, &body)?;
@@ -651,8 +514,6 @@ impl PluginHost {
         let active = self.dependency_sample.as_mut().ok_or_else(invalid_frame)?;
         if page.sample.is_empty() || !fresh && page.sample != active.sample
             || page.process_sequence != active.frame.as_ref().map(|f| f.sequence.as_str())
-            || page.services_sequence != active.frame.as_ref().and_then(|f| f.services_sequence.as_deref())
-            || page.startup_sequence != active.frame.as_ref().and_then(|f| f.startup_sequence.as_deref())
             || active.frame.as_ref().is_some_and(|f| page.sampled_ns != f.sampled_ns)
         {
             return Err(invalid_frame());
