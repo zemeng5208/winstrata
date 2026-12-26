@@ -1633,7 +1633,8 @@ fn reload_plugin_rejects_rescue_and_malformed_requests() {
 #[test]
 fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     use winstrata_desktop::{
-        close_current_window, last_window_snapshot, loader_present, run_window,
+        close_current_window, current_window_visible, last_window_snapshot, loader_present,
+        run_window,
     };
 
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1755,24 +1756,29 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
 
     let started = std::time::Instant::now();
     let deadline = started + std::time::Duration::from_secs(10);
-    while std::time::Instant::now() < deadline {
-        if last_window_snapshot().0 {
-            break;
+    // Serialize against any stale SNAPSHOT.0 == true left behind by an earlier window test:
+    // require this run's new profile directory AND live window handle before checking readiness.
+    let added = loop {
+        let found = profiles().difference(&existing).cloned().collect::<Vec<_>>();
+        if found.len() == 1 && current_window_visible().is_some() {
+            break found;
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "WebView2 window/profile did not appear within 10s (profiles: {}, window visible: {:?}, thread finished: {})",
+            found.len(),
+            current_window_visible(),
+            thread.is_finished()
+        );
         std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    assert!(
-        last_window_snapshot().0,
-        "WebView2 controller did not attach within 10s (window thread finished: {})",
-        thread.is_finished()
-    );
-    let added = profiles().difference(&existing).cloned().collect::<Vec<_>>();
-    assert_eq!(added.len(), 1, "the window must have a dedicated profile");
+    };
     let ready = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !log.is_file() {
+    while !log.is_file() || !last_window_snapshot().0 {
         assert!(
             std::time::Instant::now() < ready,
-            "WebView2 did not load the official state"
+            "WebView2 did not load the official state (attached: {}, log exists: {})",
+            last_window_snapshot().0,
+            log.is_file()
         );
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
