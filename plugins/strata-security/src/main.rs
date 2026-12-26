@@ -10,8 +10,11 @@ use std::fs;
 use std::io::{self, BufReader, Write};
 use std::path::PathBuf;
 
-use engine::SecurityEngine;
+use engine::{PersistenceCache, SecurityEngine};
 use serde::Deserialize;
+use winstrata_protocols::persistence_view::{
+    MAX_TRANSFER, PersistencePageRequest, ServiceSample, StartupSample, valid_kind_filter,
+};
 use winstrata_protocols::{Manifest, PluginFrame, Startup, read_plugin_frame, write_plugin_frame};
 
 const MANIFEST: &str = include_str!("../manifest.json");
@@ -60,10 +63,130 @@ enum AuditReq {
     Summary,
 }
 
+#[derive(Default)]
+struct PersistenceState {
+    services: String,
+    startup: String,
+    wire: wire::Transfer,
+    sequence: u64,
+    cache: Option<PersistenceCache>,
+}
+
+impl PersistenceState {
+    fn clear_transfer(&mut self) {
+        self.services.clear();
+        self.startup.clear();
+        self.wire = wire::Transfer::default();
+    }
+
+    fn forget(&mut self) {
+        self.clear_transfer();
+        self.cache = None;
+    }
+
+    fn respond(&mut self, paused: bool, command: &str) -> Result<String, &'static str> {
+        if command == "forget" {
+            self.forget();
+            return Ok("cleared".to_owned());
+        }
+        if command == "clear" {
+            self.clear_transfer();
+            return Ok("cleared".to_owned());
+        }
+        if paused {
+            self.clear_transfer();
+            return Err("paused");
+        }
+        if let Some(chunk) = command.strip_prefix("services/") {
+            if chunk.is_empty() || self.services.len() + chunk.len() > MAX_TRANSFER {
+                self.clear_transfer();
+                return Err("invalid_input");
+            }
+            self.services.push_str(chunk);
+            return Ok("accepted".to_owned());
+        }
+        if let Some(chunk) = command.strip_prefix("startup/") {
+            if chunk.is_empty() || self.startup.len() + chunk.len() > MAX_TRANSFER {
+                self.clear_transfer();
+                return Err("invalid_input");
+            }
+            self.startup.push_str(chunk);
+            return Ok("accepted".to_owned());
+        }
+        if command == "next" {
+            return self.wire.respond("next", |_, _| Err("invalid_input"));
+        }
+        if command == "build" || command.starts_with("build/") {
+            let kind = command.strip_prefix("build/").unwrap_or("all");
+            if !valid_kind_filter(kind) {
+                self.clear_transfer();
+                return Err("invalid_input");
+            }
+            let raw_services = std::mem::take(&mut self.services);
+            let raw_startup = std::mem::take(&mut self.startup);
+            if raw_services.is_empty() && raw_startup.is_empty() {
+                self.clear_transfer();
+                return Err("invalid_input");
+            }
+            let services = if raw_services.is_empty() {
+                None
+            } else {
+                Some(serde_json::from_str::<ServiceSample>(&raw_services).map_err(|_| {
+                    self.clear_transfer();
+                    "invalid_record"
+                })?)
+            };
+            let startup = if raw_startup.is_empty() {
+                None
+            } else {
+                Some(serde_json::from_str::<StartupSample>(&raw_startup).map_err(|_| {
+                    self.clear_transfer();
+                    "invalid_record"
+                })?)
+            };
+            self.sequence = self.sequence.checked_add(1).ok_or("unavailable")?;
+            let cache = PersistenceCache::build(self.sequence, services, startup).inspect_err(|_| {
+                self.clear_transfer();
+            })?;
+            let page = cache.page(kind, false, 0).inspect_err(|_| {
+                self.clear_transfer();
+            })?;
+            let body = serde_json::to_string(&page).map_err(|_| {
+                self.clear_transfer();
+                "invalid_record"
+            })?;
+            self.cache = Some(cache);
+            self.wire = wire::Transfer::default();
+            return self.wire.respond("take", |_, _| Ok(body));
+        }
+        if let Some(raw) = command.strip_prefix("page/") {
+            if !self.services.is_empty() || !self.startup.is_empty() {
+                self.clear_transfer();
+                return Err("invalid_input");
+            }
+            let req: PersistencePageRequest =
+                serde_json::from_str(raw).map_err(|_| "invalid_input")?;
+            let Some(cache) = &self.cache else {
+                return Err("missing");
+            };
+            if req.sample.is_empty() || req.sample != cache.sample() {
+                return Err("missing");
+            }
+            let page = cache.page(&req.kind, req.flagged_only, req.offset)?;
+            let body = serde_json::to_string(&page).map_err(|_| "invalid_record")?;
+            self.wire = wire::Transfer::default();
+            return self.wire.respond("take", |_, _| Ok(body));
+        }
+        self.clear_transfer();
+        Err("invalid_input")
+    }
+}
+
 struct Runtime {
     paused: bool,
     engine: SecurityEngine,
     live: wire::Transfer,
+    persistence: PersistenceState,
     state_dir: PathBuf,
 }
 
@@ -73,12 +196,16 @@ impl Runtime {
             paused: false,
             engine: SecurityEngine::open(state_dir.clone()),
             live: wire::Transfer::default(),
+            persistence: PersistenceState::default(),
             state_dir,
         }
     }
 
     fn dispatch(&mut self, cap: &str, payload: &str) -> Result<String, &'static str> {
         if cap == "security.observe" {
+            if let Some(command) = payload.strip_prefix("persistence-v1/") {
+                return self.persistence.respond(self.paused, command);
+            }
             if let Some(command) = payload.strip_prefix("activity-v1/") {
                 if self.paused && command != "clear" { return Err("paused"); }
                 return self.live.respond(command, |op, input| {
@@ -89,6 +216,7 @@ impl Runtime {
             let req: ObserveReq = serde_json::from_str(payload).map_err(|_| "invalid_input")?;
             if matches!(req, ObserveReq::Forget) {
                 self.live = wire::Transfer::default();
+                self.persistence.forget();
                 self.engine.forget_cache();
                 return Ok("cleared".to_owned());
             }
@@ -203,6 +331,7 @@ fn main() -> io::Result<()> {
             "pause" => {
                 rt.paused = true;
                 rt.live = wire::Transfer::default();
+                rt.persistence.forget();
                 rt.engine.forget_cache();
                 Ok("paused".into())
             }
@@ -211,6 +340,7 @@ fn main() -> io::Result<()> {
                 Ok("running".into())
             }
             "stop" | "disable" | "fault" => {
+                rt.persistence.forget();
                 exit = Some(if request.op == "fault" { 7 } else { 0 });
                 Ok("stopped".into())
             }
