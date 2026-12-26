@@ -8,81 +8,22 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{PROCESS_EXITED, PROCESS_STARTED, ProcessTracker};
 use winstrata_kernel::{SystemSnapshot, capture};
-use crate::sampler_control::{self, Control, Worker};
+use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::{Event, Record};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
-type Reply = SyncSender<(u64, SystemSnapshot)>;
-
-struct Waiting {
-    reply: Reply,
-    after: Option<i64>,
-    ticket: Arc<()>,
-}
-
-// 只有一个等待位置，不缓存已完成的快照。普通读取仍在开始枚举前取走。
-#[derive(Default)]
-struct Readers(Mutex<Option<Waiting>>);
-
-impl Readers {
-    fn request(&self, modules: Option<&Control>) -> Result<(u64, SystemSnapshot), &'static str> {
-        let (reply, result) = sync_channel(1);
-        let ticket = Arc::new(());
-        let read = Arc::downgrade(&ticket);
-        {
-            let mut slot = self.0.lock().map_err(|_| "unavailable")?;
-            if slot.is_some() {
-                return Err("busy");
-            }
-            // 与内核的完成时间使用同一时钟。时钟不可用时只允许下一轮。
-            let after = if modules.is_some() {
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                    .ok().and_then(|d| i64::try_from(d.as_nanos()).ok())
-            } else {
-                None
-            };
-            *slot = Some(Waiting { reply, after, ticket });
-            if let Some(control) = modules {
-                control.notify(None, read.clone());
-            }
-        }
-        result.recv_timeout(Duration::from_secs(2)).map_err(|_| {
-            // 超时只撤销自己的等候，不能误删已接手后的新请求。
-            if let Ok(mut slot) = self.0.lock() {
-                slot.take_if(|reader| read.ptr_eq(&Arc::downgrade(&reader.ticket)));
-            }
-            "unavailable"
-        })
-    }
-
-    fn take(&self, completed: Option<i64>) -> Option<Reply> {
-        self.0.lock().ok()?.take_if(|reader| {
-            completed.is_none_or(|end| reader.after.is_some_and(|start| start < end))
-        }).map(|reader| reader.reply)
-    }
-
-    fn sample(&self) -> io::Result<(SystemSnapshot, Option<Reply>)> {
-        let waiting = self.take(None);
-        let snapshot = capture()?;
-        // 在跟踪、检查点和投递前关闭本轮。模块读取允许加入尚未完成的实测。
-        let reader = waiting.or_else(|| self.take(Some(snapshot.sampled_unix_ns)));
-        Ok((snapshot, reader))
-    }
-}
-
 struct Shared {
-    readers: Readers,
+    readers: Readers<SystemSnapshot>,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -112,7 +53,7 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let (snapshot, waiting) = worker.readers.sample()?;
+                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let partial = snapshot.processes_truncated
                             || snapshot.processes.iter().any(|p| p.limited || p.threads_truncated || p.modules_truncated);
@@ -139,11 +80,11 @@ impl Session {
     }
 
     pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(None)
+        self.shared.readers.request(&self.control, false)
     }
 
     pub fn module_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(Some(&self.control))
+        self.shared.readers.request(&self.control, true)
     }
 
     pub fn status(&self) -> String {
@@ -200,7 +141,7 @@ fn sample_loop(
                 return;
             }
         }
-        match shared.readers.sample().and_then(|(snapshot, waiting)| {
+        match shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             tracker.observe(&snapshot).map(|events| (snapshot, waiting, events))
         }) {
             Ok((snapshot, waiting, events)) => {
@@ -406,15 +347,7 @@ mod tests {
 
     #[test]
     fn only_module_readers_can_join_a_scan_completed_after_registration() {
-        let readers = Readers::default();
-        for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
-            let (reply, _result) = sync_channel(1);
-            *readers.0.lock().unwrap() = Some(Waiting { reply, after, ticket: Arc::new(()) });
-            assert!(matches!(readers.request(None), Err("busy")));
-            assert_eq!(readers.take(Some(10)).is_some(), joins);
-            assert_eq!(readers.take(None).is_some(), !joins);
-            assert!(readers.take(None).is_none());
-        }
+        Readers::<SystemSnapshot>::assert_join_rules(false);
     }
 
     #[test]

@@ -78,7 +78,7 @@
     },
     {
       "path": "compose/persistence-reading.tsx",
-      "sha256": "bb1f2bf64d32786106a12c6309d440cd561f1fd81bdfa7993c5708ecbaf45762"
+      "sha256": "b4f55ea7755998fc5ff175e765dda6fc49e2a146171df4b8800437ade22da342"
     },
     {
       "path": "compose/pulse-series.ts",
