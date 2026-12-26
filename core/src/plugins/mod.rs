@@ -810,6 +810,40 @@ impl PluginHost {
 
     /// 核对桌面可选的内置进程与其编译时清单。该检查不会安装、授权或启动插件。
     pub fn monitor_candidate(&self, id: &str) -> Result<PluginReport, PluginError> {
+        // 进程内官方插件不写入 self.entries，单独核对现有授权与待决权限。
+        match id {
+            REGISTRY_PLUGIN_ID => {
+                let report = self.report_registry();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            ENV_PLUGIN_ID => {
+                let report = self.report_environment();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            TRACE_ID => {
+                let report = self.report_trace();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            _ => {}
+        }
         let (manifest, binary) = match id {
             PROCESS_PLUGIN => (
                 PROCESS_MANIFEST,
@@ -841,6 +875,32 @@ impl PluginHost {
             SCRIPT_PLUGIN => (
                 SCRIPT_MANIFEST,
                 collector_beside(&self.runtime, "winstrata-strata-script"),
+            ),
+            tag::PLUGIN => (tag::MANIFEST, tag::beside(&self.runtime)),
+            storage::PLUGIN => (storage::MANIFEST, storage::beside(&self.runtime)),
+            trust::PLUGIN => (
+                trust::MANIFEST,
+                collector_beside(&self.runtime, trust::PROGRAM),
+            ),
+            update::PLUGIN => (
+                update::MANIFEST,
+                collector_beside(&self.runtime, update::PROGRAM),
+            ),
+            snapshot::PLUGIN => (
+                snapshot::MANIFEST,
+                collector_beside(&self.runtime, snapshot::PROGRAM),
+            ),
+            rules::PLUGIN => (
+                rules::MANIFEST,
+                collector_beside(&self.runtime, rules::PROGRAM),
+            ),
+            timeline::PLUGIN => (
+                timeline::MANIFEST,
+                collector_beside(&self.runtime, timeline::PROGRAM),
+            ),
+            mcp::PLUGIN => (
+                mcp::MANIFEST,
+                collector_beside(&self.runtime, mcp::PROGRAM),
             ),
             _ => {
                 return Err(PluginError::new(
@@ -889,6 +949,66 @@ impl PluginHost {
         enabled: bool,
     ) -> Result<PluginReport, PluginError> {
         let id = reviewed.id.as_str();
+        if matches!(id, REGISTRY_PLUGIN_ID | ENV_PLUGIN_ID | TRACE_ID) {
+            let running = match id {
+                REGISTRY_PLUGIN_ID => self.registry.is_some(),
+                ENV_PLUGIN_ID => self.environment.is_some(),
+                TRACE_ID => self.trace.is_some(),
+                _ => unreachable!(),
+            };
+            if running || reviewed.enabled == enabled || self.monitor_candidate(id)? != *reviewed {
+                return Err(PluginError::new("rejected", "monitor selection is stale"));
+            }
+            let action = if enabled { "enable" } else { "disable" };
+            self.audit(id, action, "requested", "stopped")?;
+            let (prev_enabled, prev_availability) = match id {
+                REGISTRY_PLUGIN_ID => {
+                    let prev = (self.registry_enabled, self.registry_availability.clone());
+                    self.registry_enabled = enabled;
+                    self.registry_availability = ready_availability();
+                    prev
+                }
+                ENV_PLUGIN_ID => {
+                    let prev = (self.env_enabled, self.env_availability.clone());
+                    self.env_enabled = enabled;
+                    self.env_availability = ready_availability();
+                    prev
+                }
+                TRACE_ID => {
+                    let prev = (self.trace_enabled, self.trace_availability.clone());
+                    self.trace_enabled = enabled;
+                    self.trace_availability = ready_availability();
+                    prev
+                }
+                _ => unreachable!(),
+            };
+            if let Err(error) = self.save() {
+                match id {
+                    REGISTRY_PLUGIN_ID => {
+                        self.registry_enabled = prev_enabled;
+                        self.registry_availability = prev_availability;
+                    }
+                    ENV_PLUGIN_ID => {
+                        self.env_enabled = prev_enabled;
+                        self.env_availability = prev_availability;
+                    }
+                    TRACE_ID => {
+                        self.trace_enabled = prev_enabled;
+                        self.trace_availability = prev_availability;
+                    }
+                    _ => unreachable!(),
+                }
+                let _ = self.audit(id, action, "error", error.code());
+                return Err(error);
+            }
+            self.audit(
+                id,
+                action,
+                "ok",
+                if enabled { "stopped" } else { "disabled" },
+            )?;
+            return self.report(id);
+        }
         if self.live.contains_key(id)
             || reviewed.enabled == enabled
             || self.monitor_candidate(id)? != *reviewed
@@ -948,6 +1068,68 @@ impl PluginHost {
         }
     }
 
+    /// 安全热重载单个已启用且通过清单校验的官方插件，不影响兄弟插件进程、总线或授权范围。
+    pub fn reload(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        let reviewed = self.monitor_candidate(id)?;
+        if !reviewed.enabled {
+            return Err(PluginError::new("rejected", "plugin is not enabled"));
+        }
+        if matches!(id, REGISTRY_PLUGIN_ID | ENV_PLUGIN_ID | TRACE_ID) {
+            let started = match id {
+                REGISTRY_PLUGIN_ID => {
+                    if let Some(mut session) = self.registry.take() {
+                        session.stop();
+                    }
+                    self.registry_paused = false;
+                    self.start_registry()
+                }
+                ENV_PLUGIN_ID => {
+                    if let Some(mut session) = self.environment.take() {
+                        session.stop();
+                    }
+                    self.env_paused = false;
+                    self.start_environment()
+                }
+                TRACE_ID => {
+                    if let Some(mut session) = self.trace.take() {
+                        session.stop();
+                    }
+                    self.trace_paused = false;
+                    if self.trace_scope.is_empty() && !self.collection_scope.roots.is_empty() {
+                        let _ = self.set_trace_scope(&self.collection_scope.roots.clone());
+                    }
+                    self.start_trace()
+                }
+                _ => unreachable!(),
+            };
+            return match started {
+                Ok(report) => {
+                    self.audit(id, "reload", "ok", &report.phase)?;
+                    Ok(report)
+                }
+                Err(error) => {
+                    let _ = self.audit(id, "reload", "error", error.code());
+                    Err(error)
+                }
+            };
+        }
+        let view_only = self.live.get(id).is_some_and(|live| live.view_only);
+        if self.live.contains_key(id) {
+            self.finish_process(id, "stop", "ready")?;
+        }
+        self.monitor_candidate(id)?;
+        match self.start_mode(id, view_only) {
+            Ok(report) => {
+                self.audit(id, "reload", "ok", &report.phase)?;
+                Ok(report)
+            }
+            Err(error) => {
+                let _ = self.audit(id, "reload", "error", error.code());
+                Err(error)
+            }
+        }
+    }
+
     pub fn start(&mut self, id: &str) -> Result<PluginReport, PluginError> {
         self.start_mode(id, false)
     }
@@ -979,6 +1161,9 @@ impl PluginHost {
             return self.start_environment();
         }
         if id == TRACE_ID {
+            if self.trace_scope.is_empty() && !self.collection_scope.roots.is_empty() {
+                let _ = self.set_trace_scope(&self.collection_scope.roots.clone());
+            }
             return self.start_trace();
         }
         self.absent(id)?;

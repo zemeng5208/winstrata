@@ -90,6 +90,58 @@ pub struct ModeMarker {
     pub release_drivers: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MarkersCacheKey {
+    root: std::path::PathBuf,
+    marker_count: u64,
+    journal_len: Option<u64>,
+    journal_modified: Option<(u64, u32)>,
+    objects_dir: Vec<(String, u64, Option<(u64, u32)>)>,
+}
+
+fn modified_stamp(meta: &fs::Metadata) -> Option<(u64, u32)> {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()))
+}
+
+fn markers_cache_key(
+    root: &Path,
+    user_dir: &crate::platform::Anchor,
+    marker_count: u64,
+) -> Option<MarkersCacheKey> {
+    let data_root = user_dir.io_path().join("data");
+    let journal_path = data_root.join("indexes").join("journal.wsj");
+    let (journal_len, journal_modified) = match fs::metadata(&journal_path) {
+        Ok(meta) => (Some(meta.len()), modified_stamp(&meta)),
+        Err(error) if error.kind() == ErrorKind::NotFound => (None, None),
+        Err(_) => return None,
+    };
+    let objects_path = data_root.join("databases");
+    let mut objects_dir = Vec::new();
+    match fs::read_dir(&objects_path) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry = entry.ok()?;
+                let meta = entry.metadata().ok()?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                objects_dir.push((name, meta.len(), modified_stamp(&meta)));
+            }
+            objects_dir.sort_unstable();
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+    Some(MarkersCacheKey {
+        root: root.to_path_buf(),
+        marker_count,
+        journal_len,
+        journal_modified,
+        objects_dir,
+    })
+}
+
 impl Core {
     pub fn paused(&self) -> bool {
         self.paused
@@ -374,6 +426,7 @@ impl Core {
         record.baseline_id = Some(id.as_str().to_owned());
         record.baseline_label = Some("reconstructed".into());
         record.marker_count = sequence;
+        self.markers_cache = None;
         record.skipped.retain(|step| step != "baseline");
         record.step = "complete".into();
         record.complete = true;
@@ -473,24 +526,51 @@ impl Core {
 
     pub fn markers(&mut self) -> io::Result<Vec<ModeMarker>> {
         if !self.storage_ready() {
+            self.markers_cache = None;
             return Ok(Vec::new());
         }
-        let record = self.read_onboarding()?;
+        // 必须先检查锁状态，锁定时立即清空缓存并拒绝读取。
+        if self.protection()?.locked {
+            self.markers_cache = None;
+            return Err(crate::vault::locked_error());
+        }
+        let root = self
+            .selected_root()
+            .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "select a storage directory"))?
+            .to_path_buf();
+        let dir = storage::data_dir(&root, self.current_user(), false)?;
+        let record = read_at(&dir)?;
         if record.marker_count == 0 {
-            // 空列表不需要每次刷新都回放完整存储。
-            return if self.protection()?.locked {
-                Err(crate::vault::locked_error())
-            } else {
-                Ok(Vec::new())
-            };
+            self.markers_cache = None;
+            return Ok(Vec::new());
         }
-        if let Some(markers) = self.current_history_objects(|store| {
-            Self::read_markers(store, record.marker_count)
-        })? {
-            return Ok(markers);
+        let cache_key = markers_cache_key(&root, &dir, record.marker_count);
+        drop(dir);
+        if let Some(ref key) = cache_key {
+            if let Some((cached_key, cached)) = &self.markers_cache {
+                if cached_key == key {
+                    return Ok(cached.clone());
+                }
+            }
         }
-        let store = self.open_hybrid_with_activity(false)?;
-        Self::read_markers(&store, record.marker_count)
+        let markers = if let Some(markers) =
+            self.current_history_objects(|store| Self::read_markers(store, record.marker_count))?
+        {
+            markers
+        } else {
+            #[cfg(test)]
+            {
+                self.markers_replays = self.markers_replays.saturating_add(1);
+            }
+            let store = self.open_hybrid_with_activity(false)?;
+            Self::read_markers(&store, record.marker_count)?
+        };
+        if let Some(key) = cache_key {
+            self.markers_cache = Some((key, markers.clone()));
+        } else {
+            self.markers_cache = None;
+        }
+        Ok(markers)
     }
 
     fn read_markers(store: &crate::Hybrid, count: u64) -> io::Result<Vec<ModeMarker>> {
@@ -639,6 +719,7 @@ impl Core {
             crate::files::prepare_control(&dir, FILE_NAME)?
         };
         self.commit_mode_batch(batch)?;
+        self.markers_cache = None;
         #[cfg(windows)]
         drop(_replacement);
         record.marker_count = sequence;
@@ -1376,6 +1457,62 @@ mod tests {
             threads_truncated: false,
             limited: false,
         }
+    }
+
+    #[test]
+    fn markers_cache_skips_journal_replay_until_changed_or_locked() {
+        let (temp, mut core, _) = opened();
+        pending_encryption(&temp, &mut core, None);
+        core.enable_onboarding_encryption("cache test key", 0).unwrap();
+        core.skip_onboarding("mcp").unwrap();
+        core.skip_onboarding("baseline").unwrap();
+
+        let live = core.begin_live().unwrap();
+        let initial = core.markers().unwrap();
+        assert_eq!(initial, [live.clone()]);
+        let replays = core.markers_replays;
+        assert!(replays >= 1);
+
+        // 连续状态轮询命中元数据缓存，不再重复打开 Hybrid 回放 journal.wsj。
+        for _ in 0..5 {
+            assert_eq!(core.markers().unwrap(), initial);
+        }
+        assert_eq!(core.markers_replays, replays);
+
+        // 新标记写入后立即失效缓存并可见。
+        let paused = core.pause_monitoring().unwrap();
+        assert!(core.markers_cache.is_none());
+        let updated = core.markers().unwrap();
+        assert_eq!(updated, [live.clone(), paused.clone()]);
+        let replays_after_write = core.markers_replays;
+        assert!(replays_after_write > replays);
+        assert_eq!(core.markers().unwrap(), updated);
+        assert_eq!(core.markers_replays, replays_after_write);
+
+        // 外部直接删除分段文件时，目录与日志签名变化也会使缓存失效。
+        let history = core.switch_to_history().unwrap();
+        assert_eq!(core.markers().unwrap(), [live, paused, history]);
+        let mut store = core.open_hybrid().unwrap();
+        let pieces: Vec<_> = store
+            .pieces()
+            .unwrap()
+            .into_iter()
+            .filter(|p| p.id.starts_with("mode-"))
+            .map(|p| (p.category, p.segment))
+            .collect();
+        store.drop_segments(&pieces).unwrap();
+        drop(store);
+        assert!(core.markers().unwrap().is_empty());
+
+        // 锁定后立即清除缓存并拒绝读取。
+        let restarted = core.begin_live().unwrap();
+        assert_eq!(core.markers().unwrap(), [restarted.clone()]);
+        assert!(core.markers_cache.is_some());
+        core.lock().unwrap();
+        assert!(core.markers_cache.is_none());
+        assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+        core.unlock("cache test key").unwrap();
+        assert_eq!(core.markers().unwrap(), [restarted]);
     }
 
     fn mode_source() -> Source {
