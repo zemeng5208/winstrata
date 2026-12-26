@@ -53,8 +53,8 @@ export function DisksPage() {
   const [failed, setFailed] = useState(false)
   const [expandedMount, setExpandedMount] = useState<string | null>(null)
 
-  const loadAll = useCallback(async () => {
-    if (!running) return
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    if (!running || signal?.aborted) return
     setBusy(true)
     setNotice(null)
     setFailed(false)
@@ -66,17 +66,21 @@ export function DisksPage() {
       ['io', 'disk.io'],
       ['budget', 'disk.budget'],
     ] as const) {
+      if (signal?.aborted) return
       try {
-        const res = await postCommand({ command: 'disk-query', capability: cap })
+        const res = await postCommand({ command: 'disk-query', capability: cap }, signal)
+        if (signal?.aborted) return
         if (res.ok && res.data && typeof res.data === 'object') {
           next[key] = res.data as Record<string, unknown>
         } else if (!firstError && res.error) {
           firstError = res.error
         }
       } catch (err) {
+        if (signal?.aborted) return
         if (!firstError) firstError = String(err)
       }
     }
+    if (signal?.aborted) return
     setSections((prev) => ({ ...prev, ...next }))
     if (firstError) {
       setFailed(true)
@@ -90,7 +94,9 @@ export function DisksPage() {
       setSections({})
       return
     }
-    void loadAll()
+    const controller = new AbortController()
+    void loadAll(controller.signal)
+    return () => controller.abort()
   }, [running, loadAll])
 
   const volumes = Array.isArray(sections.observe?.volumes)
