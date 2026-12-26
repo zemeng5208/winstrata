@@ -173,6 +173,11 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-193 | 安全首页失败可能残留输入，双端分块和待发响应清理复验通过 | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux 进程树已计入内存缺失，三项回归通过 | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-195 | 手动刷新下网络页未识别暂停，复用只读状态检查与实例重置后双端 2/2 通过（`51916446640`） | [桌面](modules/desktop.md#err-195)<a id="err-195"></a> |
+| ERR-196 | WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`156.27 s` 逻辑写 `650.449 MB` / 物理写 `481.22 MB`）；PR 093 修复中 | [桌面](modules/desktop.md#err-196)<a id="err-196"></a> |
+| ERR-197 | `strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，约 `1.46 GB/day`）与 `latest.json` D 盘写入；PR 093 修复中 | [核心](modules/core.md#err-197)<a id="err-197"></a> |
+| ERR-198 | `Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（读 `258.713 MB` / CPU `14.578 s`）；PR 093 修复中 | [核心](modules/core.md#err-198)<a id="err-198"></a> |
+| ERR-199 | GUI 仅接入 13/25 官方插件（屏蔽 11 个非救援插件）且缺少热重载动作；PR 093 修复中 | [桌面](modules/desktop.md#err-199)<a id="err-199"></a> |
+| ERR-200 | 仅无头基准盲区（`all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言；PR 093 修复中（另开 AG-60 PR 修订 `TESTING.md`） | [桌面](modules/desktop.md#err-200)<a id="err-200"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

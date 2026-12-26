@@ -713,3 +713,48 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Use an encrypted workspace with loopback selected and dashboard auto-refresh off. Open the live Network page, wait for a flow count and pause from the host. Both systems reported a stopped Net provider without a PID. The page did not disable its actions. The initial assertion stopped before checking the count after pause.
 - Network missed host access polling. Its local result and selection also outlived the plugin instance. Reuse the Activity state check and bind the whole view to user, workspace, scope, vault, run state and Net instance. Discard the previous results on invalidation, without polling collection commands. Recheck pause, resume, lock and stop using the original settings.
 - 2026-12-26 07:39:10 UTC · [51916446640](https://github.com/zemeng5208/winstrata/actions/runs/51916446640) passed 2/2 (`module-privacy-linux (net)` `160513348735` and `module-privacy-windows (net)` `160513348802`). Both targets verified bit-for-bit identical SHA-256 across all eight rebuilt `packages/ui/dist/*` files (`shell.js` `8df286ab6de03994...`, `stamp.json` `22afbe965cb69fa3...`), confirmed auto-lock cleared the live Net snapshot without extra sampling and confirmed Net pause, resume and stop cleared the active indication with dashboard auto-refresh off. Full PR #102 candidate and main verification pending.
+
+<a id="err-196"></a>
+
+## ERR-196
+
+- Error ID: ERR-196 · [Register](../ERRORS.md#err-196) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 profiling).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), `156.27 s` / 150 samples @ 1 Hz.
+- Reproduction method: Run the shipped Release desktop GUI with live WebView2 polling on Windows 11 and sample process/physical-disk writes plus temporary profile cache file churn over ~156 s.
+- Evidence: `msedgewebview2.exe` (6 instances) wrote `650.449 MB` logical (`151,263` ops, `99.3%` of total `654.887 MB`), `101.172 s` CPU (`73.9%`), peak `630.95 MB` group RSS / `750.47 MB` Private, driving `481.22 MB` C-drive physical writes (`502.746 MB` whole-machine). Top churned files: `EBWebView\Default\Cache\Cache_Data\data_3` (`4.2 MB`, 28/28 scans, `117.7 MB` gross), `DawnGraphiteCache\cache.db-wal` (`20.6 MB` gross, 9 updates), `data_1`/`data_0` (28/28 scans), and `BrowserMetrics-spare.pma` (`1.31 MB`).
+- Root cause: `apps/desktop/src/bridge.rs:2444-2472` (`write_page`/`write_header`) omitted `Cache-Control: no-store` / `Pragma: no-cache`; `apps/desktop/src/host.rs:780` passed `options = null_mut()` to `CreateCoreWebView2EnvironmentWithOptions`, leaving disk HTTP/media/GPU-shader caches and component updates enabled per temporary profile.
+- Impact: Severe C-drive write amplification (~481 MB physical writes in ~2.6 min), high CPU consumption, and excessive WebView2 memory footprint.
+- Fix plan: In PR 093, add `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache` in `apps/desktop/src/bridge.rs` and implement Windows-only COM `ICoreWebView2EnvironmentOptions` in `apps/desktop/src/host.rs` passing `--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`.
+- Retest result: Pending PR 093 hosted CI and local Windows 11 live WebView2 retest.
+- Current state: Fixing in PR 093; hosted & local retest pending.
+
+<a id="err-199"></a>
+
+## ERR-199
+
+- Error ID: ERR-199 · [Register](../ERRORS.md#err-199) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 inspection).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`).
+- Reproduction method: Open the official GUI Plugins view and attempt to select/enable and hot-reload all completed non-rescue official plugins.
+- Evidence: Only 13 of 25 official plugins were wired in `apps/desktop/src/bridge.rs` (`MONITORS`) and `core/src/plugins/mod.rs` (`monitor_candidate`), permanently locking out 11 completed non-rescue plugins (`trace`, `registry`, `env`, `tag`, `storage`, `trust`, `update`, `snapshot`, `rules`, `timeline`, `mcp`). Of the 13 wired, 6 needed extra scope setup, leaving only 7 running (`pulse`, `net`, `disk`, `script`, `health`, `budget`, `filter`). No safe GUI hot-reload action existed for running plugins.
+- Root cause: Static allowlists in `apps/desktop/src/bridge.rs` (`MONITORS`) and `core/src/plugins/mod.rs` (`monitor_candidate` / `set_monitor_enabled`) were not expanded as subsequent official plugins landed, and no `reload-plugin` bridge command or `PluginHost::reload` action was exposed in the GUI.
+- Impact: First-time users cannot enable 11 completed official plugins through the official GUI (violating [AG-64](../../../AGENTS.md#ui-completion)) and cannot hot-reload running plugins from the GUI.
+- Fix plan: In PR 093, expand `MONITORS`/`monitor_candidate`/`set_monitor_enabled` to all 24 non-rescue official plugins (including the 3 in-process collectors), add reviewed `"reload-plugin"` command + `PluginHost::reload` + GUI Reload button, while keeping `strata.rescue` strictly excluded and all existing 403 raw permission/enable blocks intact.
+- Retest result: Pending PR 093 hosted CI and local Windows 11 GUI retest.
+- Current state: Fixing in PR 093; retest pending.
+
+<a id="err-200"></a>
+
+## ERR-200
+
+- Error ID: ERR-200 · [Register](../ERRORS.md#err-200) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 audit).
+- Environment: Local Windows 11 Home Build 26200, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), plus repository benchmark/GUI test suites.
+- Reproduction method: Compare the benchmark coverage documented in [UPGRADE.md §1](../../zh-CN/roadmap/UPGRADE.md) (Plan 067) and `official_gui.rs` assertions against the live WebView2 disk-write and plugin-selection behavior observed in `session_092`.
+- Evidence: Plan 067's benchmark (`all_live.rs`) ran headless without WebView2, leaving the `650.449 MB` WebView2 write storm ([ERR-196](#err-196)) undetected across plans 068–092. `official_gui.rs` lacked assertions for `Cache-Control: no-store`, WebView2 cache write ceilings, `history.jsonl` non-creation ([ERR-197](core.md#err-197)), desktop read ceilings ([ERR-198](core.md#err-198)), and all-24-plugin GUI activation/hot-reload ([ERR-199](#err-199)).
+- Root cause: Headless-only benchmarking and missing automated assertions for HTTP cache headers, real disk I/O ceilings, and full non-rescue official plugin reachability in GUI tests.
+- Impact: Severe real-user disk writes, CPU/memory overhead, and inaccessible official plugins escaped automated CI and benchmark gates until manual Windows 11 profiling.
+- Fix plan: In PR 093, add automated assertions to `official_gui.rs` and update [ACCEPTANCE.md](../../roadmap/ACCEPTANCE.md) to require full-GUI (live WebView2 + polling), C:/D: write/read ceilings, and all-24-selectable-plugin verification on release/benchmark candidates. Queue a separate standalone AG-60 standards PR after PR 093 to codify these mandatory rules in `AG-18`/`AG-37` (`docs/standards/TESTING.md` is not modified inside PR 093).
+- Retest result: Pending PR 093 hosted CI and local Windows 11 retest.
+- Current state: Fixing in PR 093; retest pending.

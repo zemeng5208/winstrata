@@ -713,3 +713,48 @@
 - 在加密工作区仅选择回环网卡，关闭仪表盘自动刷新。打开实时网络页，确认连接计数后让宿主暂停。两端状态都报告 Net 停止、无进程，页面却没有停用读取操作。首个断言失败时尚未核对暂停后的计数。
 - 网络页未参加宿主权限状态轮询，本地缓存和选中节点独立于插件实例。复用活动页的只读状态检查，并将整个网络视图绑定用户、工作区、范围、保险库、运行状态和 Net 实例。每次失效卸载旧数据，不轮询采集命令。按原条件复验暂停、恢复、锁定和停止。
 - 2026-12-26 07:39:10 UTC · [51916446640](https://github.com/zemeng5208/winstrata/actions/runs/51916446640) 双端 2/2 通过（`module-privacy-linux (net)` `160513348735` 与 `module-privacy-windows (net)` `160513348802`）。两端核验重建后的 8 份 `packages/ui/dist/*` SHA-256 逐字节一致（`shell.js` `8df286ab6de03994...`、`stamp.json` `22afbe965cb69fa3...`），并在关闭仪表盘自动刷新下确认自动锁清空实时网络快照且零额外采样，以及暂停、恢复、停止立即清除活动态。待 PR #102 新候选与主线全量复验。
+
+<a id="err-196"></a>
+
+## ERR-196
+
+- Error ID: ERR-196 · [全局登记](../ERRORS.md#err-196) · 计划 093（`pr/093-gui-write-storm-and-all-plugins`，基线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`）。
+- 发现时间：2026-12-26（`session_092` Windows 11 本机实测分析）。
+- 环境：本机 Windows 11 家庭版 Build 26200，i7-13650HX（20 逻辑核），15.6 GB 内存，WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`），`156.27 s` / 150 个 1 Hz 采样。
+- 复现方法：在 Windows 11 启动正式 Release 桌面 GUI 并保持 WebView2 轮询，约 156 秒内采集进程逻辑读写、物理磁盘写入与临时配置目录缓存变更。
+- 证据：`msedgewebview2.exe`（6 个实例）产生 `650.449 MB` 逻辑写入（`151,263` 次操作，占总计 `654.887 MB` 的 `99.3%`）、`101.172 s` CPU（`73.9%`）、峰值 `630.95 MB` 组 RSS / `750.47 MB` Private，驱动 C 盘物理写入 `481.22 MB`（整机 `502.746 MB`）。写入最频繁文件：`EBWebView\Default\Cache\Cache_Data\data_3`（`4.2 MB`，28/28 次扫描累计 `117.7 MB`）、`DawnGraphiteCache\cache.db-wal`（累计 `20.6 MB`，9 次更新）、`data_1`/`data_0`（28/28 次扫描）以及 `BrowserMetrics-spare.pma`（`1.31 MB`）。
+- 根因：`apps/desktop/src/bridge.rs:2444-2472`（`write_page`/`write_header`）未输出 `Cache-Control: no-store` / `Pragma: no-cache`；`apps/desktop/src/host.rs:780` 向 `CreateCoreWebView2EnvironmentWithOptions` 传入 `options = null_mut()`，导致临时配置目录下仍开启磁盘 HTTP/媒体/GPU 着色器缓存与后台组件更新。
+- 影响：约 2.6 分钟内产生约 481 MB C 盘物理写入放大、高 CPU 占用及过高 WebView2 内存开销。
+- 修复计划：PR 093 在 `apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`，并在 `apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions` 传入 `--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`。
+- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 真实 WebView2 复测。
+- 当前状态：PR 093 修复中；托管 CI 与本机复测待执行。
+
+<a id="err-199"></a>
+
+## ERR-199
+
+- Error ID: ERR-199 · [全局登记](../ERRORS.md#err-199) · 计划 093（`pr/093-gui-write-storm-and-all-plugins`，基线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`）。
+- 发现时间：2026-12-26（`session_092` Windows 11 本机核查）。
+- 环境：本机 Windows 11 家庭版 Build 26200，i7-13650HX（20 逻辑核），15.6 GB 内存，WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`）。
+- 复现方法：打开官方 GUI 插件页，尝试选择启用并热重载全部已完成的非救援官方插件。
+- 证据：`apps/desktop/src/bridge.rs`（`MONITORS`）与 `core/src/plugins/mod.rs`（`monitor_candidate`）仅接入了 25 个官方插件中的 13 个，永久屏蔽了 11 个已完成的非救援插件（`trace`、`registry`、`env`、`tag`、`storage`、`trust`、`update`、`snapshot`、`rules`、`timeline`、`mcp`）；已接入的 13 个中有 6 个需额外范围配置，实际仅 7 个运行（`pulse`、`net`、`disk`、`script`、`health`、`budget`、`filter`）。同时缺少面向运行中插件的安全 GUI 热重载动作。
+- 根因：后续官方插件合入后，`apps/desktop/src/bridge.rs`（`MONITORS`）与 `core/src/plugins/mod.rs`（`monitor_candidate` / `set_monitor_enabled`）中的静态列表未同步扩展，也未向 GUI 暴露 `reload-plugin` 命令或 `PluginHost::reload`。
+- 影响：首次使用用户无法从官方 GUI 启用 11 个已完成官方插件（违反 [AG-64](../../AGENTS.md#ui-completion)），也无法在 GUI 内热重载运行中的插件。
+- 修复计划：PR 093 将 `MONITORS`/`monitor_candidate`/`set_monitor_enabled` 扩展至全部 24 个非救援官方插件（含 3 个进程内采集器），新增受控 `"reload-plugin"` 命令 + `PluginHost::reload` + GUI 重载按钮，严格排除 `strata.rescue` 并保留既有全部 403 原始权限/启用拦截。
+- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 GUI 复测。
+- 当前状态：PR 093 修复中；待复测。
+
+<a id="err-200"></a>
+
+## ERR-200
+
+- Error ID: ERR-200 · [全局登记](../ERRORS.md#err-200) · 计划 093（`pr/093-gui-write-storm-and-all-plugins`，基线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`）。
+- 发现时间：2026-12-26（`session_092` Windows 11 本机审计）。
+- 环境：本机 Windows 11 家庭版 Build 26200，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`）及仓库基准/GUI 测试套件。
+- 复现方法：对照 [UPGRADE.md §1](../../roadmap/UPGRADE.md)（计划 067）基准覆盖范围与 `official_gui.rs` 断言，检查 `session_092` 真实 WebView2 写入与插件可选行为。
+- 证据：计划 067 的基准（`all_live.rs`）以无头方式运行且无 WebView2，导致 `650.449 MB` WebView2 写风暴（[ERR-196](#err-196)）在计划 068–092 期间未被发现。`official_gui.rs` 缺少对 `Cache-Control: no-store`、WebView2 缓存写入上限、禁止生成 `history.jsonl`（[ERR-197](core.md#err-197)）、桌面读取上限（[ERR-198](core.md#err-198)）及全 24 插件 GUI 启用与热重载（[ERR-199](#err-199)）的断言。
+- 根因：仅依赖无头基准，且 GUI 自动化测试缺少 HTTP 缓存头、真实磁盘读写上限与全部非救援官方插件可达性的断言。
+- 影响：严重的真实用户磁盘写入、CPU/内存开销与官方插件不可达问题绕过了自动化 CI 和基准门禁，直到人工 Windows 11 实测分析才暴露。
+- 修复计划：PR 093 在 `official_gui.rs` 新增自动化断言并更新 [ACCEPTANCE.md](../../roadmap/ACCEPTANCE.md)，要求后续发布与基准候选执行完整 GUI（真实 WebView2 + 轮询）、C/D 盘读写上限及全 24 可选插件核验。后续将另开独立 AG-60 规范 PR 把强制要求写入 `AG-18`/`AG-37`（不在 PR 093 内修改 `docs/standards/TESTING.md`）。
+- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
+- 当前状态：PR 093 修复中；待复测。

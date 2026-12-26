@@ -4,6 +4,25 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-093"></a>
+
+## 2026-12-26 · 计划 093 · GUI 磁盘写风暴修复、Pulse/Core 冗余读写清理、全 24 插件接入与热重载
+
+基于已合并并完成核验的 PR #102 / 计划 092 主线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`（头提交 `4e9fb7748b21cc52bebda25fec01fc9b768f7472`）在 `pr/093-gui-write-storm-and-all-plugins` 开发。修改前已按修订 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed` 主动阅读 [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md)。
+
+Windows 11 本机实测分析（`session_092`：Windows 11 家庭版 Build 26200、i7-13650HX 20 逻辑核、15.6 GB 内存、WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` run `51931341454`，`156.27 s` / 150 个 1 Hz 采样）暴露五项缺陷，已登记于 [ERR-196 至 ERR-200](ERRORS.md#err-196)：
+
+- **[ERR-196](modules/desktop.md#err-196)**：WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`msedgewebview2.exe` 6 实例：逻辑写 `650.449 MB` / `151,263` 次 / 占总计 `654.887 MB` 的 `99.3%`，CPU `101.172 s` / `73.9%`，峰值 RSS `630.95 MB` / Private `750.47 MB`，C 盘物理写 `481.22 MB` / 整机 `502.746 MB`）。修复：`apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`；`apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions`（`--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`）。
+- **[ERR-197](modules/core.md#err-197)**：`strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，`13.22 -> 15.71 MB`，27/27 次刷新，约 `1.46 GB/day`）与 `latest.json`（27/27 次重写），而压缩 `Hybrid` `s00000003.wsg` 仅增长 `+101 KB`（小 25 倍）。修复：停止追加 `history.jsonl` 与重写 `latest.json`，`peaks.json` 仅变更时写，以压缩 `Hybrid` 为唯一真值。
+- **[ERR-198](modules/core.md#err-198)**：`Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（`1.07 MB`+），产生 `258.713 MB` 逻辑读取与 `14.578 s` CPU。修复：在 `Core` 新增按元数据键控的 `markers_cache`（始终先核对锁定态）。
+- **[ERR-199](modules/desktop.md#err-199)**：`MONITORS`/`monitor_candidate` 仅接入 13/25 官方插件（11 个非救援插件被屏蔽，未配范围前仅 7 个运行），且缺少 GUI 热重载动作。修复：接入全部 24 个非救援官方插件（含 3 个进程内采集器），新增受控 `reload-plugin` + `PluginHost::reload` + GUI 重载按钮，严格排除 `strata.rescue` 并保留既有 403 原始权限拦截。
+- **[ERR-200](modules/desktop.md#err-200)**：仅无头基准盲区（计划 067 `all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言。修复：补齐 `official_gui.rs` 自动化断言并更新 [ACCEPTANCE.md](../roadmap/ACCEPTANCE.md)。
+
+**治理与审批说明**：
+- **AG-60 合规**：PR 093 不修改 `docs/standards/TESTING.md` 与 `docs/zh-CN/standards/TESTING.md`；后续将单开独立 AG-60 规范 PR，将强制全量 GUI 与磁盘写入核验写入 [`AG-18`](../standards/TESTING.md#ag-18) 与 [`AG-37`](../standards/TESTING.md#ag-37)。
+- **需所有者审批门禁策略**：因 PR 093 修改了 `docs/roadmap/PLAN.md` 与 `.github/scripts/merge-policy.test.mjs`（计划数量 `93 -> 94`），合并前所有者必须在 PR 评论 `Approve gate policy at <head_sha>`。
+- **验证状态**：PR 093 候选托管 CI 与本机 Windows 11 真实 WebView2 复测**待执行**；本文不宣称任何未验证结果。
+
 <a id="pr-092"></a>
 
 ## 2026-12-26 · 计划 092 · 安全和依赖共享服务、驱动、启动项与计划任务

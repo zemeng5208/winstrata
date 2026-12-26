@@ -4,6 +4,25 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-093"></a>
+
+## 2026-12-26 · Plan 093 · GUI disk-write storm remediation, Pulse/Core I/O cleanup, all-24 plugins and hot-reload
+
+Develop `pr/093-gui-write-storm-and-all-plugins` from merged and verified PR #102 / Plan 092 `main` `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed` (head `4e9fb7748b21cc52bebda25fec01fc9b768f7472`). Actively read [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) at revision `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed` before edits.
+
+Local Windows 11 profiling (`session_092`: Windows 11 Home Build 26200, i7-13650HX 20 logical cores, 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` run `51931341454`, `156.27 s` / 150 samples @ 1 Hz) exposed five defects tracked in [ERR-196 through ERR-200](ERRORS.md#err-196):
+
+- **[ERR-196](modules/desktop.md#err-196)**: WebView2 C-drive HTTP & GPU disk cache storm (`msedgewebview2.exe`, 6 instances: `650.449 MB` logical writes, `151,263` ops, `99.3%` of total `654.887 MB`, `101.172 s` CPU / `73.9%`, peak `630.95 MB` RSS / `750.47 MB` Private, `481.22 MB` C-drive physical writes / `502.746 MB` whole-machine). Fix: `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache` in `apps/desktop/src/bridge.rs` and Windows-only COM `ICoreWebView2EnvironmentOptions` in `apps/desktop/src/host.rs` (`--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`).
+- **[ERR-197](modules/core.md#err-197)**: `strata.pulse` redundant plaintext `history.jsonl` (`+2.49 MB`, `13.22 -> 15.71 MB`, 27/27 flushes, ~`1.46 GB/day`) + `latest.json` (27/27 rewrites) vs compressed `Hybrid` `s00000003.wsg` (`+101 KB`, 25× smaller). Fix: stop appending `history.jsonl` and rewriting `latest.json`; write `peaks.json` only on change; keep compressed `Hybrid` authoritative.
+- **[ERR-198](modules/core.md#err-198)**: `Core::markers()` replayed `journal.wsj` (`1.07 MB`+) on every 2 s `/state` poll (`258.713 MB` logical reads, `14.578 s` CPU). Fix: metadata-keyed `Core::markers_cache` (always checks locked state first).
+- **[ERR-199](modules/desktop.md#err-199)**: Only 13/25 official plugins wired in `MONITORS`/`monitor_candidate` (11 non-rescue locked out; only 7 running without extra scope) and no GUI hot-reload action. Fix: wire all 24 non-rescue official plugins (including 3 in-process collectors), add reviewed `reload-plugin` + `PluginHost::reload` + GUI Reload button, keep `strata.rescue` strictly excluded and all 403 raw permission blocks intact.
+- **[ERR-200](modules/desktop.md#err-200)**: Headless-only benchmark blind spot (`all_live.rs` without WebView2 in Plan 067) and missing `official_gui.rs` assertions. Fix: automated assertions in `official_gui.rs` and updated [ACCEPTANCE.md](../roadmap/ACCEPTANCE.md).
+
+**Governance notes**:
+- **AG-60 compliance**: `docs/standards/TESTING.md` and `docs/zh-CN/standards/TESTING.md` are NOT edited in PR 093. A follow-up standalone AG-60 standards PR will codify mandatory full-GUI + disk-write verification into [`AG-18`](../standards/TESTING.md#ag-18) and [`AG-37`](../standards/TESTING.md#ag-37).
+- **Merge-policy approval required**: Because PR 093 updates `docs/roadmap/PLAN.md` and `.github/scripts/merge-policy.test.mjs` (plan count `93 -> 94`), the owner must post `Approve gate policy at <head_sha>` before merging.
+- **Verification status**: PR 093 candidate hosted CI and local Windows 11 live WebView2 retest are **pending**; no unverified test results are claimed here.
+
 <a id="pr-092"></a>
 
 ## 2026-12-26 · Plan 092 · Share services, drivers, startup items and tasks across Security and Dependency

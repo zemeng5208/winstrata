@@ -750,3 +750,33 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Register](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729).
 - Run the locked core library tests. `live_child_is_counted_without_logging_process_identity` failed on `tree_rss_kib.unwrap()` at startup_tree.rs:284 with zero reported gaps, after both service metrics passed. 118 other tests passed. A descendant can retain its identity after losing RSS. The affected PID on this machine is unknown. Check an exited but unreaped child in isolation and keep all live-child assertions.
 - [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) reproduced both failures together. The exited child had a verifiable identity but no VmRSS. Missing counters propagated through addition without increasing the membership gap count. Count incomplete observations per member and retain other verified totals. [160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) passed all three live-child, unreaped-child and missing-host-counter cases.
+
+<a id="err-197"></a>
+
+## ERR-197
+
+- Error ID: ERR-197 · [Register](../ERRORS.md#err-197) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 profiling).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), `156.27 s` / 150 samples @ 1 Hz.
+- Reproduction method: Run the shipped Release desktop GUI with `strata.pulse` enabled on a D-drive workspace and observe file growth under `plugins\state\strata.pulse\` and `data\metrics\`.
+- Evidence: `plugins\state\strata.pulse\history.jsonl` grew `+2.49 MB` (`13.22 MB -> 15.71 MB`, 27/27 flushes, ~95% of D-drive net delta, ~`1.46 GB/day`) and `latest.json` was rewritten 27/27 times, while compressed `Hybrid` (`data\metrics\s00000003.wsg`) grew only `+101 KB` (25× smaller). Zero production readers consume `history.jsonl` or `latest.json` (legacy tests only).
+- Root cause: `strata.pulse` continued appending redundant plaintext `history.jsonl` and rewriting `latest.json` on every flush after compressed `Hybrid` storage became the authoritative store.
+- Impact: ~`1.46 GB/day` of needless plaintext D-drive writes (~25× larger than compressed `Hybrid` storage) and duplicate plaintext telemetry on disk.
+- Fix plan: In PR 093, stop appending `history.jsonl` and rewriting `latest.json`, write `peaks.json` only on change, and keep compressed `Hybrid` as the single source of truth.
+- Retest result: Pending PR 093 hosted CI and local Windows 11 retest.
+- Current state: Fixing in PR 093; retest pending.
+
+<a id="err-198"></a>
+
+## ERR-198
+
+- Error ID: ERR-198 · [Register](../ERRORS.md#err-198) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 profiling).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), `156.27 s` / 150 samples @ 1 Hz.
+- Reproduction method: Run the shipped Release desktop GUI polling `/state` every 2 s with `marker_count > 0` and no open history snapshot; measure `winstrata-desktop.exe` logical reads and CPU time.
+- Evidence: `winstrata-desktop.exe` performed `258.713 MB` of logical reads and consumed `14.578 s` CPU during the `156.27 s` capture while replaying `journal.wsj` (`1.07 MB`+) on each poll.
+- Root cause: `Core::markers()` re-opened `Hybrid` and replayed `journal.wsj` (`1.07 MB`+) on every 2 s `/state` poll when `marker_count > 0` and no history snapshot was open.
+- Impact: Unnecessary repeated disk/cache reads and elevated desktop process CPU usage during steady-state polling.
+- Fix plan: In PR 093, add a metadata-keyed `markers_cache` on `Core`, invalidated on lock/write/directory/journal changes, while always checking vault locked state first.
+- Retest result: Pending PR 093 hosted CI and local Windows 11 retest.
+- Current state: Fixing in PR 093; retest pending.

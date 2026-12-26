@@ -173,6 +173,11 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-193 | Failed first pages could leave staged Security inputs. Both targets passed partial transfer and pending response cleanup | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux missing RSS gap accounted for. Three regressions passed | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-195 | Network page missed a paused host with manual refresh; access-bound retest passed 2/2 (`51916446640`) | [Desktop](modules/desktop.md#err-195)<a id="err-195"></a> |
+| ERR-196 | WebView2 C-drive HTTP & GPU disk cache storm (`650.449 MB` logical / `481.22 MB` physical in `156.27 s`); fixing in PR 093 | [Desktop](modules/desktop.md#err-196)<a id="err-196"></a> |
+| ERR-197 | `strata.pulse` redundant plaintext `history.jsonl` (+`2.49 MB`, ~`1.46 GB/day`) + `latest.json` D-drive writes; fixing in PR 093 | [Core](modules/core.md#err-197)<a id="err-197"></a> |
+| ERR-198 | `Core::markers()` replayed `journal.wsj` on every 2 s `/state` poll (`258.713 MB` reads / `14.578 s` CPU); fixing in PR 093 | [Core](modules/core.md#err-198)<a id="err-198"></a> |
+| ERR-199 | Only 13/25 official plugins wired in GUI (11 non-rescue locked out) & missing hot-reload action; fixing in PR 093 | [Desktop](modules/desktop.md#err-199)<a id="err-199"></a> |
+| ERR-200 | Headless-only validation blind spot (`all_live.rs` without WebView2) & missing `official_gui.rs` assertions; fixing in PR 093 (AG-60 PR queued for `TESTING.md`) | [Desktop](modules/desktop.md#err-200)<a id="err-200"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

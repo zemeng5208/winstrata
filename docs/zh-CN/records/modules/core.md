@@ -750,3 +750,33 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [全局登记](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729)。
 - 使用锁定依赖运行 Core 库测试。`live_child_is_counted_without_logging_process_identity` 中服务两项计数断言通过，树报告零缺口却在 startup_tree.rs 第 284 行取 `tree_rss_kib` 时失败。其余 118 项通过。子进程可能在失去 RSS 后仍可确认身份。原机涉及的 PID 未知。以已退出未回收的真实子进程独立验证，保留活子进程全部断言。
 - [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) 同轮复现新旧两个测试失败。已退出未回收子进程身份可核对，VmRSS 已缺失。原算法仅对身份遗漏计缺口，求和时空项却直接传播。现按成员统计一次计数缺口，其他完整项继续汇总。[160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) 原活子进程、未回收子进程和宿主缺项 3/3 通过。
+
+<a id="err-197"></a>
+
+## ERR-197
+
+- Error ID: ERR-197 · [全局登记](../ERRORS.md#err-197) · 计划 093（`pr/093-gui-write-storm-and-all-plugins`，基线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`）。
+- 发现时间：2026-12-26（`session_092` Windows 11 本机实测分析）。
+- 环境：本机 Windows 11 家庭版 Build 26200，i7-13650HX（20 逻辑核），15.6 GB 内存，WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`），`156.27 s` / 150 个 1 Hz 采样。
+- 复现方法：在 D 盘工作区启用 `strata.pulse` 运行正式 Release 桌面 GUI，观察 `plugins\state\strata.pulse\` 与 `data\metrics\` 文件增长。
+- 证据：`plugins\state\strata.pulse\history.jsonl` 增长 `+2.49 MB`（`13.22 MB -> 15.71 MB`，27/27 次刷新，约占 D 盘净增的 95%，折合约 `1.46 GB/day`），`latest.json` 重写 27/27 次；同期压缩 `Hybrid`（`data\metrics\s00000003.wsg`）仅增长 `+101 KB`（小 25 倍）。生产代码零读取者（仅遗留测试读取）。
+- 根因：压缩 `Hybrid` 成为权威存储后，`strata.pulse` 仍在每次刷新时继续追加冗余明文 `history.jsonl` 并重写 `latest.json`。
+- 影响：每天约 `1.46 GB` 无效明文 D 盘写入（约为压缩 `Hybrid` 存储增量的 25 倍），并在磁盘留存重复明文遥测。
+- 修复计划：PR 093 停止追加 `history.jsonl` 与重写 `latest.json`，`peaks.json` 仅变更时写入，保持压缩 `Hybrid` 为唯一真值。
+- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
+- 当前状态：PR 093 修复中；待复测。
+
+<a id="err-198"></a>
+
+## ERR-198
+
+- Error ID: ERR-198 · [全局登记](../ERRORS.md#err-198) · 计划 093（`pr/093-gui-write-storm-and-all-plugins`，基线 `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`）。
+- 发现时间：2026-12-26（`session_092` Windows 11 本机实测分析）。
+- 环境：本机 Windows 11 家庭版 Build 26200，i7-13650HX（20 逻辑核），15.6 GB 内存，WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`），`156.27 s` / 150 个 1 Hz 采样。
+- 复现方法：在 `marker_count > 0` 且未打开历史快照的情况下运行正式 Release 桌面 GUI，每 2 秒轮询 `/state`，统计 `winstrata-desktop.exe` 逻辑读取与 CPU 耗时。
+- 证据：`156.27 s` 采集窗口内，`winstrata-desktop.exe` 产生 `258.713 MB` 逻辑读取与 `14.578 s` CPU 耗时，期间每次轮询均重新重放 `journal.wsj`（`1.07 MB`+）。
+- 根因：`marker_count > 0` 且未打开历史快照时，`Core::markers()` 在每次 2 秒 `/state` 轮询均重新打开 `Hybrid` 并重放 `journal.wsj`（`1.07 MB`+）。
+- 影响：稳态轮询期间产生不必要的重复磁盘/缓存读取与桌面进程 CPU 占用。
+- 修复计划：PR 093 在 `Core` 新增按元数据键控的 `markers_cache`（锁定/写入/目录/日志变更时失效，且始终先核对保险库锁定态）。
+- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
+- 当前状态：PR 093 修复中；待复测。
