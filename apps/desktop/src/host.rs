@@ -23,7 +23,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, COLOR_WINDOW, EndPaint, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromWindow, PAINTSTRUCT, TextOutW,
 };
-use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use windows_sys::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemAlloc, CoUninitialize,
+};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
@@ -776,10 +778,14 @@ fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
     let profile_wide: Vec<_> = profile.path.as_os_str().encode_wide().chain([0]).collect();
     #[cfg(debug_assertions)]
     let _ = writeln!(std::io::stderr(), "WebView2 requesting environment");
+    let options = EnvOptions::new();
     let handler = Handler::environment(hwnd, wide(url), Arc::clone(&profile.browser));
-    let result = unsafe { create(null_mut(), profile_wide.as_ptr(), null_mut(), handler) };
+    let result = unsafe { create(null_mut(), profile_wide.as_ptr(), options.cast(), handler) };
     // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
-    unsafe { release(handler) };
+    unsafe {
+        env_options_release(options);
+        release(handler);
+    }
     if result < 0 {
         let _ = writeln!(std::io::stderr(), "WebView2 environment request failed ({result:#x})");
     }
@@ -960,6 +966,162 @@ const CONTROLLER2: Guid = Guid {
     data3: 0x4228,
     data4: [0x92, 0xeb, 0x47, 0xee, 0x3f, 0xa9, 0x6e, 0xab],
 };
+// ICoreWebView2EnvironmentOptions IID from Microsoft.Web.WebView2 1.0.2903.40 WebView2.h.
+const ENV_OPTIONS: Guid = Guid {
+    data1: 0x2fde_08a8,
+    data2: 0x1e9a,
+    data3: 0x4766,
+    data4: [0x8c, 0x05, 0x95, 0xa9, 0xce, 0xb9, 0xd1, 0xc5],
+};
+const E_NOTIMPL: i32 = 0x8000_4001u32 as i32;
+const E_NOINTERFACE: i32 = 0x8000_4002u32 as i32;
+const E_POINTER: i32 = 0x8000_4003u32 as i32;
+const E_OUTOFMEMORY: i32 = 0x8007_000Eu32 as i32;
+const BROWSER_ARGS: &str = "--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update";
+
+#[repr(C)]
+struct EnvOptions {
+    vtbl: *const EnvOptionsVtbl,
+    refs: AtomicU32,
+}
+
+#[repr(C)]
+struct EnvOptionsVtbl {
+    query: unsafe extern "system" fn(*mut EnvOptions, *const Guid, *mut *mut c_void) -> i32,
+    add_ref: unsafe extern "system" fn(*mut EnvOptions) -> u32,
+    release: unsafe extern "system" fn(*mut EnvOptions) -> u32,
+    get_additional_browser_arguments:
+        unsafe extern "system" fn(*mut EnvOptions, *mut *mut u16) -> i32,
+    put_additional_browser_arguments:
+        unsafe extern "system" fn(*mut EnvOptions, *const u16) -> i32,
+    get_language: unsafe extern "system" fn(*mut EnvOptions, *mut *mut u16) -> i32,
+    put_language: unsafe extern "system" fn(*mut EnvOptions, *const u16) -> i32,
+    get_target_compatible_browser_version:
+        unsafe extern "system" fn(*mut EnvOptions, *mut *mut u16) -> i32,
+    put_target_compatible_browser_version:
+        unsafe extern "system" fn(*mut EnvOptions, *const u16) -> i32,
+    get_allow_single_sign_on_using_os_primary_account:
+        unsafe extern "system" fn(*mut EnvOptions, *mut i32) -> i32,
+    put_allow_single_sign_on_using_os_primary_account:
+        unsafe extern "system" fn(*mut EnvOptions, i32) -> i32,
+}
+
+impl EnvOptions {
+    fn new() -> *mut Self {
+        Box::into_raw(Box::new(Self {
+            vtbl: &ENV_OPTIONS_VTBL,
+            refs: AtomicU32::new(1),
+        }))
+    }
+}
+
+static ENV_OPTIONS_VTBL: EnvOptionsVtbl = EnvOptionsVtbl {
+    query: env_options_query,
+    add_ref: env_options_add_ref,
+    release: env_options_release,
+    get_additional_browser_arguments: env_options_get_args,
+    put_additional_browser_arguments: env_options_put_string_unimplemented,
+    get_language: env_options_get_string_none,
+    put_language: env_options_put_string_unimplemented,
+    get_target_compatible_browser_version: env_options_get_string_none,
+    put_target_compatible_browser_version: env_options_put_string_unimplemented,
+    get_allow_single_sign_on_using_os_primary_account: env_options_get_bool_false,
+    put_allow_single_sign_on_using_os_primary_account: env_options_put_bool_unimplemented,
+};
+
+unsafe extern "system" fn env_options_query(
+    this: *mut EnvOptions,
+    iid: *const Guid,
+    out: *mut *mut c_void,
+) -> i32 {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    if iid.is_null() || this.is_null() {
+        unsafe { *out = null_mut() };
+        return E_POINTER;
+    }
+    let guid = unsafe { &*iid };
+    if !same_guid(guid, &IUNKNOWN) && !same_guid(guid, &ENV_OPTIONS) {
+        unsafe { *out = null_mut() };
+        return E_NOINTERFACE;
+    }
+    unsafe {
+        *out = this.cast();
+        env_options_add_ref(this);
+    }
+    0
+}
+
+unsafe extern "system" fn env_options_add_ref(this: *mut EnvOptions) -> u32 {
+    unsafe { (*this).refs.fetch_add(1, Ordering::Relaxed) + 1 }
+}
+
+unsafe extern "system" fn env_options_release(this: *mut EnvOptions) -> u32 {
+    let remaining = unsafe { (*this).refs.fetch_sub(1, Ordering::AcqRel) - 1 };
+    if remaining == 0 {
+        unsafe { drop(Box::from_raw(this)) };
+    }
+    remaining
+}
+
+unsafe extern "system" fn env_options_get_args(
+    _this: *mut EnvOptions,
+    value: *mut *mut u16,
+) -> i32 {
+    if value.is_null() {
+        return E_POINTER;
+    }
+    let encoded = wide(BROWSER_ARGS);
+    let bytes = encoded.len().saturating_mul(std::mem::size_of::<u16>());
+    // SAFETY: WebView2 frees the returned LPWSTR using CoTaskMemFree.
+    let ptr = unsafe { CoTaskMemAlloc(bytes) }.cast::<u16>();
+    if ptr.is_null() {
+        unsafe { *value = null_mut() };
+        return E_OUTOFMEMORY;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(encoded.as_ptr(), ptr, encoded.len());
+        *value = ptr;
+    }
+    0
+}
+
+unsafe extern "system" fn env_options_get_string_none(
+    _this: *mut EnvOptions,
+    value: *mut *mut u16,
+) -> i32 {
+    if value.is_null() {
+        return E_POINTER;
+    }
+    unsafe { *value = null_mut() };
+    0
+}
+
+unsafe extern "system" fn env_options_get_bool_false(
+    _this: *mut EnvOptions,
+    value: *mut i32,
+) -> i32 {
+    if value.is_null() {
+        return E_POINTER;
+    }
+    unsafe { *value = 0 };
+    0
+}
+
+unsafe extern "system" fn env_options_put_string_unimplemented(
+    _this: *mut EnvOptions,
+    _value: *const u16,
+) -> i32 {
+    E_NOTIMPL
+}
+
+unsafe extern "system" fn env_options_put_bool_unimplemented(
+    _this: *mut EnvOptions,
+    _value: i32,
+) -> i32 {
+    E_NOTIMPL
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -1252,5 +1414,55 @@ fn webview_callback_balances_registration_and_caller_references() {
         assert_eq!(release(registered.cast()), 0);
         let rejected = Handler::environment(null_mut(), Vec::new(), Arc::default());
         assert_eq!(release(rejected), 0);
+    }
+}
+
+#[test]
+fn environment_options_balances_refs_and_allocates_browser_args() {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+
+    let options = EnvOptions::new();
+    let mut queried = null_mut();
+    let mut unknown = null_mut();
+    let mut rejected = null_mut();
+    let mut args_ptr: *mut u16 = null_mut();
+    let mut lang_ptr: *mut u16 = null_mut();
+    let mut version_ptr: *mut u16 = null_mut();
+    let mut sso: i32 = 1;
+    // SAFETY: 只操作本模块构造的真实 COM 对象，逐项核验接口查询、引用计数与 CoTaskMem 分配释放。
+    unsafe {
+        assert_eq!(env_options_query(options, &ENV_OPTIONS, &mut queried), 0);
+        assert_eq!(queried, options.cast());
+        assert_eq!(env_options_query(options, &IUNKNOWN, &mut unknown), 0);
+        assert_eq!(unknown, options.cast());
+        assert_eq!(env_options_query(options, &ENV_HANDLER, &mut rejected), E_NOINTERFACE);
+        assert!(rejected.is_null());
+        assert_eq!(env_options_add_ref(options), 4);
+        assert_eq!(env_options_release(options), 3);
+
+        assert_eq!(env_options_get_args(options, null_mut()), E_POINTER);
+        assert_eq!(env_options_get_args(options, &mut args_ptr), 0);
+        assert!(!args_ptr.is_null());
+        let mut len = 0usize;
+        while *args_ptr.add(len) != 0 {
+            len += 1;
+        }
+        let args = String::from_utf16(std::slice::from_raw_parts(args_ptr, len)).unwrap();
+        assert!(args.contains("--disk-cache-size=1"), "{args}");
+        assert!(args.contains("--disable-gpu-shader-disk-cache"), "{args}");
+        CoTaskMemFree(args_ptr.cast());
+
+        assert_eq!(env_options_get_string_none(options, &mut lang_ptr), 0);
+        assert!(lang_ptr.is_null());
+        assert_eq!(env_options_get_string_none(options, &mut version_ptr), 0);
+        assert!(version_ptr.is_null());
+        assert_eq!(env_options_get_bool_false(options, &mut sso), 0);
+        assert_eq!(sso, 0);
+        assert_eq!(env_options_put_string_unimplemented(options, std::ptr::null()), E_NOTIMPL);
+        assert_eq!(env_options_put_bool_unimplemented(options, 1), E_NOTIMPL);
+
+        assert_eq!(env_options_release(unknown.cast()), 2);
+        assert_eq!(env_options_release(queried.cast()), 1);
+        assert_eq!(env_options_release(options), 0);
     }
 }

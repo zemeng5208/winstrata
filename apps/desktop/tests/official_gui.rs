@@ -962,8 +962,12 @@ fn tray_tip_shows_pending_storage_categories_and_keeps_files() {
 }
 
 #[cfg(windows)]
+static WINDOW_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(windows)]
 #[test]
 fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
+    let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     use winstrata_desktop::{
         close_current_window, current_window_visible, last_window_snapshot, loader_present,
         resize_current_window, restore_current_window, run_window,
@@ -1550,4 +1554,235 @@ fn process_query_returns_live_groups_without_touching_workspace() {
 
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bridge_responses_disable_webview_http_cache() {
+    let root = scratch("no-cache-headers");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator, None).unwrap();
+
+    let assert_no_cache = |label: &str, response: &str, expected_status: &str| {
+        let headers = response.split("\r\n\r\n").next().unwrap_or("");
+        assert!(
+            headers.starts_with(expected_status),
+            "{label}: unexpected status line in {headers}"
+        );
+        assert!(
+            headers.contains("Cache-Control: no-store"),
+            "{label}: missing Cache-Control: no-store in {headers}"
+        );
+        assert!(
+            headers.contains("Pragma: no-cache"),
+            "{label}: missing Pragma: no-cache in {headers}"
+        );
+    };
+
+    let page = first_page(&bridge);
+    assert_no_cache("GET /", &page, "HTTP/1.1 200 OK");
+    let state = http(&bridge, "GET", "/state", None, true);
+    assert_no_cache("GET /state", &state, "HTTP/1.1 200 OK");
+    let command = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"set-theme","theme":"black-acrylic"}"#),
+        true,
+    );
+    assert_no_cache("POST /command", &command, "HTTP/1.1 200 OK");
+    let asset = http(&bridge, "GET", "/shell.js", None, true);
+    assert_no_cache("GET /shell.js", &asset, "HTTP/1.1 200 OK");
+    let denied = http(&bridge, "POST", "/command", Some(r#"{"command":"subscribe"}"#), true);
+    assert_no_cache("403 /command", &denied, "HTTP/1.1 403 Forbidden");
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn reload_plugin_rejects_rescue_and_malformed_requests() {
+    let root = scratch("reload-plugin-guards");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator, None).unwrap();
+
+    for payload in [
+        r#"{"command":"reload-plugin","plugin":"strata.rescue"}"#,
+        r#"{"command":"reload-plugin","plugin":"unknown.plugin"}"#,
+        r#"{"command":"reload-plugin"}"#,
+        r#"{"command":"reload-plugin","plugin":"strata.pulse","extra":true}"#,
+        r#"{"command":"reload-plugin","plugin":"strata.pulse"}"#,
+        r#"{"command":"script-workbench","payload":"{\"op\":\"hot-reload\"}"}"#,
+    ] {
+        let reply = http(&bridge, "POST", "/command", Some(payload), true);
+        assert!(reply.starts_with("HTTP/1.1 403"), "{payload}: {reply}");
+    }
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
+    use winstrata_desktop::{
+        close_current_window, last_window_snapshot, loader_present, run_window,
+    };
+
+    let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(loader_present(), "WebView2Loader.dll was not discovered");
+
+    fn dir_bytes(path: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return 0;
+        };
+        let mut total = 0u64;
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.is_dir() {
+                total = total.saturating_add(dir_bytes(&entry.path()));
+            } else if meta.is_file() {
+                total = total.saturating_add(meta.len());
+            }
+        }
+        total
+    }
+
+    fn current_process_read_bytes() -> u64 {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentProcess, GetProcessIoCounters, IO_COUNTERS,
+        };
+        let mut counters = unsafe { std::mem::zeroed::<IO_COUNTERS>() };
+        let ok = unsafe { GetProcessIoCounters(GetCurrentProcess(), &mut counters) };
+        assert_ne!(ok, 0, "GetProcessIoCounters failed");
+        counters.ReadTransferCount
+    }
+
+    let root = scratch("win-live-poll-bounds");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("locator");
+    let storage = root.join("storage");
+    let watched = root.join("watched");
+    for dir in [&locator, &storage, &watched] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let user = {
+        let mut core = winstrata_core::Core::open_at(&locator, None).unwrap();
+        core.choose_location(&storage, Some("en"), false).unwrap();
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(winstrata_core::CollectionScope {
+            roots: vec![watched],
+            ..Default::default()
+        })
+        .unwrap();
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        core.begin_live().unwrap();
+        core.pause_monitoring().unwrap();
+        core.resume_monitoring().unwrap();
+        core.stop_monitoring().unwrap();
+        assert!(
+            core.onboarding().unwrap().marker_count > 0,
+            "workspace must have persisted markers so Core::markers() exercises journal caching"
+        );
+        core.current_user().to_owned()
+    };
+
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator, None).unwrap();
+    let set_exit = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"set-close","close":"exit"}"#),
+        true,
+    );
+    assert!(set_exit.contains("200"), "{set_exit}");
+
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let existing = profiles();
+    let log = storage.join(&user).join("logs/desktop-startup.log");
+    let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
+    let token = bridge.token().to_owned();
+    let action = bridge.action();
+    let thread = std::thread::spawn(move || {
+        run_window(&url, &token, action);
+    });
+
+    let started = std::time::Instant::now();
+    let deadline = started + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        if last_window_snapshot().0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(
+        last_window_snapshot().0,
+        "WebView2 controller did not attach within 10s (window thread finished: {})",
+        thread.is_finished()
+    );
+    let added = profiles().difference(&existing).cloned().collect::<Vec<_>>();
+    assert_eq!(added.len(), 1, "the window must have a dedicated profile");
+    let ready = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !log.is_file() {
+        assert!(
+            std::time::Instant::now() < ready,
+            "WebView2 did not load the official state"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    // Let initial page load settle (~3 s), then measure steady-state polling over 5 s (~8 s total).
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let reads_before = current_process_read_bytes();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let read_delta = current_process_read_bytes().saturating_sub(reads_before);
+    let cache_dir = added[0]
+        .join("EBWebView")
+        .join("Default")
+        .join("Cache")
+        .join("Cache_Data");
+    let cache_bytes = if cache_dir.is_dir() {
+        dir_bytes(&cache_dir)
+    } else {
+        0
+    };
+    let _ = writeln!(
+        std::io::stderr(),
+        "WebView2 live poll bounds: cache_bytes={cache_bytes} read_delta_5s={read_delta}"
+    );
+    assert!(close_current_window());
+    thread.join().unwrap();
+    let profile_cleaned = !added[0].try_exists().unwrap();
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(profile_cleaned, "WebView2 profile still present after exit");
+    assert!(
+        cache_bytes < 512 * 1024,
+        "WebView2 HTTP cache grew to {cache_bytes} bytes (>= 512 KiB)"
+    );
+    assert!(
+        read_delta < 2 * 1024 * 1024,
+        "host steady-state ReadTransferCount delta was {read_delta} bytes over 5s (>= 2 MiB)"
+    );
 }
