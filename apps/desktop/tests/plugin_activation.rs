@@ -554,12 +554,26 @@ fn onboarding_activates_once_and_live_queries_are_read_only() {
             assert_eq!(reply["sourcePid"], pid);
             let frame = &reply["sample"];
             assert!(frame["sequence"].as_str().and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > 0));
-            assert!(frame["sampledNs"].as_str().and_then(|s| s.parse::<i64>().ok()).is_some_and(|n| n > 0));
+            let sampled_ns = frame["sampledNs"].as_str().unwrap().parse::<i64>().unwrap();
+            assert!(sampled_ns > 0, "{reply}");
             assert!(reply.get("processes").is_none());
             assert!(rows.len() <= 8);
             for r in rows {
-                assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
-                assert!(r["unit"].is_string() && r["source"].is_string());
+                assert!(r["unit"].is_string() && r["source"].as_str().is_some_and(|s| !s.is_empty()), "{r}");
+                if r["status"] == "cached" {
+                    // 075 只允许实时温度沿用上次实测值，原始时间不能被替换成当前帧时间。
+                    assert!(matches!(
+                        r["id"].as_str(),
+                        Some("cpu.temperature.millic" | "sensor.temperature.max.millic")
+                    ), "{r}");
+                    assert_eq!(r["unit"], "millic", "{r}");
+                    assert!(r["value"].is_i64() && r.get("reason").is_none(), "{r}");
+                    let observed_ms = r["observedAtMs"].as_i64().unwrap();
+                    assert!(observed_ms > 0 && observed_ms < sampled_ns / 1_000_000, "{r}");
+                } else {
+                    assert!(r.get("observedAtMs").is_none(), "{r}");
+                    assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
+                }
             }
             break;
         }
