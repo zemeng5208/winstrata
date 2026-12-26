@@ -20,11 +20,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+      - name: Resolve the approved Node.js release
+        shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
       - name: Verify base commit files & DETACHED_PROCESS
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Select-String -Path core/src/plugins/process.rs -Pattern 'DETACHED_PROCESS' -Quiet | Out-Null
           if (-not (Select-String -Path core/src/plugins/process.rs -Pattern 'DETACHED_PROCESS' -Quiet)) {
             throw 'DETACHED_PROCESS missing from core/src/plugins/process.rs'
           }
@@ -42,46 +44,39 @@ jobs:
           RUSTFLAGS: -Dwarnings
         run: |
           $ErrorActionPreference = 'Stop'
-          # Build all workspace bins first so plugin_activation finds all 21 plugin binaries
           cargo build --locked --workspace --bins
-          # Monitor conhost.exe spawned under winstrata-strata-* during the live 24-plugin test
-          $job = Start-Job -ScriptBlock {
-            $maxPlugins = 0
-            $maxConhostChildren = 0
-            $samples = 0
-            for ($i = 0; $i -lt 120; $i++) {
-              $procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
-              $plugins = @($procs | Where-Object { $_.Name -like 'winstrata-strata-*' })
-              if ($plugins.Count -gt 0) {
-                $samples++
-                if ($plugins.Count -gt $maxPlugins) { $maxPlugins = $plugins.Count }
-                $pluginPids = @($plugins | ForEach-Object { $_.ProcessId })
-                $conhosts = @($procs | Where-Object { $_.Name -ieq 'conhost.exe' -and ($pluginPids -contains $_.ParentProcessId) })
-                if ($conhosts.Count -gt $maxConhostChildren) { $maxConhostChildren = $conhosts.Count }
+          $logFile = Join-Path $env:RUNNER_TEMP 'conhost_probe.txt'
+          Remove-Item $logFile -ErrorAction SilentlyContinue
+          $probe = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',@"
+            `$maxPlugins = 0; `$maxConhost = 0; `$samples = 0
+            for (`$i = 0; `$i -lt 300; `$i++) {
+              `$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
+              `$plugins = @(`$procs | Where-Object { `$_.Name -like 'winstrata-strata-*' })
+              if (`$plugins.Count -gt 0) {
+                `$samples++
+                if (`$plugins.Count -gt `$maxPlugins) { `$maxPlugins = `$plugins.Count }
+                `$pids = @(`$plugins | ForEach-Object { `$_.ProcessId })
+                `$con = @(`$procs | Where-Object { `$_.Name -ieq 'conhost.exe' -and (`$pids -contains `$_.ParentProcessId) })
+                if (`$con.Count -gt `$maxConhost) { `$maxConhost = `$con.Count }
+                "samples=`$samples max_plugins=`$maxPlugins max_conhost=`$maxConhost" | Set-Content -Path '$logFile'
               }
-              Start-Sleep -Milliseconds 150
+              Start-Sleep -Milliseconds 100
             }
-            [PSCustomObject]@{
-              Samples = $samples
-              MaxPlugins = $maxPlugins
-              MaxConhostChildren = $maxConhostChildren
-            }
-          }
+"@
           try {
             cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact --nocapture
             $testExit = $LASTEXITCODE
           } finally {
-            Stop-Job $job -ErrorAction SilentlyContinue | Out-Null
-            $res = Receive-Job $job -ErrorAction SilentlyContinue
-            Remove-Job $job -Force -ErrorAction SilentlyContinue | Out-Null
+            Stop-Process -Id $probe.Id -Force -ErrorAction SilentlyContinue
           }
-          if ($res) {
-            Write-Host ("CONHOST_LIVE_PROBE samples={0} max_plugins={1} max_conhost_children={2}" -f $res.Samples, $res.MaxPlugins, $res.MaxConhostChildren)
-            if ($res.MaxConhostChildren -ne 0) {
-              throw "Expected 0 conhost.exe children under winstrata-strata-*, observed $($res.MaxConhostChildren)"
+          if (Test-Path $logFile) {
+            $summary = Get-Content $logFile -Raw
+            Write-Host "CONHOST_LIVE_PROBE $($summary.Trim())"
+            if ($summary -match 'max_conhost=(\d+)' -and [int]$Matches[1] -ne 0) {
+              throw "Expected 0 conhost.exe children under winstrata-strata-*, observed $($Matches[1])"
             }
           } else {
-            Write-Host "CONHOST_LIVE_PROBE completed (no sample object returned)"
+            Write-Host "CONHOST_LIVE_PROBE no samples captured (test finished rapidly)"
           }
           if ($testExit -ne 0) { exit $testExit }
       - name: Run full Windows workspace tests (--locked --workspace)
