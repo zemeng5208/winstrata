@@ -8,81 +8,22 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use winstrata_core::{PROCESS_EXITED, PROCESS_STARTED, ProcessTracker};
 use winstrata_kernel::{SystemSnapshot, capture};
-use crate::sampler_control::{self, Control, Worker};
+use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::{Event, Record};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
 
-type Reply = SyncSender<(u64, SystemSnapshot)>;
-
-struct Waiting {
-    reply: Reply,
-    after: Option<i64>,
-    ticket: Arc<()>,
-}
-
-// 只有一个等待位置，不缓存已完成的快照。普通读取仍在开始枚举前取走。
-#[derive(Default)]
-struct Readers(Mutex<Option<Waiting>>);
-
-impl Readers {
-    fn request(&self, modules: Option<&Control>) -> Result<(u64, SystemSnapshot), &'static str> {
-        let (reply, result) = sync_channel(1);
-        let ticket = Arc::new(());
-        let read = Arc::downgrade(&ticket);
-        {
-            let mut slot = self.0.lock().map_err(|_| "unavailable")?;
-            if slot.is_some() {
-                return Err("busy");
-            }
-            // 与内核的完成时间使用同一时钟。时钟不可用时只允许下一轮。
-            let after = if modules.is_some() {
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                    .ok().and_then(|d| i64::try_from(d.as_nanos()).ok())
-            } else {
-                None
-            };
-            *slot = Some(Waiting { reply, after, ticket });
-            if let Some(control) = modules {
-                control.notify(None, read.clone());
-            }
-        }
-        result.recv_timeout(Duration::from_secs(2)).map_err(|_| {
-            // 超时只撤销自己的等候，不能误删已接手后的新请求。
-            if let Ok(mut slot) = self.0.lock() {
-                slot.take_if(|reader| read.ptr_eq(&Arc::downgrade(&reader.ticket)));
-            }
-            "unavailable"
-        })
-    }
-
-    fn take(&self, completed: Option<i64>) -> Option<Reply> {
-        self.0.lock().ok()?.take_if(|reader| {
-            completed.is_none_or(|end| reader.after.is_some_and(|start| start < end))
-        }).map(|reader| reader.reply)
-    }
-
-    fn sample(&self) -> io::Result<(SystemSnapshot, Option<Reply>)> {
-        let waiting = self.take(None);
-        let snapshot = capture()?;
-        // 在跟踪、检查点和投递前关闭本轮。模块读取允许加入尚未完成的实测。
-        let reader = waiting.or_else(|| self.take(Some(snapshot.sampled_unix_ns)));
-        Ok((snapshot, reader))
-    }
-}
-
 struct Shared {
-    readers: Readers,
+    readers: Readers<SystemSnapshot>,
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
@@ -112,7 +53,7 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let (snapshot, waiting) = worker.readers.sample()?;
+                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let partial = snapshot.processes_truncated
                             || snapshot.processes.iter().any(|p| p.limited || p.threads_truncated || p.modules_truncated);
@@ -139,11 +80,11 @@ impl Session {
     }
 
     pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(None)
+        self.shared.readers.request(&self.control, false)
     }
 
     pub fn module_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(Some(&self.control))
+        self.shared.readers.request(&self.control, true)
     }
 
     pub fn status(&self) -> String {
@@ -200,7 +141,7 @@ fn sample_loop(
                 return;
             }
         }
-        match shared.readers.sample().and_then(|(snapshot, waiting)| {
+        match shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             tracker.observe(&snapshot).map(|events| (snapshot, waiting, events))
         }) {
             Ok((snapshot, waiting, events)) => {
@@ -214,14 +155,15 @@ fn sample_loop(
                     u64::try_from(events.len()).unwrap_or(u64::MAX),
                     Ordering::Release,
                 );
+                // 事件已追加并刷新且样本序号已发布，先唤醒等待本轮快照的实时读者，再写兼容检查点。
+                if let Some(reader) = waiting {
+                    let _ = reader.try_send((samples, snapshot));
+                }
                 if checkpoint.due(Instant::now(), &events)
                     && let Err(error) = checkpoint.save(&state, &tracker, samples)
                 {
                     let _ = write_error(&state, &error);
                     return;
-                }
-                if let Some(reader) = waiting {
-                    let _ = reader.try_send((samples, snapshot));
                 }
                 if had_error {
                     had_error = fs::remove_file(state.join("sample-error.txt")).is_err();
@@ -262,8 +204,8 @@ impl Checkpoint {
             return Ok(());
         }
         let tree = tree_json(tracker)?;
-        if !same_tree(&state.join("tree.json"), tree.as_bytes())? {
-            write_atomic(state, "tree.json", tree.as_bytes())?;
+        if !same_tree(&state.join("tree.json"), &tree)? {
+            write_atomic(state, "tree.json", &tree)?;
         }
         write_atomic(state, "samples", samples.to_string().as_bytes())?;
         self.samples = samples;
@@ -304,12 +246,16 @@ fn append_events(path: &Path, events: &[Event]) -> io::Result<()> {
         return Ok(());
     }
     rotate_if_full(path)?;
-    let mut file = open_private(path, true)?;
+    // 直接流式序列化到缓冲写入器，避免每条事件重复校验和分配临时字符串；发布计数前显式刷新。
+    let mut file = io::BufWriter::with_capacity(64 * 1024, open_private(path, true)?);
     for event in events {
-        let line = event
-            .to_json()
-            .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
-        file.write_all(line.as_bytes())?;
+        serde_json::to_writer(&mut file, event).map_err(|error| {
+            if error.is_io() {
+                io::Error::from(error)
+            } else {
+                io::Error::new(ErrorKind::InvalidData, error.to_string())
+            }
+        })?;
         file.write_all(b"\n")?;
     }
     file.flush()?;
@@ -332,29 +278,64 @@ fn rotate_if_full(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn tree_json(tracker: &ProcessTracker) -> io::Result<String> {
-    let nodes = tracker
-        .tree()
-        .into_iter()
-        .map(|node| {
-            serde_json::json!({
-                "pid": node.pid,
-                "start_unix_ns": node.start_unix_ns.to_string(),
-                "parent_pid": node.parent_pid,
-                "parent_start_unix_ns": node.parent_start_unix_ns.map(|value| value.to_string()),
-                "name": node.name,
-                "image": node.image,
-                "services": node.services,
-                "threads": node.threads,
-                "modules": node.modules.into_iter().map(|module| serde_json::json!({
-                    "name": module.name,
-                    "base": module.base.to_string(),
-                })).collect::<Vec<_>>(),
-            })
-        })
-        .collect::<Vec<_>>();
-    serde_json::to_string(&serde_json::json!({ "nodes": nodes }))
+fn write_json_str(out: &mut Vec<u8>, value: &str) -> io::Result<()> {
+    serde_json::to_writer(out, value)
         .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))
+}
+
+fn tree_json(tracker: &ProcessTracker) -> io::Result<Vec<u8>> {
+    // 直接按固定字母序写出紧凑 JSON，避免为全机进程和模块构造临时 serde_json::Value DOM。
+    let nodes = tracker.tree();
+    let mut out = Vec::with_capacity(nodes.len().saturating_mul(256).max(1024));
+    out.extend_from_slice(br#"{"nodes":["#);
+    for (index, node) in nodes.iter().enumerate() {
+        if index > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(br#"{"image":"#);
+        match &node.image {
+            Some(image) => write_json_str(&mut out, image)?,
+            None => out.extend_from_slice(b"null"),
+        }
+        out.extend_from_slice(br#","modules":["#);
+        for (module_index, module) in node.modules.iter().enumerate() {
+            if module_index > 0 {
+                out.push(b',');
+            }
+            write!(&mut out, r#"{{"base":"{}","name":"#, module.base)?;
+            write_json_str(&mut out, &module.name)?;
+            out.push(b'}');
+        }
+        out.extend_from_slice(br#"],"name":"#);
+        write_json_str(&mut out, &node.name)?;
+        out.extend_from_slice(br#","parent_pid":"#);
+        match node.parent_pid {
+            Some(parent_pid) => write!(&mut out, "{parent_pid}")?,
+            None => out.extend_from_slice(b"null"),
+        }
+        out.extend_from_slice(br#","parent_start_unix_ns":"#);
+        match node.parent_start_unix_ns {
+            Some(parent_start) => write!(&mut out, r#""{parent_start}""#)?,
+            None => out.extend_from_slice(b"null"),
+        }
+        write!(&mut out, r#","pid":{},"services":["#, node.pid)?;
+        for (service_index, service) in node.services.iter().enumerate() {
+            if service_index > 0 {
+                out.push(b',');
+            }
+            write_json_str(&mut out, service)?;
+        }
+        write!(&mut out, r#"],"start_unix_ns":"{}","threads":["#, node.start_unix_ns)?;
+        for (thread_index, thread) in node.threads.iter().enumerate() {
+            if thread_index > 0 {
+                out.push(b',');
+            }
+            write!(&mut out, "{thread}")?;
+        }
+        out.extend_from_slice(b"]}");
+    }
+    out.extend_from_slice(b"]}");
+    Ok(out)
 }
 
 fn write_error(state: &Path, error: &io::Error) -> io::Result<()> {
@@ -406,15 +387,7 @@ mod tests {
 
     #[test]
     fn only_module_readers_can_join_a_scan_completed_after_registration() {
-        let readers = Readers::default();
-        for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
-            let (reply, _result) = sync_channel(1);
-            *readers.0.lock().unwrap() = Some(Waiting { reply, after, ticket: Arc::new(()) });
-            assert!(matches!(readers.request(None), Err("busy")));
-            assert_eq!(readers.take(Some(10)).is_some(), joins);
-            assert_eq!(readers.take(None).is_some(), !joins);
-            assert!(readers.take(None).is_none());
-        }
+        Readers::<SystemSnapshot>::assert_join_rules(false);
     }
 
     #[test]
@@ -439,7 +412,10 @@ mod tests {
                 name: "demo".into(),
                 image: None,
                 threads: vec![1],
-                modules: Vec::new(),
+                modules: vec![winstrata_kernel::ModuleRow {
+                    name: "demo-library".into(),
+                    base: u64::MAX,
+                }],
                 modules_truncated: false,
                 threads_truncated: false,
                 limited: false,
@@ -457,6 +433,15 @@ mod tests {
         checkpoint.save(&state, &tracker, 1).unwrap();
         let then = checkpoint.last.unwrap();
         let original = fs::read(&path).unwrap();
+        assert_eq!(
+            original,
+            serde_json::to_vec(&serde_json::json!({"nodes": [{
+                "pid": 17, "start_unix_ns": "10", "parent_pid": null,
+                "parent_start_unix_ns": null, "name": "demo", "image": null,
+                "services": [], "threads": [1],
+                "modules": [{"name": "demo-library", "base": u64::MAX.to_string()}],
+            }]})).unwrap()
+        );
         fs::File::options()
             .write(true)
             .open(&path)
@@ -498,7 +483,7 @@ mod tests {
         fs::remove_file(&path).unwrap();
         checkpoint.save(&state, &tracker, 4).unwrap();
         assert_eq!(
-            fs::read_to_string(&path).unwrap(),
+            fs::read(&path).unwrap(),
             tree_json(&tracker).unwrap()
         );
         // 比较时遇到不可读的旧文件或跨块差异，不能误报相同。
@@ -513,5 +498,86 @@ mod tests {
         assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "4");
         assert!(path.is_dir());
         fs::remove_dir_all(state).unwrap();
+    }
+
+    #[test]
+    fn tree_json_matches_serde_json_with_escaped_fields_and_relations() {
+        let mut tracker = ProcessTracker::new();
+        let snapshot = SystemSnapshot {
+            device: "device".into(),
+            boot: "boot".into(),
+            sampled_unix_ns: 80,
+            precision_ns: None,
+            processes: vec![
+                ProcessRow {
+                    pid: 10,
+                    parent_pid: 0,
+                    start_unix_ns: Some(5),
+                    name: "parent".into(),
+                    image: Some(r#"C:\Program Files\Demo\"parent".exe"#.into()),
+                    threads: vec![1, 2],
+                    modules: vec![
+                        winstrata_kernel::ModuleRow { name: r#"C:\mod\a.dll"#.into(), base: 16 },
+                        winstrata_kernel::ModuleRow { name: r#"C:\mod\b"x".dll"#.into(), base: 32 },
+                    ],
+                    modules_truncated: false,
+                    threads_truncated: false,
+                    limited: false,
+                },
+                ProcessRow {
+                    pid: 20,
+                    parent_pid: 10,
+                    start_unix_ns: Some(15),
+                    name: "child".into(),
+                    image: None,
+                    threads: vec![3],
+                    modules: Vec::new(),
+                    modules_truncated: false,
+                    threads_truncated: false,
+                    limited: false,
+                },
+            ],
+            services: vec![
+                winstrata_kernel::ServiceRow { name: "svc-a".into(), pid: 10 },
+                winstrata_kernel::ServiceRow { name: "svc-b".into(), pid: 10 },
+            ],
+            processes_truncated: false,
+            services_truncated: false,
+            services_unavailable: false,
+            evidence: "toolhelp",
+        };
+        tracker.observe(&snapshot).unwrap();
+        let actual = tree_json(&tracker).unwrap();
+        let expected = serde_json::to_vec(&serde_json::json!({
+            "nodes": [
+                {
+                    "image": r#"C:\Program Files\Demo\"parent".exe"#,
+                    "modules": [
+                        {"base": "16", "name": r#"C:\mod\a.dll"#},
+                        {"base": "32", "name": r#"C:\mod\b"x".dll"#}
+                    ],
+                    "name": "parent",
+                    "parent_pid": null,
+                    "parent_start_unix_ns": null,
+                    "pid": 10,
+                    "services": ["svc-a", "svc-b"],
+                    "start_unix_ns": "5",
+                    "threads": [1, 2]
+                },
+                {
+                    "image": null,
+                    "modules": [],
+                    "name": "child",
+                    "parent_pid": 10,
+                    "parent_start_unix_ns": "5",
+                    "pid": 20,
+                    "services": [],
+                    "start_unix_ns": "15",
+                    "threads": [3]
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(actual, expected);
     }
 }

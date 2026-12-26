@@ -42,3 +42,16 @@
 - 复查同类复制后启动的测试。Apps 与 Security 使用同一份 `sample_app.rs`。将既有编译函数放到 `tests/support/program_pair.rs`。Linux 的同名程序分别交给独立 rustc 进程生成，等进程退出再运行。核对文件名相同和设备号、inode 组成的身份不同。Windows 保留复制。仅修改测试准备，不加等待、重试或外部依赖。原失败的具体持有者仍未知。
 - [双端复验](https://github.com/zemeng5208/winstrata/actions/runs/51585670915) `baab09f3`。三台 Ubuntu 逐台验证副本写打开时启动得到 26，关闭后读到真实 PID。每台十轮，各轮并行执行原三项和另测 Security 过滤。定向 120/120 通过。随后三台 Ubuntu 和一台 Windows 各通过 7 项 Apps、4 项 Security，合计 44/44。保留首次失败，候选和主线继续复验。
 - 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端真实同名文件、进程投影及安全范围过滤通过。
+
+<a id="err-186"></a>
+
+## ERR-186
+
+- [全局登记](../ERRORS.md#err-186) · 091 / #101 · `main` · 2026-12-26 04:03:28 UTC · `a35be39a` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160439475993)。
+- `sharing_windows` 的三项 shared_activity 定向用例和 21 项桌面启用测试通过。接着运行软件包测试时，`shared_activity_joins_the_existing_process_worker_without_starting_another` 在 host.rs 第 728 行失败。启用 Process 后首次读取返回 `unavailable`，其余七项宿主测试通过。
+- 原因未知。在托管 Windows 复跑原作业并排查 Process 至 Apps 传递过程。保留首次失败，问题解决前阻断下一项合并。
+- 2026-12-26 04:13 UTC · [Windows baseline](https://github.com/zemeng5208/winstrata/actions/runs/51894968702/job/160444884341) · `7d89d00f` · 已复现同一行失败。严格读取等待 2012.481 ms 后 `RecvTimeoutError::Timeout`，并发工作线程首轮采集至保存耗时 1455.335 和 1466.251 ms。新一轮枚举约 285 ms。待核对唤醒提前量及投递顺序，保留原 2 秒预算。
+- 原提交复跑 [160444565249](https://github.com/zemeng5208/winstrata/actions/runs/51893284652/job/160444565249) 通过，首次失败保留。严格请求未像模块请求一样唤醒原线程。首轮保存后仍从结束时再等 200 毫秒，第二轮保存比读者超时晚约 32 毫秒。将唤醒与加入在途采样分开。只有模块请求可加入在途采样，Apps 仍在枚举前领取。对照 [160444884076](https://github.com/zemeng5208/winstrata/actions/runs/51894968702/job/160444884076) 在另一台机器完成四轮软件包测试，129 次严格等待最长 1008.418 毫秒。不同机器耗时不作加速比。待正式修复的原流程复测。
+- 2026-12-26 04:43:04 UTC · [160454396637](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396637) · 在第三台 Windows 机器上，提供方故障重开后首次读取（host.rs:752）再次不可用。另两台机器各四轮通过。保留唤醒，去除进程树二次装配，合并同批事件的物理写调用，发布前刷新。复验中，未认定原失败机的具体文件耗时。
+- 2026-12-26 07:44:00 UTC · [views_windows 160514186264](https://github.com/zemeng5208/winstrata/actions/runs/51916702782/job/160514186264)（同次 [views_linux 160514186478](https://github.com/zemeng5208/winstrata/actions/runs/51916702782/job/160514186478) 通过）· 并行 Windows 包测试再次在 `host.rs:752` 严格读取处返回 `unavailable`。普通模式首轮中，`ProcessTracker::observe` 仍对全机进程与模块集合做了两次深拷贝、`append_events` 每行重复校验并分配临时字符串、`tree_json` 仍构建整份 `serde_json::Value` DOM，且实时读者投递排在 `checkpoint.save` 之后。在严格保留原 2 秒等待、3 秒总期限、事件刷新、暂停检查点与逐字节格式前提下，消除 `core/src/process.rs` 重复克隆，改用 64 KiB `BufWriter` 流式写出事件、直接写出逐字节等价的 `tree.json`，并在事件刷新与计数发布后先唤醒等待本轮的实时读者，补充全字段转义逐字节等价单测 `tree_json_matches_serde_json_with_escaped_fields_and_relations`。
+- 2026-12-26 08:38:19 UTC · [51922376031](https://github.com/zemeng5208/winstrata/actions/runs/51922376031) 5/5 通过：`views_linux`（`160532455747`，297/297）、`views_windows`（`160532456149`，324/324）及三台 Windows 压测机（`160532456066`、`160532455983`、`160532456157`，各 4 轮并行 `shared_activity` + `strata-process`/`strata-apps` 与 24 项 `plugin_activation`，合计 324/324 通过）。待 PR #102 新候选与主线全量复验。

@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "compose/activity-page.tsx",
-      "sha256": "27b2fc8b5d91e9b92eb97d09205442b8116729681abcfc0c27d2009e0d244314"
+      "sha256": "2c23c6f5bb61ae1dfbc22c238610742115dc2ed673ff6f1d466da9dd9b8637c2"
     },
     {
       "path": "compose/activity-program.tsx",
@@ -26,11 +26,11 @@
     },
     {
       "path": "compose/dependency-query.ts",
-      "sha256": "39f2814296c7d078cd5955bed8ce423fbf4cd8940da5c9ebbb242f72efbb0571"
+      "sha256": "4032bbe88eeec9065f496912bb12df2c460d7dd79eb51dcc9a7b6ba0bfefe960"
     },
     {
       "path": "compose/dependency-reading.tsx",
-      "sha256": "67f9d37d697cc90c46a5039e30ae5d8b6f489fc1f165dcdb5c790fd78837cb1b"
+      "sha256": "3f220a711307eef5dbad68d5bfad2c8d3d733205b366cdda06d076c5fc100073"
     },
     {
       "path": "compose/disk-query.ts",
@@ -70,7 +70,15 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "96c24fdbcf2b0be8569a932c161fca8e98ee205b0a905e380945ccbbb59d2d91"
+      "sha256": "3325869ab6c4f311e03895b6947bcc8da5679bfb3eaaab34995bd0b6d37c4eb2"
+    },
+    {
+      "path": "compose/persistence-query.ts",
+      "sha256": "ae111d3a398a243dd22c19e3e7c533d663f05247ba191c8eaf838061a5ba37a3"
+    },
+    {
+      "path": "compose/persistence-reading.tsx",
+      "sha256": "b4f55ea7755998fc5ff175e765dda6fc49e2a146171df4b8800437ade22da342"
     },
     {
       "path": "compose/pulse-series.ts",
@@ -98,7 +106,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "af5ac734d0deb24b820695ee2f8587f17d6e9b3db424ede39bcc1787e8acf0ab"
+      "sha256": "ad6de66840f8e379619a1cb789a31a1b41386592f62891d2ea555a768751e9af"
     },
     {
       "path": "compose/slots.tsx",

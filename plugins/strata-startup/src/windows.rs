@@ -7,6 +7,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
@@ -383,11 +384,15 @@ fn read_tasks() -> Scope {
     static FIRST_SCAN: AtomicBool = AtomicBool::new(true);
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
     let root = PathBuf::from(root).join("System32").join("Tasks");
-    let mut scan = TaskScan {
-        first: FIRST_SCAN.swap(false, Ordering::Relaxed),
-        ..TaskScan::default()
-    };
-    match walk_tasks(&root, &root, &mut scan, 0) {
+    if FIRST_SCAN.swap(false, Ordering::Relaxed) {
+        std::thread::scope(|scope| scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() }))
+    } else {
+        scan_tasks(&root, TaskScan::default())
+    }
+}
+
+fn scan_tasks(root: &Path, mut scan: TaskScan<'_, '_>) -> Scope {
+    match walk_tasks(root, root, &mut scan, 0) {
         Ok(()) => {
             scan.finish_batch();
             Scope::Rows(scan.facts, scan.truncated)
@@ -398,15 +403,56 @@ fn read_tasks() -> Scope {
     }
 }
 
+const TASK_BATCH: usize = 256;
+type Entries = std::iter::Peekable<fs::ReadDir>;
+
+enum TaskRead {
+    File(String, PathBuf, SyncSender<Option<Fact>>),
+    Directory(PathBuf, SyncSender<io::Result<Entries>>),
+}
+
+impl TaskRead {
+    fn run(self) {
+        match self {
+            Self::File(id, path, reply) => {
+                let _ = reply.send(read_task(id, &path));
+            }
+            Self::Directory(path, reply) => {
+                let _ = reply.send(fs::read_dir(path).map(|dir| {
+                    let mut iter = dir.peekable();
+                    let _ = iter.peek();
+                    iter
+                }));
+            }
+        }
+    }
+}
+
 #[derive(Default)]
-struct TaskScan {
-    first: bool,
+struct TaskScan<'scope, 'env> {
+    scope: Option<&'scope std::thread::Scope<'scope, 'env>>,
     facts: Vec<Fact>,
     truncated: bool,
     pending: Vec<(String, PathBuf)>,
+    jobs: Option<SyncSender<TaskRead>>,
+    replies: Vec<Receiver<Option<Fact>>>,
 }
 
-impl TaskScan {
+impl<'scope, 'env> TaskScan<'scope, 'env> {
+    fn start_readers(&mut self, scope: &'scope std::thread::Scope<'scope, 'env>) {
+        self.jobs = Some(task_readers(scope));
+        for (id, path) in std::mem::take(&mut self.pending) {
+            self.submit(id, path);
+        }
+    }
+
+    fn schedule(&self, task: TaskRead) {
+        if let Err(mpsc::SendError(task)) = self.jobs.as_ref().expect("cold task queue").send(task) {
+            // 未能启动辅助线程时，仍按原顺序在调用线程处理。
+            task.run();
+        }
+    }
+
     fn record(&mut self, fact: Option<Fact>) {
         match fact {
             Some(fact) => self.facts.push(fact),
@@ -415,74 +461,115 @@ impl TaskScan {
     }
 
     fn visit(&mut self, id: String, path: PathBuf) {
-        if !self.first {
+        let Some(scope) = self.scope else {
             self.record(read_task(id, &path));
             return;
+        };
+        if self.jobs.is_none() {
+            self.pending.push((id, path));
+            if self.pending.len() == 8 {
+                self.start_readers(scope);
+            }
+        } else {
+            self.submit(id, path);
         }
-        self.pending.push((id, path));
-        if self.pending.len() == 256 || self.facts.len() + self.pending.len() == MAX_TASKS {
+        let count = self.pending.len() + self.replies.len();
+        if count == TASK_BATCH || self.facts.len() + count == MAX_TASKS {
             self.finish_batch();
         }
     }
 
-    // 仅冷启动时合并调度独立读取。调用线程也读文件，无法创建子线程时继续排空队列。
-    // 每项只取一次，按原目录次序提交。线程在采样返回前全部结束。
+    fn submit(&mut self, id: String, path: PathBuf) {
+        let (reply, result) = mpsc::sync_channel(1);
+        self.schedule(TaskRead::File(id, path, reply));
+        self.replies.push(result);
+    }
+
     fn finish_batch(&mut self) {
-        use std::sync::Mutex;
-        if self.pending.is_empty() {
-            return;
+        for (id, path) in std::mem::take(&mut self.pending) {
+            self.record(read_task(id, &path));
         }
-        let tasks = std::mem::take(&mut self.pending);
-        let count = tasks.len();
-        if count < 8 {
-            for (id, path) in tasks {
-                self.record(read_task(id, &path));
-            }
-            return;
-        }
-        let queue = Mutex::new(tasks.into_iter().enumerate());
-        let results = Mutex::new(vec![None; count]);
-        let read = || loop {
-            let job = queue.lock().expect("task queue").next();
-            let Some((index, (id, path))) = job else { break };
-            let fact = read_task(id, &path);
-            results.lock().expect("task results")[index] = fact;
-        };
-        std::thread::scope(|scope| {
-            for _ in 0..3 {
-                if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
-                    break;
-                }
-            }
-            read();
-        });
-        for fact in results.into_inner().expect("task results") {
-            self.record(fact);
+        // 按原目录顺序提交，未能交付的条目标为截断。
+        for reply in std::mem::take(&mut self.replies) {
+            self.record(reply.recv().ok().flatten());
         }
     }
 }
 
-fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan, depth: usize) -> io::Result<()> {
+// 仅首次扫描使用。目录预取和 XML 读取共用最多 4 个线程，队列关闭后采样返回前全部退出。
+fn task_readers<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) -> SyncSender<TaskRead> {
+    use std::sync::{Arc, Mutex};
+    let (send, jobs) = mpsc::sync_channel::<TaskRead>(TASK_BATCH);
+    let queue = Arc::new(Mutex::new(jobs));
+    for _ in 0..4 {
+        let queue = Arc::clone(&queue);
+        let read = move || loop {
+            let job = queue.lock().expect("task queue").recv();
+            let Ok(task) = job else { break };
+            task.run();
+        };
+        if std::thread::Builder::new().spawn_scoped(scope, read).is_err() {
+            break;
+        }
+    }
+    send
+}
+
+fn walk_tasks(root: &Path, dir: &Path, scan: &mut TaskScan<'_, '_>, depth: usize) -> io::Result<()> {
     if depth > 16 || scan.facts.len() >= MAX_TASKS {
         scan.truncated = true;
         return Ok(());
     }
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    walk_entries(root, fs::read_dir(dir)?.peekable(), scan, depth)
+}
+
+// 枚举次序仍由采样线程决定。冷目录只预取同层最多八个相邻条目的首个目录缓冲，
+// 不让子任务递归等待队列，也不重新打开已预取的目录。
+fn walk_entries(root: &Path, mut entries: Entries, scan: &mut TaskScan<'_, '_>, depth: usize) -> io::Result<()> {
+    let mut pending = std::collections::VecDeque::new();
+    loop {
+        if let Some(scope) = scan.scope {
+            while pending.len() < 8 {
+                let Some(entry) = entries.next() else { break };
+                let entry = entry?;
+                let kind = entry.file_type()?;
+                let path = entry.path();
+                let mut opened = None;
+                if kind.is_dir() && depth < 16 {
+                    if scan.jobs.is_none() {
+                        scan.start_readers(scope);
+                    }
+                    let (reply, result) = mpsc::sync_channel(1);
+                    scan.schedule(TaskRead::Directory(path.clone(), reply));
+                    opened = Some(result);
+                }
+                pending.push_back((path, kind, opened));
+            }
+        }
+        let (path, kind, opened) = if scan.scope.is_some() {
+            let Some(next) = pending.pop_front() else { break };
+            next
+        } else {
+            let Some(entry) = entries.next() else { break };
+            let entry = entry?;
+            (entry.path(), entry.file_type()?, None)
+        };
         if scan.facts.len() >= MAX_TASKS {
             scan.truncated = true;
             break;
         }
-        // Windows 目录枚举已携带类型信息，不再逐个打开文件查询。
-        let kind = entry.file_type()?;
         if kind.is_dir() {
-            walk_tasks(root, &entry.path(), scan, depth + 1)?;
+            if let Some(result) = opened {
+                let children = result.recv().map_err(|_| io::Error::other("task directory unavailable"))??;
+                walk_entries(root, children, scan, depth + 1)?;
+            } else {
+                walk_tasks(root, &path, scan, depth + 1)?;
+            }
             continue;
         }
         if !kind.is_file() {
             continue;
         }
-        let path = entry.path();
         let relative = path
             .strip_prefix(root)
             .unwrap_or(&path)
@@ -917,27 +1004,59 @@ mod tests {
         let missing = dir.join("removed");
         let large = dir.join("oversize");
         fs::File::create(&large).unwrap().set_len(MAX_TASK_BYTES + 1).unwrap();
-        let mut cold = TaskScan { first: true, ..TaskScan::default() };
-        let mut regular = TaskScan::default();
-        for scan in [&mut cold, &mut regular] {
-            for n in 0..259 {
-                scan.visit(format!("task:job-{n}"), path.clone());
+        std::thread::scope(|scope| {
+            let mut cold = TaskScan { scope: Some(scope), ..TaskScan::default() };
+            let mut regular = TaskScan::default();
+            for scan in [&mut cold, &mut regular] {
+                for n in 0..259 {
+                    scan.visit(format!("task:job-{n}"), path.clone());
+                }
+                scan.visit("task:gone".into(), missing.clone());
+                scan.visit("task:large".into(), large.clone());
+                scan.finish_batch();
+                assert!(scan.truncated);
+                assert!(scan.pending.is_empty());
+                assert!(scan.replies.is_empty());
+                assert_eq!(scan.facts.len(), 260);
+                assert_eq!(scan.facts[0].command, "local -a");
+                assert!(!scan.facts[0].enabled);
+                assert_eq!(scan.facts[258].id, "task:job-258");
+                assert_eq!(scan.facts[259].partial.as_deref(), Some("task-unreadable"));
             }
-            scan.visit("task:gone".into(), missing.clone());
-            scan.visit("task:large".into(), large.clone());
-            scan.finish_batch();
-            assert!(scan.truncated);
-            assert!(scan.pending.is_empty());
-            assert_eq!(scan.facts.len(), 260);
-            assert_eq!(scan.facts[0].command, "local -a");
-            assert!(!scan.facts[0].enabled);
-            assert_eq!(scan.facts[258].id, "task:job-258");
-            assert_eq!(scan.facts[259].partial.as_deref(), Some("task-unreadable"));
-        }
-        assert_eq!(cold.facts, regular.facts);
+            assert_eq!(cold.facts, regular.facts);
+        });
         fs::remove_file(path).unwrap();
         fs::remove_file(large).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn cold_directory_batches_preserve_order_and_depth_limit() {
+        use super::*;
+        let root = std::env::temp_dir().join(format!("winstrata-task-dirs-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let xml = b"<Task><Actions><Exec><Command>fixture</Command></Exec></Actions></Task>";
+        for n in 0..19 {
+            let child = root.join(format!("dir-{n}"));
+            fs::create_dir(&child).unwrap();
+            fs::write(child.join("inner"), xml).unwrap();
+            fs::write(root.join(format!("task-{n}")), xml).unwrap();
+        }
+        let deep = (0..17).fold(root.clone(), |dir, _| dir.join("d"));
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("outside"), xml).unwrap();
+        let Scope::Rows(serial, limited) = scan_tasks(&root, TaskScan::default()) else { panic!("serial scan failed") };
+        assert!(limited);
+        assert_eq!(serial.len(), 38);
+        for _ in 0..3 {
+            let cold = std::thread::scope(|scope| {
+                scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() })
+            });
+            let Scope::Rows(rows, truncated) = cold else { panic!("cold scan failed") };
+            assert_eq!(rows, serial);
+            assert_eq!(truncated, limited);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

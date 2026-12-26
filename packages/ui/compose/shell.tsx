@@ -593,7 +593,9 @@ export function Shell() {
   const pulseView = useMemo<PulseView>(() => ({}), [pulse?.pid])
   const checkLock = pulse && state.protection?.encrypted && state.protection.autoLockSecs > 0
   // 手动刷新时仍要识别锁定。GET /state 不发起新采样。
-  const refreshMs = pathname === '/activity/shared' || pathname === '/activity/dependencies' || pathname === '/activity/security' || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
+  const watchAccess = pathname === '/activity/shared' || pathname === '/activity/dependencies'
+    || pathname === '/activity/security' || pathname === '/network'
+  const refreshMs = watchAccess || checkLock ? 1000 : normalizeDashboard(state.dashboard).refreshMs
   const request = useRef(0)
   const applied = useRef(0)
   const previous = useRef<string | null>(null)
@@ -2333,6 +2335,11 @@ export function PluginsPage() {
                         <Link className='text-xs underline text-primary' to='/activity/shared'>{copy.sharedActivity}</Link>
                         <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
                         <Link className='text-xs underline text-primary' to='/activity/security'>{copy.securityView}</Link>
+                      </>
+                    ) : selectedPlugin.id === 'strata.services' || selectedPlugin.id === 'strata.startup' ? (
+                      <>
+                        <Link className='text-xs underline text-primary' to='/activity/security'>{copy.securityView}</Link>
+                        <Link className='text-xs underline text-primary' to='/activity/dependencies'>{copy.dependencyView}</Link>
                       </>
                     ) : null}
                     <Separator />
