@@ -273,8 +273,11 @@ try {
     snapshot=fresh
     console.log('PASS RELOAD', id)
   }
-  await choose('strata.rescue')
-  assert.equal(await evaluate('!!('+reloadBtn+') && !('+reloadBtn+').disabled'),false)
+  assert.equal(await evaluate('Array.from(document.querySelectorAll(".ws-plugin-tile")).some(e=>e.innerText.includes("StrataRescue"))'),false)
+  await until('!!document.querySelector(\'main [aria-label="StrataRescue"]\')', 'separate rescue switch')
+  assert.equal(snapshot.onboarding.rescue,false)
+  assert.equal((await commandRaw('reload-plugin',{plugin:'strata.rescue'}))[0],403)
+  rescueOff(await state())
   assertNoEnableGrant()
   console.log('PASS MODULES',targets.length,'no sibling restart or extra grant, rescue off')
   for(const language of ['en','zh-CN']){
