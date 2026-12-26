@@ -162,15 +162,15 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-182 | 090 reader fixture attempted encryption after writing a baseline. Both targets passed with the corrected order | [Desktop](modules/desktop.md#err-182)<a id="err-182"></a> |
 | ERR-183 | 091 Core disk module name collision fixed and verified on candidate and main | [Core](modules/core.md#err-183)<a id="err-183"></a> |
 | ERR-184 | 091 Disk and Storage overflow, chart warning and remount fixes verified on candidate and main | [Desktop](modules/desktop.md#err-184)<a id="err-184"></a> |
-| ERR-185 | 092 shared frame ownership and redundant imports blocked compilation. Both development targets passed, candidate pending | [Core](modules/core.md#err-185)<a id="err-185"></a> |
+| ERR-185 | 092 shared frame ownership and redundant imports blocked compilation. Both workspaces passed after correction | [Core](modules/core.md#err-185)<a id="err-185"></a> |
 | ERR-186 | 091 main Apps first read timed out; recurred in `views_windows` (`51916702782`), fixed and retested 5/5 (`51922376031`) | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
 | ERR-187 | 092 in-memory route probes check destination headings. GUI and privacy retest passed 10/10 | [Desktop](modules/desktop.md#err-187)<a id="err-187"></a> |
 | ERR-188 | Nine full Windows phases passed with high-resolution elapsed intervals | [Core](modules/core.md#err-188)<a id="err-188"></a> |
 | ERR-189 | Windows first paired read unavailable on initial #102 candidate; 4-worker lookahead retest passed 4/4 (`51916681635`) | [Core](modules/core.md#err-189)<a id="err-189"></a> |
-| ERR-190 | First real Security read failed with three live providers in the Windows privacy case | [Desktop](modules/desktop.md#err-190)<a id="err-190"></a> |
+| ERR-190 | First Windows Security read failed with three providers. Lock, exit and recovery passed on retest. The original cause is unknown | [Desktop](modules/desktop.md#err-190)<a id="err-190"></a> |
 | ERR-191 | Restored full dependency row capacity, both targets passed | [StrataDependency](modules/strata-dependency.md#err-191)<a id="err-191"></a> |
 | ERR-192 | Late-reader freshness fixed. Both targets passed in both orders | [Core](modules/core.md#err-192)<a id="err-192"></a> |
-| ERR-193 | 092 first-page errors could leave staged Security data. Cleanup added | [Core](modules/core.md#err-193)<a id="err-193"></a> |
+| ERR-193 | Failed first pages could leave staged Security inputs. Both targets passed partial transfer and pending response cleanup | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux missing RSS gap accounted for. Three regressions passed | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-195 | Network page missed a paused host with manual refresh; access-bound retest passed 2/2 (`51916446640`) | [Desktop](modules/desktop.md#err-195)<a id="err-195"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
