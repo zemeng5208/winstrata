@@ -682,3 +682,13 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [四台对照复测](https://github.com/zemeng5208/winstrata/actions/runs/51585805578)的 28 组四人请求通过。首次 Process 返回用时 186–309 毫秒，进程帧就绪至依赖接收额外约 0.96–1.31 秒，与并行读取配置重叠，不能确定首个失败的具体阶段。[服务枚举缺陷](strata-services.md#err-179)在原默认容量下未复现。原作业复跑先遇到 [ERR-180](desktop.md#err-180)。
 - [服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)复验首个四人查询和随后操作。另在三台 Windows 上[追加重复查询](https://github.com/zemeng5208/winstrata/actions/runs/51588317448)，每台首查和六次复查，共 21 组。首组传送 1283–2007 ms，第四人首页 1479–2469 ms。各组都通过。原来失败的请求没有分段数据，保留未知原因。继续跟踪 [OI-067](../OPEN_ITEMS.md#oi-067) 的客户端、工作区与权限组合。保留原时限、原断言及完整候选和主线门禁。
 - 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端冷启动与四人查询通过。首次失败没有阶段数据，原因仍未知。保留客户端复验。
+
+<a id="err-183"></a>
+
+## ERR-183
+
+- 2026-12-25 15:05:49 UTC · [全局登记](../ERRORS.md#err-183) · [091](../STATUS.md#pr-091) · `pr/091-shared-disk-view` · [#101](https://github.com/zemeng5208/winstrata/pull/101) · `5495f8a1` · [Ubuntu 24.04 与 Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51804225740)。
+- PR #101 首轮托管 `WinStrata CI` 中，`winstrata-core` 在双端均编译失败，报错 `E0255`（`core/src/plugins/activity.rs:20` 中 `disk` 重复定义）及连带 `E0425`/`E0531`（`activity/disk.rs` 与 `activity/readers.rs` 在 `disk` 模块找不到 `PLUGIN`）。
+- 根因：`core/src/plugins/activity.rs` 同时声明子模块 `mod disk;` 并导入 `super::disk`，触发类型命名空间冲突。
+- 修复：在 `core/src/plugins/activity.rs` 将 `super::disk` 改别名为 `disk_plugin`，并在 `activity.rs`、`activity/disk.rs` 与 `activity/readers.rs` 统一改用 `disk_plugin::PLUGIN` 与 `disk_plugin::inject_host_context`。
+- 复测：`b2ff5679` 通过 `WinStrata CI`（[run 51805364770](https://github.com/zemeng5208/winstrata/actions/runs/51805364770)，其中 Windows 偶发 `dependency_selection_is_scoped_and_pages_end_when_the_source_pauses` 3 秒预算超时，同提交复跑全过）；后续提交 `be3acca5`（[51884087979](https://github.com/zemeng5208/winstrata/actions/runs/51884087979)）与 `d73a7ddb`（[51886403969](https://github.com/zemeng5208/winstrata/actions/runs/51886403969)）在双端三项 CI 作业均一次全绿。
