@@ -109,12 +109,7 @@ impl ProcessTracker {
         if self.epoch.is_none() {
             self.epoch = Some(Epoch::open(snapshot)?);
         }
-        let rows = snapshot
-            .processes
-            .iter()
-            .map(OwnedProcess::from)
-            .collect::<Vec<_>>();
-        events.extend(self.reconcile(snapshot, &rows)?);
+        events.extend(self.reconcile(snapshot)?);
         Ok(events)
     }
 
@@ -158,15 +153,15 @@ impl ProcessTracker {
     fn reconcile(
         &mut self,
         snapshot: &SystemSnapshot,
-        rows: &[OwnedProcess],
     ) -> io::Result<Vec<Event>> {
         let epoch = self.epoch.as_mut().expect("epoch is open");
+        let evidence_id = id(snapshot.evidence)?;
         let mut events = Vec::new();
-        let resolved = resolved_rows(rows);
-        let present = resolved.keys().copied().collect::<HashSet<_>>();
-        let unresolved_rows = rows
+        let mut resolved = resolved_rows(&snapshot.processes);
+        let unresolved_rows = snapshot
+            .processes
             .iter()
-            .filter(|row| row.start.is_none() && !present.contains(&row.pid))
+            .filter(|row| row.start_unix_ns.is_none_or(|start| start <= 0) && !resolved.contains_key(&row.pid))
             .map(|row| row.pid)
             .collect::<BTreeSet<_>>();
 
@@ -176,13 +171,13 @@ impl ProcessTracker {
                 .keys()
                 .copied()
                 .filter(|pid| match resolved.get(pid) {
-                    Some(row) => row.start != Some(epoch.live[pid].start),
+                    Some(row) => row.start != epoch.live[pid].start,
                     None => !unresolved_rows.contains(pid),
                 })
                 .collect::<Vec<_>>();
             exited.sort_unstable();
             for pid in exited {
-                let start_changed = resolved.get(&pid).is_some();
+                let start_changed = resolved.contains_key(&pid);
                 events.push(exit_event(epoch, snapshot.sampled_unix_ns, pid)?);
                 epoch.live.remove(&pid);
                 if !start_changed {
@@ -200,7 +195,7 @@ impl ProcessTracker {
         births.sort_unstable();
         for pid in births {
             let row = &resolved[&pid];
-            let start = row.start.expect("resolved row has a start time");
+            let start = row.start;
             epoch.live.insert(pid, Live::new(start, row));
             epoch.unresolved.remove(&pid);
             events.push(observation(
@@ -211,7 +206,7 @@ impl ProcessTracker {
                 &format!("pid:{pid}:{start}"),
                 Some(process_ref(&epoch.source.epoch, pid, start)?),
                 Attribution::Observed {
-                    evidence: id(snapshot.evidence)?,
+                    evidence: evidence_id.clone(),
                 },
                 Completeness::Complete,
             )?);
@@ -220,28 +215,27 @@ impl ProcessTracker {
         relink(epoch, &resolved);
         break_cycles(epoch);
 
-        let mut updates = resolved.keys().copied().collect::<Vec<_>>();
-        updates.sort_unstable();
+        let updates = resolved.keys().copied().collect::<Vec<_>>();
         for pid in updates {
-            let row = &resolved[&pid];
+            let mut row = resolved.remove(&pid).expect("resolved process");
             let Some(live) = epoch.live.get(&pid) else {
                 continue;
             };
-            if live.start != row.start.unwrap_or(live.start) {
+            if live.start != row.start {
                 continue;
             }
-            events.extend(diff_threads(epoch, snapshot, pid, row)?);
-            events.extend(diff_modules(epoch, snapshot, pid, row)?);
+            events.extend(diff_threads(epoch, snapshot, &evidence_id, pid, &mut row)?);
+            events.extend(diff_modules(epoch, snapshot, &evidence_id, pid, &mut row)?);
             if let Some(live) = epoch.live.get_mut(&pid) {
-                live.name.clone_from(&row.name);
-                live.image.clone_from(&row.image);
+                live.name = row.name;
+                live.image = row.image;
                 live.modules_truncated = row.modules_truncated;
                 live.threads_truncated = row.threads_truncated;
             }
         }
 
         events.extend(diff_services(epoch, snapshot)?);
-        events.extend(diff_unresolved(epoch, snapshot, &unresolved_rows)?);
+        events.extend(diff_unresolved(epoch, snapshot, &evidence_id, &unresolved_rows)?);
         Ok(events)
     }
 }
@@ -252,11 +246,10 @@ impl Default for ProcessTracker {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct OwnedProcess {
-    pid: u32,
     parent_pid: u32,
-    start: Option<i64>,
+    start: i64,
     name: String,
     image: Option<String>,
     threads: BTreeSet<u32>,
@@ -266,11 +259,10 @@ struct OwnedProcess {
 }
 
 impl OwnedProcess {
-    fn from(row: &ProcessRow) -> Self {
+    fn from(row: &ProcessRow, start: i64) -> Self {
         Self {
-            pid: row.pid,
             parent_pid: row.parent_pid,
-            start: row.start_unix_ns.filter(|start| *start > 0),
+            start,
             name: row.name.clone(),
             image: row.image.clone(),
             threads: row.threads.iter().copied().collect(),
@@ -320,22 +312,23 @@ impl Epoch {
     }
 }
 
-fn resolved_rows(rows: &[OwnedProcess]) -> BTreeMap<u32, OwnedProcess> {
-    let mut resolved: BTreeMap<u32, OwnedProcess> = BTreeMap::new();
+fn resolved_rows(rows: &[ProcessRow]) -> BTreeMap<u32, OwnedProcess> {
+    let mut chosen: BTreeMap<u32, (&ProcessRow, i64)> = BTreeMap::new();
     for row in rows {
-        let Some(start) = row.start else {
+        let Some(start) = row.start_unix_ns.filter(|start| *start > 0) else {
             continue;
         };
-        match resolved.get(&row.pid) {
-            Some(previous) if previous.start.unwrap_or(0) >= start => {}
+        match chosen.get(&row.pid) {
+            Some((_, previous)) if *previous >= start => {}
             _ => {
-                let mut chosen = row.clone();
-                chosen.start = Some(start);
-                resolved.insert(row.pid, chosen);
+                chosen.insert(row.pid, (row, start));
             }
         }
     }
-    resolved
+    chosen
+        .into_iter()
+        .map(|(pid, (row, start))| (pid, OwnedProcess::from(row, start)))
+        .collect()
 }
 
 fn relink(epoch: &mut Epoch, resolved: &BTreeMap<u32, OwnedProcess>) {
@@ -348,7 +341,7 @@ fn relink(epoch: &mut Epoch, resolved: &BTreeMap<u32, OwnedProcess>) {
         let Some(live) = epoch.live.get_mut(pid) else {
             continue;
         };
-        if live.start != row.start.unwrap_or(live.start) {
+        if live.start != row.start {
             continue;
         }
         live.parent_pid = None;
@@ -359,10 +352,7 @@ fn relink(epoch: &mut Epoch, resolved: &BTreeMap<u32, OwnedProcess>) {
         let Some(parent_start) = starts.get(&row.parent_pid).copied() else {
             continue;
         };
-        let Some(child_start) = row.start else {
-            continue;
-        };
-        if parent_start > child_start {
+        if parent_start > row.start {
             continue;
         }
         live.parent_pid = Some(row.parent_pid);
@@ -395,12 +385,42 @@ fn break_cycles(epoch: &mut Epoch) {
 fn diff_threads(
     epoch: &mut Epoch,
     snapshot: &SystemSnapshot,
+    evidence_id: &Id,
     pid: u32,
-    row: &OwnedProcess,
+    row: &mut OwnedProcess,
 ) -> io::Result<Vec<Event>> {
+    let (start, initial, truncated) = {
+        let live = epoch.live.get(&pid).expect("live process");
+        (
+            live.start,
+            live.threads.is_empty(),
+            row.threads_truncated || live.threads_truncated,
+        )
+    };
+    let process = process_ref(&epoch.source.epoch, pid, start)?;
+    let evidence = Attribution::Observed {
+        evidence: evidence_id.clone(),
+    };
+    if initial {
+        let mut events = Vec::with_capacity(row.threads.len());
+        for &tid in &row.threads {
+            events.push(observation(
+                epoch,
+                snapshot.sampled_unix_ns,
+                THREAD_STARTED,
+                "thread",
+                &format!("pid:{pid}:{start}:tid:{tid}"),
+                Some(process.clone()),
+                evidence.clone(),
+                Completeness::Complete,
+            )?);
+        }
+        if let Some(live) = epoch.live.get_mut(&pid) {
+            live.threads = std::mem::take(&mut row.threads);
+        }
+        return Ok(events);
+    }
     let live = epoch.live.get(&pid).expect("live process");
-    let start = live.start;
-    let truncated = row.threads_truncated || live.threads_truncated;
     let added = row
         .threads
         .difference(&live.threads)
@@ -414,11 +434,7 @@ fn diff_threads(
             .copied()
             .collect::<Vec<_>>()
     };
-    let process = process_ref(&epoch.source.epoch, pid, start)?;
-    let evidence = Attribution::Observed {
-        evidence: id(snapshot.evidence)?,
-    };
-    let mut events = Vec::new();
+    let mut events = Vec::with_capacity(added.len() + removed.len());
     for tid in &added {
         events.push(observation(
             epoch,
@@ -431,19 +447,22 @@ fn diff_threads(
             Completeness::Complete,
         )?);
     }
-    for tid in &removed {
-        events.push(observation(
-            epoch,
-            snapshot.sampled_unix_ns,
-            THREAD_EXITED,
-            "thread",
-            &format!("pid:{pid}:{start}:tid:{tid}"),
-            Some(process.clone()),
-            evidence.clone(),
-            Completeness::Partial {
-                reason: id("not_in_snapshot")?,
-            },
-        )?);
+    if !removed.is_empty() {
+        let reason = id("not_in_snapshot")?;
+        for tid in &removed {
+            events.push(observation(
+                epoch,
+                snapshot.sampled_unix_ns,
+                THREAD_EXITED,
+                "thread",
+                &format!("pid:{pid}:{start}:tid:{tid}"),
+                Some(process.clone()),
+                evidence.clone(),
+                Completeness::Partial {
+                    reason: reason.clone(),
+                },
+            )?);
+        }
     }
     if let Some(live) = epoch.live.get_mut(&pid) {
         for tid in added {
@@ -459,12 +478,42 @@ fn diff_threads(
 fn diff_modules(
     epoch: &mut Epoch,
     snapshot: &SystemSnapshot,
+    evidence_id: &Id,
     pid: u32,
-    row: &OwnedProcess,
+    row: &mut OwnedProcess,
 ) -> io::Result<Vec<Event>> {
+    let (start, initial, truncated) = {
+        let live = epoch.live.get(&pid).expect("live process");
+        (
+            live.start,
+            live.modules.is_empty(),
+            row.modules_truncated || live.modules_truncated,
+        )
+    };
+    let process = process_ref(&epoch.source.epoch, pid, start)?;
+    let evidence = Attribution::Observed {
+        evidence: evidence_id.clone(),
+    };
+    if initial {
+        let mut events = Vec::with_capacity(row.modules.len());
+        for (name, base) in &row.modules {
+            events.push(observation(
+                epoch,
+                snapshot.sampled_unix_ns,
+                MODULE_LOADED,
+                "module",
+                &module_id(pid, start, *base, name)?,
+                Some(process.clone()),
+                evidence.clone(),
+                Completeness::Complete,
+            )?);
+        }
+        if let Some(live) = epoch.live.get_mut(&pid) {
+            live.modules = std::mem::take(&mut row.modules);
+        }
+        return Ok(events);
+    }
     let live = epoch.live.get(&pid).expect("live process");
-    let start = live.start;
-    let truncated = row.modules_truncated || live.modules_truncated;
     let added = row
         .modules
         .difference(&live.modules)
@@ -478,11 +527,7 @@ fn diff_modules(
             .cloned()
             .collect::<Vec<_>>()
     };
-    let process = process_ref(&epoch.source.epoch, pid, start)?;
-    let evidence = Attribution::Observed {
-        evidence: id(snapshot.evidence)?,
-    };
-    let mut events = Vec::new();
+    let mut events = Vec::with_capacity(added.len() + removed.len());
     for (name, base) in &added {
         events.push(observation(
             epoch,
@@ -495,19 +540,22 @@ fn diff_modules(
             Completeness::Complete,
         )?);
     }
-    for (name, base) in &removed {
-        events.push(observation(
-            epoch,
-            snapshot.sampled_unix_ns,
-            MODULE_UNLOADED,
-            "module",
-            &module_id(pid, start, *base, name)?,
-            Some(process.clone()),
-            evidence.clone(),
-            Completeness::Partial {
-                reason: id("not_in_snapshot")?,
-            },
-        )?);
+    if !removed.is_empty() {
+        let reason = id("not_in_snapshot")?;
+        for (name, base) in &removed {
+            events.push(observation(
+                epoch,
+                snapshot.sampled_unix_ns,
+                MODULE_UNLOADED,
+                "module",
+                &module_id(pid, start, *base, name)?,
+                Some(process.clone()),
+                evidence.clone(),
+                Completeness::Partial {
+                    reason: reason.clone(),
+                },
+            )?);
+        }
     }
     if let Some(live) = epoch.live.get_mut(&pid) {
         for module in added {
@@ -595,9 +643,11 @@ fn diff_services(epoch: &mut Epoch, snapshot: &SystemSnapshot) -> io::Result<Vec
 fn diff_unresolved(
     epoch: &mut Epoch,
     snapshot: &SystemSnapshot,
+    evidence_id: &Id,
     unresolved: &BTreeSet<u32>,
 ) -> io::Result<Vec<Event>> {
     let mut events = Vec::new();
+    let reason = if unresolved.is_empty() { None } else { Some(id("process_start_unavailable")?) };
     for pid in unresolved {
         if epoch.unresolved.insert(*pid) {
             events.push(observation(
@@ -608,10 +658,10 @@ fn diff_unresolved(
                 &format!("pid:{pid}"),
                 None,
                 Attribution::Observed {
-                    evidence: id(snapshot.evidence)?,
+                    evidence: evidence_id.clone(),
                 },
                 Completeness::Partial {
-                    reason: id("process_start_unavailable")?,
+                    reason: reason.clone().expect("reason"),
                 },
             )?);
         }
