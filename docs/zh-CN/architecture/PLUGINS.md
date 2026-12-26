@@ -177,3 +177,21 @@
 读取前、插件调用后和逐份交付前，核对用户、工作区、保险库未锁及代次、`host_restricted`、`saved.complete`、运行与已保存的 `collection_scope` 一致、已保存选择、权限（`storage.private` 与 `history.read`）、`!budget_paused`、运行阶段和匹配的两个实例号。预览无须开启进程监视，也不额外强制根目录列表非空。`strata.disk` 变更仅失效 `View::Disk`，不误伤 Process、Apps、Dependency、Security 或资源预览；`strata.pulse` 变更失效 `View::Resources` 与 `View::Disk`；全局锁定或范围变更清空全部待交付组。最后一位读者离开即释放 `Arc<DiskPreview>`。全部宿主校验与插件 IPC 均在登记锁外执行。
 
 宿主通过 `invoke_raw` 直接向 [Disk](DISK.md#disk-preview) 发送 `preview-v1`，绕过 `disk_call`（不发布总线事件、不递增 `live.sequence`、零磁盘写入），读取最近一帧 [Pulse `live-v1`](PULSE.md#disk-preview)，并调用 Core 纯只读[存储预览](STORAGE.md#disk-preview)。公开 `PluginHost::call` 拒绝 `preview-v1`。仅宿主经[桌面命令](PROTOCOLS.md#disk-preview)交付选定字段。原有独立的磁盘、性能与存储操作继续保留。
+
+<a id="shared-persistence"></a>
+
+## 092 · Services 与 Startup 跨安全与依赖共享
+
+[升级方案 U04](../roadmap/UPGRADE.md#collection) 的服务、驱动、任务和启动项分组在既有 16 份、3 秒登记队列（`View::Persistence` 与 `View::Graph`）上，将正在运行的 `strata.services` 与 `strata.startup` 采集结果共享给 `strata.security`（`shared-persistence`）与 `strata.dependency`（可选 7 键 `shared-dependencies` `trace`）。全部宿主校验与插件 IPC 均在登记锁外执行。
+
+并发到达的 `shared-persistence` `op: "open"` 仅按 `(servicesPid, startupPid, securityPid)` 分组（不含初始 `kind`），因此同组读者即便请求不同初始分类也共用同一次采样。每位读者分配独立 `reader` 编号（`1..=16`；`count >= 2` 时响应附带 `reader` 与 `requests`，单读者省略）。`op: "open"` 调用 `trust_unlocked()` 且始终将 `flaggedOnly` 重置为 `false`；`op: "page"` 调用 `trust_access(false)`，翻页绝不续期空闲锁。每次操作前后均双重核验用户、工作区、保险库未锁、`host_restricted`、`saved.complete`、运行与已保存范围一致且 `!scope.roots.is_empty()`（Services、Startup 与 Security 均不要求 `watchProcesses`）、`!budget_paused`、运行阶段、实例号、`history.read` 与 `storage.private`、代次及 `readers.accepts(reader)`。单人 `clear` 仅移除该读者；仅当 `live.is_empty() && !activity_readers.pending(group)`（或下次宿主核查、撤权、暂停、退出与关停）时才发送 `persistence-v1/forget`。
+
+当同一 `servicesPid`（或 `startupPid`）同时存在未封组的 `View::Persistence` 组与绑定该源的 `View::Graph` 组时，首封组将二者配对（`State::PairedPersistence`），共用单份 `Arc<ServiceSample>` 或 `Arc<StartupSample>`，并由两侧消费者各自独立完成授权与投影。
+
+[ERR-192](../records/modules/core.md#err-192) · 配对时只记仍需实采的来源 PID。中间组从前一组继承的帧不能再交给更晚登记的组。首次传输或首页复核失败，清除宿主游标并调用 `forget` 释放插件分块和缓存。
+
+宿主安全边界与精准失效隔离：
+
+- `core/src/plugins/mod.rs::invoke_payload` 对公开 `PluginHost::call` 显式拦截并返回 `permission_denied`：`strata.services` 与 `strata.startup` 的 `activity-v1/`（与 `strata.process` 对齐）、`strata.security` 的 `persistence-v1/` 以及 `strata.dependency` 的 `services-v1/` 与 `startup-v1/`，与公开入口严格 JSON 反序列化构成纵深防御。
+- `ActivitySessions::selection_changed`、`PluginHost::invalidate_activity` 与 `reap_activity_providers()` 同步纳入 `strata.services` 与 `strata.startup`（并调用 `release_idle_persistence()`）。
+- `Queue` 将 `services_generation` 与 `startup_generation` 独立于纯进程 `graph_generation`：`Queue::cancel(Some(id))` 针对 `strata.services` 仅失效引用 `services: Some(_)` 的 `View::Persistence`/`View::Graph` 组，针对 `strata.startup` 仅失效引用 `startup: Some(_)` 的组，绝不误伤 Process、Apps、Pulse、Resources、Disk、独立 Security 或纯 Process+Dependency 依赖图。全局锁定或范围变更仍清空全部待交付组。详见[桌面协议](PROTOCOLS.md#shared-persistence)、[服务](SERVICES.md#shared-persistence)、[启动项](STARTUP.md#shared-persistence)、[安全](SECURITY_PLUGIN.md#shared-persistence)与[依赖](DEPENDENCY.md#shared-persistence)。
