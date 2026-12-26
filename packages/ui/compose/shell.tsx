@@ -2428,8 +2428,12 @@ export function PluginsPage() {
                           <span>
                             {copy.pluginsScopeMissingPrefix} {scopeLabel(selectedMissing)}
                           </span>
-                          <Link className='underline font-medium text-primary w-fit' to='/settings'>
-                            {copy.pluginsScopeGoSettings}
+                          <Link
+                            className='underline font-medium text-primary w-fit max-w-full'
+                            to='/settings'
+                            title={copy.pluginsScopeGoSettings}
+                          >
+                            {selectedMissing.includes('process') ? copy.watchProcesses : copy.pluginsScope}
                           </Link>
                         </AlertDescription>
                       </Alert>
