@@ -51,6 +51,18 @@ const observe = { command: 'net-query', capability: 'net.observe' }
 
 export function NetworkPage() {
   const state = useHost()
+  const provider = state.plugins.find((item) => item.id === 'strata.net')
+  // Revoke the entire view together, including the inspector and manual query results.
+  const identity = JSON.stringify([
+    state.user, state.storage, state.selectedRoot, state.protection, state.onboarding.scope,
+    state.onboarding.optedIn.includes('strata.net'), state.run, state.paused,
+    provider?.pid, provider?.phase, provider?.enabled, provider?.pending,
+  ])
+  return <NetworkSession key={identity} />
+}
+
+function NetworkSession() {
+  const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const cardKind = state.theme === 'black-acrylic' ? 'dark' : 'light'
