@@ -59,6 +59,11 @@ impl StartupFootprint {
         }
         let mut totals = host;
         let mut gaps = 0;
+        // 可识别的进程也可能缺少单项计数。每个进程最多记一次，保留其他可核实的总量。
+        let mut incomplete = u32::from(
+            host.rss_kib.is_none() || host.cpu_us.is_none()
+                || host.read_bytes.is_none() || host.write_bytes.is_none(),
+        );
         let mut measured = 1;
         while let Some((parent, start)) = pending.pop() {
             for pid in children.remove(&parent).unwrap_or_default() {
@@ -73,15 +78,21 @@ impl StartupFootprint {
                 visit(pid, born, usage);
                 measured += 1;
                 pending.push((pid, born));
-                let add = |a: Option<u64>, b: Option<u64>| a?.checked_add(b?);
-                totals.rss_kib = add(totals.rss_kib, usage.rss_kib);
-                totals.cpu_us = add(totals.cpu_us, usage.cpu_us);
-                totals.read_bytes = add(totals.read_bytes, usage.read_bytes);
-                totals.write_bytes = add(totals.write_bytes, usage.write_bytes);
+                let mut partial = false;
+                let mut add = |total: &mut Option<u64>, value: Option<u64>| {
+                    let sum = total.and_then(|a| a.checked_add(value?));
+                    partial |= value.is_none() || (total.is_some() && sum.is_none());
+                    *total = sum;
+                };
+                add(&mut totals.rss_kib, usage.rss_kib);
+                add(&mut totals.cpu_us, usage.cpu_us);
+                add(&mut totals.read_bytes, usage.read_bytes);
+                add(&mut totals.write_bytes, usage.write_bytes);
+                incomplete += u32::from(partial);
             }
         }
         result.tree_processes = Some(measured);
-        result.tree_gaps = Some(gaps);
+        result.tree_gaps = Some(gaps + incomplete);
         if gaps == 0 {
             result.tree_rss_kib = totals.rss_kib;
             result.tree_cpu_us = totals.cpu_us;
@@ -259,6 +270,57 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn exited_child_without_resident_memory_is_a_gap_until_reaped() {
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+
+        // 子进程已退出但仍在进程表内，stat 还可读，status 不再提供 VmRSS。
+        let mut child = Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        let path = format!("/proc/{pid}/status");
+        let start = Instant::now();
+        let exited = loop {
+            if std::fs::read_to_string(&path).unwrap().lines()
+                .any(|line| line.starts_with("State:") && line.split_whitespace().nth(1) == Some("Z"))
+            {
+                break true;
+            }
+            if start.elapsed() >= Duration::from_secs(1) {
+                break false;
+            }
+            std::thread::yield_now();
+        };
+        let mut child_memory = None;
+        let result = StartupFootprint::collect(ProcessResources::current(), None, |id, _, usage| {
+            if id == pid {
+                child_memory = Some(usage.rss_kib);
+            }
+        });
+        child.wait().unwrap();
+        assert!(exited);
+        assert_eq!(child_memory, Some(None));
+        assert!(result.tree_processes.unwrap() >= 2);
+        assert!(result.tree_rss_kib.is_none());
+        assert!(result.tree_gaps.unwrap() >= 1);
+    }
+
+    #[test]
+    fn a_missing_host_metric_keeps_other_totals_and_reports_one_gap() {
+        let mut host = ProcessResources::current();
+        host.rss_kib = None;
+        host.read_bytes = None;
+        let result = StartupFootprint::measure(host, None);
+        assert!(result.tree_gaps.unwrap() >= 1);
+        assert_eq!(result.tree_rss_kib, None);
+        assert_eq!(result.tree_read_bytes, None);
+        if result.tree_processes == Some(1) && result.tree_gaps == Some(1) {
+            assert_eq!(result.tree_cpu_us, host.cpu_us);
+            assert_eq!(result.tree_write_bytes, host.write_bytes);
+        }
+    }
+
     #[test]
     fn live_child_is_counted_without_logging_process_identity() {
         use std::process::{Command, Stdio};
