@@ -24,7 +24,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     MonitorFromWindow, PAINTSTRUCT, TextOutW,
 };
 use windows_sys::Win32::System::Com::{
-    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemAlloc, CoUninitialize,
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, CoUninitialize,
 };
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::Controls::MARGINS;
@@ -747,8 +747,9 @@ impl Drop for WebViewProfile {
 
 fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
     // WebView2 回调是异步的。只保留一份进程级加载器引用，避免每次打开窗口重复加载。
-    static CREATE: OnceLock<Option<CreateEnvironment>> = OnceLock::new();
-    let Some(create) = CREATE.get_or_init(|| {
+    static LOADER: OnceLock<Option<(CreateEnvironment, Option<GetBrowserVersion>)>> =
+        OnceLock::new();
+    let Some((create, get_version)) = LOADER.get_or_init(|| {
         let loader = find_loader()?;
         let wide_loader = wide(loader.to_string_lossy().as_ref());
         let module = unsafe { LoadLibraryW(wide_loader.as_ptr()) };
@@ -762,7 +763,11 @@ fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
         };
         // SAFETY: 符号签名来自已核验的 x64 WebView2Loader，模块保留至进程退出。
         let function: CreateEnvironment = unsafe { std::mem::transmute(create) };
-        Some(function)
+        let version_symbol = c"GetAvailableCoreWebView2BrowserVersionString";
+        let get_version: Option<GetBrowserVersion> =
+            unsafe { GetProcAddress(module, version_symbol.as_ptr().cast()) }
+                .map(|proc| unsafe { std::mem::transmute(proc) });
+        Some((function, get_version))
     }) else {
         let _ = writeln!(std::io::stderr(), "WebView2 loader unavailable");
         return None;
@@ -778,7 +783,7 @@ fn attach_webview(hwnd: HWND, url: &str) -> Option<WebViewProfile> {
     let profile_wide: Vec<_> = profile.path.as_os_str().encode_wide().chain([0]).collect();
     #[cfg(debug_assertions)]
     let _ = writeln!(std::io::stderr(), "WebView2 requesting environment");
-    let options = EnvOptions::new();
+    let options = EnvOptions::new(target_browser_version(*get_version));
     let handler = Handler::environment(hwnd, wide(url), Arc::clone(&profile.browser));
     let result = unsafe { create(null_mut(), profile_wide.as_ptr(), options.cast(), handler) };
     // SAFETY: COM 如需异步使用会自行 AddRef，此处只释放调用方的初始引用。
@@ -915,6 +920,7 @@ type CreateEnvironment = unsafe extern "system" fn(
     *mut c_void,
     *mut Handler,
 ) -> i32;
+type GetBrowserVersion = unsafe extern "system" fn(*const u16, *mut *mut u16) -> i32;
 
 #[repr(C)]
 struct Handler {
@@ -978,11 +984,37 @@ const E_NOINTERFACE: i32 = 0x8000_4002u32 as i32;
 const E_POINTER: i32 = 0x8000_4003u32 as i32;
 const E_OUTOFMEMORY: i32 = 0x8007_000Eu32 as i32;
 const BROWSER_ARGS: &str = "--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update";
+const DEFAULT_TARGET_BROWSER_VERSION: &str = "131.0.2903.40";
+
+fn target_browser_version(get_version: Option<GetBrowserVersion>) -> Vec<u16> {
+    if let Some(get_version) = get_version {
+        let mut raw: *mut u16 = null_mut();
+        // SAFETY: WebView2Loader allocates `raw` via CoTaskMemAlloc on S_OK.
+        if unsafe { get_version(std::ptr::null(), &mut raw) } >= 0 && !raw.is_null() {
+            let mut len = 0usize;
+            while unsafe { *raw.add(len) } != 0 {
+                len += 1;
+            }
+            let mut wide_ver = unsafe { std::slice::from_raw_parts(raw, len) }.to_vec();
+            unsafe { CoTaskMemFree(raw.cast()) };
+            // Strip trailing channel suffix (e.g. "131.0.2903.40 beta") if present.
+            if let Some(space) = wide_ver.iter().position(|&c| c == u16::from(b' ')) {
+                wide_ver.truncate(space);
+            }
+            if !wide_ver.is_empty() {
+                wide_ver.push(0);
+                return wide_ver;
+            }
+        }
+    }
+    wide(DEFAULT_TARGET_BROWSER_VERSION)
+}
 
 #[repr(C)]
 struct EnvOptions {
     vtbl: *const EnvOptionsVtbl,
     refs: AtomicU32,
+    target_version: Vec<u16>,
 }
 
 #[repr(C)]
@@ -1007,10 +1039,11 @@ struct EnvOptionsVtbl {
 }
 
 impl EnvOptions {
-    fn new() -> *mut Self {
+    fn new(target_version: Vec<u16>) -> *mut Self {
         Box::into_raw(Box::new(Self {
             vtbl: &ENV_OPTIONS_VTBL,
             refs: AtomicU32::new(1),
+            target_version,
         }))
     }
 }
@@ -1021,13 +1054,31 @@ static ENV_OPTIONS_VTBL: EnvOptionsVtbl = EnvOptionsVtbl {
     release: env_options_release,
     get_additional_browser_arguments: env_options_get_args,
     put_additional_browser_arguments: env_options_put_string_unimplemented,
-    get_language: env_options_get_string_none,
+    get_language: env_options_get_empty_string,
     put_language: env_options_put_string_unimplemented,
-    get_target_compatible_browser_version: env_options_get_string_none,
+    get_target_compatible_browser_version: env_options_get_target_version,
     put_target_compatible_browser_version: env_options_put_string_unimplemented,
     get_allow_single_sign_on_using_os_primary_account: env_options_get_bool_false,
     put_allow_single_sign_on_using_os_primary_account: env_options_put_bool_unimplemented,
 };
+
+unsafe fn alloc_wide_str(encoded: &[u16], value: *mut *mut u16) -> i32 {
+    if value.is_null() {
+        return E_POINTER;
+    }
+    let bytes = encoded.len().saturating_mul(std::mem::size_of::<u16>());
+    // SAFETY: WebView2 frees the returned LPWSTR using CoTaskMemFree.
+    let ptr = unsafe { CoTaskMemAlloc(bytes) }.cast::<u16>();
+    if ptr.is_null() {
+        unsafe { *value = null_mut() };
+        return E_OUTOFMEMORY;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(encoded.as_ptr(), ptr, encoded.len());
+        *value = ptr;
+    }
+    0
+}
 
 unsafe extern "system" fn env_options_query(
     this: *mut EnvOptions,
@@ -1069,33 +1120,26 @@ unsafe extern "system" fn env_options_get_args(
     _this: *mut EnvOptions,
     value: *mut *mut u16,
 ) -> i32 {
-    if value.is_null() {
-        return E_POINTER;
-    }
     let encoded = wide(BROWSER_ARGS);
-    let bytes = encoded.len().saturating_mul(std::mem::size_of::<u16>());
-    // SAFETY: WebView2 frees the returned LPWSTR using CoTaskMemFree.
-    let ptr = unsafe { CoTaskMemAlloc(bytes) }.cast::<u16>();
-    if ptr.is_null() {
-        unsafe { *value = null_mut() };
-        return E_OUTOFMEMORY;
-    }
-    unsafe {
-        std::ptr::copy_nonoverlapping(encoded.as_ptr(), ptr, encoded.len());
-        *value = ptr;
-    }
-    0
+    unsafe { alloc_wide_str(&encoded, value) }
 }
 
-unsafe extern "system" fn env_options_get_string_none(
+unsafe extern "system" fn env_options_get_empty_string(
     _this: *mut EnvOptions,
     value: *mut *mut u16,
 ) -> i32 {
-    if value.is_null() {
+    unsafe { alloc_wide_str(&[0u16], value) }
+}
+
+unsafe extern "system" fn env_options_get_target_version(
+    this: *mut EnvOptions,
+    value: *mut *mut u16,
+) -> i32 {
+    if this.is_null() || value.is_null() {
         return E_POINTER;
     }
-    unsafe { *value = null_mut() };
-    0
+    let ver = unsafe { &(*this).target_version };
+    unsafe { alloc_wide_str(ver, value) }
 }
 
 unsafe extern "system" fn env_options_get_bool_false(
@@ -1419,9 +1463,29 @@ fn webview_callback_balances_registration_and_caller_references() {
 
 #[test]
 fn environment_options_balances_refs_and_allocates_browser_args() {
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    unsafe extern "system" fn fake_get_version(
+        _folder: *const u16,
+        out: *mut *mut u16,
+    ) -> i32 {
+        let encoded = wide("132.0.2957.0 beta");
+        unsafe { alloc_wide_str(&encoded, out) }
+    }
 
-    let options = EnvOptions::new();
+    let read_cotask_string = |ptr: *mut u16| unsafe {
+        assert!(!ptr.is_null());
+        let mut len = 0usize;
+        while *ptr.add(len) != 0 {
+            len += 1;
+        }
+        let text = String::from_utf16(std::slice::from_raw_parts(ptr, len)).unwrap();
+        CoTaskMemFree(ptr.cast());
+        text
+    };
+
+    let options = EnvOptions::new(target_browser_version(Some(fake_get_version)));
+    let fallback = target_browser_version(None);
+    assert_eq!(fallback, wide(DEFAULT_TARGET_BROWSER_VERSION));
+
     let mut queried = null_mut();
     let mut unknown = null_mut();
     let mut rejected = null_mut();
@@ -1442,20 +1506,18 @@ fn environment_options_balances_refs_and_allocates_browser_args() {
 
         assert_eq!(env_options_get_args(options, null_mut()), E_POINTER);
         assert_eq!(env_options_get_args(options, &mut args_ptr), 0);
-        assert!(!args_ptr.is_null());
-        let mut len = 0usize;
-        while *args_ptr.add(len) != 0 {
-            len += 1;
-        }
-        let args = String::from_utf16(std::slice::from_raw_parts(args_ptr, len)).unwrap();
+        let args = read_cotask_string(args_ptr);
         assert!(args.contains("--disk-cache-size=1"), "{args}");
         assert!(args.contains("--disable-gpu-shader-disk-cache"), "{args}");
-        CoTaskMemFree(args_ptr.cast());
 
-        assert_eq!(env_options_get_string_none(options, &mut lang_ptr), 0);
-        assert!(lang_ptr.is_null());
-        assert_eq!(env_options_get_string_none(options, &mut version_ptr), 0);
-        assert!(version_ptr.is_null());
+        assert_eq!(env_options_get_empty_string(options, null_mut()), E_POINTER);
+        assert_eq!(env_options_get_empty_string(options, &mut lang_ptr), 0);
+        assert_eq!(read_cotask_string(lang_ptr), "");
+
+        assert_eq!(env_options_get_target_version(options, null_mut()), E_POINTER);
+        assert_eq!(env_options_get_target_version(options, &mut version_ptr), 0);
+        assert_eq!(read_cotask_string(version_ptr), "132.0.2957.0");
+
         assert_eq!(env_options_get_bool_false(options, &mut sso), 0);
         assert_eq!(sso, 0);
         assert_eq!(env_options_put_string_unimplemented(options, std::ptr::null()), E_NOTIMPL);
