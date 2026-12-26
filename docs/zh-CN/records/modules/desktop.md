@@ -703,6 +703,7 @@
 
 - [全局登记](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376)。
 - 关仪表盘刷新，解锁并选中 Services、Startup 和 Security，启动实时监测后在安全页核对服务与启动项。显示读取失败，没有采样序号，三个提供方均报告运行。作业在空闲锁断言前停止。与 [ERR-189](core.md#err-189) 的关系未知。跟踪原操作并在真实界面复测自动锁、单独退出和重连。
+- 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 自动锁定、三个提供方分别退出和解锁恢复均通过。原失败机的单次根因仍未知。
 
 <a id="err-195"></a>
 
