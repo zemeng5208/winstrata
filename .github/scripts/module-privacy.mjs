@@ -64,7 +64,7 @@ try {
       response.method === 'Runtime.exceptionThrown' ||
       (response.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(response.params.type))
     ) {
-      errors.push([response.method, response.params.type])
+      errors.push([response.method, response.params.type, (response.params.args || []).map(a => a.value ?? a.description ?? '').join(' ').slice(0, 160)])
     }
     if (response.method === 'Network.requestWillBeSent') {
       const req = response.params?.request
