@@ -29,6 +29,8 @@ Reread AG-65 at `91df18b0411ade04842ea3e2e488c44631613329`. [Both workspaces](ht
 
 [All 25 with the real window](https://github.com/zemeng5208/winstrata/actions/runs/51967089223) ran concurrently. The desktop managed 24, with the idle Rescue host in an independent test workspace and no rescue operations. Windows Server 2022, four logical CPUs and 17,174.36 MB RAM. Over 45.016 s, 46 samples verified 22 external PIDs alongside three in-process collectors. The sum of group mean RSS was 773.373 MB, average CPU 1.876 cores, process logical reads/writes 161.199 / 49.079 MB and system disk reads/writes 0.209 / 11.583 MB. Logical counts include IPC and system counts include other VM activity. SSD wear is unknown. The separate [25-plugin single-host test](https://github.com/zemeng5208/winstrata/actions/runs/51965993804) ran nine phases of 60 full intervals each. Paired phase mean CPU 0.448 cores, RSS 365.469 MB, logical reads/writes 193.621 / 38.596 MB and system reads/writes 0 / 2.900 MB.
 
+Reread AG-65 at `603452260a99e6f36aa8759e0b59933069f9e0f9`. The first candidate `175a0a97` exposed [cached temperature validation](ERRORS.md#err-206) and [scope navigation](ERRORS.md#err-207) failures. Check the original timestamp under the 075 live contract and restore the bilingual process monitoring link. Preserve the UI probes, write limits and deadlines.
+
 These are development runs. Verify the final candidate and merged main separately. See [OI-068](OPEN_ITEMS.md#oi-068) for client and long-duration checks.
 
 <a id="post-092"></a>
