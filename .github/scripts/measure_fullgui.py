@@ -23,15 +23,19 @@ Zero third-party Python dependencies & ZERO WebView2 environment variable overri
     Markdown + JSON (`FULLGUI_SUMMARY_JSON`) summaries, writes `--json-out` / `--md-out`,
     and exits non-zero if ANY hard gate fails.
 
-Hard fail gates (aligned with PR 093 contract #165 & #176):
+Hard fail gates (aligned with PR 093 contract #165, #176, #185 & #198):
   1. `EBWebView\\Default\\Cache\\Cache_Data` total > 1 MiB (1,048,576 B; empty Chromium skeleton = 594,288 B)
-  2. Steady-state (`15s..45s`) `Cache_Data` delta > 16 KiB (16,384 B)
-  3. ANY `Cache_Data` `data_*` file changes size OR `mtime_ns` during steady-state (`15s..45s`)
-  4. `history.jsonl` or `latest.json` exists in `plugins/state/strata.pulse/`
-  5. Steady-state host logical read delta over any 15 s window > 5 MiB (5,242,880 B)
-  6. Graceful exit leaves any `winstrata-*` processes or temp WebView2 profile dirs behind
-  7. Fewer than 24/24 official plugins active, any OOP plugin crashes, `strata.rescue` not off,
-     `msedgewebview2.exe` not attached, or `Cache-Control: no-store` unverified.
+  2. Steady-state (`15s..45s`, sampled every 5 s) `Cache_Data` delta > 16 KiB (16,384 B)
+  3. `data_2` or `data_3` has ANY size or `mtime_ns` change during steady-state (`15s..45s`)
+  4. Any external `f_*` cache file exists or is created in `Cache_Data`
+  5. `data_0` or `data_1` has ANY byte growth OR > 2 `mtime_ns` updates across the 30 s steady-state window
+  6. `EBWebView` total size > 10 MiB (10,485,760 B)
+  7. `history.jsonl` or `latest.json` exists in `plugins/state/strata.pulse/`
+  8. Steady-state host logical read delta over any 15 s window > 5 MiB (5,242,880 B)
+  9. Graceful exit leaves any `winstrata-*` processes or temp WebView2 profile dirs behind
+ 10. Fewer than 24/24 official plugins active, any OOP plugin crashes, `strata.rescue` not off,
+     `msedgewebview2.exe` not attached, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` set, or
+     `Cache-Control: no-store` unverified.
 """
 
 from __future__ import annotations
@@ -52,11 +56,14 @@ if sys.platform != "win32":
     raise SystemExit("measure_fullgui.py must run on Windows (win32).")
 
 # ---------------------------------------------------------------------------
-# Threshold constants (matching PR 093 contract #165 & #176)
+# Threshold constants (matching PR 093 contract #165, #176, #185 & #198)
 # ---------------------------------------------------------------------------
 
 CACHE_TOTAL_LIMIT_BYTES = 1024 * 1024          # 1 MiB (covers exact 594,288 B empty Chromium skeleton)
 CACHE_DELTA_LIMIT_BYTES = 16 * 1024            # 16 KiB steady-state growth ceiling
+CACHE_DATA01_MAX_MTIME_UPDATES = 2             # <= 2 mtime ticks across 30 s (1x Chromium 30 s empty header flush)
+EBWEBVIEW_TOTAL_LIMIT_BYTES = 10 * 1024 * 1024 # 10 MiB total EBWebView profile ceiling
+CACHE_SAMPLE_INTERVAL_SECS = 5                 # Sample Cache_Data every 5 s across steady-state (15s..45s)
 STEADY_READ_15S_LIMIT_BYTES = 5 * 1024 * 1024  # 5 MiB steady-state 15 s host read ceiling
 PROFILE_PREFIX_DEFAULT = "winstrata-official-gui-"
 
@@ -320,35 +327,93 @@ def snapshot_cache_data(cache_dir: Path) -> dict[str, dict[str, Any]]:
     return dict(sorted(entries.items()))
 
 
-def diff_cache_data_snapshots(
-    before: dict[str, dict[str, Any]],
-    after: dict[str, dict[str, Any]],
+def analyze_cache_data_series(
+    samples: list[tuple[int, dict[str, dict[str, Any]]]],
 ) -> dict[str, Any]:
-    """Compare before/after Cache_Data snapshots, flagging any `data_*` size or mtime change."""
+    """Analyze periodic (every 5 s) Cache_Data snapshots across the steady-state window."""
+    if not samples:
+        empty: dict[str, dict[str, Any]] = {}
+        samples = [(0, empty)]
+    before = samples[0][1]
+    after = samples[-1][1]
     before_bytes = sum(item["bytes"] for item in before.values())
     after_bytes = sum(item["bytes"] for item in after.values())
     delta_bytes = max(0, after_bytes - before_bytes)
-    all_keys = sorted(set(before.keys()) | set(after.keys()))
+
+    all_keys = sorted({rel for _, snap in samples for rel in snap.keys()})
     changed_files: list[dict[str, Any]] = []
-    changed_data_files: list[dict[str, Any]] = []
+    changed_data_2_3: list[dict[str, Any]] = []
+    external_f_files: list[str] = []
+    data_0_1_stats: dict[str, dict[str, Any]] = {}
+
     for rel in all_keys:
-        b = before.get(rel)
-        a = after.get(rel)
-        if b == a:
-            continue
-        name = (a or b or {}).get("name", Path(rel).name)
-        entry = {
-            "rel_path": rel,
-            "name": name,
-            "before_bytes": b["bytes"] if b else None,
-            "after_bytes": a["bytes"] if a else None,
-            "before_mtime_ns": b["mtime_ns"] if b else None,
-            "after_mtime_ns": a["mtime_ns"] if a else None,
-        }
-        changed_files.append(entry)
-        if name.lower().startswith("data_"):
-            changed_data_files.append(entry)
+        name = Path(rel).name
+        low_name = name.lower()
+        if low_name.startswith("f_"):
+            external_f_files.append(rel)
+
+        # Count distinct step-to-step changes across all 5 s samples.
+        mtime_updates = 0
+        size_changed_any = False
+        byte_growth_max = 0
+        first_entry = before.get(rel)
+        last_entry = after.get(rel)
+        first_bytes = first_entry["bytes"] if first_entry else None
+        last_bytes = last_entry["bytes"] if last_entry else None
+        prev_entry: dict[str, Any] | None = None
+        seen_first = False
+        for _, snap in samples:
+            cur = snap.get(rel)
+            if not seen_first:
+                prev_entry = cur
+                seen_first = True
+                continue
+            if cur != prev_entry:
+                cur_b = cur["bytes"] if cur else None
+                prev_b = prev_entry["bytes"] if prev_entry else None
+                cur_m = cur["mtime_ns"] if cur else None
+                prev_m = prev_entry["mtime_ns"] if prev_entry else None
+                if cur_b != prev_b:
+                    size_changed_any = True
+                if cur_m != prev_m:
+                    mtime_updates += 1
+            if cur is not None and first_bytes is not None:
+                byte_growth_max = max(byte_growth_max, cur["bytes"] - first_bytes)
+            elif cur is not None and first_bytes is None:
+                byte_growth_max = max(byte_growth_max, cur["bytes"])
+            prev_entry = cur
+
+        if first_entry != last_entry or size_changed_any or mtime_updates > 0:
+            entry_info = {
+                "rel_path": rel,
+                "name": name,
+                "before_bytes": first_bytes,
+                "after_bytes": last_bytes,
+                "byte_growth": max(0, (last_bytes or 0) - (first_bytes or 0)) if first_bytes is not None else (last_bytes or 0),
+                "max_byte_growth": byte_growth_max,
+                "size_changed": size_changed_any,
+                "mtime_updates": mtime_updates,
+                "before_mtime_ns": first_entry["mtime_ns"] if first_entry else None,
+                "after_mtime_ns": last_entry["mtime_ns"] if last_entry else None,
+            }
+            changed_files.append(entry_info)
+            if low_name in ("data_2", "data_3"):
+                changed_data_2_3.append(entry_info)
+
+        if low_name in ("data_0", "data_1"):
+            data_0_1_stats[rel] = {
+                "name": name,
+                "before_bytes": first_bytes,
+                "after_bytes": last_bytes,
+                "byte_growth": max(0, (last_bytes or 0) - (first_bytes or 0)) if first_bytes is not None else (last_bytes or 0),
+                "max_byte_growth": byte_growth_max,
+                "size_changed": size_changed_any,
+                "mtime_updates": mtime_updates,
+            }
+
     return {
+        "sample_secs": [sec for sec, _ in samples],
+        "sample_count": len(samples),
         "before_bytes": before_bytes,
         "after_bytes": after_bytes,
         "delta_bytes": delta_bytes,
@@ -357,8 +422,18 @@ def diff_cache_data_snapshots(
         "before_files": before,
         "after_files": after,
         "changed_files": changed_files,
-        "changed_data_files": changed_data_files,
+        "changed_data_2_3": changed_data_2_3,
+        "external_f_files": external_f_files,
+        "data_0_1": data_0_1_stats,
     }
+
+
+def diff_cache_data_snapshots(
+    before: dict[str, dict[str, Any]],
+    after: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Compatibility helper for 2-point snapshot diffs (delegates to analyze_cache_data_series)."""
+    return analyze_cache_data_series([(0, before), (1, after)])
 
 
 def list_temp_webview_profiles(temp_dir: Path, prefix: str = PROFILE_PREFIX_DEFAULT) -> list[Path]:
@@ -413,8 +488,7 @@ def run_observe(meta: dict[str, Any], duration_s: int) -> dict[str, Any]:
     time.sleep(3.0)
 
     steady_start_sec = min(15, max(0, duration_s - 15))
-    steady_cache_before: dict[str, dict[str, Any]] | None = None
-    steady_cache_after: dict[str, dict[str, Any]] | None = None
+    steady_cache_samples: list[tuple[int, dict[str, dict[str, Any]]]] = []
 
     series: list[dict[str, Any]] = []
     per_pid_first: dict[int, dict[str, Any]] = {}
@@ -434,10 +508,10 @@ def run_observe(meta: dict[str, Any], duration_s: int) -> dict[str, Any]:
             if remaining > 0:
                 time.sleep(remaining)
 
-        if sec == steady_start_sec:
-            steady_cache_before = snapshot_cache_data(cache_data_dir)
-        if sec == duration_s:
-            steady_cache_after = snapshot_cache_data(cache_data_dir)
+        if sec >= steady_start_sec and (
+            (sec - steady_start_sec) % CACHE_SAMPLE_INTERVAL_SECS == 0 or sec == duration_s
+        ):
+            steady_cache_samples.append((sec, snapshot_cache_data(cache_data_dir)))
 
         now_mono = time.monotonic()
         procs = snapshot_processes()
@@ -522,11 +596,12 @@ def run_observe(meta: dict[str, Any], duration_s: int) -> dict[str, Any]:
         f"{name}(pid={pid})" for name, pid in plugin_pids_map.items() if pid not in end_procs
     ]
 
-    if steady_cache_before is None:
-        steady_cache_before = snapshot_cache_data(cache_data_dir)
-    if steady_cache_after is None:
-        steady_cache_after = snapshot_cache_data(cache_data_dir)
-    cache_data_diff = diff_cache_data_snapshots(steady_cache_before, steady_cache_after)
+    if not steady_cache_samples:
+        snap_now = snapshot_cache_data(cache_data_dir)
+        steady_cache_samples = [(steady_start_sec, snap_now), (duration_s, snap_now)]
+    elif len(steady_cache_samples) == 1:
+        steady_cache_samples.append((duration_s, snapshot_cache_data(cache_data_dir)))
+    cache_data_diff = analyze_cache_data_series(steady_cache_samples)
 
     ebwebview_scan = scan_directory(ebwebview_dir)
     cache_data_scan = scan_directory(cache_data_dir)
@@ -689,6 +764,7 @@ def run_finalize(
 
     scans = phase["scans"]
     metrics = phase["metrics"]
+    eb_scan = scans["c_drive_ebwebview"]
     cache_scan = scans["c_drive_cache_data"]
     cache_steady = scans["c_drive_cache_data_steady"]
     forbidden_pulse = scans["forbidden_pulse_files"]
@@ -698,13 +774,28 @@ def run_finalize(
 
     failures: list[str] = list(phase.get("observe_errors", []))
 
+    data_0_1_map = cache_steady.get("data_0_1", {})
+    data_0_1_violations = [
+        f"{rel}(byte_growth={info['byte_growth']},max_growth={info['max_byte_growth']},mtime_updates={info['mtime_updates']})"
+        for rel, info in data_0_1_map.items()
+        if info["byte_growth"] > 0
+        or info["max_byte_growth"] > 0
+        or info["size_changed"]
+        or info["mtime_updates"] > CACHE_DATA01_MAX_MTIME_UPDATES
+    ]
+    changed_data_2_3 = cache_steady.get("changed_data_2_3", [])
+    external_f_files = cache_steady.get("external_f_files", [])
+
     gate_pulse_no_legacy = len(forbidden_pulse) == 0
     gate_cache_total = (
         cache_scan["total_bytes"] <= CACHE_TOTAL_LIMIT_BYTES
         and cache_steady["after_bytes"] <= CACHE_TOTAL_LIMIT_BYTES
     )
     gate_cache_delta = cache_steady["delta_bytes"] <= CACHE_DELTA_LIMIT_BYTES
-    gate_cache_data_unchanged = len(cache_steady["changed_data_files"]) == 0
+    gate_data_2_3_unchanged = len(changed_data_2_3) == 0
+    gate_no_external_f_files = len(external_f_files) == 0
+    gate_data_0_1_bounded = len(data_0_1_violations) == 0
+    gate_ebwebview_total = eb_scan["total_bytes"] <= EBWEBVIEW_TOTAL_LIMIT_BYTES
     gate_steady_reads = 0 <= worst_15s["read_bytes"] <= STEADY_READ_15S_LIMIT_BYTES
     gate_graceful_exit = (
         close_posted
@@ -749,10 +840,23 @@ def run_finalize(
             f"WebView2 steady-state Cache_Data delta exceeded 16 KiB ({cache_steady['from_s']}s..{cache_steady['to_s']}s): "
             f"{cache_steady['delta_bytes']} B ({fmt_kib(cache_steady['delta_bytes'])})"
         )
-    if not gate_cache_data_unchanged:
+    if not gate_data_2_3_unchanged:
         failures.append(
-            f"WebView2 Cache_Data data_* files changed during steady-state ({cache_steady['from_s']}s..{cache_steady['to_s']}s): "
-            f"{cache_steady['changed_data_files']}"
+            f"WebView2 Cache_Data data_2/data_3 changed during steady-state ({cache_steady['from_s']}s..{cache_steady['to_s']}s): "
+            f"{changed_data_2_3}"
+        )
+    if not gate_no_external_f_files:
+        failures.append(
+            f"WebView2 Cache_Data created external f_* cache files: {external_f_files}"
+        )
+    if not gate_data_0_1_bounded:
+        failures.append(
+            f"WebView2 Cache_Data data_0/data_1 exceeded 0 byte growth or >{CACHE_DATA01_MAX_MTIME_UPDATES} mtime updates "
+            f"in {cache_steady['from_s']}s..{cache_steady['to_s']}s: {data_0_1_violations}"
+        )
+    if not gate_ebwebview_total:
+        failures.append(
+            f"WebView2 EBWebView total exceeded 10 MiB: {eb_scan['total_bytes']} B ({fmt_mib(eb_scan['total_bytes'])})"
         )
     if not gate_steady_reads:
         failures.append(
@@ -770,7 +874,7 @@ def run_finalize(
         )
 
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "exe": meta.get("exe"),
         "host_pid": host_pid,
         "workspace_user": meta.get("workspace_user"),
@@ -782,7 +886,11 @@ def run_finalize(
         "thresholds": {
             "webview_cache_total_max_bytes": CACHE_TOTAL_LIMIT_BYTES,
             "webview_cache_delta_max_bytes": CACHE_DELTA_LIMIT_BYTES,
-            "webview_cache_data_files_changed_max": 0,
+            "webview_cache_data_2_3_changed_max": 0,
+            "webview_cache_external_f_files_max": 0,
+            "webview_cache_data_0_1_byte_growth_max": 0,
+            "webview_cache_data_0_1_mtime_updates_max": CACHE_DATA01_MAX_MTIME_UPDATES,
+            "webview_ebwebview_total_max_bytes": EBWEBVIEW_TOTAL_LIMIT_BYTES,
             "desktop_steady_15s_read_max_bytes": STEADY_READ_15S_LIMIT_BYTES,
         },
         "plugins": {
@@ -809,7 +917,10 @@ def run_finalize(
             "pulse_no_legacy_files": gate_pulse_no_legacy,
             "webview_cache_total_under_1mib": gate_cache_total,
             "webview_cache_steady_delta_under_16kib": gate_cache_delta,
-            "webview_cache_data_files_unchanged": gate_cache_data_unchanged,
+            "webview_cache_data_2_3_unchanged": gate_data_2_3_unchanged,
+            "webview_cache_no_external_f_files": gate_no_external_f_files,
+            "webview_cache_data_0_1_bounded": gate_data_0_1_bounded,
+            "webview_ebwebview_total_under_10mib": gate_ebwebview_total,
             "desktop_steady_15s_read_under_5mib": gate_steady_reads,
             "graceful_exit_clean": gate_graceful_exit,
         },
@@ -851,8 +962,11 @@ def render_markdown(report: dict[str, Any]) -> str:
         "|---|---|---|---|",
         f"| Production `EnvOptions` unoverridden | **{yn(gates.get('production_env_options_unoverridden'))}** | `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` unset | must NOT override compiled `EnvOptions` |",
         f"| WebView2 `Cache_Data` total size | **{yn(gates.get('webview_cache_total_under_1mib'))}** | `{fmt_kib(cache_scan.get('total_bytes', 0))}` ({cache_scan.get('total_bytes', 0)} B, {cache_scan.get('file_count', 0)} files) | `<= 1.00 MiB` (empty skeleton ~594,288 B) |",
-        f"| WebView2 `Cache_Data` steady-state delta | **{yn(gates.get('webview_cache_steady_delta_under_16kib'))}** | `{fmt_kib(cache_steady.get('delta_bytes', 0))}` ({cache_steady.get('delta_bytes', 0)} B in {cache_steady.get('from_s')}s..{cache_steady.get('to_s')}s) | `<= 16.00 KiB` |",
-        f"| WebView2 `Cache_Data` `data_*` unchanged | **{yn(gates.get('webview_cache_data_files_unchanged'))}** | `{[f['rel_path'] for f in cache_steady.get('changed_data_files', [])]}` | `[]` (0 `data_*` size or mtime changes) |",
+        f"| WebView2 `Cache_Data` steady-state delta | **{yn(gates.get('webview_cache_steady_delta_under_16kib'))}** | `{fmt_kib(cache_steady.get('delta_bytes', 0))}` ({cache_steady.get('delta_bytes', 0)} B across {cache_steady.get('sample_count', 0)} x 5 s samples in {cache_steady.get('from_s')}s..{cache_steady.get('to_s')}s) | `<= 16.00 KiB` |",
+        f"| WebView2 `Cache_Data` `data_2`/`data_3` unchanged | **{yn(gates.get('webview_cache_data_2_3_unchanged'))}** | `{[f['rel_path'] for f in cache_steady.get('changed_data_2_3', [])]}` | `[]` (0 size or mtime changes) |",
+        f"| WebView2 `Cache_Data` no external `f_*` files | **{yn(gates.get('webview_cache_no_external_f_files'))}** | `{cache_steady.get('external_f_files', [])}` | `[]` (0 external cache files) |",
+        f"| WebView2 `Cache_Data` `data_0`/`data_1` bounded | **{yn(gates.get('webview_cache_data_0_1_bounded'))}** | `{ {k: {'growth': v['byte_growth'], 'mtime_ticks': v['mtime_updates']} for k, v in cache_steady.get('data_0_1', {}).items()} }` | `0 B` growth & `<= {CACHE_DATA01_MAX_MTIME_UPDATES}` mtime ticks in 30 s |",
+        f"| WebView2 `EBWebView` total size | **{yn(gates.get('webview_ebwebview_total_under_10mib'))}** | `{fmt_mib(eb_scan.get('total_bytes', 0))}` ({eb_scan.get('total_bytes', 0)} B, {eb_scan.get('file_count', 0)} files) | `<= 10.00 MiB` |",
         f"| Pulse no `history.jsonl` / `latest.json` | **{yn(gates.get('pulse_no_legacy_files'))}** | `{scans.get('forbidden_pulse_files', [])}` | `[]` (0 legacy plaintext files) |",
         f"| Host steady-state 15 s read delta | **{yn(gates.get('desktop_steady_15s_read_under_5mib'))}** | `{fmt_mib(worst_15s.get('read_bytes', 0))}` ({worst_15s.get('read_bytes', 0)} B in {worst_15s.get('from_s')}s..{worst_15s.get('to_s')}s) | `<= 5.00 MiB` |",
         f"| Graceful exit & cleanup | **{yn(gates.get('graceful_exit_clean'))}** | close_posted={exit_info.get('close_posted')}, leftover_procs={len(exit_info.get('leftover_winstrata_processes', {}))}, leftover_profiles={len(exit_info.get('leftover_temp_webview_profiles', []))} | 0 leftover `winstrata-*`, 0 temp profiles |",
