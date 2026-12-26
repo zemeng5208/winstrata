@@ -178,7 +178,13 @@ enum State {
     Sampling,
     // 仅供同一轮的另一种视图领取一次。每个领取者仍须核对自己的授权。
     Paired { leader: u64, original: Subscription, frame: Option<(String, usize)> },
-    PairedPersistence { leader: u64, data: PairedPersistenceData },
+    PairedPersistence {
+        leader: u64,
+        // 只接收配对时尚未采集的来源，防止沿链转交登记前的旧帧。
+        services: Option<u32>,
+        startup: Option<u32>,
+        data: PairedPersistenceData,
+    },
     Ready(Subscription, Reading),
     ReadyPersistence(PersistenceAccess),
     Failed(&'static str),
@@ -483,6 +489,8 @@ impl Readers {
                 if shares_svc || shares_st {
                     group.state = State::PairedPersistence {
                         leader: request.id,
+                        services: services.filter(|_| shares_svc),
+                        startup: startup.filter(|_| shares_st),
                         data: PairedPersistenceData::default(),
                     };
                 }
@@ -499,20 +507,24 @@ impl Readers {
     ) {
         let mut queue = self.0.lock().unwrap_or_else(|e| e.into_inner());
         for group in &mut queue.groups {
-            let (peer_svc, peer_st) = group.view.persistence_sources();
-            let State::PairedPersistence { leader: id, data } = &mut group.state else {
+            let State::PairedPersistence {
+                leader: id,
+                services: expected_svc,
+                startup: expected_st,
+                data,
+            } = &mut group.state else {
                 continue;
             };
             if *id != leader {
                 continue;
             }
             if let Some(frame) = &services
-                && peer_svc == Some(frame.pid)
+                && *expected_svc == Some(frame.pid)
             {
                 data.services = Some(frame.clone());
             }
             if let Some(frame) = &startup
-                && peer_st == Some(frame.pid)
+                && *expected_st == Some(frame.pid)
             {
                 data.startup = Some(frame.clone());
             }
