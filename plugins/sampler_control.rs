@@ -60,6 +60,11 @@ impl Control {
 }
 
 impl Worker {
+    #[cfg(test)]
+    pub(super) fn has_pending_read(&self) -> bool {
+        self.pending.lock().unwrap().read.upgrade().is_some()
+    }
+
     fn next_read(&self, due: Instant, interval: Duration, read: Weak<()>) -> Instant {
         if !self.paused && read.upgrade().is_some() && let Some(start) = self.started {
             // 只提前下一轮，连续点击也不能让两次采样的开始间隔低于正常周期。
@@ -176,9 +181,11 @@ mod tests {
         let (control, mut worker) = channel();
         let ticket = Arc::new(());
         assert!(control.notify(None, Arc::downgrade(&ticket)));
+        assert!(worker.has_pending_read());
         let (ack, wait) = mpsc::sync_channel(1);
         assert!(control.notify(Some(SetPaused(true, ack)), Weak::new()));
         assert!(!control.notify(None, Arc::downgrade(&ticket)));
+        assert!(!worker.has_pending_read());
         let mut saved = 0;
         drop(control);
         assert!(!worker.next(Duration::ZERO, || {

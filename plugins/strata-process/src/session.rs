@@ -35,28 +35,39 @@ struct Waiting {
 #[derive(Default)]
 struct Readers(Mutex<Option<Waiting>>);
 
+enum ReadKind {
+    Next,
+    Modules,
+}
+
 impl Readers {
-    fn request(&self, modules: Option<&Control>) -> Result<(u64, SystemSnapshot), &'static str> {
-        let (reply, result) = sync_channel(1);
+    fn register(
+        &self,
+        control: &Control,
+        kind: ReadKind,
+        reply: Reply,
+    ) -> Result<std::sync::Weak<()>, &'static str> {
+        let mut slot = self.0.lock().map_err(|_| "unavailable")?;
+        if slot.is_some() {
+            return Err("busy");
+        }
+        // 只有模块读取能加入尚未完成的枚举。时钟不可用时也等下一轮。
+        let after = match kind {
+            ReadKind::Next => None,
+            ReadKind::Modules => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .ok().and_then(|d| i64::try_from(d.as_nanos()).ok()),
+        };
         let ticket = Arc::new(());
         let read = Arc::downgrade(&ticket);
-        {
-            let mut slot = self.0.lock().map_err(|_| "unavailable")?;
-            if slot.is_some() {
-                return Err("busy");
-            }
-            // 与内核的完成时间使用同一时钟。时钟不可用时只允许下一轮。
-            let after = if modules.is_some() {
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                    .ok().and_then(|d| i64::try_from(d.as_nanos()).ok())
-            } else {
-                None
-            };
-            *slot = Some(Waiting { reply, after, ticket });
-            if let Some(control) = modules {
-                control.notify(None, read.clone());
-            }
-        }
+        *slot = Some(Waiting { reply, after, ticket });
+        // 唤醒只提前原线程的下一轮，不改变本次请求可领取的快照。
+        control.notify(None, read.clone());
+        Ok(read)
+    }
+
+    fn request(&self, control: &Control, kind: ReadKind) -> Result<(u64, SystemSnapshot), &'static str> {
+        let (reply, result) = sync_channel(1);
+        let read = self.register(control, kind, reply)?;
         result.recv_timeout(Duration::from_secs(2)).map_err(|_| {
             // 超时只撤销自己的等候，不能误删已接手后的新请求。
             if let Ok(mut slot) = self.0.lock() {
@@ -139,11 +150,11 @@ impl Session {
     }
 
     pub fn next_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(None)
+        self.shared.readers.request(&self.control, ReadKind::Next)
     }
 
     pub fn module_sample(&self) -> Result<(u64, SystemSnapshot), &'static str> {
-        self.shared.readers.request(Some(&self.control))
+        self.shared.readers.request(&self.control, ReadKind::Modules)
     }
 
     pub fn status(&self) -> String {
@@ -405,12 +416,28 @@ mod tests {
     use winstrata_kernel::{ProcessRow, SystemSnapshot};
 
     #[test]
+    fn strict_read_wakes_the_worker_but_cannot_take_an_in_flight_scan() {
+        let readers = Readers::default();
+        let (control, worker) = sampler_control::channel();
+        let (reply, _result) = sync_channel(1);
+        let ticket = readers.register(&control, ReadKind::Next, reply).unwrap();
+        assert!(worker.has_pending_read());
+        assert!(readers.take(Some(i64::MAX)).is_none());
+        assert!(worker.has_pending_read());
+        assert!(readers.take(None).is_some());
+        assert!(!worker.has_pending_read());
+        assert!(ticket.upgrade().is_none());
+        assert!(readers.take(None).is_none());
+    }
+
+    #[test]
     fn only_module_readers_can_join_a_scan_completed_after_registration() {
+        let (control, _worker) = sampler_control::channel();
         let readers = Readers::default();
         for (after, joins) in [(None, false), (Some(11), false), (Some(10), false), (Some(9), true)] {
             let (reply, _result) = sync_channel(1);
             *readers.0.lock().unwrap() = Some(Waiting { reply, after, ticket: Arc::new(()) });
-            assert!(matches!(readers.request(None), Err("busy")));
+            assert!(matches!(readers.request(&control, ReadKind::Next), Err("busy")));
             assert_eq!(readers.take(Some(10)).is_some(), joins);
             assert_eq!(readers.take(None).is_some(), !joins);
             assert!(readers.take(None).is_none());
