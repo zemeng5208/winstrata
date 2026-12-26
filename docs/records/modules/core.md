@@ -702,6 +702,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Build the locked workspace with warnings denied. Core stopped before tests. The activity module re-exported two unused types. In persistence.rs, consuming the service and startup options to extract sequence numbers made both unavailable for timestamps (E0382).
 - Remove the unused re-exports. Borrow each option for both fields so sequence and time come from one sample.
 - [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) reported the same three compiler errors at 04:03:23 UTC. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) of `01d42da4` passed 290 tests on Linux and 317 on Windows. Candidate and main verification remain open.
+- 2026-12-26 · [Second candidate retest](../STATUS.md#review-092) · Both workspaces built and tested the shared frames.
 
 <a id="err-188"></a>
 
@@ -740,6 +741,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Register](../ERRORS.md#err-193) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40 UTC · Source review of `e5bfa6a0` on both targets.
 - Walk the error paths after sending some chunks or building the first page but before binding the host reader. A transfer, parse, access or deadline error could leave partial input or an unbound cache in Security. A group-only discard cannot see that new sample yet. No unauthorized delivery was observed.
 - Clear the host cursor and send `forget` on every failed first-page installation. Add coverage of partial inputs, an outstanding response and a subsequent empty build. Verification pending.
+- 2026-12-26 · [Second candidate retest](../STATUS.md#review-092) · Both platforms passed cleanup tests for partial transfers and pending responses.
 
 <a id="err-194"></a>
 

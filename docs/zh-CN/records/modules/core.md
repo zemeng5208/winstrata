@@ -702,6 +702,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 对锁定依赖的工作区执行警告视为错误的构建。Core 在测试前停止。activity 模块重复导出两个未使用类型。persistence.rs 读取服务与启动项序号时消费了两个可选帧，取时间戳时报 E0382。
 - 移除多余导出，按引用从同一帧取序号和时间。
 - [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) 04:03:23 UTC 也报告相同的三项编译错误。`01d42da4` [复测](https://github.com/zemeng5208/winstrata/actions/runs/51894071994)在 Linux 通过 290 项，在 Windows 通过 317 项。待候选与主线复验。
+- 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 共享帧构建和两端工作区均通过。
 
 <a id="err-188"></a>
 
@@ -740,6 +741,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [全局登记](../ERRORS.md#err-193) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40 UTC · 双端代码审查 `e5bfa6a0`。
 - 核对已传部分分块或已构造首页、尚未绑定宿主读者时的失败路径。传输、解析、授权复核或期限错误可能在 Security 留下部分输入或未绑定缓存。此时仅按组号清理找不到新样本。未观察到未授权投递。
 - 首页安装失败均清空宿主游标并发送 `forget`。补部分输入、未取完的响应和随后空构建回归。待验。
+- 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 两端均通过部分分块和待发响应的清理测试。
 
 <a id="err-194"></a>
 
