@@ -251,8 +251,8 @@ function StorageEditor({ notice, setNotice }: {
               </div>
             </div>
 
-            {measured ? <div className='h-40 w-full'>
-              <ResponsiveContainer width='100%' height='100%'>
+            {measured ? <div className='h-40 w-full min-w-0'>
+              <ResponsiveContainer width='100%' height={160} minWidth={1}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                   <XAxis dataKey='name' tick={{ fontSize: 11 }} />

@@ -1366,12 +1366,12 @@ html[data-controls='8C'] [data-slot='button'] { border-radius: 6px; }
 }
 @media (max-width: 1060px) {
   .ws-grid-net, .ws-grid-disks, .ws-grid-tags, .ws-grid-2col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 920px) {
   .ws-grid-telem, .ws-grid-activity {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .ws-topo-3d-stage {
