@@ -144,6 +144,18 @@ struct Usage {
     logs: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StoragePreview {
+    pub capture_usage_bytes: u64,
+    pub capture_armed_bytes: u64,
+    pub capture_pending: bool,
+    pub logs_usage_bytes: u64,
+    pub logs_armed_bytes: u64,
+    pub logs_pending: bool,
+    pub pending: bool,
+    pub has_proposal: bool,
+}
+
 struct Resolved {
     deletable: Vec<(u8, u32, u64)>,
     held: Vec<Value>,
@@ -161,6 +173,22 @@ pub(crate) fn unavailable() -> String {
         "enabled": false
     })
     .to_string()
+}
+
+/// 纯只读存储阶梯预览：不写 `storage-alerts.json`，不消费 `decline.json`，
+/// 也不返回提案标识、提案路径或日志文件名。
+pub(crate) fn preview(user: &Anchor) -> io::Result<StoragePreview> {
+    let (alerts, usage) = prepare(user)?;
+    Ok(StoragePreview {
+        capture_usage_bytes: usage.capture,
+        capture_armed_bytes: alerts.capture.armed(),
+        capture_pending: alerts.capture.pending,
+        logs_usage_bytes: usage.logs,
+        logs_armed_bytes: alerts.logs.armed(),
+        logs_pending: alerts.logs.pending,
+        pending: alerts.capture.pending || alerts.logs.pending,
+        has_proposal: alerts.proposal.is_some(),
+    })
 }
 
 pub(crate) fn notice(user: &Anchor) -> io::Result<String> {
@@ -1139,5 +1167,80 @@ mod tests {
         assert_eq!(logs.first, 2_000_000_000);
         assert_eq!(logs.repeat, 500_000_000);
         assert!(!capture.pending);
+    }
+
+    #[test]
+    fn preview_is_read_only_preserves_decline_and_reports_proposal_presence() {
+        use std::ffi::OsStr;
+        use std::fs;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+        let parent = std::env::temp_dir();
+        let name = format!(
+            "winstrata-storage-preview-{}-{stamp}-{seq}",
+            std::process::id()
+        );
+        let base = super::Anchor::open(&parent).unwrap();
+        let user = base.child(OsStr::new(&name), true, true).unwrap();
+
+        let logs_dir = user.io_path().join("logs");
+        fs::create_dir_all(&logs_dir).unwrap();
+        fs::write(logs_dir.join("sample.log"), [0u8; 4096]).unwrap();
+
+        let state_dir = user
+            .io_path()
+            .join("plugins")
+            .join("state")
+            .join("strata.storage");
+        fs::create_dir_all(&state_dir).unwrap();
+        let decline_path = state_dir.join("decline.json");
+        fs::write(&decline_path, r#"{"category":"logs"}"#).unwrap();
+        fs::write(
+            state_dir.join("policy.json"),
+            r#"{"capture_first":1000,"capture_repeat":500,"log_first":1024,"log_repeat":512}"#,
+        )
+        .unwrap();
+
+        let first = super::preview(&user).unwrap();
+        assert_eq!(first.capture_usage_bytes, 0);
+        assert_eq!(first.capture_armed_bytes, 1000);
+        assert!(!first.capture_pending);
+        assert_eq!(first.logs_usage_bytes, 4096);
+        assert_eq!(first.logs_armed_bytes, 1024);
+        assert!(first.logs_pending);
+        assert!(first.pending);
+        assert!(!first.has_proposal);
+        assert!(!user.io_path().join(super::ALERTS).exists());
+        assert!(decline_path.is_file());
+
+        let mut alerts = super::Alerts::default();
+        alerts.capture.first = 1000;
+        alerts.capture.repeat = 500;
+        alerts.logs.first = 1024;
+        alerts.logs.repeat = 512;
+        alerts.proposal = Some(super::Proposal {
+            id: "0123456789abcdef".to_owned(),
+            request: serde_json::json!({"op": "selection", "ids": ["sample.log"]}),
+            segments: Vec::new(),
+            logs: vec!["sample.log".to_owned()],
+        });
+        super::save(&user, &alerts).unwrap();
+        let before_bytes = fs::read(user.io_path().join(super::ALERTS)).unwrap();
+
+        let second = super::preview(&user).unwrap();
+        assert!(second.has_proposal);
+        assert!(second.pending);
+        assert!(decline_path.is_file());
+        assert_eq!(fs::read(user.io_path().join(super::ALERTS)).unwrap(), before_bytes);
+
+        drop(user);
+        let _ = fs::remove_dir_all(parent.join(&name));
     }
 }

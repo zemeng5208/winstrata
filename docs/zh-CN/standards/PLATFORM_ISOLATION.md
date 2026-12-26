@@ -59,6 +59,7 @@
 - 088 复读 `d7027d8cae9cd5dcf6c123d21acd19949be0110a`。仅 Windows 的 `plugins/strata-services/src/windows.rs` 沿用现有 windows-sys 0.61.2 只读 SCM 调用和内核递增策略，严格限制枚举与单项配置缓冲区。服务、驱动和程序依赖沿用同一实现。见 [ERR-179](../records/modules/strata-services.md#err-179)。不改 Linux 储备、权限、交付清单或目标依赖。
 - 089 复读 `2369b6fdd1f5c8cdb4644ceedc2c01658e383540`。[程序详情](../architecture/DEPENDENCY.md#program-details)沿用两个目标各自的 Process 采样和 Apps 文件属性读取。宿主与桌面只在同次授权内传递投影。无新系统调用、平台依赖、工作线程、交付文件或额外轮询。分别核验构建、依赖、导入、包清单、实际界面和 25 插件资源数据。
 - 090 复读 `233d98b602073caa1634fc4d18456d9bac1750c5`。[资源诊断预览](../architecture/PLUGINS.md#resource-preview)复用原有 Pulse 实时帧、宿主 CPU 与驻留内存读取。复用原生目标实现，新增代码仅在宿主、现有插件和内置界面中组合数据。无新平台调用、依赖、常驻线程或打包资源。
+- 091 复读 `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`。[磁盘与存储预览](../architecture/PLUGINS.md#disk-preview)复用双端既有 Disk 卷与物理盘采集（Windows 仅调 `collect_volumes(false)` 固定盘/内存盘与 `pub(super) collect_physical_drives`，Linux 储备调 `collect_volumes()` 与 `pub(super) collect_block_drives`，两端均跳过 `collect_processes()`）、Pulse `live-v1` 实时帧与 Core 只读 `storage_policy::preview`。无新平台调用、目标依赖、常驻线程、磁盘写入或打包资源。按目标分别核验构建、依赖树、导入、产物清单、`/disks` 与 `/storage` 真实界面及全 25 插件负载。
 - **非运行资源边界**：本文档及所有 `docs/` 规范均属于**源码仓库工程规范**，**严禁作为运行资源打入任何最终软件安装包、便携包或运行时交付目录**。
 - **当前产品范围**：WinStrata V1.0 产品目标仍为 **Windows 10 与 Windows 11 x64**。仓库中现有的 Linux 实现属于**开发阶段的技术储备**（用于落实 [AG-35](DEPENDENCIES.md#ag-35) 与 [AG-49](GIT_AND_PR.md#ag-49) 要求的双环境构建与验证能力），**不代表正式支持 Linux 产品**；在当前阶段不需要删除，也不需要为此启动额外重构或扩大范围。
 

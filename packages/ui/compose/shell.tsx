@@ -578,6 +578,7 @@ export function Shell() {
   const [commandOpen, setCommandOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const resolvedPathname = useRouterState({ select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname })
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
   const activeTheme = effectiveTheme(state.theme)
@@ -1015,7 +1016,7 @@ export function Shell() {
             ) : isBentoHome ? (
               <Outlet />
             ) : (
-              <MotionEntrance key={pathname} entrance={uiStyle.entrance}>
+              <MotionEntrance key={resolvedPathname} entrance={uiStyle.entrance}>
                 <Outlet />
               </MotionEntrance>
             )}

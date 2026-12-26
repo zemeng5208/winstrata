@@ -39,3 +39,11 @@ Core 把阶梯保存在 `<user>/storage-alerts.json`，与 `core.json` 并列。
 ## 验证
 
 证据在[工程记录](../records/STATUS.md)。
+
+<a id="disk-preview"></a>
+
+## 091 · 只读阈值预览
+
+[磁盘与存储预览](PLUGINS.md#disk-preview)读取 Core 在已授权用户锚点上的纯只读 `storage_policy::preview`（仅调用 `prepare(user)`：`load`、`measure` 与 `read_policy`）。绝不写入 `storage-alerts.json`，绝不消费或删除 `decline.json`，绝不触发清理，且严格省略 `proposal_id`、提案路径、日志文件名和 `os_err`。
+
+`strata.storage` 保持不在 `MONITORS` 与 `monitor_candidate` 中。`/storage` 页面挂载共享预览严格按需由按钮触发（挂载零自动请求、不含 `enable` 或 `grant` 调用，未选择存储位置前不创建 `plugins/` 目录）。删除确认与告警阶梯继续完全留在 Core。
