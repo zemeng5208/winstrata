@@ -72,7 +72,8 @@ const SAMPLERS: [&str; 3] = ["strata.process", "strata.services", "strata.startu
 
 const ACTIVITY_PLUGINS: [&str; 3] = ["strata.process", "strata.apps", "strata.dependency"];
 
-const MONITORS: [&str; 13] = [
+// All 24 non-rescue official plugins. `strata.rescue` stays strictly excluded (`batch: false`).
+const MONITORS: [&str; 24] = [
     "strata.security",
     "strata.apps",
     "strata.dependency",
@@ -86,6 +87,17 @@ const MONITORS: [&str; 13] = [
     "strata.budget",
     "strata.filter",
     "strata.script",
+    "strata.trace",
+    "strata.registry",
+    "strata.env",
+    "strata.tag",
+    "strata.storage",
+    "strata.trust",
+    "strata.update",
+    "strata.snapshot",
+    "strata.rules",
+    "strata.timeline",
+    "strata.mcp",
 ];
 
 struct Monitor {
@@ -339,7 +351,11 @@ fn apply_monitor_command(
             continue;
         }
         if !in_scope(&record, id) {
-            if active.host.report(id).is_ok_and(|p| p.pid.is_some()) {
+            if active
+                .host
+                .report(id)
+                .is_ok_and(|p| p.phase == "running" || p.phase == "paused" || p.pid.is_some())
+            {
                 if id == "strata.script" {
                     active.clear_drafts();
                 }
@@ -361,7 +377,7 @@ fn apply_monitor_command(
         }
         if live
             && report.enabled
-            && report.pid.is_none()
+            && report.phase != "running"
             && let Err(error) = active.start(id)
             && choosing
         {
@@ -1405,6 +1421,88 @@ fn command_response(
             drop(guard);
             return write_status(stream, status, "application/json", &serde_json::to_vec(&body)?);
         }
+        "reload-plugin" => {
+            let Some(fields) = command.as_object() else {
+                return denied(stream);
+            };
+            if fields.len() != 2
+                || !fields.contains_key("command")
+                || !fields.contains_key("plugin")
+            {
+                return denied(stream);
+            }
+            let Some(id) = fields.get("plugin").and_then(Value::as_str) else {
+                return denied(stream);
+            };
+            if id == "strata.rescue" || !MONITORS.contains(&id) {
+                return denied(stream);
+            }
+            let reloaded = {
+                let Shared { core: Some(core), monitor: Some(active), .. } = &mut *guard else {
+                    return denied(stream);
+                };
+                if !can_monitor(core) {
+                    return denied(stream);
+                }
+                let record = match core.onboarding() {
+                    Ok(record) => record,
+                    Err(error) => return error_status(stream, &error),
+                };
+                if !record.complete || !selected(&record, id) || !in_scope(&record, id) {
+                    return denied(stream);
+                }
+                let Ok(report) = active.host.report(id) else {
+                    return denied(stream);
+                };
+                if !report.enabled || !matches!(report.phase.as_str(), "running" | "paused") {
+                    return denied(stream);
+                }
+                if id == "strata.script" {
+                    active.clear_drafts();
+                }
+                active.host.reload(id)
+            };
+            guard.check_monitor();
+            let intake = guard.monitor.as_ref().map(|active| active.host.activity_requests());
+            *session.activity.lock().map_err(|_| io::Error::other("activity lock"))? = intake;
+            match reloaded {
+                Ok(report) => {
+                    let plugin = crate::observe::PluginView {
+                        plan: winstrata_core::OFFICIAL
+                            .iter()
+                            .find(|official| official.id == report.id)
+                            .map_or(0, |official| official.plan),
+                        id: report.id,
+                        name: report.name,
+                        kind: report.kind,
+                        phase: report.phase,
+                        availability: report.availability,
+                        enabled: report.enabled,
+                        grants: report.grants,
+                        pending: report.pending,
+                        pid: report.pid,
+                    };
+                    drop(guard);
+                    let bytes = serde_json::to_vec(&json!({"ok": true, "plugin": plugin}))
+                        .map_err(io::Error::other)?;
+                    return write_status(stream, 200, "application/json", &bytes);
+                }
+                Err(error) => {
+                    let code = error.code();
+                    let status = match code {
+                        "permission_denied" | "rejected" | "builtin_closed" | "locked"
+                        | "not_installed" | "disabled" => 403,
+                        "unavailable" | "implementation_absent" | "runtime_missing"
+                        | "unhealthy" | "faulted" | "not_running" | "timeout" => 503,
+                        _ => 400,
+                    };
+                    drop(guard);
+                    let bytes = serde_json::to_vec(&json!({"ok": false, "error": code}))
+                        .map_err(io::Error::other)?;
+                    return write_status(stream, status, "application/json", &bytes);
+                }
+            }
+        }
         "vault-lock" => {
             guard.monitor = None;
             guard.usage = Default::default();
@@ -2443,7 +2541,7 @@ fn file_response(mut stream: &TcpStream, shared: &Mutex<Shared>, name: &str, con
 
 fn write_page(mut stream: &TcpStream, page: &[u8], token: &str) -> io::Result<()> {
     let header = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nSet-Cookie: winstrata_gui={token}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store, no-cache, max-age=0\r\nPragma: no-cache\r\nSet-Cookie: winstrata_gui={token}; HttpOnly; SameSite=Strict; Path=/\r\nConnection: close\r\n\r\n",
         page.len()
     );
     stream.write_all(header.as_bytes())?;
@@ -2463,10 +2561,11 @@ fn write_header(mut stream: &TcpStream, status: u16, content_type: &str, length:
         403 => "Forbidden",
         404 => "Not Found",
         413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Error",
     };
     let header = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store, no-cache, max-age=0\r\nPragma: no-cache\r\nConnection: close\r\n\r\n",
         length
     );
     stream.write_all(header.as_bytes())
