@@ -4,15 +4,8 @@ on:
     branches: [codex/u04-pulse-live-frame]
 permissions: {}
 jobs:
-  trace_windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [4, 8]
-        host: [1, 2, 3]
-    env:
-      VARIANT: ${{ matrix.variant }}
-    runs-on: windows-2022
+  assets_linux:
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
@@ -23,51 +16,15 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
+      - run: bash .github/scripts/install-ci-toolchain.sh
       - name: Run isolated regression checks
         shell: bash
         run: |
           set -euo pipefail
-          export RUSTFLAGS="-Dwarnings"
           git show -s --format='%H %T %P'
-          python -X utf8 - <<'PY'
-          import os
-          from pathlib import Path
-          def edit(file, changes):
-              p = Path(file)
-              s = p.read_text(encoding='utf-8')
-              for a,b in changes:
-                  assert s.count(a) == 1, a
-                  s = s.replace(a,b)
-              p.write_text(s,encoding='utf-8')
-          edit("core/src/plugins/process.rs", [(".stderr(Stdio::null());",".stderr(Stdio::inherit());")])
-          edit("apps/desktop/tests/plugin_activation.rs", [("    let stdout = String::from_utf8_lossy(&result.stdout);", '    for msg in String::from_utf8_lossy(&result.stderr).lines().filter(|msg| msg.contains("TRACE189")) { eprintln!("{test} {msg}"); } let stdout = String::from_utf8_lossy(&result.stdout);')])
-          edit('plugins/sampler_control.rs',[
-              ("result.recv_timeout(Duration::from_secs(2)).map_err(|_| {", 'let t=Instant::now(); let value=result.recv_timeout(Duration::from_secs(2)); eprintln!("TRACE189 {} wait={} result={:?}", std::any::type_name::<T>(), t.elapsed().as_micros(), value.as_ref().map(|v| v.0)); value.map_err(|_| {'),
-              ("let snapshot = capture()?;", 'let t=Instant::now(); let snapshot=capture()?; if t.elapsed().as_millis()>350 || waiting.is_some() {eprintln!("TRACE189 {} capture={} original_reader={}",std::any::type_name::<T>(), t.elapsed().as_micros(), waiting.is_some());}')
-          ])
-          edit('plugins/strata-startup/src/windows.rs',[["type TaskRead = (String, PathBuf, SyncSender<Option<Fact>>);","type Entries = std::iter::Peekable<fs::ReadDir>;\n\nenum TaskRead {\n    File(String, PathBuf, SyncSender<Option<Fact>>),\n    Directory(PathBuf, SyncSender<io::Result<Entries>>),\n}\n\nimpl TaskRead {\n    fn run(self) {\n        match self {\n            Self::File(id, path, reply) => {\n                let _ = reply.send(read_task(id, &path));\n            }\n            Self::Directory(path, reply) => {\n                let _ = reply.send(fs::read_dir(path).map(|dir| {\n                    let mut iter = dir.peekable();\n                    let _ = iter.peek();\n                    iter\n                }));\n            }\n        }\n    }\n}"],["                self.jobs = Some(task_readers(scope));\n                for (id, path) in std::mem::take(&mut self.pending) {\n                    self.submit(id, path);\n                }","                self.start_readers(scope);"],["impl TaskScan<'_, '_> {","impl<'scope, 'env> TaskScan<'scope, 'env> {\n    fn start_readers(&mut self, scope: &'scope std::thread::Scope<'scope, 'env>) {\n        self.jobs = Some(task_readers(scope));\n        for (id, path) in std::mem::take(&mut self.pending) {\n            self.submit(id, path);\n        }\n    }\n\n    fn schedule(&self, task: TaskRead) {\n        if let Err(mpsc::SendError(task)) = self.jobs.as_ref().expect(\"cold task queue\").send(task) {\n            // 未能启动辅助线程时，仍按原顺序在调用线程处理。\n            task.run();\n        }\n    }\n"],["        if let Err(mpsc::SendError((id, path, reply))) =\n            self.jobs.as_ref().expect(\"cold task queue\").send((id, path, reply))\n        {\n            // 无法创建辅助线程时仍逐个读取，每条路径只处理一次。\n            let _ = reply.send(read_task(id, &path));\n        }","        self.schedule(TaskRead::File(id, path, reply));"],["            let Ok((id, path, reply)) = job else { break };\n            let _ = reply.send(read_task(id, &path));","            let Ok(task) = job else { break };\n            task.run();"],["    for entry in fs::read_dir(dir)? {\n        let entry = entry?;\n        if scan.facts.len() >= MAX_TASKS {\n            scan.truncated = true;\n            break;\n        }\n        // Windows 目录枚举已携带类型信息，不再逐个打开文件查询。\n        let kind = entry.file_type()?;\n        if kind.is_dir() {\n            walk_tasks(root, &entry.path(), scan, depth + 1)?;\n            continue;\n        }\n        if !kind.is_file() {\n            continue;\n        }\n        let path = entry.path();","    walk_entries(root, fs::read_dir(dir)?.peekable(), scan, depth)\n}\n\n// 枚举次序仍由采样线程决定。冷目录只预取同层最多八个相邻条目的首个目录缓冲，\n// 不让子任务递归等待队列，也不重新打开已预取的目录。\nfn walk_entries(root: &Path, mut entries: Entries, scan: &mut TaskScan<'_, '_>, depth: usize) -> io::Result<()> {\n    let mut pending = std::collections::VecDeque::new();\n    loop {\n        let width = if scan.scope.is_some() { 8 } else { 1 };\n        while pending.len() < width {\n            let Some(entry) = entries.next() else { break };\n            let entry = entry?;\n            let kind = entry.file_type()?;\n            let path = entry.path();\n            let mut opened = None;\n            if kind.is_dir() && depth < 16 && let Some(scope) = scan.scope {\n                if scan.jobs.is_none() {\n                    scan.start_readers(scope);\n                }\n                let (reply, result) = mpsc::sync_channel(1);\n                scan.schedule(TaskRead::Directory(path.clone(), reply));\n                opened = Some(result);\n            }\n            pending.push_back((path, kind, opened));\n        }\n        let Some((path, kind, opened)) = pending.pop_front() else { break };\n        if scan.facts.len() >= MAX_TASKS {\n            scan.truncated = true;\n            break;\n        }\n        if kind.is_dir() {\n            if let Some(result) = opened {\n                let children = result.recv().map_err(|_| io::Error::other(\"task directory unavailable\"))??;\n                walk_entries(root, children, scan, depth + 1)?;\n            } else {\n                walk_tasks(root, &path, scan, depth + 1)?;\n            }\n            continue;\n        }\n        if !kind.is_file() {\n            continue;\n        }"]])
-          edit('plugins/strata-startup/src/windows.rs',[
-              ('for _ in 0..4 {','for _ in 0..'+str(int(os.environ['VARIANT']))+' {'),
-              ('match walk_tasks(root, root, &mut scan, 0) {','let timer = std::time::Instant::now(); match walk_tasks(root, root, &mut scan, 0) {'),
-              ('scan.finish_batch();\n            Scope::Rows(scan.facts, scan.truncated)', 'let walk_us=timer.elapsed().as_micros(); let batch = scan.replies.len(); scan.finish_batch(); let total=timer.elapsed().as_micros(); if scan.scope.is_some() || total>350_000 {eprintln!("TRACE189 tasks walk_us={walk_us} batch={batch} rows={} total_us={total}",scan.facts.len());} Scope::Rows(scan.facts, scan.truncated)'),
-              ('let bytes = match task_bytes(path) {','let ts=std::time::Instant::now(); let bytes = match task_bytes(path) {'),
-              ('let xml = decode_xml(&bytes);', 'if ts.elapsed().as_millis()>=300 {eprintln!("TRACE189 slow_file_us={}",ts.elapsed().as_micros());} let xml = decode_xml(&bytes);')
-          ])
-          edit('core/src/plugins/activity/persistence.rs',[
-              ('let services = if let Some(svc_pid) = access.providers.services_pid {','eprintln!("TRACE189 begin={} us", opened.elapsed().as_micros()); let services = if let Some(svc_pid) = access.providers.services_pid {'),
-              ('let startup = if let Some(st_pid) = access.providers.startup_pid {','eprintln!("TRACE189 after_services={} us", opened.elapsed().as_micros()); let startup = if let Some(st_pid) = access.providers.startup_pid {'),
-              ('let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?;', 'eprintln!("TRACE189 after_startup_transfer={} us", opened.elapsed().as_micros()); let plugin_page = self.read_persistence_page(&format!("persistence-v1/build/{kind}"))?; eprintln!("TRACE189 built={} us", opened.elapsed().as_micros());')
-          ])
-          PY
-          cargo build --locked --workspace
-          cargo test --locked -p winstrata-strata-startup cold_task_reads_match_serial_results_and_keep_limits
-          result=0
-          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture || result=1
-          for round in 1 2; do
-            echo "TRACE189 round $round"
-            cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture || result=1
-          done
-          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps || result=1
-          exit "$result"
+          node packages/ui/build.mjs
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
+          git diff --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          git diff --binary -- packages/ui/dist | gzip -n | base64 -w 1800 | sed 's/^/WINSTRATA_PATCH /'
