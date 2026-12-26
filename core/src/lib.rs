@@ -134,6 +134,9 @@ pub struct Core {
     // 只保留已解锁实时会话的加密标记写入者。历史查询仍须独立通过读取门禁。
     mode_writer: Option<Box<Hybrid>>,
     history: Option<Box<index::HistorySession>>,
+    markers_cache: Option<(onboarding::MarkersCacheKey, Vec<ModeMarker>)>,
+    #[cfg(test)]
+    markers_replays: u64,
     activity: plugins::ActivitySessions,
 }
 
@@ -175,6 +178,9 @@ impl Core {
             seal: None,
             mode_writer: None,
             history: None,
+            markers_cache: None,
+            #[cfg(test)]
+            markers_replays: 0,
             activity: plugins::ActivitySessions::default(),
         };
         let candidate = core.selected_root().or(default).map(Path::to_owned);
@@ -205,6 +211,7 @@ impl Core {
 
     fn suspend(&mut self, error: &io::Error) {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.state = StorageState::NeedsDirectory {
             kind: error.kind(),
@@ -297,6 +304,7 @@ impl Core {
 
     pub fn stop(&mut self) {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.collectors.clear();
         self.mode_writer = None;
@@ -306,6 +314,7 @@ impl Core {
 
     pub fn enter_history(&mut self) {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.collectors.clear();
         self.mode_writer = None;
@@ -372,16 +381,19 @@ impl Core {
     fn sync_protection(&mut self) -> io::Result<()> {
         let Ok((dir, config)) = self.bind() else {
             self.seal = None;
+            self.markers_cache = None;
             return Ok(());
         };
         if !vault::exists(&dir)? {
             self.seal = None;
+            self.markers_cache = None;
             return Ok(());
         }
         if self.seal.as_ref().is_some_and(|seal| {
             seal.user() != self.user || seal.workspace() != config.workspace_id()
         }) {
             self.seal = None;
+            self.markers_cache = None;
         }
         Ok(())
     }
@@ -409,6 +421,7 @@ impl Core {
 
     pub fn select_directory(&mut self, root: &Path) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.refresh_location()?;
         let target_path = self.check_destination(root)?;
@@ -747,6 +760,7 @@ impl Core {
     // 用户明确选择新的空工作区，原卷离线时仍能开始工作；此操作不代表已迁移历史。
     pub fn select_empty_directory(&mut self, root: &Path) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.refresh_location()?;
         self.check_destination(root)?;
@@ -771,7 +785,10 @@ impl Core {
         let (dir, _) = self.ready_dir()?;
         if let Some(header) = vault::peek(&dir)? {
             let locked = self.seal.as_ref().is_none_or(|seal| seal.is_locked());
-            if locked { self.activity.cancel(); }
+            if locked {
+                self.markers_cache = None;
+                self.activity.cancel();
+            }
             Ok(Protection {
                 encrypted: true,
                 locked,
@@ -793,6 +810,7 @@ impl Core {
 
     pub fn enable_encryption(&mut self, password: &str, auto_lock_secs: u32) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.require_idle()?;
         vault::check_password(password)?;
@@ -827,6 +845,7 @@ impl Core {
 
     pub fn unlock(&mut self, password: &str) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         let (dir, config) = self.ready_dir()?;
         let _writer = hybrid::writer_lock(&dir)?;
@@ -852,6 +871,7 @@ impl Core {
 
     pub fn lock(&mut self) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         let (dir, _) = self.ready_dir()?;
         if !vault::exists(&dir)? {
@@ -869,6 +889,7 @@ impl Core {
 
     pub fn change_password(&mut self, current: &str, next: &str) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.require_idle()?;
         let (dir, config) = self.ready_dir()?;
@@ -890,6 +911,7 @@ impl Core {
     // 校验口令并生成新封装后才准备分段。提交点之后的中断由下一位写入者继续完成。
     pub fn rotate_keys(&mut self, store: &mut Hybrid, password: &str) -> io::Result<()> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.require_idle()?;
         let (dir, config) = self.ready_dir()?;
@@ -934,6 +956,7 @@ impl Core {
 
     pub fn restore_full(&mut self, root: &Path, package: &Path) -> io::Result<RestoreReport> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.require_idle()?;
         let report = backup::restore_full(root, &self.user, package)?;
@@ -948,6 +971,7 @@ impl Core {
         package: &Path,
     ) -> io::Result<RestoreReport> {
         self.history = None;
+        self.markers_cache = None;
         self.activity.cancel();
         self.require_idle()?;
         if self.selected_root() != Some(root) {
