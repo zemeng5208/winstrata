@@ -696,6 +696,7 @@
 - 四项页面和六项隐私作业从活动页进入，均停在路由断言。安全状况标题已经出现，entry.tsx 使用 `createMemoryHistory`，浏览器 `location.pathname` 仍是 `/`。
 - 保留点击、期限和功能断言，按两种语言检查目标页实际显示的标题。待复测。
 - 开发提交 `85c44571` [51895147044](https://github.com/zemeng5208/winstrata/actions/runs/51895147044) 的 4 项真实界面与 6 项隐私恢复全部通过。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。内存路由按真实目标页标题复验通过。
 
 <a id="err-190"></a>
 
@@ -704,6 +705,7 @@
 - [全局登记](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376)。
 - 关仪表盘刷新，解锁并选中 Services、Startup 和 Security，启动实时监测后在安全页核对服务与启动项。显示读取失败，没有采样序号，三个提供方均报告运行。作业在空闲锁断言前停止。与 [ERR-189](core.md#err-189) 的关系未知。跟踪原操作并在真实界面复测自动锁、单独退出和重连。
 - 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 自动锁定、三个提供方分别退出和解锁恢复均通过。原失败机的单次根因仍未知。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。Windows 安全页首次读取失败，两个阶段复测均通过，原单次根因未知。
 
 <a id="err-195"></a>
 
@@ -713,6 +715,7 @@
 - 在加密工作区仅选择回环网卡，关闭仪表盘自动刷新。打开实时网络页，确认连接计数后让宿主暂停。两端状态都报告 Net 停止、无进程，页面却没有停用读取操作。首个断言失败时尚未核对暂停后的计数。
 - 网络页未参加宿主权限状态轮询，本地缓存和选中节点独立于插件实例。复用活动页的只读状态检查，并将整个网络视图绑定用户、工作区、范围、保险库、运行状态和 Net 实例。每次失效卸载旧数据，不轮询采集命令。按原条件复验暂停、恢复、锁定和停止。
 - 2026-12-26 07:39:10 UTC · [51916446640](https://github.com/zemeng5208/winstrata/actions/runs/51916446640) 双端 2/2 通过（`module-privacy-linux (net)` `160513348735` 与 `module-privacy-windows (net)` `160513348802`）。两端核验重建后的 8 份 `packages/ui/dist/*` SHA-256 逐字节一致（`shell.js` `8df286ab6de03994...`、`stamp.json` `22afbe965cb69fa3...`），并在关闭仪表盘自动刷新下确认自动锁清空实时网络快照且零额外采样，以及暂停、恢复、停止立即清除活动态。待 PR #102 新候选与主线全量复验。
+- 2026-12-26 UTC · [候选和主线](../STATUS.md#post-092)复验均通过 102/102，包括两端网络页面的暂停、恢复、停止和自动锁定。
 
 <a id="err-196"></a>
 
@@ -722,12 +725,12 @@
 - 发现时间：2026-12-26（`session_092` Windows 11 本机实测分析）。
 - 环境：本机 Windows 11 家庭版 Build 26200，i7-13650HX（20 逻辑核），15.6 GB 内存，WD PC SN560 1 TB，Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472`（run `51931341454`），`156.27 s` / 150 个 1 Hz 采样。
 - 复现方法：在 Windows 11 启动正式 Release 桌面 GUI 并保持 WebView2 轮询，约 156 秒内采集进程逻辑读写、物理磁盘写入与临时配置目录缓存变更。
-- 证据：`msedgewebview2.exe`（6 个实例）产生 `650.449 MB` 逻辑写入（`151,263` 次操作，占总计 `654.887 MB` 的 `99.3%`）、`101.172 s` CPU（`73.9%`）、峰值 `630.95 MB` 组 RSS / `750.47 MB` Private，驱动 C 盘物理写入 `481.22 MB`（整机 `502.746 MB`）。写入最频繁文件：`EBWebView\Default\Cache\Cache_Data\data_3`（`4.2 MB`，28/28 次扫描累计 `117.7 MB`）、`DawnGraphiteCache\cache.db-wal`（累计 `20.6 MB`，9 次更新）、`data_1`/`data_0`（28/28 次扫描）以及 `BrowserMetrics-spare.pma`（`1.31 MB`）。
+- 证据：`msedgewebview2.exe`（6 个实例）产生 `650.449 MB` 逻辑写入（`151,263` 次操作，占总计 `654.887 MB` 的 `99.3%`）、`101.172 s` CPU（`73.9%`）、峰值 `630.95 MB` 组 RSS / `750.47 MB` Private，同期 C 盘系统写入 `481.22 MB`（整机 `502.746 MB`）。写入最频繁文件：`EBWebView\Default\Cache\Cache_Data\data_3`（`4.2 MB`，28/28 次扫描累计 `117.7 MB`）、`DawnGraphiteCache\cache.db-wal`（累计 `20.6 MB`，9 次更新）、`data_1`/`data_0`（28/28 次扫描）以及 `BrowserMetrics-spare.pma`（`1.31 MB`）。
 - 根因：`apps/desktop/src/bridge.rs:2444-2472`（`write_page`/`write_header`）未输出 `Cache-Control: no-store` / `Pragma: no-cache`；`apps/desktop/src/host.rs:780` 向 `CreateCoreWebView2EnvironmentWithOptions` 传入 `options = null_mut()`，导致临时配置目录下仍开启磁盘 HTTP/媒体/GPU 着色器缓存与后台组件更新。
 - 影响：约 2.6 分钟内产生约 481 MB C 盘物理写入放大、高 CPU 占用及过高 WebView2 内存开销。
 - 修复计划：PR 093 在 `apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`，并在 `apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions` 传入 `--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`。
-- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 真实 WebView2 复测。
-- 当前状态：PR 093 修复中；托管 CI 与本机复测待执行。
+- 复测结果：[2026-12-26 14:49 UTC](https://github.com/zemeng5208/winstrata/actions/runs/51962987063)修改时间检查失败，使用 InPrivate 避免轮询更新磁盘缓存块。[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-199"></a>
 
@@ -741,8 +744,8 @@
 - 根因：后续官方插件合入后，`apps/desktop/src/bridge.rs`（`MONITORS`）与 `core/src/plugins/mod.rs`（`monitor_candidate` / `set_monitor_enabled`）中的静态列表未同步扩展，也未向 GUI 暴露 `reload-plugin` 命令或 `PluginHost::reload`。
 - 影响：首次使用用户无法从官方 GUI 启用 11 个已完成官方插件（违反 [AG-64](../../AGENTS.md#ui-completion)），也无法在 GUI 内热重载运行中的插件。
 - 修复计划：PR 093 将 `MONITORS`/`monitor_candidate`/`set_monitor_enabled` 扩展至全部 24 个非救援官方插件（含 3 个进程内采集器），新增受控 `"reload-plugin"` 命令 + `PluginHost::reload` + GUI 重载按钮，严格排除 `strata.rescue` 并保留既有全部 403 原始权限/启用拦截。
-- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 GUI 复测。
-- 当前状态：PR 093 修复中；待复测。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-200"></a>
 
@@ -756,5 +759,37 @@
 - 根因：仅依赖无头基准，且 GUI 自动化测试缺少 HTTP 缓存头、真实磁盘读写上限与全部非救援官方插件可达性的断言。
 - 影响：严重的真实用户磁盘写入、CPU/内存开销与官方插件不可达问题绕过了自动化 CI 和基准门禁，直到人工 Windows 11 实测分析才暴露。
 - 修复计划：PR 093 在 `official_gui.rs` 新增自动化断言并更新 [ACCEPTANCE.md](../../roadmap/ACCEPTANCE.md)，要求后续发布与基准候选执行完整 GUI（真实 WebView2 + 轮询）、C/D 盘读写上限及全 24 可选插件核验。后续将另开独立 AG-60 规范 PR 把强制要求写入 `AG-18`/`AG-37`（不在 PR 093 内修改 `docs/standards/TESTING.md`）。
-- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
-- 当前状态：PR 093 修复中；待复测。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
+
+<a id="err-202"></a>
+
+## ERR-202
+
+- [全局登记](../ERRORS.md#err-202) · 093 · 2026-12-26 13:52:23 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
+- Linux 桌面暂停测试仍统计旧 history.jsonl 行数。重开 Hybrid 核对暂停、恢复和停止后的实测点，并验证两份旧文件未生成。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
+
+<a id="err-203"></a>
+
+## ERR-203
+
+- [全局登记](../ERRORS.md#err-203) · 093 · 2026-12-26 13:53:30 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
+- Windows 创建环境时报 0x80070057。COM 返回有效的目标浏览器版本和语言字符串。缓存和窗口时序另行复核。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
+
+<a id="err-204"></a>
+
+## ERR-204
+
+- [全局登记](../ERRORS.md#err-204) · 093 · 2026-12-26 14:03:47 UTC · [51957977139](https://github.com/zemeng5208/winstrata/actions/runs/51957977139) · GitHub Actions
+- Windows 并发测试未观察到窗口附加，首台机器具体实例未知。51959357991 在读到就绪标记后发现新增配置目录为零。现要求在原 10 秒内观察到专属目录、当前窗口句柄和附加状态。保留 512 KiB 限制并另验文件变化。
+- [窗口复测](https://github.com/zemeng5208/winstrata/actions/runs/51965928457)显示缓存 0 B。恢复 512 KiB 断言后的候选与主线另验。
+
+<a id="err-205"></a>
+
+## ERR-205
+
+- [全局登记](../ERRORS.md#err-205) · 093 · 2026-12-26 15:13:12 UTC · [51966295868](https://github.com/zemeng5208/winstrata/actions/runs/51966295868) · GitHub Actions
+- 界面测试先在批量卡片中查找救援，51966597145 仍遗漏共享开关的影子 DOM。兼容两种共享开关，要求独立开关关闭、无救援卡片、重载返回 403 且授权不变。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51966914528)通过，候选和主线另验。

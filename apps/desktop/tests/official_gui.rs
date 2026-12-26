@@ -1645,14 +1645,11 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
         current: &Path,
         out: &mut std::collections::BTreeMap<String, (u64, Option<std::time::SystemTime>)>,
     ) {
-        let Ok(entries) = std::fs::read_dir(current) else {
-            return;
-        };
-        for entry in entries.flatten() {
+        let entries = std::fs::read_dir(current).expect("read WebView2 HTTP cache");
+        for entry in entries {
+            let entry = entry.expect("enumerate WebView2 HTTP cache");
             let path = entry.path();
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
+            let meta = entry.metadata().expect("read WebView2 cache file metadata");
             if meta.is_dir() {
                 snapshot_dir(root, &path, out);
             } else if meta.is_file() {
@@ -1661,7 +1658,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
                     .unwrap_or(&path)
                     .to_string_lossy()
                     .into_owned();
-                out.insert(rel, (meta.len(), meta.modified().ok()));
+                out.insert(rel, (meta.len(), Some(meta.modified().expect("cache modification time"))));
             }
         }
     }
@@ -1670,7 +1667,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
         dir: &Path,
     ) -> std::collections::BTreeMap<String, (u64, Option<std::time::SystemTime>)> {
         let mut out = std::collections::BTreeMap::new();
-        if dir.is_dir() {
+        if dir.try_exists().expect("query WebView2 HTTP cache") {
             snapshot_dir(dir, dir, &mut out);
         }
         out
@@ -1760,7 +1757,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     // require this run's new profile directory AND live window handle before checking readiness.
     let added = loop {
         let found = profiles().difference(&existing).cloned().collect::<Vec<_>>();
-        if found.len() == 1 && current_window_visible().is_some() {
+        if found.len() == 1 && current_window_visible().is_some() && last_window_snapshot().0 {
             break found;
         }
         assert!(
@@ -1836,8 +1833,8 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(profile_cleaned, "WebView2 profile still present after exit");
     assert!(
-        cache_after < 1024 * 1024,
-        "WebView2 HTTP cache grew to {cache_after} bytes (>= 1 MiB)"
+        cache_before < 512 * 1024 && cache_after < 512 * 1024,
+        "WebView2 HTTP cache exceeded the original 512 KiB limit ({cache_before} -> {cache_after} bytes)"
     );
     assert!(
         cache_delta <= 16 * 1024,

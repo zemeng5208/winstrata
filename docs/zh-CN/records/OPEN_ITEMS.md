@@ -79,6 +79,7 @@
 | [OI-065](#oi-065) | Windows 11 宿主集成已验证，Windows 10 覆盖待验证 | 033、049 |
 | [OI-066](#oi-066) | 依赖证据待 Windows 客户端验证 | 034、035、049 |
 | [OI-067](#oi-067) | 共享采集试点已测，八类来源待验 | 080、U04、U07、U11 |
+| [OI-068](#oi-068) | 093 客户端长时复验 | 093, U07, U11 |
 | [E2E-01](#e2e-01) 至 [E2E-16](#e2e-16) | 未完成 | 见各行 |
 | [E2E-17](#e2e-17) 至 [E2E-19](#e2e-19) | 未完成 | 无路线图行 |
 
@@ -1316,10 +1317,24 @@
 
 - 关联需求: [U04](../roadmap/UPGRADE.md#collection)、[PL-01、PL-04、PL-07、PL-08、PL-09、PL-10、PL-13、PL-15、PL-19、PL-21、PL-25、REQ-06.04、REQ-07.03、REQ-08.01、REQ-08.02、REQ-08.03、REQ-12.02、REQ-17.02、REQ-19.17、REQ-20.02](../roadmap/REQUIREMENTS.md)。
 - 来源 PR: [080](STATUS.md#pr-080)、[081](STATUS.md#pr-081)、[083](STATUS.md#pr-083)、[084](STATUS.md#pr-084)、[085](STATUS.md#pr-085)、[086](STATUS.md#pr-086)、[087](STATUS.md#pr-087)、[088](STATUS.md#pr-088)、[089](STATUS.md#pr-089)、[090](STATUS.md#pr-090)、[091](../roadmap/PLAN.md#pr-091)、[092](../roadmap/PLAN.md#pr-092)。
-- 当前状态: Process 与 Apps 的固定字段查看已在两端验证同一宿主下的并发合并、按请求核验、撤权和释放。083 让总览和性能页复用 Pulse 实测帧。084 已在主线核实两页在恢复后等待首次实测，见 [ERR-160](modules/desktop.md#err-160)。085 复用 Process 实测检查依赖，[ERR-163](modules/core.md#err-163) 已通过候选与主线对照。086 双端定向测试覆盖同一批的读者、分页、取消和撤权。[086 候选与主线](STATUS.md#post-086)均已复核 [ERR-169](modules/core.md#err-169) 与 [ERR-170](modules/core.md#err-170)。087 的可选模块复用 Process，独立安全检查不依赖它。通用跨消费者订阅及八类来源验收开放。 [088 候选和主线](STATUS.md#post-088)核对了服务配置的有界读取与四份并发图。保留 [ERR-176](modules/core.md#err-176) 原因未知，客户端须复验冷启动及并发。 089 让已授权的程序列表和软件活动共享同一进程帧，按完整路径匹配。维持客户端普通账号和完整事件覆盖待验。 090 复用 Pulse 帧和宿主计数，预览不产生新报告、限额变化或历史点。普通桌面未连接总线时显示缺失。持续监控及完整的客户端负载验证仍开放。 091 新增覆盖 `/disks` 与 `/storage` 的只读磁盘、Pulse 与 Core 存储阈值共享预览（`disk-preview`），跳过无关进程扫描、零落盘且不启用 `strata.storage`。[候选和主线](STATUS.md#post-091)各 89/89 通过，覆盖双端真实界面和 25 插件基准。Windows 客户端、提权 SMART 和长时负载仍开放。 092 新增共享分块 Services 与 Startup 投递（`/activity/security` 上的 `shared-persistence` 24 行零重采分页与 9 项客观配置标记，以及 `/activity/dependencies` 上的可选 7 键 `shared-dependencies` 跳过重复 Windows SCM 扫描）。开发验证见 [092](STATUS.md#pr-092)，候选和主线待验。
+- 当前状态: Process 与 Apps 的固定字段查看已在两端验证同一宿主下的并发合并、按请求核验、撤权和释放。083 让总览和性能页复用 Pulse 实测帧。084 已在主线核实两页在恢复后等待首次实测，见 [ERR-160](modules/desktop.md#err-160)。085 复用 Process 实测检查依赖，[ERR-163](modules/core.md#err-163) 已通过候选与主线对照。086 双端定向测试覆盖同一批的读者、分页、取消和撤权。[086 候选与主线](STATUS.md#post-086)均已复核 [ERR-169](modules/core.md#err-169) 与 [ERR-170](modules/core.md#err-170)。087 的可选模块复用 Process，独立安全检查不依赖它。通用跨消费者订阅及八类来源验收开放。 [088 候选和主线](STATUS.md#post-088)核对了服务配置的有界读取与四份并发图。保留 [ERR-176](modules/core.md#err-176) 原因未知，客户端须复验冷启动及并发。 089 让已授权的程序列表和软件活动共享同一进程帧，按完整路径匹配。维持客户端普通账号和完整事件覆盖待验。 090 复用 Pulse 帧和宿主计数，预览不产生新报告、限额变化或历史点。普通桌面未连接总线时显示缺失。持续监控及完整的客户端负载验证仍开放。 091 新增覆盖 `/disks` 与 `/storage` 的只读磁盘、Pulse 与 Core 存储阈值共享预览（`disk-preview`），跳过无关进程扫描、零落盘且不启用 `strata.storage`。[候选和主线](STATUS.md#post-091)各 89/89 通过，覆盖双端真实界面和 25 插件基准。Windows 客户端、提权 SMART 和长时负载仍开放。 092 新增共享分块 Services 与 Startup 投递（`/activity/security` 上的 `shared-persistence` 24 行零重采分页与 9 项客观配置标记，以及 `/activity/dependencies` 上的可选 7 键 `shared-dependencies` 跳过重复 Windows SCM 扫描）。[候选和主线](STATUS.md#post-092)各通过 102/102，保留客户端与长时验证。
 - 未完成原因: 081 限同一用户、工作区、两个实例、字段与下一次采样语义。083 只共享现有实时读数。自检和预算按宿主进程计量，整机数据不能替代。不同精度、不同字段和其余来源尚待推广。未归并硬链接别名，未替代既有事件源。托管 Windows Server 不能证明客户端事件覆盖或设备寿命。还缺少无法取得分配空间的真实卷验证。
 - 负责 PR: 080 和 081 核实首组试点，083 核对资源界面，085 核对依赖查询，086 核对相同授权和选择下的并发请求合并、独立续页与取消，087 核对独立安全检查、范围内加载文件和撤销边界，后续 U04 按[八类来源](../roadmap/UPGRADE.md#collection)逐组验证，U07 核实休眠恢复，U11 归总。 089 核对同时登记、不同投影、按需显示和分别撤权。 090 核对三方预览、独立诊断和预算、锁定和单独退出。 091 核对磁盘/Pulse/存储只读共享预览、SMART 冷却复用、零落盘、`/disks` 与 `/storage` 隔离、撤权与单独退出。 092 核对 Services/Startup 跨 Security 与 Dependency 共享投递、跨消费者配对、不续期空闲锁的 24 行零重采分页、独立读者释放与末位 `forget`、`services_generation`/`startup_generation` 隔离、宿主 `invoke_payload` 拦截及跳过重复 Windows SCM 扫描。
 - 交接负责人: 仓库所有者 zemeng5208。
 - 验证环境: Windows 10/11 x64 普通账号与独立工作区，各平台隔离构建。资源对照全开 25 个插件。
 - 验收标准: 对照同一对象的多个消费者和多个账号。记录每个来源的请求、订阅、采样、投递和缺口。复核字段投影、权限代次、精度、撤权、断连、休眠和零订阅释放。逐项走通界面及恢复。
 - 关闭条件: 八类均有真实等价覆盖证据，权限边界无交叉，变化不漏记，无需求时释放专属资源。保留各来源最后序号、对照与回退记录。 在不提供分配量的卷上核对“未知”显示。
+
+<a id="oi-068"></a>
+
+## OI-068
+
+- 关联需求: [PL-01 · PL-25](../roadmap/REQUIREMENTS.md) · [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
+- 来源 PR: [093](STATUS.md#pr-093) · [#103](https://github.com/zemeng5208/winstrata/pull/103)
+- 当前状态: 已在 GitHub Windows Server 2022 验证，客户端与长时测量开放。
+- 未完成原因: 服务器冷启动与短测无法代表客户端整日驻留。
+- 负责 PR: U07 · U11
+- 交接负责人: zemeng5208
+- 验证环境: Windows 10/11 x64 普通用户，独立工作区和测试盘。
+- 验收标准: 复测 24 项官方 GUI 启停与重载、独立空载救援宿主并行、三主题、缓存变化、Pulse 提交和恢复。分开报告进程读写、整机磁盘和目录净增。
+- 关闭条件: 归档双端客户端实测和长时对照，确认无越权、无重复历史、无残留，缺陷修复复验。
