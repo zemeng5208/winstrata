@@ -2529,4 +2529,35 @@ fn cross_consumer_persistence_and_dependency_share_one_sample() {
     .unwrap();
     host.release_dependency_reader(process, dependency, dep2["sample"].as_str().unwrap(), None)
         .unwrap();
+
+    // 第三组在首次实测后才登记。中间组能转交新取的来源，不能把继承的旧帧再交一次。
+    for (svc, st, inherited, fresh) in [
+        (Some(services), None, "servicesSequence", "startupSequence"),
+        (None, Some(startup), "startupSequence", "servicesSequence"),
+    ] {
+        let first = inbox.register_persistence(svc, st, security, "all").unwrap();
+        let middle = inbox
+            .register_dependencies_with_persistence(
+                process, dependency, &trace, Some(services), Some(startup),
+            )
+            .unwrap();
+        let a: Value = serde_json::from_str(&host.deliver_persistence(first, "all").unwrap()).unwrap();
+        host.release_persistence_reader(svc, st, security, a["sample"].as_str().unwrap(), None)
+            .unwrap();
+        let last = inbox
+            .register_persistence(Some(services), Some(startup), security, "all")
+            .unwrap();
+        let b: Value = serde_json::from_str(&host.deliver_dependencies(middle).unwrap()).unwrap();
+        let c: Value = serde_json::from_str(&host.deliver_persistence(last, "all").unwrap()).unwrap();
+        let sequence = |row: &Value, field: &str| row[field].as_str().unwrap().parse::<u64>().unwrap();
+        assert_eq!(sequence(&a, inherited), sequence(&b, inherited));
+        assert_eq!(sequence(&b, fresh), sequence(&c, fresh));
+        assert!(sequence(&c, inherited) > sequence(&b, inherited), "late reader reused {inherited}");
+        host.release_dependency_reader(process, dependency, b["sample"].as_str().unwrap(), None)
+            .unwrap();
+        host.release_persistence_reader(
+            Some(services), Some(startup), security, c["sample"].as_str().unwrap(), None,
+        )
+        .unwrap();
+    }
 }

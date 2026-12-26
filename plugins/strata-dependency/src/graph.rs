@@ -211,7 +211,7 @@ impl Graph {
 
     fn push(&mut self, value: Value) {
         let text = value.to_string();
-        if self.rows.len() >= MAX_ROWS || text.len() > 580 {
+        if self.rows.len() >= MAX_ROWS || text.len() > 640 {
             self.limited = true;
         } else {
             self.rows.push(text);
@@ -537,7 +537,7 @@ impl Graph {
         let mut end = offset;
         let mut len = 0;
         while let Some(row) = self.rows.get(end) {
-            if len + row.len() + 1 > 620 {
+            if len + row.len() + 1 > 680 {
                 break;
             }
             end += 1;
@@ -710,13 +710,35 @@ mod tests {
         assert!(all_rows.iter().any(|r| r["kind"] == "startup" && r["name"] == "run:DemoApp"));
         assert!(all_rows.iter().any(|r| r["kind"] == "task" && r["name"] == "task:DemoTask"));
 
-        // 构造最坏 580 B 行与最坏头部，断言整页仍 <= 1,024 B。
+        // 保留原 580 B 边界检查，再覆盖升级前的整行及满页。
         let worst_row = format!("{{\"k\":\"{}\"}}", "x".repeat(572));
         assert_eq!(worst_row.len(), 580);
         graph.rows = vec![worst_row.clone(), worst_row];
         graph.sample = format!("{:x}-{:x}-{:x}", i64::MAX, u32::MAX, u64::MAX);
         let page = graph.page(0).unwrap();
         assert!(page.len() <= 1024, "worst page len {}", page.len());
+
+        // 让末页带上最长的三种序号、时间、覆盖说明和 next:null。
+        graph.time = i64::MAX;
+        graph.source = "toolhelp".into();
+        graph.process_sequence = Some(u64::MAX.to_string());
+        graph.services_sequence = Some(u64::MAX.to_string());
+        graph.startup_sequence = Some(u64::MAX.to_string());
+        graph.service_coverage = "active_only";
+        graph.startup_coverage = Some("host_files");
+        graph.limited = false;
+        graph.rows = vec!["{}".to_owned(); MAX_ROWS - 2];
+        graph.push(json!({"k": "x".repeat(632)}));
+        graph.push(json!({"k": "x".repeat(30)}));
+        assert!(!graph.limited);
+        assert_eq!(graph.rows.len(), MAX_ROWS);
+        assert_eq!(graph.rows[MAX_ROWS - 2].len(), 640);
+        assert_eq!(graph.rows[MAX_ROWS - 1].len(), 38);
+        let full = graph.page(MAX_ROWS - 2).unwrap();
+        assert!(full.len() <= 1024, "fully populated page length {}", full.len());
+        let data: Value = serde_json::from_str(&full).unwrap();
+        assert_eq!(data["rows"].as_array().unwrap().len(), 2);
+        assert!(data["next"].is_null());
     }
 
     #[cfg(windows)]
