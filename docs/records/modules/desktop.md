@@ -703,6 +703,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376).
 - Disable dashboard refresh, unlock, select Services, Startup and Security, start Live and check Services and Startup in Security. The page displayed a read failure and no sample identifiers. All three providers reported running. The job stopped before the idle lock assertion. Relationship to [ERR-189](core.md#err-189) unknown. Trace the original operation and verify lock, exit and reconnect in the real GUI.
+- 2026-12-26 · [Second candidate retest](../STATUS.md#review-092) · Auto-lock, separate exits of all three providers and recovery passed. The individual cause on the failing runner remains unknown.
 
 <a id="err-195"></a>
 
