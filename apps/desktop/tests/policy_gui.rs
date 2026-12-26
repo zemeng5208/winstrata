@@ -138,7 +138,8 @@ fn policy_v1_eight_actions_conflict_vault_lock_unknown_version_and_no_plugins_di
         std::fs::create_dir_all(dir).unwrap();
     }
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
-    let start = || Bridge::start(root.join("prefs"), assets.clone(), locator.clone(), None).unwrap();
+    let start =
+        || Bridge::start(root.join("prefs"), assets.clone(), locator.clone(), None).unwrap();
 
     let bridge = start();
     assert!(
@@ -304,7 +305,10 @@ fn policy_v1_eight_actions_conflict_vault_lock_unknown_version_and_no_plugins_di
     assert_eq!(saved1["result"]["revision"], 1);
     assert_eq!(saved1["result"]["persisted"], true);
     assert_eq!(saved1["result"]["active_version_id"], "v1");
-    assert_eq!(saved1["result"]["last_healthy_version_id"], "official-default");
+    assert_eq!(
+        saved1["result"]["last_healthy_version_id"],
+        "official-default"
+    );
 
     // 4. save v2 (不激活) + activate v2
     let (_, saved2) = policy_post(
@@ -398,7 +402,10 @@ fn policy_v1_eight_actions_conflict_vault_lock_unknown_version_and_no_plugins_di
             "expected_revision": null
         }),
     );
-    assert_eq!(imp_missing_rev, json!({"ok": false, "code": "invalid_input"}));
+    assert_eq!(
+        imp_missing_rev,
+        json!({"ok": false, "code": "invalid_input"})
+    );
 
     let (_, imp_oversized) = policy_post(
         &bridge,

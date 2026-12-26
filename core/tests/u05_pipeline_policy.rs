@@ -20,10 +20,8 @@ impl TestDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = loop {
             let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "ws-u05-{tag}-{}-{serial}",
-                process::id()
-            ));
+            let path =
+                std::env::temp_dir().join(format!("ws-u05-{tag}-{}-{serial}", process::id()));
             match fs::create_dir(&path) {
                 Ok(()) => break path,
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
@@ -187,7 +185,7 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     };
     let path = dir.chosen().join("cache").join("item.dat");
 
-    // 同键同指纹 -> duplicate_delivery；同键异指纹 -> key_conflicts 且不覆盖原记录
+    // 同键同内容 -> duplicate_delivery；同键异内容 -> key_conflicts 且不覆盖原记录
     let first = sample_fact("strata.startup", 1, "startup.changed", path.clone());
     let dup = first.clone();
     let mut conflict = first.clone();
@@ -435,11 +433,16 @@ fn eight_field_under_root_boundary_live_only_and_priority_tie_breaking() {
     assert_eq!(eval.summary_records[0].mode, CaptureMode::Summary);
 
     // 验证自定义样本上下界校验
-    assert!(
-        validate_preview_sample(&PreviewSample::Custom { items: Vec::new() }).is_err()
-    );
+    assert!(validate_preview_sample(&PreviewSample::Custom { items: Vec::new() }).is_err());
     let too_many: Vec<PreviewFactInput> = (0..=MAX_CUSTOM_ITEMS)
-        .map(|i| sample_fact("strata.trace", i as u64 + 1, "file.modified", cache2_dir.join("x.dat")))
+        .map(|i| {
+            sample_fact(
+                "strata.trace",
+                i as u64 + 1,
+                "file.modified",
+                cache2_dir.join("x.dat"),
+            )
+        })
         .collect();
     assert!(validate_preview_sample(&PreviewSample::Custom { items: too_many }).is_err());
 }
@@ -450,7 +453,10 @@ fn policy_persistence_versions_unknown_schema_vault_lock_and_portable_redaction(
 
     // 1. 空工作区零落盘
     let mut core = Core::open_at(&dir.locator(), None).unwrap();
-    assert_eq!(core.capture_policy().unwrap_err().kind(), ErrorKind::NotFound);
+    assert_eq!(
+        core.capture_policy().unwrap_err().kind(),
+        ErrorKind::NotFound
+    );
 
     // 2. 选择工作区后，老用户无 capture-policy.json：只读返回官方默认（revision:0, persisted:false）且不写盘
     core.choose_location(&dir.workspace(), Some("zh-CN"), false)
@@ -536,7 +542,9 @@ fn policy_persistence_versions_unknown_schema_vault_lock_and_portable_redaction(
     assert_eq!(conflict.kind(), ErrorKind::AlreadyExists);
     assert_eq!(revision_conflict_current(&conflict), Some(0));
 
-    let s1 = core.save_capture_policy(0, base_draft.clone(), true).unwrap();
+    let s1 = core
+        .save_capture_policy(0, base_draft.clone(), true)
+        .unwrap();
     assert!(s1.persisted);
     assert_eq!(s1.revision, 1);
     assert_eq!(s1.active_version_id, "v1");
@@ -560,20 +568,26 @@ fn policy_persistence_versions_unknown_schema_vault_lock_and_portable_redaction(
 
     // 6. 导入差异预览（零写盘）+ 拒绝保护覆盖 + apply:true 存为新版本
     let mut injected: serde_json::Value = serde_json::from_str(&exported.portable_json).unwrap();
-    injected["rules"].as_array_mut().unwrap().push(serde_json::json!({
-        "id": "bad-raw",
-        "field": "event",
-        "action": "include",
-        "pattern": "packet.raw",
-        "mode": "detail",
-        "priority": 500
-    }));
-    injected["sources"].as_array_mut().unwrap().push(serde_json::json!({
-        "source": "strata.rescue",
-        "mode": "detail",
-        "aggregate_window_secs": 10,
-        "flush_interval_secs": 300
-    }));
+    injected["rules"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "bad-raw",
+            "field": "event",
+            "action": "include",
+            "pattern": "packet.raw",
+            "mode": "detail",
+            "priority": 500
+        }));
+    injected["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "source": "strata.rescue",
+            "mode": "detail",
+            "aggregate_window_secs": 10,
+            "flush_interval_secs": 300
+        }));
     let injected_text = serde_json::to_string(&injected).unwrap();
     let preview_import = core
         .import_portable_capture_policy(&injected_text, false, None)
@@ -678,9 +692,94 @@ fn policy_persistence_versions_unknown_schema_vault_lock_and_portable_redaction(
     fs::write(&policy_file, future_payload).unwrap();
     let unsup_get = core.capture_policy().unwrap_err();
     assert!(is_unsupported_version(&unsup_get));
-    let unsup_save = core
-        .save_capture_policy(0, base_draft, false)
-        .unwrap_err();
+    let unsup_save = core.save_capture_policy(0, base_draft, false).unwrap_err();
     assert!(is_unsupported_version(&unsup_save));
     assert_eq!(fs::read_to_string(&policy_file).unwrap(), future_payload);
+}
+#[test]
+fn exact_redelivery_checks_every_field_without_retaining_sensitive_values() {
+    let dir = TestDir::new("conflict");
+    let scope = CollectionScope {
+        roots: vec![dir.chosen()],
+        ..CollectionScope::default()
+    };
+    let first = sample_fact(
+        "strata.startup",
+        3,
+        "startup.changed",
+        dir.chosen().join("entry.dat"),
+    );
+    let mut text = first.clone();
+    text.full_text = Some("private-full-text".into());
+    let mut args = first.clone();
+    args.sensitive_args = Some("private-args".into());
+    let mut empty = first.clone();
+    empty.diff_preview = Some(String::new());
+    let mut other_epoch = first.clone();
+    other_epoch.epoch = "epoch-b".into();
+    let mut other_host = first.clone();
+    other_host.device = "another-host".into();
+    let items = vec![
+        first.clone(),
+        text,
+        args,
+        empty,
+        other_epoch,
+        other_host,
+        first,
+    ];
+    let len: u64 = items
+        .iter()
+        .map(|x| serde_json::to_vec(x).unwrap().len() as u64 + 1)
+        .sum();
+    let result = evaluate_pipeline(
+        &official_default_version(),
+        &scope,
+        &PreviewSample::Custom { items },
+    )
+    .unwrap();
+    let counts = &result.result.accounting;
+    assert_eq!(counts.raw_bytes, len);
+    assert_eq!(counts.key_conflicts, 3);
+    assert_eq!(counts.duplicate_delivery, 1);
+    assert_eq!(counts.distinct_changes, 3);
+    let encoded = serde_json::to_string(&(
+        &result.result,
+        &result.summary_records,
+        &result.aggregate_buckets,
+    ))
+    .unwrap();
+    assert!(!encoded.contains("private-"));
+}
+
+#[test]
+fn denied_provider_and_missing_network_scope_cannot_be_overridden() {
+    let dir = TestDir::new("scope");
+    let scope = CollectionScope {
+        roots: vec![dir.chosen()],
+        ..CollectionScope::default()
+    };
+    let mut net = sample_fact("strata.net", 1, "flow", PathBuf::new());
+    net.iface = "Ethernet".to_owned();
+    net.critical = true;
+    let mut rescue = net.clone();
+    rescue.provider = "Strata.Rescue".to_owned();
+    rescue.iface.clear();
+    let sample = PreviewSample::Custom {
+        items: vec![net, rescue],
+    };
+    let result = evaluate_pipeline(&official_default_version(), &scope, &sample)
+        .unwrap()
+        .result;
+    assert_eq!(result.accounting.protected_dropped, 2);
+    assert_eq!(result.history_persisted_records, 0);
+    let allowed = CollectionScope {
+        interfaces: vec!["Ethernet".into()],
+        ..scope
+    };
+    let result = evaluate_pipeline(&official_default_version(), &allowed, &sample)
+        .unwrap()
+        .result;
+    assert_eq!(result.accounting.protected_dropped, 1);
+    assert_eq!(result.history_persisted_records, 1);
 }

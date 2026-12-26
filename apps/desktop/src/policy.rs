@@ -56,10 +56,7 @@ enum Request {
     },
 }
 
-fn ensure_existing_core<'a>(
-    slot: &'a mut Option<Core>,
-    locator: &Path,
-) -> Option<&'a mut Core> {
+fn ensure_existing_core<'a>(slot: &'a mut Option<Core>, locator: &Path) -> Option<&'a mut Core> {
     if slot.is_none() {
         // 空工作区（尚无 location.json）直接返回不可用，绝不创建 WinStrata/ 或 plugins/。
         if !locator.join("WinStrata").join("location.json").is_file() {

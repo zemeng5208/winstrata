@@ -246,23 +246,83 @@ pub fn official_default_version() -> PolicyVersion {
         }],
         sources: vec![
             // 安装/进程起止/启动项/注册表/安全/服务默认 Summary
-            source("strata.apps", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.process", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.startup", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.registry", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.env", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.security", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.services", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.update", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.trust", CaptureMode::Summary, DEFAULT_ORDINARY_FLUSH_SECS),
+            source(
+                "strata.apps",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.process",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.startup",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.registry",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.env",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.security",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.services",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.update",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.trust",
+                CaptureMode::Summary,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
             // 缓存/高频写/网络流默认 Aggregate（普通 5 min / 4 MiB）
-            source("strata.trace", CaptureMode::Aggregate, DEFAULT_ORDINARY_FLUSH_SECS),
-            source("strata.net", CaptureMode::Aggregate, DEFAULT_ORDINARY_FLUSH_SECS),
+            source(
+                "strata.trace",
+                CaptureMode::Aggregate,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
+            source(
+                "strata.net",
+                CaptureMode::Aggregate,
+                DEFAULT_ORDINARY_FLUSH_SECS,
+            ),
             // 性能指标默认 Aggregate（30 min）
-            source("strata.pulse", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
-            source("strata.disk", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
-            source("strata.health", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
-            source("strata.budget", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
+            source(
+                "strata.pulse",
+                CaptureMode::Aggregate,
+                DEFAULT_METRIC_FLUSH_SECS,
+            ),
+            source(
+                "strata.disk",
+                CaptureMode::Aggregate,
+                DEFAULT_METRIC_FLUSH_SECS,
+            ),
+            source(
+                "strata.health",
+                CaptureMode::Aggregate,
+                DEFAULT_METRIC_FLUSH_SECS,
+            ),
+            source(
+                "strata.budget",
+                CaptureMode::Aggregate,
+                DEFAULT_METRIC_FLUSH_SECS,
+            ),
         ],
     }
 }
@@ -442,10 +502,14 @@ fn validate_rule(rule: &PolicyRule) -> io::Result<()> {
 fn validate_source(src: &SourcePolicy) -> io::Result<()> {
     validate_id_token(&src.source, MAX_RULE_ID_BYTES, "invalid source identifier")?;
     if src.source.eq_ignore_ascii_case(RESCUE_SOURCE) {
-        return Err(invalid_input("strata.rescue cannot be configured by capture policy"));
+        return Err(invalid_input(
+            "strata.rescue cannot be configured by capture policy",
+        ));
     }
     if !(10..=3600).contains(&src.aggregate_window_secs) {
-        return Err(invalid_input("aggregate_window_secs must be between 10 and 3600"));
+        return Err(invalid_input(
+            "aggregate_window_secs must be between 10 and 3600",
+        ));
     }
     if src.flush_interval_secs != 0 && !(10..=3600).contains(&src.flush_interval_secs) {
         return Err(invalid_input(
@@ -651,8 +715,8 @@ pub(crate) fn rollback_version(dir: &Anchor, expected_revision: u64) -> io::Resu
             "no last healthy policy version available",
         ));
     };
-    let exists = target == OFFICIAL_DEFAULT_ID
-        || state.user_versions.iter().any(|ver| ver.id == target);
+    let exists =
+        target == OFFICIAL_DEFAULT_ID || state.user_versions.iter().any(|ver| ver.id == target);
     if !exists {
         return Err(io::Error::new(
             ErrorKind::NotFound,
@@ -716,9 +780,7 @@ pub(crate) fn export_portable(
     let portable_json = serde_json::to_string(&portable)
         .map_err(|_| invalid_input("failed to serialize portable policy"))?;
     if portable_json.len() > MAX_PORTABLE_JSON_BYTES {
-        return Err(invalid_input(
-            "portable policy exceeds 12 KiB export limit",
-        ));
+        return Err(invalid_input("portable policy exceeds 12 KiB export limit"));
     }
     Ok(ExportPortableResult {
         schema_version: POLICY_SCHEMA_VERSION,
@@ -736,9 +798,7 @@ pub(crate) fn import_portable(
     scope: &CollectionScope,
 ) -> io::Result<ImportPortableResult> {
     if portable_json.is_empty() || portable_json.len() > MAX_PORTABLE_JSON_BYTES {
-        return Err(invalid_input(
-            "portable_json must be 1..=12288 bytes",
-        ));
+        return Err(invalid_input("portable_json must be 1..=12288 bytes"));
     }
     if apply && expected_revision.is_none() {
         return Err(invalid_input(
@@ -797,9 +857,8 @@ pub(crate) fn import_portable(
         });
     }
 
-    let expected = expected_revision.ok_or_else(|| {
-        invalid_input("expected_revision is required when apply is true")
-    })?;
+    let expected = expected_revision
+        .ok_or_else(|| invalid_input("expected_revision is required when apply is true"))?;
     let updated = save_version(dir, expected, draft, false)?;
     Ok(ImportPortableResult {
         applied: true,
@@ -860,7 +919,10 @@ fn compute_diff(
         .collect();
     let mut sources_changed = 0usize;
     for (key, src) in &imported_sources {
-        if active_sources.get(key).is_none_or(|existing| *existing != *src) {
+        if active_sources
+            .get(key)
+            .is_none_or(|existing| *existing != *src)
+        {
             sources_changed += 1;
         }
     }
@@ -955,25 +1017,19 @@ fn redact_text(text: &str, current_user: &str, workspace_root: Option<&str>) -> 
     out
 }
 
-fn redact_path_pattern(
-    pattern: &str,
-    current_user: &str,
-    workspace_root: Option<&str>,
-) -> String {
+fn redact_path_pattern(pattern: &str, current_user: &str, workspace_root: Option<&str>) -> String {
     if !is_local_absolute_path(pattern)
         && !contains_ignore_ascii_case(pattern, current_user)
         && !workspace_root.is_some_and(|root| contains_ignore_ascii_case(pattern, root))
     {
         return pattern.to_owned();
     }
-    let safe_leaf = pattern
-        .split(['/', '\\'])
-        .rfind(|part| {
-            !part.is_empty()
-                && !part.ends_with(':')
-                && !contains_ignore_ascii_case(part, current_user)
-                && !workspace_root.is_some_and(|root| contains_ignore_ascii_case(root, part))
-        });
+    let safe_leaf = pattern.split(['/', '\\']).rfind(|part| {
+        !part.is_empty()
+            && !part.ends_with(':')
+            && !contains_ignore_ascii_case(part, current_user)
+            && !workspace_root.is_some_and(|root| contains_ignore_ascii_case(root, part))
+    });
     match safe_leaf {
         Some(leaf) if !leaf.is_empty() && leaf.len() <= 64 => {
             format!("{REDACTED_LOCAL_PREFIX}/{leaf}")
