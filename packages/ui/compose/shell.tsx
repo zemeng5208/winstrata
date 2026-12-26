@@ -323,6 +323,7 @@ function OfficialSidebar({
   uiStyle,
   runState,
   paused,
+  busy = false,
   vaultLabel,
   pathname,
 }: {
@@ -333,6 +334,7 @@ function OfficialSidebar({
   uiStyle: UiStyle
   runState: string
   paused: boolean
+  busy?: boolean
   vaultLabel: string
   pathname: string
 }) {
@@ -341,12 +343,13 @@ function OfficialSidebar({
   const isZh = activeLang === 'zh-CN'
   const displayName = friendlyUserName(user, isZh)
   const initials = displayName.slice(0, 1).toUpperCase() || 'W'
+  const StateIcon = runState === 'history' ? History : runState !== 'live' ? Server : paused ? Square : Activity
   const liveChipText =
     runState === 'live'
       ? paused
         ? copy.paused
         : isZh
-          ? '实时采集 · 0 丢包'
+          ? '实时采集'
           : 'Live collecting'
       : runState === 'history'
         ? copy.history
@@ -426,7 +429,11 @@ function OfficialSidebar({
 
       <div className='ws-sb-footer'>
         <Link to='/service' className='ws-loader-chip' title={liveChipText}>
-          <SmartLoader loaderKey={uiStyle.loader} dark={dark} size={18} label={liveChipText} />
+          {busy ? (
+            <SmartLoader loaderKey={uiStyle.loader} dark={dark} size={18} label={liveChipText} />
+          ) : (
+            <StateIcon className='ws-nav-icon' aria-hidden='true' />
+          )}
           <span className='ws-sb-text truncate'>{liveChipText}</span>
         </Link>
         <Link to='/settings' className='ws-user-row' title={user || displayName}>
@@ -689,6 +696,22 @@ export function Shell() {
   }, [activeTheme, activeLang, dark, pathname, state.nativeChrome, uiStyle])
 
   useEffect(() => {
+    const syncVisibility = () => {
+      if (document.hidden) {
+        document.documentElement.dataset.windowHidden = 'true'
+      } else {
+        delete document.documentElement.dataset.windowHidden
+      }
+    }
+    syncVisibility()
+    document.addEventListener('visibilitychange', syncVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility)
+      delete document.documentElement.dataset.windowHidden
+    }
+  }, [])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -839,6 +862,7 @@ export function Shell() {
           uiStyle={uiStyle}
           runState={state.run}
           paused={state.paused}
+          busy={pathname !== resolvedPathname}
           vaultLabel={vaultSidebarLabel}
           pathname={pathname}
         />
@@ -1136,7 +1160,7 @@ function ScopeForm({ copy, scope, dark }: { copy: Copy; scope: ScopeState; dark:
   )
 }
 
-function OnboardingPanel({ state }: { state: HostState }) {
+function OnboardingPanel({ state, onBusyChange }: { state: HostState; onBusyChange?: (busy: boolean) => void }) {
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
   const { notice, setNotice, busy, run } = useCommandRunner()
@@ -1156,6 +1180,11 @@ function OnboardingPanel({ state }: { state: HostState }) {
   const card = cardSurface(state.theme)
   const step = state.onboarding.step === 'location' ? 'language' : state.onboarding.step
   const dark = effectiveTheme(state.theme) === 'black-acrylic'
+
+  useEffect(() => {
+    onBusyChange?.(starting || busy)
+    return () => onBusyChange?.(false)
+  }, [busy, onBusyChange, starting])
 
   useEffect(() => {
     setSelectedLang(activeLang)
@@ -1635,6 +1664,7 @@ export function OverviewPage() {
   const copy = copyFor(state.language, state.systemLocale)
   const card = cardSurface(state.theme)
   const [editing, setEditing] = useState(false)
+  const [setupBusy, setSetupBusy] = useState(false)
   const [viewMode, setViewMode] = useState<'bento' | 'classic'>('bento')
   const [dragId, setDragId] = useState<string | null>(null)
   const layout = normalizeDashboard(state.dashboard)
@@ -1802,7 +1832,7 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {state.onboarding.complete ? null : <OnboardingPanel key={state.onboarding.step} state={state} />}
+      {state.onboarding.complete ? null : <OnboardingPanel key={state.onboarding.step} state={state} onBusyChange={setSetupBusy} />}
 
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         {visibleWidgets.map((id) => {
@@ -1965,10 +1995,14 @@ export function OverviewPage() {
                   {id === 'service-telemetry' ? (
                     <div className='flex flex-col gap-3'>
                       <div className='flex items-center gap-3'>
-                        {state.service.startsWith('connected') ? null : styleObj.loader === 'signal-return' ? (
-                          <SignalReturn dark={darkMode} label={copy.service} />
+                        {state.service.startsWith('connected') ? null : setupBusy ? (
+                          styleObj.loader === 'signal-return' ? (
+                            <SignalReturn dark={darkMode} label={copy.service} />
+                          ) : (
+                            <SmartLoader loaderKey={styleObj.loader} dark={darkMode} size={72} label={copy.service} />
+                          )
                         ) : (
-                          <SmartLoader loaderKey={styleObj.loader} dark={darkMode} size={72} label={copy.service} />
+                          <Server className='size-5 shrink-0 text-muted-foreground' aria-hidden='true' />
                         )}
                         <div className='min-w-0 text-sm'>
                           <div className='font-medium truncate'>{state.service || copy.serviceDown}</div>
