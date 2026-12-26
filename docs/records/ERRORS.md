@@ -183,6 +183,8 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-203 | Invalid WebView2 environment options | [Desktop](modules/desktop.md#err-203)<a id="err-203"></a> |
 | ERR-204 | Window tests could observe the previous attachment | [Desktop](modules/desktop.md#err-204)<a id="err-204"></a> |
 | ERR-205 | The market probe looked for Rescue in the wrong control | [Desktop](modules/desktop.md#err-205)<a id="err-205"></a> |
+| ERR-206 | Linux live query rejected a cached temperature | [Desktop](modules/desktop.md#err-206)<a id="err-206"></a> |
+| ERR-207 | The plugin page lost the process monitoring link label | [Desktop](modules/desktop.md#err-207)<a id="err-207"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
