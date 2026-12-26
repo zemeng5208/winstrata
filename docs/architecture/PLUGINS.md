@@ -8,7 +8,9 @@ Plan 014 introduced the native package contract, dependency checks and process l
 
 ## Desktop monitors in 061
 
-The [061 Windows client checks](../records/CLIENT_061.md) found 16 implementations in the tested build. The desktop exposes seven live controls through `supportedMonitors` in `/state` for Pulse, Health, Budget, Net, Disk, Filter and Script. Other entries retain their own routes or show as unavailable. These controls leave third-party installation, authorization and the general lifecycle API unchanged.
+The [061 Windows client checks](../records/CLIENT_061.md) found 16 implementations in the tested build. That build connected seven desktop controls.
+
+[093](../roadmap/PLAN.md#pr-093) lists 24 non-rescue plugins in `supportedMonitors` on `/state`. Selection still depends on setup, workspace, roots, network interfaces, process scope, platform and existing grants. A live, unlocked host can [reload one plugin](PROTOCOLS.md#reload-plugin). It rechecks manifest and grants, ends the old instance and related subscriptions, and leaves siblings running. In-process collectors replace their session. External plugins retain their collection mode and get a new PID. The rescue channel stays separate.
 
 - During onboarding, `opt-in` records the selection. On completion the host persists enablement for eligible selections. It checks the installed program, manifest and existing grants. Pending permissions block activation. A folder is required. Adding the missing interface can activate an already selected Net.
 - After onboarding one selection changes the enabled state in a ready, unlocked workspace. The `changed` field identifies the single change or a retry of that selection. Removing a selection can disable an instance even after a fault or loss of scope or grants. The switch cannot issue new grants, authorize rescue or confirm deletion.
@@ -173,7 +175,7 @@ Read the latest published [Pulse frame](PULSE.md), attached counters, host CPU a
 
 ## 091 · One disk and storage preview for pending readers
 
-The desktop registers Disk and Pulse by PID on the existing host. The fixed preview uses one slot in the shared 16-request, three-second registry (`View::Disk`). Matching requests received before work starts share one immutable `DiskPreview`. Later readers start a new group. `strata.storage` remains outside `MONITORS` and `monitor_candidate`; cleanup confirmation and threshold ladders stay in Core.
+The desktop registers Disk and Pulse by PID on the existing host. The fixed preview uses one slot in the shared 16-request, three-second registry (`View::Disk`). Matching requests received before work starts share one immutable `DiskPreview`. Later readers start a new group. 093 includes `strata.storage` in `MONITORS` and `monitor_candidate`. Explicit enablement and reload are separate from preview. Cleanup confirmation and threshold ladders stay in Core.
 
 Before reading, after plugin calls and before delivering to each reader, verify the user, workspace, unlocked vault and generation, `host_restricted`, `saved.complete`, active and saved `collection_scope` equality, saved opt-ins, grants (`storage.private` and `history.read`), `!budget_paused`, running phases and matching provider PIDs. Neither process watches nor non-empty root lists are required. A change to `strata.disk` invalidates only `View::Disk`, without disrupting Process, Apps, Dependency, Security or Resource previews; a change to `strata.pulse` invalidates `View::Resources` and `View::Disk`; lock or scope changes clear all pending groups. The last reader releases `Arc<DiskPreview>`. All host checks and plugin IPC run outside the registry lock.
 

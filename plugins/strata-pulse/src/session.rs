@@ -21,14 +21,13 @@ use crate::archive::Archive;
 use crate::platform::Sampler;
 use crate::sample::{
     CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
-    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status, sample_document, update_peaks,
+    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status, update_peaks,
 };
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 // 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
 const BATCH_SAMPLES: usize = 8;
 const MAX_WAIT: Duration = Duration::from_secs(2);
-const MAX_HISTORY_BYTES: u64 = 16 * 1024 * 1024;
 
 struct Shared {
     protected: OnceLock<Mutex<Archive>>,
@@ -451,34 +450,18 @@ fn save_history(
     peaks: &mut BTreeMap<String, i64>,
     ordinal: u64,
 ) -> io::Result<()> {
-    let mut history = String::new();
-    let mut latest = 0;
-    for (index, sample) in samples {
-        // 逐帧更新峰值，早期历史不能带有后续帧的峰值。
-        update_peaks(peaks, &sample.readings);
-        let status = if sample
-            .readings
-            .iter()
-            .any(|r| r.status == Status::Measured && r.value.is_some())
-        {
-            "committed"
-        } else {
-            "private_only"
-        };
-        latest = history.len();
-        history.push_str(&sample_document(sample, peaks, status, *index));
-        history.push('\n');
+    let mut next_peaks = peaks.clone();
+    for (_, sample) in samples {
+        update_peaks(&mut next_peaks, &sample.readings);
     }
-    append_history(&state.join("history.jsonl"), history.as_bytes())?;
-    write_atomic(
-        state,
-        "latest.json",
-        &history.as_bytes()[latest..history.len() - 1],
-    )?;
-    let peaks_text = serde_json::to_vec(peaks)
-        .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
-    write_atomic(state, "peaks.json", &peaks_text)?;
     write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
+    // 仅在峰值实际变化时重写 peaks.json，避免每批无谓写盘；历史真值仅存于压缩 Hybrid 分段。
+    if next_peaks != *peaks {
+        let peaks_text = serde_json::to_vec(&next_peaks)
+            .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
+        write_atomic(state, "peaks.json", &peaks_text)?;
+    }
+    *peaks = next_peaks;
     Ok(())
 }
 
@@ -511,30 +494,6 @@ fn load_peaks(state: &Path) -> BTreeMap<String, i64> {
         return BTreeMap::new();
     };
     serde_json::from_str(&text).unwrap_or_default()
-}
-
-fn append_history(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    rotate_if_full(path)?;
-    let mut file = open_private(path, true)?;
-    file.write_all(bytes)?;
-    file.flush()?;
-    Ok(())
-}
-
-fn rotate_if_full(path: &Path) -> io::Result<()> {
-    let Ok(metadata) = fs::metadata(path) else {
-        return Ok(());
-    };
-    if metadata.len() < MAX_HISTORY_BYTES {
-        return Ok(());
-    }
-    let previous = path
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join("history.prev.jsonl");
-    let _ = fs::remove_file(&previous);
-    fs::rename(path, previous)?;
-    Ok(())
 }
 
 fn write_error(state: &Path, error: &io::Error) -> io::Result<()> {
@@ -639,7 +598,7 @@ mod tests {
             );
         }
         update_peaks(&mut peaks, &fast.readings);
-        assert!(!sample_document(&fast, &peaks, "committed", 2).contains("temperature"));
+        assert!(!crate::sample::sample_document(&fast, &peaks, "committed", 2).contains("temperature"));
         let same_value = frame(789, vec![cpu.clone(), measured]);
         live.update(3, &same_value);
         assert_eq!(rows(&live)[1][1], "measured");
@@ -715,16 +674,28 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        let rows = fs::read_to_string(state.join("history.jsonl")).unwrap();
-        let values: Vec<_> = rows
-            .lines()
-            .map(|s| {
-                serde_json::from_str::<serde_json::Value>(s).unwrap()["peaks"]["pulse.x"]
-                    .as_i64()
-                    .unwrap()
-            })
-            .collect();
-        assert_eq!(values, [2, 3, 3]);
+        assert!(!state.join("history.jsonl").exists());
+        assert!(!state.join("latest.json").exists());
+        assert_eq!(load_peaks(&state).get("pulse.x").copied(), Some(3));
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "3");
+        // 无峰值变化时再次 flush 不重写 peaks.json。
+        let peaks_before = fs::metadata(state.join("peaks.json")).unwrap().modified().ok();
+        pending.push(
+            4,
+            Sample {
+                unix_ns: 110,
+                readings: vec![Reading::measured("x", 2, "units", "test")],
+                processes: Processes::failed(),
+            },
+        );
+        pending.flush(&state, &mut peaks).unwrap();
+        assert_eq!(
+            fs::metadata(state.join("peaks.json")).unwrap().modified().ok(),
+            peaks_before
+        );
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "4");
+        assert!(!state.join("history.jsonl").exists());
+        assert!(!state.join("latest.json").exists());
         drop(pending);
         drop(store);
         drop(core);
