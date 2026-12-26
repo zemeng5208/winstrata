@@ -88,7 +88,7 @@ A pending check can advance the existing worker's next scan when idle. Starts st
 
 [092 · ERR-186](../records/modules/strata-apps.md#err-186) · Process, Services and Startup reuse the single waiting slot in `plugins/sampler_control.rs`, one per instance. Apps and the program picker also wake the original worker but accept only scans that start after registration. Modules, Services and Startup may join a scan completed after registration. Both modes retain the real sequence and time, two-second wait and pause priority.
 
-A 16 KiB buffer groups event writes within one batch. Flush and check for errors before publishing counters. Move the module and node arrays into the checkpoint without re-encoding intermediate values. Preserve ordering, fields, decimal strings and byte comparison.
+[092 · ERR-186](../records/modules/strata-apps.md#err-186) streams a batch through a 64 KiB buffer. Events retain protocol validation. Only a successful flush publishes counters and releases the current measurement to a waiting reader. The compatibility checkpoint follows. Pause acknowledgement and shutdown still wait for the write result. For duplicate PIDs, select the most recent start time before constructing thread and module sets. Encode the tree in the original order, preserving fields, escaping, decimal strings and byte comparison.
 
 [086](DEPENDENCY.md#dependency-readers) groups program lists and graph requests in the host with the two timing rules above. Keep the measurement sequence and completion time. Count observations separately from readers.
 
