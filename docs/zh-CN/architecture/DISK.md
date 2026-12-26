@@ -41,3 +41,11 @@
 [061](../records/CLIENT_061.md) 将 `/disks` 接入运行中的磁盘插件。自动刷新通过固定的 `volumes_only` 选项调用 `disk.observe`，分页读取最多 26 个卷，可用空间以调用者配额为准。页面隐藏时暂停自动刷新。自动刷新不探测 SMART 或进程 I/O，可单独手动查询 SMART、I/O 和预算状态。缺失的读数保持为空。
 
 提权 Windows 物理机 NVMe/ATA 透传、USB/RAID 桥接限制及 [PR 042](../roadmap/PLAN.md#pr-042) 完整页面仍见 [OI-047](../records/OPEN_ITEMS.md#oi-047)、[OI-051](../records/OPEN_ITEMS.md#oi-051) 与 [OI-063](../records/OPEN_ITEMS.md#oi-063)。
+
+<a id="disk-preview"></a>
+
+## 091 · 共享只读预览
+
+[磁盘与存储预览](PLUGINS.md#disk-preview)在 `disk.observe` 下新增仅由宿主通过 `invoke_raw` 调用的内部载荷 `preview-v1`（公开 `PluginHost::call` 予以拒绝）。该路径执行独立只读采集（`collect_disk_only_with_smart_cache`，`force_smart = false`）：Windows 仅调用 `collect_volumes(false)`（仅固定盘与内存盘，绝不扫描可移动/网络/光驱）和 `collect_physical_drives(!cooldown_active)`，Linux 调用 `collect_volumes()` 和 `collect_block_drives(!cooldown_active)`，两端均彻底跳过 `collect_processes()`。
+
+预览复用既有 `last_smart_at` / `cached_drives` / `min_smart_interval_ms` SMART 冷却缓存及单调递增的 `preview_sequence`，绝不写入 `stats.json`、绝不提交 Hybrid 指标，也不改变 `warnings_raised`、`budget_lost`、`metrics_committed` 或 `self_plugin_written_bytes`。暂停时直接返回 `Err("paused")`。`os_w` 每次现采（`cached = false`），`smart_w` 如实透传 `cached = smart_cached`，缺失或无权限字段严格保持 `null`，绝不伪造 `0`。紧凑内部响应稳定控制在 940 字节上限内（`MAX_FRAME_JSON_BYTES`，最坏约 565 B），不丢关键字段。

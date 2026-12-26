@@ -91,6 +91,20 @@ The desktop accepts only `resource-preview` and three distinct positive instance
 
 The [host](PLUGINS.md#resource-preview) reads Pulse through `live-v1`. Private Health `preview-v1/measured/cached/snapshot` and Budget `preview-v1/used,total/pressure` reuse existing fields and bounds. If the byte pair is unavailable, send `absent`. Only the keep form of every limit is accepted. No SDK, platform adapter or history format changes.
 
+<a id="disk-preview"></a>
+
+## 091 · Disk preview
+
+The desktop accepts `disk-preview` with exactly three fields: `command: "disk-preview"`, `sourcePid` (`strata.disk`) and `pulsePid` (`strata.pulse`), where both IDs are distinct positive integers. Clients cannot supply paths, counters, limits or extra fields. Invalid shapes, zero or equal PIDs, cross-host credentials, mismatched PIDs, `locked` or `permission_denied` return HTTP 403 `{"error":"forbidden"}`. A full queue returns HTTP 400 `{"error":"busy"}`, a paused provider or budget pause returns HTTP 400 `{"error":"paused"}` and a missing initial Pulse frame or expired three-second budget returns HTTP 400 `{"error":"unavailable"}`.
+
+Successful HTTP 200 `camelCase` responses carry `sourcePid`, `pulsePid`, `requests` (`1..=16`), canonical decimal strings `diskSequence` (`u64 > 0`), `diskSampledNs` (`i64 >= 0`), `pulseSequence` (`u64 > 0`), `pulseSampledNs` (`i64 >= 0`) and `checkedNs` (`i64 >= 0`), plus three read-only sections:
+
+- `pulse`: `storage` (`pending` | `saved` | `live_only` | `failed` | `gap` | `unknown`), `measured` (`0..=8`), `cached` (`0..=2`) and `unavailable` (`0..=8`) with `measured + cached + unavailable === 8`.
+- `disk`: `drives` (`0..=64`), `volumes` (`0..=64`), decimal strings `volTotalBytes`, `volFreeBytes` (`<= volTotalBytes`), `wsLogicalBytes` and `hybridBytes`, booleans `smartCached` and `vaultLocked`, `osWrite` (`ok` | `inaccessible` | `unsupported`, decimal string `value` only when `ok`, otherwise `null`), `smartWrite` (`ok` | `cached` | `inaccessible` | `unsupported`, decimal string `value` only when `ok`/`cached`, otherwise `null`), nullable `maxTempC` (`-100..=300`) and `maxWearPct` (`0..=100`), and deduplicated `warnCodes` from the seven existing Disk warning constants.
+- `storage`: decimal strings `captureUsageBytes`, `captureArmedBytes` (`u64 >= 1`), `logsUsageBytes` and `logsArmedBytes` (`u64 >= 1`), plus booleans `capturePending`, `logsPending`, `pending` (`capturePending || logsPending`) and `hasProposal`. `proposal_id`, proposal paths, log filenames and `os_err` are omitted.
+
+The [host](PLUGINS.md#disk-preview) sends private raw payload `preview-v1` to `strata.disk` via `invoke_raw` (worst-case compact internal JSON ~565 B `<= 940 B` `MAX_FRAME_JSON_BYTES`) and reads `strata.pulse` via `live-v1`. Public `PluginHost::call` rejects `preview-v1`. No external SDK, platform adapter or history format changes.
+
 ## Verification and dependencies
 
 Run `cargo test --locked -p winstrata-protocols` from the workspace with the pinned Rust and Node.js tools. A Rust observer launches a real Node peer and verifies its actual PID across the JSON round trip. Deterministic replay covers PID reuse, clock rollback and a new source epoch. The Windows-only test reads one live System log record and independently queries its record ID to check its provider and timestamp after serialization. The test uses a temporary device alias and logs no event message or user identity. [Interop tests](../../protocols/tests/interop.rs) · [Windows source test](../../protocols/tests/windows_event.rs)
