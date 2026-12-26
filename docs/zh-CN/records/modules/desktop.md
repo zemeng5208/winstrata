@@ -793,3 +793,19 @@
 - [全局登记](../ERRORS.md#err-205) · 093 · 2026-12-26 15:13:12 UTC · [51966295868](https://github.com/zemeng5208/winstrata/actions/runs/51966295868) · GitHub Actions
 - 界面测试先在批量卡片中查找救援，51966597145 仍遗漏共享开关的影子 DOM。兼容两种共享开关，要求独立开关关闭、无救援卡片、重载返回 403 且授权不变。
 - [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51966914528)通过，候选和主线另验。
+
+<a id="err-206"></a>
+
+## ERR-206
+
+- [全局登记](../ERRORS.md#err-206) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:33:15 UTC · [51968578892](https://github.com/zemeng5208/winstrata/actions/runs/51968578892) · GitHub Actions
+- Ubuntu 首次启用测试收到 sysfs.hwmon 上一帧的 49,850 毫摄氏度读数。旧断言只允许 measured 带数字，漏掉 075 [实时协议](../../architecture/PULSE.md)明确允许的两个缓存温度项。校验标识、来源、单位、整数值与更早的测量时间。其余行仍仅实测值可带数字，且不得带缓存时间。历史、导出及 10 秒时限不变。此项失败也阻断工作区汇总。
+- 候选 `175a0a97` 未通过，修复后复测合并候选与主线。
+
+<a id="err-207"></a>
+
+## ERR-207
+
+- [全局登记](../ERRORS.md#err-207) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:35:43 UTC · [51968834571](https://github.com/zemeng5208/winstrata/actions/runs/51968834571) · GitHub Actions
+- Windows 和 Linux 已选目录但未设置进程范围时，从进程、软件或依赖进入插件详情。通用设置文案取代具体操作，正常导航在启用前中断（[其他场景](https://github.com/zemeng5208/winstrata/actions/runs/51968940046)）。进程范围缺失时链接复用双语进程监视开关文案，其他范围复用监测范围文案。保留缺失项列表、原路由、授权与原界面测试。
+- 候选 `175a0a97` 未通过，修复后复测合并候选与主线。
