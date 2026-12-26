@@ -91,6 +91,20 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 [宿主](PLUGINS.md#resource-preview)沿用 Pulse 的 `live-v1`。内部 Health 的 `preview-v1/实测项数/缓存项数/快照` 和 Budget 的 `preview-v1/已用字节,总字节/压力读数` 复用现有字段与限制。内存缺失时用 `absent` 代替字节对。限额更新只接受保留原值。无 SDK、跨平台接口或历史格式变化。
 
+<a id="disk-preview"></a>
+
+## 091 · 磁盘与存储预览
+
+桌面 `disk-preview` 仅接受固定三字段：`command: "disk-preview"`、`sourcePid`（`strata.disk`）与 `pulsePid`（`strata.pulse`），两个实例号必须为互异的正整数。客户端不得传入路径、计数、限额或额外字段。字段非法、PID 为 0 或相等、跨宿主凭据、PID 不匹配、`locked` 或 `permission_denied` 返回 HTTP 403 `{"error":"forbidden"}`；登记满载返回 HTTP 400 `{"error":"busy"}`；提供方暂停或预算暂停返回 HTTP 400 `{"error":"paused"}`；尚无 Pulse 首帧或超过 3 秒预算返回 HTTP 400 `{"error":"unavailable"}`。
+
+成功响应为 HTTP 200 `camelCase` JSON，包含 `sourcePid`、`pulsePid`、`requests`（`1..=16`）、规范十进制字符串 `diskSequence`（`u64 > 0`）、`diskSampledNs`（`i64 >= 0`）、`pulseSequence`（`u64 > 0`）、`pulseSampledNs`（`i64 >= 0`）与 `checkedNs`（`i64 >= 0`），以及三段只读摘要：
+
+- `pulse`：`storage`（`pending` | `saved` | `live_only` | `failed` | `gap` | `unknown`）、`measured`（`0..=8`）、`cached`（`0..=2`）和 `unavailable`（`0..=8`），满足 `measured + cached + unavailable === 8`。
+- `disk`：`drives`（`0..=64`）、`volumes`（`0..=64`）、十进制字符串 `volTotalBytes`、`volFreeBytes`（`<= volTotalBytes`）、`wsLogicalBytes` 与 `hybridBytes`、布尔值 `smartCached` 与 `vaultLocked`、`osWrite`（`ok` | `inaccessible` | `unsupported`，仅 `ok` 时为十进制字符串，其余严格 `null`）、`smartWrite`（`ok` | `cached` | `inaccessible` | `unsupported`，仅 `ok`/`cached` 时非空，其余严格 `null`）、可空 `maxTempC`（`-100..=300`）与 `maxWearPct`（`0..=100`），以及从 7 个既有磁盘告警常量中去重的 `warnCodes`。
+- `storage`：十进制字符串 `captureUsageBytes`、`captureArmedBytes`（`u64 >= 1`）、`logsUsageBytes` 与 `logsArmedBytes`（`u64 >= 1`），以及布尔值 `capturePending`、`logsPending`、`pending`（`capturePending || logsPending`）和 `hasProposal`。严格省略 `proposal_id`、提案路径、日志文件名和 `os_err`。
+
+[宿主](PLUGINS.md#disk-preview)通过 `invoke_raw` 向 `strata.disk` 发送内部原始载荷 `preview-v1`（紧凑内部 JSON 最坏约 565 B `<= 940 B` `MAX_FRAME_JSON_BYTES`），并沿用 `live-v1` 读取 `strata.pulse`。公开 `PluginHost::call` 拒绝 `preview-v1`。无外部 SDK、跨平台接口或历史格式变化。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)

@@ -83,3 +83,9 @@ The original Linux host did not run Windows tests. The [061 Windows 11 checks](.
 ## 090 · Preview time
 
 [Resource preview](PLUGINS.md#resource-preview) uses the existing live-v1 decoder, now in Core. The frame sequence and timestamp identify the measurement. Repeated previews retain that identity and cached temperatures stay separate. The memory ratio uses measured used and total bytes from that frame. An absent measurement leaves the ratio unavailable. The preview leaves sampling cadence and history unchanged.
+
+<a id="disk-preview"></a>
+
+## 091 · Shared disk preview pairing
+
+[Disk preview](PLUGINS.md#disk-preview) reuses the same `live-v1` frame decoder without modifying `strata.pulse`. It carries `pulseSequence`, `pulseSampledNs`, storage progress and the eight-reading breakdown (`measured`, `cached`, `unavailable`) alongside the Disk snapshot and Core storage thresholds. Cached temperatures remain excluded from `measured`, missing initial frames return `unavailable`, and sampling cadence and history remain unchanged.

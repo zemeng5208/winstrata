@@ -20,6 +20,7 @@ import {
 import { Input } from '../vendor/shadcn-admin/src/components/ui/input'
 import { formatBytes, normalizeUiStyle, postCommand, runningPhase, wholeNumber } from './api'
 import { copyFor, resolveLanguage } from './copy'
+import { DiskReading } from './disk-reading'
 import { HoldConfirmButton } from './moments'
 import { useHost, useRefreshState } from './shell'
 
@@ -155,6 +156,8 @@ function StorageEditor({ notice, setNotice }: {
         </Alert>
       ) : null}
 
+      <DiskReading zh={zh} />
+
       {/* Zstandard 1.6.0 + Structured Log Dictionary Live Compression Telemetry (Plan 064/065) */}
       <Card className='glass ws-card-glass py-4 gap-3' data-kind={cardKind}>
         <CardHeader className='pb-0'>
@@ -248,8 +251,8 @@ function StorageEditor({ notice, setNotice }: {
               </div>
             </div>
 
-            {measured ? <div className='h-40 w-full'>
-              <ResponsiveContainer width='100%' height='100%'>
+            {measured ? <div className='h-40 w-full min-w-0'>
+              <ResponsiveContainer width='100%' height={160} minWidth={1}>
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                   <CartesianGrid strokeDasharray='3 3' opacity={0.25} />
                   <XAxis dataKey='name' tick={{ fontSize: 11 }} />
