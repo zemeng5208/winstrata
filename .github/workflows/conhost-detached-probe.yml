@@ -45,24 +45,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           cargo build --locked --workspace --bins
+          $probeScript = Join-Path $env:RUNNER_TEMP 'conhost_probe.ps1'
           $logFile = Join-Path $env:RUNNER_TEMP 'conhost_probe.txt'
           Remove-Item $logFile -ErrorAction SilentlyContinue
-          $probe = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',@"
-            `$maxPlugins = 0; `$maxConhost = 0; `$samples = 0
-            for (`$i = 0; `$i -lt 300; `$i++) {
-              `$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
-              `$plugins = @(`$procs | Where-Object { `$_.Name -like 'winstrata-strata-*' })
-              if (`$plugins.Count -gt 0) {
-                `$samples++
-                if (`$plugins.Count -gt `$maxPlugins) { `$maxPlugins = `$plugins.Count }
-                `$pids = @(`$plugins | ForEach-Object { `$_.ProcessId })
-                `$con = @(`$procs | Where-Object { `$_.Name -ieq 'conhost.exe' -and (`$pids -contains `$_.ParentProcessId) })
-                if (`$con.Count -gt `$maxConhost) { `$maxConhost = `$con.Count }
-                "samples=`$samples max_plugins=`$maxPlugins max_conhost=`$maxConhost" | Set-Content -Path '$logFile'
-              }
-              Start-Sleep -Milliseconds 100
-            }
-"@
+          Set-Content -Path $probeScript -Value '$maxP=0; $maxC=0; $s=0; for($i=0;$i -lt 300;$i++){ $procs=Get-CimInstance Win32_Process -EA SilentlyContinue; $pl=@($procs|?{$_.Name -like "winstrata-strata-*"}); if($pl.Count -gt 0){ $s++; if($pl.Count -gt $maxP){$maxP=$pl.Count}; $ids=@($pl|%{$_.ProcessId}); $c=@($procs|?{$_.Name -ieq "conhost.exe" -and ($ids -contains $_.ParentProcessId)}); if($c.Count -gt $maxC){$maxC=$c.Count}; "samples=$s max_plugins=$maxP max_conhost=$maxC"|Set-Content -Path $args[0] }; Start-Sleep -Milliseconds 100 }'
+          $probe = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-File',$probeScript,$logFile
           try {
             cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact --nocapture
             $testExit = $LASTEXITCODE
@@ -70,13 +57,13 @@ jobs:
             Stop-Process -Id $probe.Id -Force -ErrorAction SilentlyContinue
           }
           if (Test-Path $logFile) {
-            $summary = Get-Content $logFile -Raw
-            Write-Host "CONHOST_LIVE_PROBE $($summary.Trim())"
+            $summary = (Get-Content $logFile -Raw).Trim()
+            Write-Host "CONHOST_LIVE_PROBE $summary"
             if ($summary -match 'max_conhost=(\d+)' -and [int]$Matches[1] -ne 0) {
               throw "Expected 0 conhost.exe children under winstrata-strata-*, observed $($Matches[1])"
             }
           } else {
-            Write-Host "CONHOST_LIVE_PROBE no samples captured (test finished rapidly)"
+            Write-Host "CONHOST_LIVE_PROBE no samples captured"
           }
           if ($testExit -ne 0) { exit $testExit }
       - name: Run full Windows workspace tests (--locked --workspace)
