@@ -183,6 +183,8 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-203 | WebView2 环境选项无效 | [桌面](modules/desktop.md#err-203)<a id="err-203"></a> |
 | ERR-204 | 窗口测试可能读到上次附加状态 | [桌面](modules/desktop.md#err-204)<a id="err-204"></a> |
 | ERR-205 | 市场测试定位了错误的救援控件 | [桌面](modules/desktop.md#err-205)<a id="err-205"></a> |
+| ERR-206 | Linux 实时查询断言误拒缓存温度 | [桌面](modules/desktop.md#err-206)<a id="err-206"></a> |
+| ERR-207 | 插件页未明确标注进程监视入口 | [桌面](modules/desktop.md#err-207)<a id="err-207"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
