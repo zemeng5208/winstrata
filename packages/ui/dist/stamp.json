@@ -42,7 +42,7 @@
     },
     {
       "path": "compose/disks-page.tsx",
-      "sha256": "ef41186b698c959c500c728e6360ad39e8f4e1b15a3934bec29c326e8f5ba1a6"
+      "sha256": "a6f37ecf127628a38925157cbf88c74b2e177ad02487466589c5db20c1fddfce"
     },
     {
       "path": "compose/entry.tsx",
@@ -94,7 +94,7 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "51ee60d1e991e2f2ae4c4ca5ad04bfd5b09f38db15ec93e277f64ad0b0801251"
+      "sha256": "20fa8afdc4c582850f6530b94d3ae730b77717d312176feb679cd0153254b10b"
     },
     {
       "path": "compose/shell.tsx",
@@ -106,7 +106,7 @@
     },
     {
       "path": "compose/storage-page.tsx",
-      "sha256": "aa946d59673e952edbfd2b9d8309014e1aa745865eb53d790059bccfce27856c"
+      "sha256": "2ee4a40184acd9656e3091fc986911b6b09867f317c88ebc7725e53479cef484"
     },
     {
       "path": "compose/tag-page.tsx",
