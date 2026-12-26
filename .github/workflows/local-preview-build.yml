@@ -1,0 +1,36 @@
+name: WinStrata local preview build
+on:
+  push:
+    branches: [codex/win64-local-preview]
+permissions:
+  contents: read
+jobs:
+  build-win64-release:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "4e9fb7748b21cc52bebda25fec01fc9b768f7472"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "4e9fb7748b21cc52bebda25fec01fc9b768f7472"
+      - name: Build locked Windows x64 release binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --workspace --release
+          $stage = Join-Path $env:RUNNER_TEMP 'staged-win64-release'
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'ui') | Out-Null
+          Copy-Item -Path 'packages/ui/dist/*' -Destination (Join-Path $stage 'ui') -Recurse -Force
+          Get-ChildItem -Path 'target/release' -Filter 'winstrata-*.exe' | Copy-Item -Destination $stage -Force
+          Get-ChildItem -Path $stage -Recurse | Select-Object FullName,Length
+      - name: Upload Windows x64 release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: winstrata-win64-release-092
+          path: ${{ runner.temp }}/staged-win64-release
+          retention-days: 1
