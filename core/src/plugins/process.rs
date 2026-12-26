@@ -18,8 +18,24 @@ pub(super) fn background_command(program: &Path) -> Command {
     command
 }
 
+// 原生插件进程全程仅通过显式管道与宿主通信，不需要控制台会话。
+// Windows 使用 DETACHED_PROCESS 而非 CREATE_NO_WINDOW，避免为每个常驻插件额外派生无头 conhost.exe。
+#[cfg(windows)]
+fn detached_command(program: &Path) -> Command {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::System::Threading::DETACHED_PROCESS;
+    let mut command = Command::new(program);
+    command.creation_flags(DETACHED_PROCESS);
+    command
+}
+
+#[cfg(not(windows))]
+fn detached_command(program: &Path) -> Command {
+    Command::new(program)
+}
+
 pub(super) fn native_command(runtime: &Path, manifest: &Path, state: &Path) -> Command {
-    let mut command = background_command(runtime);
+    let mut command = detached_command(runtime);
     command
         .arg("--manifest")
         .arg(manifest)
@@ -272,6 +288,57 @@ fn background_child_keeps_pipes_without_a_console() {
     let result = child.wait_with_output().unwrap();
     assert!(result.status.success(), "{result:?}");
     assert!(String::from_utf8_lossy(&result.stdout).contains("background child replied"));
+}
+
+#[cfg(windows)]
+#[test]
+fn detached_native_child_keeps_pipes_without_attaching_a_console() {
+    use std::io::{Read, Write};
+
+    const CHILD: &str = "WINSTRATA_TEST_DETACHED_NATIVE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetConsoleWindow() -> windows_sys::Win32::Foundation::HWND;
+            fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+        }
+        let mut pids = [0u32; 4];
+        // SAFETY: 仅查询当前测试子进程是否关联控制台窗口或控制台会话。
+        assert!(unsafe { GetConsoleWindow() }.is_null());
+        assert_eq!(
+            unsafe { GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) },
+            0
+        );
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        assert_eq!(input, "detached-probe");
+        println!("detached native child replied");
+        return;
+    }
+    let mut child = detached_command(&std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "plugins::process::detached_native_child_keeps_pipes_without_attaching_a_console",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"detached-probe")
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("detached native child replied"),
+        "{result:?}"
+    );
 }
 
 fn supervise(
