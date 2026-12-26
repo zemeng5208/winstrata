@@ -703,3 +703,12 @@
 
 - [全局登记](../ERRORS.md#err-190) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:26:20 UTC · `a6dfec0e` · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107376)。
 - 关仪表盘刷新，解锁并选中 Services、Startup 和 Security，启动实时监测后在安全页核对服务与启动项。显示读取失败，没有采样序号，三个提供方均报告运行。作业在空闲锁断言前停止。与 [ERR-189](core.md#err-189) 的关系未知。跟踪原操作并在真实界面复测自动锁、单独退出和重连。
+
+<a id="err-195"></a>
+
+## ERR-195
+
+- [全局登记](../ERRORS.md#err-195) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 07:31:19 UTC · `34e3710b` / `efc3b0aa` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51915204930/job/160509378759) · [Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/51915204930/job/160509378995).
+- 在加密工作区仅选择回环网卡，关闭仪表盘自动刷新。打开实时网络页，确认连接计数后让宿主暂停。两端状态都报告 Net 停止、无进程，页面却没有停用读取操作。首个断言失败时尚未核对暂停后的计数。
+- 网络页未参加宿主权限状态轮询，本地缓存和选中节点独立于插件实例。复用活动页的只读状态检查，并将整个网络视图绑定用户、工作区、范围、保险库、运行状态和 Net 实例。每次失效卸载旧数据，不轮询采集命令。按原条件复验暂停、恢复、锁定和停止。
+- 2026-12-26 07:39:10 UTC · [51916446640](https://github.com/zemeng5208/winstrata/actions/runs/51916446640) 双端 2/2 通过（`module-privacy-linux (net)` `160513348735` 与 `module-privacy-windows (net)` `160513348802`）。两端核验重建后的 8 份 `packages/ui/dist/*` SHA-256 逐字节一致（`shell.js` `8df286ab6de03994...`、`stamp.json` `22afbe965cb69fa3...`），并在关闭仪表盘自动刷新下确认自动锁清空实时网络快照且零额外采样，以及暂停、恢复、停止立即清除活动态。待 PR #102 新候选与主线全量复验。
