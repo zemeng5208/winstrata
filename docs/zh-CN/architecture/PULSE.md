@@ -83,3 +83,9 @@ Linux 开发宿主的每个采集会话至多有一轮温度和电池扫描。�
 ## 090 · 预览时间
 
 [资源诊断预览](PLUGINS.md#resource-preview)沿用移至 Core 的 live-v1 解码。以帧序号和时间标识实测。对同一帧重复预览时身份相同，缓存温度单列。整机内存使用率只取本帧实测的已用与总字节数。缺失时显示未提供。原采样节奏和历史写入保持不变。
+
+<a id="disk-preview"></a>
+
+## 091 · 磁盘预览配对
+
+[磁盘与存储预览](PLUGINS.md#disk-preview)直接复用同一 `live-v1` 解码，不修改 `strata.pulse`。响应同步携带 `pulseSequence`、`pulseSampledNs`、保存进度与八项读数分项（`measured`、`cached`、`unavailable`），与 Disk 快照和 Core 存储阶梯并列展示。缓存温度仍不计入 `measured`，尚无首帧时返回 `unavailable`，原采样节奏和历史写入保持不变。

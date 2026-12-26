@@ -5,6 +5,7 @@ import { blank, eventTime, openRequest } from '../compose/history-query.ts'
 import { appendPage, programChoices } from '../compose/dependency-query.ts'
 import { compareSecurity, validSecuritySample } from '../compose/security-query.ts'
 import { appendCpu, firstFrameDelay, pulseMetrics, pulseSeries, pulseValue, resourcePreview } from '../compose/pulse-series.ts'
+import { DISK_WARN_CODES, PULSE_STORAGE_STATES, diskPreview } from '../compose/disk-query.ts'
 import { formatBytes, implemented, pluginChecked, pluginToggle, quickSteps, retentionDays, runningPhase, wholeNumber } from '../compose/api.ts'
 
 test('Security requires only its own opt-in for system settings and rejects unsolicited module data', () => {
@@ -322,4 +323,158 @@ test('the Pulse browser covers each scalar once and displays exact large values'
   assert.equal(pulseValue('perf.cycles', '9007199254740993'), '9007199254740993')
   assert.equal(pulseValue('battery.power.microwatts', '2000000'), '2 W')
   assert.equal(pulseValue('process.count', '0'), '0')
+})
+
+test('disk preview validates both instances, honest absent readings, high armed rungs and strict keys', () => {
+  const ids = { sourcePid: 19, pulsePid: 7 }
+  const view = {
+    ...ids,
+    requests: 6,
+    diskSequence: '9007199254740995',
+    diskSampledNs: '1798202988038886000',
+    pulseSequence: '42',
+    pulseSampledNs: '1798202988038886100',
+    checkedNs: '1798202988039000000',
+    pulse: { storage: 'saved', measured: 5, cached: 2, unavailable: 1 },
+    disk: {
+      drives: 2,
+      volumes: 3,
+      volTotalBytes: '1000000000000',
+      volFreeBytes: '250000000000',
+      smartCached: true,
+      wsLogicalBytes: '4096',
+      hybridBytes: '8192',
+      vaultLocked: false,
+      osWrite: { state: 'ok', value: '123456' },
+      smartWrite: { state: 'cached', value: '789012' },
+      maxTempC: 42,
+      maxWearPct: 5,
+      warnCodes: ['temp_high', 'volume_free_low'],
+    },
+    storage: {
+      captureUsageBytes: '1024',
+      captureArmedBytes: '1000000000000001',
+      capturePending: true,
+      logsUsageBytes: '2048',
+      logsArmedBytes: '18446744073709551615',
+      logsPending: false,
+      pending: true,
+      hasProposal: true,
+    },
+  }
+  const read = (patch = {}) => diskPreview({ ...view, ...patch }, ids)
+  const valid = read()
+  assert.ok(valid)
+  assert.equal(valid.diskSequence, view.diskSequence)
+  assert.equal(valid.storage.captureArmedBytes, '1000000000000001')
+  assert.equal(valid.storage.logsArmedBytes, '18446744073709551615')
+
+  // All 6 pulse storage states and honest unavailable/unsupported null values pass
+  for (const storage of PULSE_STORAGE_STATES) {
+    assert.ok(read({ pulse: { ...view.pulse, storage } }), storage)
+  }
+  assert.ok(read({
+    disk: {
+      ...view.disk,
+      drives: 0,
+      volumes: 0,
+      volTotalBytes: '0',
+      volFreeBytes: '0',
+      osWrite: { state: 'inaccessible', value: null },
+      smartWrite: { state: 'unsupported', value: null },
+      maxTempC: null,
+      maxWearPct: null,
+      warnCodes: [...DISK_WARN_CODES],
+    },
+    storage: { ...view.storage, capturePending: false, logsPending: false, pending: false, hasProposal: false },
+  }))
+
+  // Invalid caller IDs
+  assert.equal(diskPreview(view, { sourcePid: 7, pulsePid: 7 }), null)
+  assert.equal(diskPreview(view, { sourcePid: 0, pulsePid: 7 }), null)
+  assert.equal(diskPreview(view, { sourcePid: 19, pulsePid: 0x100000000 }), null)
+
+  // Invalid top-level fields
+  for (const patch of [
+    { sourcePid: 20 },
+    { pulsePid: 8 },
+    { requests: 0 },
+    { requests: 17 },
+    { requests: 2.5 },
+    { diskSequence: '0' },
+    { pulseSequence: '0' },
+    { diskSequence: 1 },
+    { diskSampledNs: '9223372036854775808' },
+    { pulseSampledNs: '00' },
+    { checkedNs: '-1' },
+    { extra: true },
+  ]) {
+    assert.equal(read(patch), null)
+  }
+
+  // Invalid pulse fields
+  for (const patch of [
+    { storage: 'halted' },
+    { cached: 3, unavailable: 0 },
+    { measured: 6 },
+    { measured: -1 },
+    { extra: 1 },
+  ]) {
+    assert.equal(read({ pulse: { ...view.pulse, ...patch } }), null)
+  }
+
+  // Invalid disk fields, forged zeros, out-of-range values and duplicate/unknown warn codes
+  for (const patch of [
+    { drives: 65 },
+    { volumes: -1 },
+    { volFreeBytes: '1000000000001' },
+    { wsLogicalBytes: '18446744073709551616' },
+    { hybridBytes: '-1' },
+    { smartCached: 'true' },
+    { osWrite: { state: 'ok', value: null } },
+    { osWrite: { state: 'cached', value: '0' } },
+    { osWrite: { state: 'inaccessible', value: '0' } },
+    { osWrite: { state: 'unsupported', value: '0' } },
+    { smartWrite: { state: 'ok', value: null } },
+    { smartWrite: { state: 'cached', value: null } },
+    { smartWrite: { state: 'inaccessible', value: '0' } },
+    { smartWrite: { state: 'unsupported', value: '0' } },
+    { maxTempC: -101 },
+    { maxTempC: 301 },
+    { maxTempC: 42.5 },
+    { maxWearPct: -1 },
+    { maxWearPct: 101 },
+    { warnCodes: ['unknown_warn'] },
+    { warnCodes: ['temp_high', 'temp_high'] },
+    { extra: 1 },
+  ]) {
+    assert.equal(read({ disk: { ...view.disk, ...patch } }), null)
+  }
+
+  // Invalid storage fields and forbidden proposal/log leakage
+  for (const patch of [
+    { captureArmedBytes: '0' },
+    { logsArmedBytes: '0' },
+    { captureArmedBytes: '18446744073709551616' },
+    { pending: false },
+    { capturePending: false, logsPending: false, pending: true },
+    { proposal_id: 'secret' },
+    { proposal: 'secret' },
+    { logs: ['a.log'] },
+    { os_err: 'denied' },
+  ]) {
+    assert.equal(read({ storage: { ...view.storage, ...patch } }), null)
+  }
+})
+
+test('storage-page and disk-reading stay free of enable/grant literals and inline styles in disk-reading', () => {
+  for (const rel of ['../compose/storage-page.tsx', '../compose/disk-reading.tsx']) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!source.includes('"enable"'), `${rel} must not contain "enable"`)
+    assert.ok(!source.includes("'enable'"), `${rel} must not contain 'enable'`)
+    assert.ok(!source.includes('"grant"'), `${rel} must not contain "grant"`)
+    assert.ok(!source.includes("'grant'"), `${rel} must not contain 'grant'`)
+  }
+  const reading = readFileSync(new URL('../compose/disk-reading.tsx', import.meta.url), 'utf8')
+  assert.ok(!/\bstyle\s*=/.test(reading), 'disk-reading.tsx must satisfy style-src self without inline styles')
 })

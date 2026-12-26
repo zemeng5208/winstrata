@@ -28,7 +28,9 @@ As of 2026-12-18 UTC, [#81](https://github.com/zemeng5208/winstrata/pull/81), [#
 
 [089 / #99](https://github.com/zemeng5208/winstrata/pull/99) merged normally at `046ade268ed0e20d9bcc750be54399de4e708449`. [Candidate and actual main](STATUS.md#post-089) matched both parents and tree and each passed 71/71 (Windows 436, Ubuntu 403, 18 window exits each).
 
-Continue [090](STATUS.md#pr-090) on `pr/090-shared-resource-view`. Reread AG-65 at `233d98b602073caa1634fc4d18456d9bac1750c5`. Use GitHub-hosted runners for builds, tests and load. Preserve local changes, runtime folders and the existing stash. Keep isolated probes out of the product.
+[090 / #100](https://github.com/zemeng5208/winstrata/pull/100) merged normally at `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`. [Candidate and actual main](STATUS.md#post-090) matched both parents and tree (`c2677e2b`) and each passed 80/80 (Windows 441, Ubuntu 408, 18 window exits each; retain first-launch [ERR-147](modules/desktop.md#err-147) job `160150617575` alongside same-commit rerun `160154183687` 6/6 pass).
+
+Continue [091](STATUS.md#pr-091) on `pr/091-shared-disk-view` ([#101](https://github.com/zemeng5208/winstrata/pull/101)). Reread AG-65 at `827a5b54d6ced8cf466211c4e6ab376ac5ab2799`. Use GitHub-hosted runners for builds, tests and load. Preserve local changes, runtime folders and the existing stash. Keep isolated probes out of the product.
 
 ### Implementation checklist · 2026-12-25
 
@@ -44,7 +46,8 @@ Report each verified step as a share of its own checklist. Track acceptance sepa
 - [088](STATUS.md#post-088) completed 10/10 (100%). Keep the original exit deadlines, directory protections, service coverage and all failures.
 - [#98](https://github.com/zemeng5208/winstrata/pull/98) first candidate 60/62. Rechecked [ERR-176](modules/core.md#err-176) through [ERR-180](modules/desktop.md#err-180), including [ERR-179](modules/strata-services.md#err-179) service reads and [ERR-177](modules/strata-apps.md#err-177) fixture files. 089 preserves the shutdown, service and fixture repairs.
 - [089](STATUS.md#post-089) completed 10/10 (100%), including candidate 71/71, protected merge to `046ade26` and main recheck 71/71.
-- [090](STATUS.md#pr-090) completed 8/10 (80%). Shared Pulse/Health/Budget preview, read-only health and cloned budget evaluation, ERR-181 and ERR-182 fixes, 265 Windows / 250 Ubuntu native tests, 21 UI tests and eight artifact hashes, 8/8 real desktop and privacy/recovery checks, 25-plugin comparison (208 preview frames matched to reopened memory points) and bilingual records. Next submit draft PR, verify the candidate and gates, then merge and recheck main.
+- [090](STATUS.md#post-090) completed 10/10 (100%), including candidate 80/80, protected merge to `827a5b54` and main recheck 80/80 (preserving ERR-147 cold-launch timeout `160150617575` and same-commit rerun `160154183687` 6/6 pass).
+- [091](STATUS.md#pr-091) completed 8/10 (80%). Shared Disk/Pulse/Storage preview, host-only `preview-v1`, read-only `storage_policy::preview`, ERR-183 and ERR-184 fixes, dual-platform `WinStrata CI` green, 23/23 UI tests and 8/8 identical hosted artifact hashes, 25-plugin 9-phase measurements (48→24→8 convergence, 208 evaluations / 576 deliveries / 0 disk writes) and bilingual records. Next run full 89/89 candidate validation on [#101](https://github.com/zemeng5208/winstrata/pull/101), complete owner/gate checks, merge and recheck main.
 - U03 plans 072–077 merged. Sustained alternating writes, power loss, migration and Windows clients remain [open](OPEN_ITEMS.md). Continue U04 beyond the first two consumers across [eight source families](OPEN_ITEMS.md#oi-067).
 - Four of eleven [upgrade packages](../roadmap/UPGRADE.md) have incremental changes on main (36.4%). They cover U01 self-monitoring, U02 write reductions, U03 history and U04 shared collection. Full acceptance is 0/11. Follow the dependencies for U04 shared collection, U05 saving policies and application profiles, U06 retention and recovery, U07 on-demand operation, U08 network views, U09 providers and plugins, U10 history playback and U11 regression and delivery.
 
