@@ -124,7 +124,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | First attachment timeout in 088 and 090 main. Original deadline and separate comparisons passed. Client evidence remains open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | First attachment timed out on 088 and 090 main and the 091 candidate. Reruns passed at the same deadline. Client coverage remains open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -160,8 +160,18 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-180 | 088 single-request ordering confirmed. Four-reader cold and subsequent checks passed. The revised candidate and main passed | [Desktop](modules/desktop.md#err-180)<a id="err-180"></a> |
 | ERR-181 | 090 preview test skipped desktop activation. Both targets passed after the fixture fix | [Desktop](modules/desktop.md#err-181)<a id="err-181"></a> |
 | ERR-182 | 090 reader fixture attempted encryption after writing a baseline. Both targets passed with the corrected order | [Desktop](modules/desktop.md#err-182)<a id="err-182"></a> |
-| ERR-183 | 091 `activity.rs` imported `super::disk` alongside `mod disk;`, causing E0255/E0425. Aliased to `disk_plugin`, both targets passed CI | [Core](modules/core.md#err-183)<a id="err-183"></a> |
-| ERR-184 | 091 narrow-width grid overflow, long mount titles, Recharts initial height warnings and route-leave remount on Disks/Storage pages. Fixed and retested on hosted CI and Suite `i` | [Desktop](modules/desktop.md#err-184)<a id="err-184"></a> |
+| ERR-183 | 091 Core disk module name collision fixed and verified on candidate and main | [Core](modules/core.md#err-183)<a id="err-183"></a> |
+| ERR-184 | 091 Disk and Storage overflow, chart warning and remount fixes verified on candidate and main | [Desktop](modules/desktop.md#err-184)<a id="err-184"></a> |
+| ERR-185 | 092 shared frame ownership and redundant imports blocked compilation. Both development targets passed, candidate pending | [Core](modules/core.md#err-185)<a id="err-185"></a> |
+| ERR-186 | 091 main Apps first read timed out. Missing worker notification identified. Retesting in 092 | [StrataApps](modules/strata-apps.md#err-186)<a id="err-186"></a> |
+| ERR-187 | 092 in-memory route probes check destination headings. GUI and privacy retest passed 10/10 | [Desktop](modules/desktop.md#err-187)<a id="err-187"></a> |
+| ERR-188 | Nine full Windows phases passed with high-resolution elapsed intervals | [Core](modules/core.md#err-188)<a id="err-188"></a> |
+| ERR-189 | Windows first paired read timed out during a reproduced slow Startup cold capture | [Core](modules/core.md#err-189)<a id="err-189"></a> |
+| ERR-190 | First real Security read failed with three live providers in the Windows privacy case | [Desktop](modules/desktop.md#err-190)<a id="err-190"></a> |
+| ERR-191 | Restored full dependency row capacity, both targets passed | [StrataDependency](modules/strata-dependency.md#err-191)<a id="err-191"></a> |
+| ERR-192 | Late-reader freshness fixed. Both targets passed in both orders | [Core](modules/core.md#err-192)<a id="err-192"></a> |
+| ERR-193 | 092 first-page errors could leave staged Security data. Cleanup added | [Core](modules/core.md#err-193)<a id="err-193"></a> |
+| ERR-194 | Linux missing RSS gap accounted for. Three regressions passed | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
