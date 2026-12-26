@@ -703,6 +703,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 移除多余导出，按引用从同一帧取序号和时间。
 - [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) 04:03:23 UTC 也报告相同的三项编译错误。`01d42da4` [复测](https://github.com/zemeng5208/winstrata/actions/runs/51894071994)在 Linux 通过 290 项，在 Windows 通过 317 项。待候选与主线复验。
 - 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 共享帧构建和两端工作区均通过。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。共享帧所有权及导入修正后双端工作区均通过。
 
 <a id="err-188"></a>
 
@@ -712,6 +713,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 同时开启 25 个插件运行共享持久化视图对照。单读者阶段后，sample.py 第 79 行用 CPU 时间除以零时长，观察进程退出，all_live 判定失败。按固定时刻追赶进度可能在延迟后于同一时钟刻度连续取样，具体延迟来源未知。
 - 改为从上次观测计起，以高分辨率单调时钟实测 60 个完整间隔，保留全部阶段、断言和超时。失败批次不作为有效测量。
 - [160449107416](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · 60 个完整间隔 × 9 段，25 插件每段 66～69 次运行核验，576 次请求和另 48 组配对通过。界面失败单列为 ERR-190。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。高分辨率时钟核对了九段各 60 个完整间隔。
 
 <a id="err-189"></a>
 
@@ -724,6 +726,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 2026-12-26 07:28:55 UTC · [#102 首个合并候选](https://github.com/zemeng5208/winstrata/pull/102) `e94b80de2bbc2f8bb7597f0e795e6b175587ea09`（头提交 `efc3b0aa`）的 [Windows Server 2022 共享读取](https://github.com/zemeng5208/winstrata/actions/runs/51914620280/job/160507519714)再次在 `plugin_activation.rs:2488` 返回 `unavailable`。先执行 `shared_activity`，再并行运行 `plugin_activation`，其余 23 项通过。原日志没有两个采样器的分项耗时。这次的具体阻塞位置尚未确定。保留草稿，在同一执行顺序测量首次枚举、XML 读取、采样等待与分块传输，按原期限复验。
 - [四台原方案](https://github.com/zemeng5208/winstrata/actions/runs/51915837344)同顺序 192/192 通过，冷枚举 1647～2436 毫秒，任务总耗时 1846～2672 毫秒。[六台预取对照](https://github.com/zemeng5208/winstrata/actions/runs/51916185161)均保持原时限，288/288 通过。四线程组任务耗时 1222、1378、2294 毫秒，八线程组 1023、1886、2227 毫秒。保留四线程，改为共用工作队列预读相邻目录的首批条目，按原顺序消费并保留深度上限。不同机器不折算加速比。
 - 2026-12-26 07:43:10 UTC · [51916681635](https://github.com/zemeng5208/winstrata/actions/runs/51916681635)（四台 Windows Server 2022 `trace_windows (4, 1..4)`：`160514118057`、`160514117982`、`160514117762`、`160514118004`）在原时限下 4/4 通过（含新增 `cold_directory_batches_preserve_order_and_depth_limit` 单测）。合入 [ERR-186](strata-apps.md#err-186) 进程会话修复后，[51922376031](https://github.com/zemeng5208/winstrata/actions/runs/51922376031) 双端及四台 Windows 5/5 通过。待 PR #102 新候选与主线全量复验。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。Windows 冷启动配对读取超时已修复，保留原期限。
 
 <a id="err-192"></a>
 
@@ -733,6 +736,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 先登记只读 Services 的安全视图和双来源依赖图。读取安全视图后再登记一个双来源视图。依赖图在共享新 Startup 帧时也将继承的 Services 帧转交给后到读者，新增回归第 2555 行报 `late reader reused servicesSequence`。影响实时新鲜度，没有写入历史。
 - 配对时只登记尚未采集的提供方 PID，后到视图为另一来源重新取得实测。双端分别以 Services 和 Startup 先到复验。
 - Windows 同样复现 [160453244447](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244447)。修复后 [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) 双端通过，两种继承次序均核对序号严格递增和新鲜来源相同。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。两种登记顺序均未向后来读者转交已完成实测。
 
 <a id="err-193"></a>
 
@@ -742,6 +746,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 核对已传部分分块或已构造首页、尚未绑定宿主读者时的失败路径。传输、解析、授权复核或期限错误可能在 Security 留下部分输入或未绑定缓存。此时仅按组号清理找不到新样本。未观察到未授权投递。
 - 首页安装失败均清空宿主游标并发送 `forget`。补部分输入、未取完的响应和随后空构建回归。待验。
 - 2026-12-26 · [第二次候选复验](../STATUS.md#review-092) · 两端均通过部分分块和待发响应的清理测试。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。首次分页失败后分块、响应和宿主游标清理回归通过。
 
 <a id="err-194"></a>
 
@@ -750,6 +755,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [全局登记](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729)。
 - 使用锁定依赖运行 Core 库测试。`live_child_is_counted_without_logging_process_identity` 中服务两项计数断言通过，树报告零缺口却在 startup_tree.rs 第 284 行取 `tree_rss_kib` 时失败。其余 118 项通过。子进程可能在失去 RSS 后仍可确认身份。原机涉及的 PID 未知。以已退出未回收的真实子进程独立验证，保留活子进程全部断言。
 - [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) 同轮复现新旧两个测试失败。已退出未回收子进程身份可核对，VmRSS 已缺失。原算法仅对身份遗漏计缺口，求和时空项却直接传播。现按成员统计一次计数缺口，其他完整项继续汇总。[160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) 原活子进程、未回收子进程和宿主缺项 3/3 通过。
+- 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。Linux 进程树统计缺失已计入缺口，存活和退出回归均通过。
 
 <a id="err-197"></a>
 
@@ -763,8 +769,16 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 根因：压缩 `Hybrid` 成为权威存储后，`strata.pulse` 仍在每次刷新时继续追加冗余明文 `history.jsonl` 并重写 `latest.json`。
 - 影响：每天约 `1.46 GB` 无效明文 D 盘写入（约为压缩 `Hybrid` 存储增量的 25 倍），并在磁盘留存重复明文遥测。
 - 修复计划：PR 093 停止追加 `history.jsonl` 与重写 `latest.json`，`peaks.json` 仅变更时写入，保持压缩 `Hybrid` 为唯一真值。
-- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
-- 当前状态：PR 093 修复中；待复测。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
+
+<a id="err-201"></a>
+
+## ERR-201
+
+- [全局登记](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
+- 两端 Core 标记测试向 drop_segments 重复传入同一段。按段去重，保留删除、重放和保险库锁定断言。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
 
 <a id="err-198"></a>
 
@@ -778,5 +792,13 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 根因：`marker_count > 0` 且未打开历史快照时，`Core::markers()` 在每次 2 秒 `/state` 轮询均重新打开 `Hybrid` 并重放 `journal.wsj`（`1.07 MB`+）。
 - 影响：稳态轮询期间产生不必要的重复磁盘/缓存读取与桌面进程 CPU 占用。
 - 修复计划：PR 093 在 `Core` 新增按元数据键控的 `markers_cache`（锁定/写入/目录/日志变更时失效，且始终先核对保险库锁定态）。
-- 复测结果：待 PR 093 托管 CI 与本机 Windows 11 复测。
-- 当前状态：PR 093 修复中；待复测。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
+
+<a id="err-201"></a>
+
+## ERR-201
+
+- [全局登记](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
+- 两端 Core 标记测试向 drop_segments 重复传入同一段。按段去重，保留删除、重放和保险库锁定断言。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
