@@ -39,3 +39,11 @@ This plan does not close [OI-024](../records/OPEN_ITEMS.md#oi-024), [OI-047](../
 ## Verification
 
 The evidence is in the [engineering record](../records/STATUS.md).
+
+<a id="disk-preview"></a>
+
+## 091 · Read-only threshold preview
+
+[Disk preview](PLUGINS.md#disk-preview) reads Core's pure read-only `storage_policy::preview` over the authorized user anchor (`prepare(user)` only: `load`, `measure` and `read_policy`). It never writes `storage-alerts.json`, never consumes or deletes `decline.json`, never triggers cleanup, and omits `proposal_id`, proposal paths, log filenames and `os_err`.
+
+`strata.storage` remains outside `MONITORS` and `monitor_candidate`. Mounting the shared preview on `/storage` stays strictly on-demand (zero automatic requests on mount, no `enable` or `grant` calls, and no `plugins/` directory creation before a storage location is chosen). Deletion confirmation and alert ladders remain exclusively in Core.

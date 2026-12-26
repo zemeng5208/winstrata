@@ -767,11 +767,13 @@ fn activity_response(
     // 安全查看只允许明确的文件选择。仅传入真实的进程提供方时才读取模块。
     let security = command["command"] == "security-view";
     let resources = command["command"] == "resource-preview";
+    let disk = command["command"] == "disk-preview";
     let fields = if security || resources { 4 } else { 3 };
     if command.as_object().is_none_or(|args| args.len() != fields) { return denied(stream); }
     let pid = |key: &str| command[key].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0);
     let (name, key) = if security { ("strata.security", "securityPid") }
         else if resources { ("strata.health", "healthPid") }
+        else if disk { ("strata.pulse", "pulsePid") }
         else { ("strata.apps", "appsPid") };
     let Some(consumer) = pid(key) else { return denied(stream); };
     let source = match command.get("sourcePid") {
@@ -783,6 +785,9 @@ fn activity_response(
     let ticket = if resources {
         let (Some(pulse), Some(budget)) = (source, pid("budgetPid")) else { return denied(stream); };
         intake.register_resources(pulse, consumer, budget)
+    } else if disk {
+        let Some(disk_pid) = source else { return denied(stream); };
+        intake.register_disk(disk_pid, consumer)
     } else if security {
         let Some(paths) = command["paths"].as_array().filter(|a| a.len() <= 4) else {
             return denied(stream);
@@ -808,7 +813,7 @@ fn activity_response(
     let mut guard = shared.lock().map_err(|_| io::Error::other("preference lock"))?;
     guard.check_monitor();
     let Some(active) = guard.monitor.as_mut() else { return denied(stream); };
-    let provider = if resources { "strata.pulse" } else { "strata.process" };
+    let provider = if resources { "strata.pulse" } else if disk { "strata.disk" } else { "strata.process" };
     for (id, expected) in [(provider, source), (name, Some(consumer))] {
         let Some(expected) = expected else { continue };
         if !active.host.report(id).is_ok_and(|report| report.pid == Some(expected)) {
@@ -817,6 +822,8 @@ fn activity_response(
     }
     let result = if resources {
         active.host.deliver_resources(request).map(|reading| serde_json::to_vec(reading.as_ref()))
+    } else if disk {
+        active.host.deliver_disk(request).map(|reading| serde_json::to_vec(reading.as_ref()))
     } else if security {
         active.host.deliver_security(request).map(|reading| serde_json::to_vec(reading.as_ref()))
     } else {
@@ -998,7 +1005,7 @@ fn command_response(
             let bytes = serde_json::to_vec(&json!({"ok":true, "path":path}))?;
             return write_status(stream, 200, "application/json", &bytes);
         }
-        "shared-activity" | "security-view" | "resource-preview" => return activity_response(stream, shared, session, &command),
+        "shared-activity" | "security-view" | "resource-preview" | "disk-preview" => return activity_response(stream, shared, session, &command),
         "shared-dependencies" => return dependency_response(stream, shared, session, &command),
         "filter-apply" | "script-workbench" => {
             return workbench_response(stream, shared, &command, name == "script-workbench");
