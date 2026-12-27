@@ -134,7 +134,7 @@ pub struct Core {
     // 只保留已解锁实时会话的加密标记写入者。历史查询仍须独立通过读取门禁。
     mode_writer: Option<Box<Hybrid>>,
     history: Option<Box<index::HistorySession>>,
-    markers_cache: Option<(onboarding::MarkersCacheKey, Vec<ModeMarker>)>,
+    markers_cache: Option<Box<onboarding::MarkersCache>>,
     #[cfg(test)]
     markers_replays: u64,
     activity: plugins::ActivitySessions,
