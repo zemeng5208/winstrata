@@ -825,3 +825,27 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-210) · 094 · 2026-12-27 03:28:30 UTC · [52050699260](https://github.com/zemeng5208/winstrata/actions/runs/52050699260)
 - The independent validation branch generated an invalid workflow at 9cafe597. A replacement string interpreted the PowerShell regular expression terminator and quotation mark as a JavaScript substitution, duplicating later steps. GitHub rejected the file before allocating a runner. No application measurement was recorded.
 - Insert the step through a callback. [52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478) started on Windows Server 2022, checked out the harness and passed the original file calibration. No changes to the project workflows.
+
+<a id="err-211"></a>
+
+## ERR-211
+
+- [Register](../ERRORS.md#err-211) · 094 · 2026-12-27 03:37:26 UTC · [52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478)
+- On GitHub Windows Server 2022, the 45 s GUI measurement used two Kernel-File sessions with different executable name filters. Each session reported the same 5,650 requests and 73 identical groups by interval, PID and category. The [second run](https://github.com/zemeng5208/winstrata/actions/runs/52051201372) also repeated its groups. Those filters did not separate this provider on these runners. Summing the two sessions would count the same file writes twice. The control passed in each session separately.
+- One session now groups completed writes by fixture directory. [Calibration](https://github.com/zemeng5208/winstrata/actions/runs/52052132165) and two live 25-plugin runs passed ([52052203153](https://github.com/zemeng5208/winstrata/actions/runs/52052203153) / [52052208480](https://github.com/zemeng5208/winstrata/actions/runs/52052208480)). Each 120 s observation produced one stream with 18 control writes, 69,755 B, no losses, malformed events or unmatched requests. Unknown paths remain separate. No production changes.
+
+<a id="err-212"></a>
+
+## ERR-212
+
+- [Register](../ERRORS.md#err-212) · 094 · 2026-12-27 03:44:08 UTC · [52051955411](https://github.com/zemeng5208/winstrata/actions/runs/52051955411/job/160944860300)
+- On GitHub Windows Server 2022, run the workspace tests on #104 candidate `4f2f4a9b`. The `dependency_details_require_three_current_instances_and_one_sample` case got HTTP 400 and `unavailable` instead of a 200 activity response for three selected live instances. 24 of 25 activation cases passed. The workspace gate failed. The product tree equals 093 main. The HTTP code does not distinguish a failed sample, the two-second reader wait or the three-second activity budget. Root cause not yet established.
+- The [unchanged Windows job](https://github.com/zemeng5208/winstrata/actions/runs/52051955411/job/160946912462) passed. [Main and candidate](https://github.com/zemeng5208/winstrata/actions/runs/52052657954) both passed three 25-case activation suites and five isolated repeats each. [Four instrumented suites](https://github.com/zemeng5208/winstrata/actions/runs/52053515266) passed on the same product sources with diagnostic output confined to the test branch. Eight paired responses took 249–548 ms. No test, timeout or runtime change in #104. The original failure did not recur. Its cause remains unknown. Keep watching both reader and activity deadlines during subsequent full runs.
+
+<a id="err-213"></a>
+
+## ERR-213
+
+- [Register](../ERRORS.md#err-213) · 094 · 2026-12-27 03:50:43 UTC · [52052110463](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/160945358611)
+- On the GitHub Windows Server 2022 shared-release runner for #104, the checkout step exited 128 with `Could not resolve host: github.com`. The test binary did not start. The runner could not resolve the repository host. The upstream DNS cause is unknown.
+- The [unchanged retry](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/161052419128) checked the parents and tree of `4f2f4a9b` and passed all five 60 s phases with 25 plugins. It verified 1,586 actual memory points and reopened settings. No code or deadline changed.
