@@ -849,3 +849,43 @@
 - [全局登记](../ERRORS.md#err-213) · 094 · 2026-12-27 03:50:43 UTC · [52052110463](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/160945358611)
 - #104 的 Windows Server 2022 托管任务 shared-release 在检出时报告 `Could not resolve host: github.com`，退出码 128。运行机无法解析仓库地址，具体上游 DNS 原因未知。测试程序未启动。
 - [原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/161052419128)核对 `4f2f4a9b` 双亲与目录树，25 插件并行通过五个各 60 秒的阶段，验证 1,586 个真实内存点并重新打开设置。程序和时限均未改变。
+
+<a id="err-214"></a>
+
+## ERR-214
+
+- [全局登记](../ERRORS.md#err-214) · 095 · 2026-12-27 03:56 UTC · [52053594020](https://github.com/zemeng5208/winstrata/actions/runs/52053594020)
+- 093 和 094 停止监控，在总览没有卷读数时，`bento-widgets.tsx` 的抓包与日志条固定显示 12% 和 18%。`shell.tsx` 的中文实时标签在缺少丢包计数时显示零丢包，可能误导使用者。首次发现的具体分钟未知，上述时间取首次修正提交。
+- 按实际用量和当前警戒值计算，分母不可用时不填充，移除无依据的零丢包文案。[Windows 与 Linux](https://github.com/zemeng5208/winstrata/actions/runs/52089907075) 共通过 72 组布局、真实导航及停止后与后端读数对照。客户端验收仍由 OI-068 跟踪。
+
+<a id="err-215"></a>
+
+## ERR-215
+
+- [全局登记](../ERRORS.md#err-215) · 094 / #104 · 2026-12-27 09:23:03 UTC · [52087500828](https://github.com/zemeng5208/winstrata/actions/runs/52087500828)
+- 候选 `8d9120ad` 的独立 Ubuntu 检查在中英文中都查找 SSD 字面量。英文用设备磨损和所需的设备证据完整表述，未用该缩写。检查在策略测试前中止。
+- 按两种语言各自获批的完整句子核对。[原候选复测](https://github.com/zemeng5208/winstrata/actions/runs/52087660190)通过双语、142 个新增链接、18 条错误记录、95 个计划编号和九项策略测试。仓库内容与阈值不变。
+
+<a id="err-216"></a>
+
+## ERR-216
+
+- [全局登记](../ERRORS.md#err-216) · U07-A · 2026-12-27 09:40:52 UTC · [52089244870](https://github.com/zemeng5208/winstrata/actions/runs/52089244870)
+- Windows 试验在释放期间重开，新浏览器启动时旧进程尚未退出。旧目录清理超时，回收逻辑把失败计作成功，计量前的六秒清理断言失败。进程退出慢的具体原因仍未知。095 未引入该生命周期。
+- [试验修正](https://github.com/zemeng5208/winstrata/actions/runs/52089859026)在回收后再挂接，单列失败，退出时最多复查一份持有所有权的目录。原时限下快速重开七次通过。继续核对两组负载和 U07-A 候选及主线，保持开放。
+
+<a id="err-217"></a>
+
+## ERR-217
+
+- [全局登记](../ERRORS.md#err-217) · 095 · 2026-12-27 09:42:56 UTC · [52089623058](https://github.com/zemeng5208/winstrata/actions/runs/52089623058)
+- GitHub Windows 与 Ubuntu 已显示存储页标题，试验却要求浏览器路径等于 `/storage`。官方界面使用内存路由，地址栏仍为 `/`，导致主题和宽度检查中止。
+- 沿用原点击步骤，核对本地化标题和目标页内容。[两端复验](https://github.com/zemeng5208/winstrata/actions/runs/52089907075)均打开存储和性能页、核对两条回退读数，完成双语、三主题和全部宽度。产品与时限未改变。
+
+<a id="err-218"></a>
+
+## ERR-218
+
+- [全局登记](../ERRORS.md#err-218) · 095 · 2026-12-27 10:31:55 UTC · [52087868109](https://github.com/zemeng5208/winstrata/actions/runs/52087868109)
+- GitHub Windows Server 2022，25 插件、正式 WebView2 主动轮询，版本 `a950855dc8`。第 3370–3385 秒逻辑读取 19,657,338 字节，原上限 5,242,880 字节。其余项含退出清理均通过。本轮长测不能计入通过，重复读取来源待定位。
+- 开放。按文件类别和时段查明来源，保留实测数据并消除重复读取，用同一门槛复测一小时、实际候选与合并后主线。
