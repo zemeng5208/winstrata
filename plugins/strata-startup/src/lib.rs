@@ -35,7 +35,6 @@ compile_error!("startup observation supports Windows and the Linux development h
 
 const DEVICE: &str = "strata.startup";
 const MAX_EACH: usize = 1024;
-#[cfg(any(target_os = "linux", test))]
 const MAX_TEXT: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
