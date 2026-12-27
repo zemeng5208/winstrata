@@ -76,6 +76,10 @@ struct WindowData {
     hidden_at: Option<Instant>,
     active_profile: Option<WebViewProfile>,
     retiring_profiles: Vec<RetiringProfile>,
+    // 重开请求等到上个浏览器退完，避免两个实例同时进行启动与清理。
+    reopen_after_cleanup: bool,
+    // 超时按失败报告。仅保留一次受所有权保护的退出清理，避免无限积压。
+    retry_at_exit: Option<WebViewProfile>,
     exit_profiles: Arc<Mutex<Vec<WebViewProfile>>>,
 }
 
@@ -276,6 +280,8 @@ pub fn run_window_with_lifecycle(
         hidden_at: None,
         active_profile: None,
         retiring_profiles: Vec::new(),
+        reopen_after_cleanup: false,
+        retry_at_exit: None,
         exit_profiles: Arc::clone(&exit_profiles),
     });
     let class_name = wide("WinStrataOfficialGui");
@@ -478,6 +484,7 @@ unsafe extern "system" fn window_proc(
                 }
                 let should_release = with_window_data(hwnd, |state| {
                     state.hidden_at.is_some() && state.tray.delay_secs() > 0
+                        && state.retry_at_exit.is_none()
                 })
                 .unwrap_or(false);
                 if should_release {
@@ -568,6 +575,10 @@ unsafe extern "system" fn window_proc(
                 }
                 if let Ok(mut pending) = boxed.exit_profiles.lock() {
                     if let Some(profile) = boxed.active_profile.take() {
+                        pending.push(profile);
+                    }
+                    if let Some(mut profile) = boxed.retry_at_exit.take() {
+                        profile.cleaned = false;
                         pending.push(profile);
                     }
                     for retiring in boxed.retiring_profiles.drain(..) {
@@ -750,12 +761,13 @@ fn hide_to_tray(hwnd: HWND) {
     unsafe { ShowWindow(hwnd, SW_HIDE) };
     if let Some((schedule_secs, has_webview)) = with_window_data_mut(hwnd, |state| {
         state.hidden_at = Some(Instant::now());
+        state.reopen_after_cleanup = false;
         let _ = state.tray.take_delay_dirty();
         let has_webview = !state.controller.is_null() || state.active_profile.is_some();
         if has_webview {
             set_tray_webview_state(state, WEBVIEW_STATE_HIDDEN_PAUSED);
         }
-        (state.tray.delay_secs(), has_webview)
+        (state.tray.delay_secs(), has_webview && state.retry_at_exit.is_none())
     }) {
         if has_webview && schedule_secs > 0 {
             schedule_tray_release_timer(hwnd, Duration::from_secs(u64::from(schedule_secs)));
@@ -801,8 +813,10 @@ fn begin_tray_release(hwnd: HWND) {
 
 fn poll_retiring_profiles(hwnd: HWND) {
     let now = Instant::now();
-    with_window_data_mut(hwnd, |state| {
-        let mut tray_release_completed = false;
+    let reopen = with_window_data_mut(hwnd, |state| {
+        if state.retiring_profiles.is_empty() {
+            return false;
+        }
         let mut idx = 0;
         while idx < state.retiring_profiles.len() {
             match state.retiring_profiles[idx].poll_nonblocking(now) {
@@ -812,7 +826,7 @@ fn poll_retiring_profiles(hwnd: HWND) {
                 RetirePoll::Cleaned => {
                     let retired = state.retiring_profiles.swap_remove(idx);
                     if retired.count_as_tray_release {
-                        tray_release_completed = true;
+                        state.tray.record_release(now_unix_ms());
                     }
                 }
                 RetirePoll::TimedOut(error) | RetirePoll::Failed(error) => {
@@ -823,14 +837,12 @@ fn poll_retiring_profiles(hwnd: HWND) {
                         error.raw_os_error()
                     );
                     let retired = state.retiring_profiles.swap_remove(idx);
-                    if retired.count_as_tray_release {
-                        tray_release_completed = true;
+                    if error.kind() != std::io::ErrorKind::InvalidData && state.retry_at_exit.is_none() {
+                        state.retry_at_exit = Some(retired.profile);
                     }
+                    set_tray_webview_state(state, WEBVIEW_STATE_UNAVAILABLE);
                 }
             }
-        }
-        if tray_release_completed {
-            state.tray.record_release(now_unix_ms());
         }
         if state.retiring_profiles.is_empty()
             && state.hidden_at.is_some()
@@ -840,7 +852,13 @@ fn poll_retiring_profiles(hwnd: HWND) {
         {
             set_tray_webview_state(state, WEBVIEW_STATE_RELEASED);
         }
+        state.retiring_profiles.is_empty()
+            && state.hidden_at.is_none()
+            && std::mem::take(&mut state.reopen_after_cleanup)
     });
+    if reopen == Some(true) {
+        start_webview_attach(hwnd);
+    }
 }
 
 fn apply_hot_tray_delay_update(hwnd: HWND) {
@@ -850,7 +868,7 @@ fn apply_hot_tray_delay_update(hwnd: HWND) {
         if !state.tray.take_delay_dirty() {
             return None;
         }
-        if state.tray.webview_state() != WEBVIEW_STATE_HIDDEN_PAUSED || visible {
+        if state.tray.webview_state() != WEBVIEW_STATE_HIDDEN_PAUSED || visible || state.retry_at_exit.is_some() {
             return None;
         }
         let hidden_at = state.hidden_at?;
@@ -917,8 +935,13 @@ fn restore_from_tray(hwnd: HWND) {
             controller_put_bounds(existing_controller, bounds);
             controller_put_visible(existing_controller, 1);
         }
-    } else {
+    } else if with_window_data_mut(hwnd, |state| {
+        state.reopen_after_cleanup = !state.retiring_profiles.is_empty();
+        !state.reopen_after_cleanup
+    }) == Some(true) {
         start_webview_attach(hwnd);
+    } else {
+        poll_retiring_profiles(hwnd);
     }
 }
 
