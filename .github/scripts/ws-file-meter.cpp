@@ -23,7 +23,7 @@ using Tick = long long;
 static Tick now_tick(){LARGE_INTEGER t;QueryPerformanceCounter(&t);return t.QuadPart;}
 static const wchar_t* probe=L"ws-file-meter.exe";
 struct Sum {uint64_t ops=0,bytes=0;};
-struct Item {Tick when; DWORD pid; string bucket; DWORD size;};
+struct Item {Tick when; DWORD pid; string bucket; DWORD size; DWORD flags, extra; uint64_t offset;};
 static bool contains(const wstring& path,const wchar_t* n){return path.find(n)!=wstring::npos;}
 static string classify(wstring path){
     transform(path.begin(),path.end(),path.begin(),[](wchar_t c){return wchar_t(towlower(c));});
@@ -91,7 +91,7 @@ struct Meter {
         ++writes;
         if(items.size()>=150000){++overflow;return;}
         auto it=opened.find(key);
-        items.push_back({h.TimeStamp.QuadPart,h.ProcessId,it==opened.end()?"unknown":it->second,static_cast<DWORD>(value(r,pos,4))});
+        items.push_back({h.TimeStamp.QuadPart,h.ProcessId,it==opened.end()?"unknown":it->second,static_cast<DWORD>(value(r,pos,4)),static_cast<DWORD>(value(r,pos+4,4)),v?static_cast<DWORD>(value(r,pos+8,4)):0,value(r,0,8)});
     }
     static void WINAPI receive(EVENT_RECORD* r){
         static_cast<Meter*>(r->UserContext)->track(*r);
@@ -168,9 +168,10 @@ int main(int argc,char** argv){
     bool ok=true;
     for(auto& m:meters){
         if(!m.stop())ok=false;
-        Sum test;
+        Sum test;map<tuple<string,DWORD,DWORD,DWORD,uint64_t>,size_t> observed;
         map<tuple<int,DWORD,string>,Sum> grouped;
         for(const auto& i:m.items){
+            if(i.pid==GetCurrentProcessId()&&!interactive) observed[{i.bucket,i.size,i.flags,i.extra,i.offset}]++;
             if(i.pid==GetCurrentProcessId()&&i.bucket=="selftest"){
                 test.bytes+=i.size;test.ops++;continue;
             }
@@ -178,6 +179,7 @@ int main(int argc,char** argv){
             int part=i.when<live?0:i.when<finish?1:2;
             auto& row=grouped[make_tuple(part,i.pid,i.bucket)];row.ops++;row.bytes+=i.size;
         }
+        for(auto& [k,n]:observed){auto [c,b,f,e,o]=k;cout<<"WS_OBSERVED group="<<c<<" count="<<n<<" size="<<b<<" flags="<<f<<" extra="<<e<<" offset="<<o<<endl;}
         cout<<"WS_CONTROL calls="<<test.ops<<" bytes="<<test.bytes<<" size=4096"<<endl;
         if(test.ops!=18||test.bytes!=17*4096+123)ok=false;
         for(auto& [key,row]:grouped){
