@@ -60,3 +60,11 @@ Linux 的覆盖范围是主机文件。它不是 Windows 启动项。采集器�
 [共享持久化视图](PLUGINS.md#shared-persistence)在既有 200 ms `ws-startup` 采样线程上挂载 `Readers` 单等待槽（零新增线程，`--activity-view` 零写 `inventory.json`、`events.jsonl` 与 `state.json`，后台 `StartupTracker` 保持不变）。`next_shared_sample()` 在 `2,000 ms` 等待上限内加入完成时刻晚于登记时刻的在途扫描，绝不抢占 2.6 s 暂停确认。
 
 插件嵌入 `plugins/activity_transfer.rs`（`MAX_TRANSFER = 384 × 1,023 = 392,832 B`），仅响应宿主 `invoke_raw` 的 `activity-v1/{take,next,clear}`（公开 `PluginHost::call` 由宿主 `invoke_payload` 拦截拒绝）。暂停态清空传输并返回 `Err("paused")`；非 `invoke` 帧清空 `transfer`；`view_only` 模式下仍拒绝 `read_state`。条目按 `(kind, id)` 确定性排序，头部填入真实总数 `totalStartup` 与 `totalTasks`，超限时在启动项与计划任务两类间均分字节预算且余量互济（截断时置 `truncated = true`）。视图字段超 512 字节按 UTF-8 字符边界截断并标注 `partial = "field-truncated"`，不改写原始 `inventory.json`。Windows 保留 079 `ERR-150` 冷扫界限（8 组 Run/RunOnce/PolicyRun + `StartupApproved` + 2 启动目录 + 任务计划程序 XML 深度 16、单文件 1 MiB+1 溢检、重解析点校验、4,096 事实上限再裁至每类 `MAX_EACH = 1024`、最多 4 条作用域线程全量 `join` 后返回），Linux 技术储备保留 XDG 自启动（`getpwuid_r`）、cron 与 systemd `.timer` 解析（`Coverage::HostFiles`、`evidence = "host-files"`）。
+
+<a id="startup-cache"></a>
+
+## 095 · 复用未变化的解析结果
+
+Windows 采样线程仍按 200 ms 节拍枚举当前来源，每轮用当前用户的读权限重新打开文件。仅在同一通知范围无变化，且同一文件句柄的卷标识、文件 ID、变更时间、修改时间和长度一致时，复用成功解析的任务动作或快捷方式目标。启用状态、位置、权限和新采样时间均来自当轮。单次读取不使用缓存。
+
+用户启动目录、公共启动目录和任务树各自最多保存 1,024 项、512 KiB 计费载荷，另计容器与分配开销。目录通知使本范围失效。单文件拒绝访问仅移除该项，缺少可靠标识、通知或额度则直接解析。读取快捷方式时跳过无关尾部，沿用 1,024 个 UTF-16 单元的上限和原字节路径回退。超过 1 MiB 的回退文本或不完整内容标为 `link-unresolved`，不返回截短路径。释放不保留文件或通知句柄。清单、事件和共享视图协议不变。

@@ -191,6 +191,11 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-211 | Two Windows file event sessions reported the same writes · single session verified | [Desktop](modules/desktop.md#err-211)<a id="err-211"></a> |
 | ERR-212 | Dependency activity returned unavailable on Windows during 094 validation · unchanged rerun passed, cause unknown | [Desktop](modules/desktop.md#err-212)<a id="err-212"></a> |
 | ERR-213 | GitHub hostname resolution failed before checkout · unchanged retry passed | [Desktop](modules/desktop.md#err-213)<a id="err-213"></a> |
+| ERR-214 | Dashboard fallback bars and Chinese loss text suggested unmeasured values · corrected in 095 | [Desktop](modules/desktop.md#err-214)<a id="err-214"></a> |
+| ERR-215 | Additional bilingual audit expected identical acronyms · corrected and retested | [Desktop](modules/desktop.md#err-215)<a id="err-215"></a> |
+| ERR-216 | Fast tray reopen retained the previous WebView2 profile in an isolated trial · follow-up in U07-A | [Desktop](modules/desktop.md#err-216)<a id="err-216"></a> |
+| ERR-217 | Dashboard navigation probe checked the address bar for a memory route · retested | [Desktop](modules/desktop.md#err-217)<a id="err-217"></a> |
+| ERR-218 | Host reads exceed 5 MiB in 15 seconds during a one-hour run · open | [Desktop](modules/desktop.md#err-218)<a id="err-218"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
