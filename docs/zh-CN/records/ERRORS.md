@@ -188,6 +188,9 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-208 | 核心错误登记重复了 ERR-201 锚点 | [核心](modules/core.md#err-208)<a id="err-208"></a> |
 | ERR-209 | 文件计量误计了被拒绝的快速 I/O 尝试 | [桌面](modules/desktop.md#err-209)<a id="err-209"></a> |
 | ERR-210 | Windows 工具链步骤插入后计量工作流无效 | [桌面](modules/desktop.md#err-210)<a id="err-210"></a> |
+| ERR-211 | Windows 两路文件事件会话重复报告相同写入 · 单会话复验通过 | [桌面](modules/desktop.md#err-211)<a id="err-211"></a> |
+| ERR-212 | 094 的 Windows 验证中依赖活动返回 unavailable · 原样复测通过，根因未知 | [桌面](modules/desktop.md#err-212)<a id="err-212"></a> |
+| ERR-213 | GitHub 托管机检出前域名解析失败 · 原样复测通过 | [桌面](modules/desktop.md#err-213)<a id="err-213"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
