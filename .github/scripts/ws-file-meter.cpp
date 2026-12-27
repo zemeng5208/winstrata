@@ -22,7 +22,6 @@ using namespace std;
 static const GUID provider={0xedd08927,0x9cc4,0x4e65,{0xb9,0x70,0xc2,0x56,0x0f,0xb5,0xc2,0x89}};
 using Tick = long long;
 static Tick now_tick(){LARGE_INTEGER t;QueryPerformanceCounter(&t);return t.QuadPart;}
-static const wchar_t* probe=L"ws-file-meter.exe";
 struct Sum {uint64_t ops=0,bytes=0;};
 struct Item {Tick when; DWORD pid; string bucket; DWORD size;};
 static bool contains(const wstring& path,const wchar_t* n){return path.find(n)!=wstring::npos;}
@@ -35,6 +34,25 @@ static string classify(wstring path){
         if(contains(path,L"gpucache")||contains(path,L"shadercache"))return "browser-gpu";
         if(contains(path,L"\\leveldb\\")||contains(path,L".sqlite")||contains(path,L"\\session storage\\"))return "browser-db";
         if(contains(path,L"\\preferences")||contains(path,L"\\local state"))return "browser-prefs";
+        if(contains(path,L"\\browsermetrics\\"))return "browser-metrics";
+        if(contains(path,L"\\crashpad\\"))return "browser-crashpad";
+        if(contains(path,L"\\network\\"))return "browser-network";
+        if(contains(path,L"\\local storage\\")||contains(path,L"\\indexeddb\\"))return "browser-storage";
+        if(contains(path,L"\\code cache\\")||contains(path,L"\\cache\\"))return "browser-code";
+        if(contains(path,L"\\shared dictionary\\"))return "browser-dictionary";
+        if(contains(path,L"\\history"))return "browser-history";
+        if(contains(path,L"\\login data")||contains(path,L"\\web data"))return "browser-sql-data";
+        if(contains(path,L"\\favicon")||contains(path,L"\\visited links"))return "browser-assets";
+        if(contains(path,L"\\sessions\\"))return "browser-session";
+        if(contains(path,L"\\shared_proto_db\\")||contains(path,L"\\site characteristics database\\"))return "browser-site-db";
+        if(contains(path,L".db")||contains(path,L"-journal")||contains(path,L"-wal"))return "browser-database";
+        if(contains(path,L"\\service worker\\"))return "browser-workers";
+        if(contains(path,L"\\dawn")||contains(path,L"\\grshadercache")||contains(path,L"\\graphite"))return "browser-gpu";
+        if(contains(path,L"\\extension")||contains(path,L"\\edge"))return "browser-edge";
+        if(contains(path,L"\\safe browsing"))return "browser-safety";
+        if(contains(path,L".log"))return "browser-log";
+        if(contains(path,L".tmp")||contains(path,L"\\~"))return "browser-temp";
+        if(contains(path,L"\\default\\"))return "browser-default";
         return "browser-other";
     }
     if(contains(path,L"\\winstrata-fullgui-093-")){
@@ -48,6 +66,8 @@ static string classify(wstring path){
         if(contains(path,L"manifest.json"))return "manifest";
         if(contains(path,L"state.json"))return "state";
         if(contains(path,L".log")||contains(path,L".jsonl"))return "logs";
+        if(contains(path,L"\\strata.net\\"))return "plugins-net";
+        if(contains(path,L"\\strata.pulse\\"))return "plugins-pulse";
         if(contains(path,L"\\plugins\\"))return "plugins-other";
         return "workspace-other";
     }
@@ -118,7 +138,7 @@ struct Meter {
     static void WINAPI receive(EVENT_RECORD* r){
         static_cast<Meter*>(r->UserContext)->track(*r);
     }
-    bool start(int index,wstring names){
+    bool start(int index){
         name=L"WinStrata-file-meter-"+to_wstring(GetCurrentProcessId())+L"-"+to_wstring(index);
         auto& t=conf.prop;
         t.Wnode.BufferSize=sizeof(conf);t.Wnode.Flags=WNODE_FLAG_TRACED_GUID;t.Wnode.ClientContext=1;
@@ -132,13 +152,10 @@ struct Meter {
         cfg.EventRecordCallback=receive;handle=OpenTraceW(&cfg);
         if(handle==INVALID_PROCESSTRACE_HANDLE){cerr<<"meter open "<<GetLastError()<<endl;return false;}
         consumer=thread([this](){result=ProcessTrace(&handle,1,nullptr,nullptr);});
-        names=wstring(probe)+L";"+names;
-        if(names.size()>=512)return false;
         struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[5];} ids={TRUE,0,5,{12,13,14,16,24}};
-        EVENT_FILTER_DESCRIPTOR filters[2]={{reinterpret_cast<ULONGLONG>(names.c_str()),static_cast<ULONG>((names.size()+1)*2),EVENT_FILTER_TYPE_EXECUTABLE_NAME},
-            {reinterpret_cast<ULONGLONG>(&ids),sizeof(ids),EVENT_FILTER_TYPE_EVENT_ID}};
+        EVENT_FILTER_DESCRIPTOR filter={reinterpret_cast<ULONGLONG>(&ids),sizeof(ids),EVENT_FILTER_TYPE_EVENT_ID};
         ENABLE_TRACE_PARAMETERS opts={};opts.Version=ENABLE_TRACE_PARAMETERS_VERSION_2;
-        opts.EnableFilterDesc=filters;opts.FilterDescCount=2;
+        opts.EnableFilterDesc=&filter;opts.FilterDescCount=1;
         rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2e0,0,10000,&opts);
         if(rc){cerr<<"meter enable "<<rc<<endl;return false;}
         return true;
@@ -179,9 +196,8 @@ static bool calibrate(){
 }
 int main(int argc,char** argv){
     const bool interactive=argc==2&&string(argv[1])=="fixture";
-    Meter meters[2];
-    if(!meters[0].start(0,L"pr093-fullgui-release-runner.exe;msedgewebview2.exe;winstrata-strata-apps.exe;winstrata-strata-budget.exe;winstrata-strata-dependency.exe;winstrata-strata-disk.exe;winstrata-strata-filter.exe;winstrata-strata-health.exe;winstrata-strata-mcp.exe;winstrata-strata-net.exe;winstrata-strata-process.exe;winstrata-strata-pulse.exe")||
-       !meters[1].start(1,L"winstrata-strata-rescue.exe;winstrata-strata-rules.exe;winstrata-strata-script.exe;winstrata-strata-security.exe;winstrata-strata-services.exe;winstrata-strata-snapshot.exe;winstrata-strata-startup.exe;winstrata-strata-storage.exe;winstrata-strata-tag.exe;winstrata-strata-timeline.exe;winstrata-strata-trust.exe;winstrata-strata-update.exe"))return 2;
+    Meter meters[1];
+    if(!meters[0].start(0))return 2;
     Sleep(150);
     if(!calibrate()){cerr<<"could not calibrate"<<endl;return 3;}
     Tick opened=now_tick(),live=0,finish=0;
