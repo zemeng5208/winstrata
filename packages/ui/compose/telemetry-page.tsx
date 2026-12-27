@@ -24,7 +24,7 @@ import { SparkAreaSvg, StructuredDataView } from './data-viz'
 import { appendCpu, firstFrameDelay, type LiveSample, pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
 import { ResourceReading } from './resource-reading'
-import { cardSurface, useHost, usePulseView } from './shell'
+import { cardSurface, TrayReleaseControl, useHost, usePulseView } from './shell'
 import type { PluginQueryResult } from './types'
 
 type Query = { command: string; capability?: string }
@@ -721,6 +721,7 @@ export function SelfUsagePage() {
           {!locked && <Button size='sm' onClick={refresh} disabled={busy}>{copy.refresh}</Button>}
         </div>
       </div>
+      <TrayReleaseControl showSettingsLink />
       {locked ? (
         <Alert><AlertDescription><Link to='/settings' className='underline'>{copy.unlockFirst}</Link></AlertDescription></Alert>
       ) : failed ? (
