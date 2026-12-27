@@ -59,6 +59,16 @@ impl HistoryIndex {
         })
     }
 
+    // 状态轮询只需模式标记的位置。与分页共用同一套目录、代次、日志和删除校验，
+    // 不保留事件、关系、指标、其他对象、文件句柄或密钥。
+    pub(crate) fn capture_objects(store: Hybrid, prefix: &str) -> io::Result<Self> {
+        let mut cursor = Self::capture(store, None)?;
+        cursor.index.events.clear();
+        cursor.index.relations.clear();
+        cursor.index.objects.retain(|id, _| id.starts_with(prefix));
+        Ok(cursor)
+    }
+
     pub(crate) fn read<T>(
         &mut self,
         user: Anchor,
