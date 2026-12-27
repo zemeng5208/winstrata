@@ -191,6 +191,11 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-211 | Windows 两路文件事件会话重复报告相同写入 · 单会话复验通过 | [桌面](modules/desktop.md#err-211)<a id="err-211"></a> |
 | ERR-212 | 094 的 Windows 验证中依赖活动返回 unavailable · 原样复测通过，根因未知 | [桌面](modules/desktop.md#err-212)<a id="err-212"></a> |
 | ERR-213 | GitHub 托管机检出前域名解析失败 · 原样复测通过 | [桌面](modules/desktop.md#err-213)<a id="err-213"></a> |
+| ERR-214 | 总览存储条和中文丢包文案显示未经测量的值 · 095 已修正 | [桌面](modules/desktop.md#err-214)<a id="err-214"></a> |
+| ERR-215 | 附加双语核对错误要求两种语言使用相同缩写 · 已修正复测 | [桌面](modules/desktop.md#err-215)<a id="err-215"></a> |
+| ERR-216 | 独立托盘试验快速重开遗留旧 WebView2 目录 · U07-A 跟踪 | [桌面](modules/desktop.md#err-216)<a id="err-216"></a> |
+| ERR-217 | 总览导航探针误用地址栏核对内存路由 · 已复测 | [桌面](modules/desktop.md#err-217)<a id="err-217"></a> |
+| ERR-218 | 一小时运行中主进程 15 秒逻辑读取超过 5 MiB · 开放 | [桌面](modules/desktop.md#err-218)<a id="err-218"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

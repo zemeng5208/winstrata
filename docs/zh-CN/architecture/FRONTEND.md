@@ -160,3 +160,9 @@ GUI 与 Core、业务插件、存储、采集服务及内核驱动解耦。更�
 [092](PLUGINS.md#shared-persistence) 在 `/activity/security` 独立卡片挂载 `<PersistenceReading />`，在 `/activity/dependencies` 增强 `<DependencyReading />`，并在 `/plugins` 详情抽屉选中 `strata.services` 或 `strata.startup` 时提供直达 `/activity/security` 与 `/activity/dependencies` 链接。全部界面复用既有 `shadcn-admin` Card、Badge、Button、Checkbox 与 Table、`cardSurface`、`providerStep`、`usePrivateView`、`eventTime`、`requestCount`、三套主题、中英双语与 14 档宽度（480–1590 px），严守 `style-src 'self'`，不含任何 `enable`/`grant` 字面量或启发式恶意定性文案。`/activity/security` 支持可选勾选运行中的 `StrataServices`/`StrataStartup`、切换分类（全部/服务/驱动/启动项/计划任务）、「仅看需关注项」客观配置开关（每次重新 `open` 同步重置为 `false`）、24 行零重采服务端翻页（不续期空闲锁）及显式清除/取消（含卸载/隐藏迟到响应 `{ sample, reader }` 兜底释放，以及锁定、范围变更或 PID 变化即时清空）。`/activity/dependencies` 默认不勾选可选服务与启动项（保留 5 键 085/086/089 路径），勾选就绪源后发送 7 键 `trace` 并展示服务/启动项序号与关联启动项/计划任务行，任一可选源暂停或退出仅清除对应绑定。
 
 [ERR-195](../records/modules/desktop.md#err-195) · 网络页复用活动页每秒一次的只读宿主状态检查。关闭仪表盘刷新后仍识别暂停、锁定和退出，不会因此轮询网络采集。用户、位置、保护、范围、选择、实例或运行状态变化后，旧观测、筛选、选中节点和手动查询一起释放。
+
+<a id="idle-dashboard"></a>
+
+## 095 · 总览状态与存储阈值
+
+侧栏用既有图标区分待机、实时、暂停和历史，加载动画仅表示正在切换或执行首次设置。没有丢包计数时不显示“0 丢包”。总览用现有数据卡和一次性动效，页面不可见时暂停动画。未取得卷数据时，风险抓包与日志条按实际用量除以当前警戒值显示，限制在 0 到 100%。缺少可用分母时不填充。两处入口仍进入原存储与磁盘页。
