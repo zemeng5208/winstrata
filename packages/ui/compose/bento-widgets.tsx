@@ -33,7 +33,7 @@ function shortUserLabel(raw: string, zh: boolean): string {
   return raw.length > 18 ? `${raw.slice(0, 16)}…` : raw
 }
 
-export function MemoryBlockMatrix({ pct }: { pct: number | null }) {
+export function MemoryBlockMatrix({ pct, live = false }: { pct: number | null; live?: boolean }) {
   const total = 200
   const clamped = pct === null ? 0 : Math.max(0, Math.min(100, pct))
   const used = pct === null ? 0 : Math.round((clamped / 100) * total)
@@ -63,7 +63,7 @@ export function MemoryBlockMatrix({ pct }: { pct: number | null }) {
         return (
           <span
             key={i}
-            className={`ws-mem-sq${isUsed ? ' used' : ''}${isEdge ? ' edge' : ''}`}
+            className={`ws-mem-sq${isUsed ? ' used' : ''}${isEdge ? ' edge' : ''}${isEdge && live ? ' ws-live' : ''}`}
             style={bg ? { background: bg, boxShadow: shadow } : undefined}
           />
         )
@@ -303,7 +303,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
 
           <div className='ws-anim-bar'>
             <div
-              className='ws-anim-bar-fill'
+              className={`ws-anim-bar-fill${pulse.running && cpuPct !== null ? ' ws-live' : ''}`}
               style={{
                 width: `${cpuPct !== null ? Math.max(4, Math.min(100, cpuPct)) : 0}%`,
                 background: 'linear-gradient(90deg, #0ea5e9, #3b82f6, #f59e0b)',
@@ -381,7 +381,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             </div>
           </div>
 
-          <MemoryBlockMatrix pct={memPct} />
+          <MemoryBlockMatrix pct={memPct} live={pulse.running && memPct !== null} />
 
           <div className='ws-mem-pills'>
             <div className='ws-mem-pill'>
@@ -491,7 +491,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             </div>
             <div className='ws-anim-bar' style={{ height: 6, margin: '2px 0' }}>
               <div
-                className='ws-anim-bar-fill'
+                className={`ws-anim-bar-fill${pulse.running && vramRatio !== null ? ' ws-live' : ''}`}
                 style={{
                   width: `${vramRatio !== null ? Math.max(4, Math.min(100, vramRatio * 100)) : 0}%`,
                   background: 'linear-gradient(90deg, #22c55e, #06b6d4, #3b82f6)',
@@ -532,7 +532,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
             </div>
           </div>
 
-          <div className='ws-io-pulse' aria-hidden='true'>
+          <div className={`ws-io-pulse${disk.running ? ' ws-live' : ''}`} aria-hidden='true'>
             {[36, 62, 92, 54, 42, 74, 58, 84].map((h, idx) => (
               <i
                 key={idx}
@@ -560,7 +560,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                     </div>
                     <div className='ws-anim-bar' style={{ height: 6 }}>
                       <div
-                        className='ws-anim-bar-fill'
+                        className={`ws-anim-bar-fill${disk.running ? ' ws-live' : ''}`}
                         style={{
                           width: `${pct}%`,
                           background: i === 0 ? 'linear-gradient(90deg,#2563eb,#60a5fa)' : 'linear-gradient(90deg,#059669,#34d399)',
