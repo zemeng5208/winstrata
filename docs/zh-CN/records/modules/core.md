@@ -769,16 +769,8 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 根因：压缩 `Hybrid` 成为权威存储后，`strata.pulse` 仍在每次刷新时继续追加冗余明文 `history.jsonl` 并重写 `latest.json`。
 - 影响：每天约 `1.46 GB` 无效明文 D 盘写入（约为压缩 `Hybrid` 存储增量的 25 倍），并在磁盘留存重复明文遥测。
 - 修复计划：PR 093 停止追加 `history.jsonl` 与重写 `latest.json`，`peaks.json` 仅变更时写入，保持压缩 `Hybrid` 为唯一真值。
-- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 - 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
-
-<a id="err-201"></a>
-
-## ERR-201
-
-- [全局登记](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
-- 两端 Core 标记测试向 drop_segments 重复传入同一段。按段去重，保留删除、重放和保险库锁定断言。
-- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
 
 <a id="err-198"></a>
 
@@ -792,7 +784,7 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - 根因：`marker_count > 0` 且未打开历史快照时，`Core::markers()` 在每次 2 秒 `/state` 轮询均重新打开 `Hybrid` 并重放 `journal.wsj`（`1.07 MB`+）。
 - 影响：稳态轮询期间产生不必要的重复磁盘/缓存读取与桌面进程 CPU 占用。
 - 修复计划：PR 093 在 `Core` 新增按元数据键控的 `markers_cache`（锁定/写入/目录/日志变更时失效，且始终先核对保险库锁定态）。
-- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 - 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-201"></a>
@@ -801,4 +793,12 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 
 - [全局登记](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
 - 两端 Core 标记测试向 drop_segments 重复传入同一段。按段去重，保留删除、重放和保险库锁定断言。
-- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
+
+<a id="err-208"></a>
+
+## ERR-208
+
+- [全局登记](../ERRORS.md#err-208) · 094 · 2026-12-27 03:18:41 UTC · [093 / #103](https://github.com/zemeng5208/winstrata/blob/eb20cb3f6012b4932006031027b058b12d5cf52f/docs/records/modules/core.md#err-201)
+- 主线 eb20cb3f 的中英文核心登记各在 ERR-198 前后出现两份相同的 ERR-201。重复插入导致链接目标不唯一。保留 ERR-198 后的完整条目、失败证据和复测链接。
+- 仅移除重复副本，候选和主线分别核对两种语言的锚点唯一性。
