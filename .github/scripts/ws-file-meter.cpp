@@ -65,12 +65,16 @@ struct Meter {
     thread consumer;
     unordered_map<uint64_t,string> opened;
     vector<Item> items;
+    struct Detail {int type; uint32_t seq; DWORD flags; uint64_t bytes;};
+    map<uint64_t,uint32_t> index;
+    vector<Detail> diag;
     uint64_t overflow=0,malformed=0,opens=0,writes=0;
     ULONG result=0;
     void track(const EVENT_RECORD& r){
         const auto &h=r.EventHeader;
         if(!IsEqualGUID(h.ProviderId,provider))return;
         const unsigned id=h.EventDescriptor.Id, v=h.EventDescriptor.Version;
+        if(id==24){if(h.ProcessId==GetCurrentProcessId()){auto n=index.find(value(r,0,8));if(n!=index.end()){diag.push_back({24,n->second,static_cast<DWORD>(value(r,16,4)),value(r,8,8)});}}return;}
         if(id!=12&&id!=13&&id!=14&&id!=16)return;
         if(v>1){malformed++;return;}
         const unsigned p=(h.Flags&EVENT_HEADER_FLAG_32_BIT_HEADER)?4:8;
@@ -91,6 +95,11 @@ struct Meter {
         ++writes;
         if(items.size()>=150000){++overflow;return;}
         auto it=opened.find(key);
+        if(h.ProcessId==GetCurrentProcessId()&&it!=opened.end()&&it->second=="selftest"){
+            auto irp=value(r,8,p);
+            if(!index.count(irp))index[irp]=static_cast<uint32_t>(index.size()+1);
+            diag.push_back({16,index[irp],static_cast<DWORD>(value(r,pos+4,4)),value(r,pos,4)});
+        }
         items.push_back({h.TimeStamp.QuadPart,h.ProcessId,it==opened.end()?"unknown":it->second,static_cast<DWORD>(value(r,pos,4)),static_cast<DWORD>(value(r,pos+4,4)),v?static_cast<DWORD>(value(r,pos+8,4)):0,value(r,0,8)});
     }
     static void WINAPI receive(EVENT_RECORD* r){
@@ -112,12 +121,12 @@ struct Meter {
         consumer=thread([this](){result=ProcessTrace(&handle,1,nullptr,nullptr);});
         names=wstring(probe)+L";"+names;
         if(names.size()>=512)return false;
-        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[4];} ids={TRUE,0,4,{12,13,14,16}};
+        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[5];} ids={TRUE,0,5,{12,13,14,16,24}};
         EVENT_FILTER_DESCRIPTOR filters[2]={{reinterpret_cast<ULONGLONG>(names.c_str()),static_cast<ULONG>((names.size()+1)*2),EVENT_FILTER_TYPE_EXECUTABLE_NAME},
             {reinterpret_cast<ULONGLONG>(&ids),sizeof(ids),EVENT_FILTER_TYPE_EVENT_ID}};
         ENABLE_TRACE_PARAMETERS opts={};opts.Version=ENABLE_TRACE_PARAMETERS_VERSION_2;
         opts.EnableFilterDesc=filters;opts.FilterDescCount=2;
-        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2a0,0,10000,&opts);
+        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2e0,0,10000,&opts);
         if(rc){cerr<<"meter enable "<<rc<<endl;return false;}
         return true;
     }
@@ -141,11 +150,15 @@ static bool calibrate(){
     HANDLE f=CreateFileW(path.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
     if(f==INVALID_HANDLE_VALUE)return false;
     array<unsigned char,4096> bytes={};bool ok=true;
+    IO_COUNTERS c0{},c1{};
+    GetProcessIoCounters(GetCurrentProcess(),&c0);
     for(DWORD i=0;i<18;i++){
         bytes[0]=static_cast<unsigned char>(i);
         DWORD n=0,want=i==17?123:4096;
         if(SetFilePointer(f,0,nullptr,FILE_BEGIN)!=0||!WriteFile(f,bytes.data(),want,&n,nullptr)||n!=want)ok=false;
     }
+    GetProcessIoCounters(GetCurrentProcess(),&c1);
+    cout<<"WS_COMPARE ops="<<c1.WriteOperationCount-c0.WriteOperationCount<<" bytes="<<c1.WriteTransferCount-c0.WriteTransferCount<<endl;
     LARGE_INTEGER size{};bool same=GetFileSizeEx(f,&size)&&size.QuadPart==4096;
     CloseHandle(f);
     return same&&ok;
@@ -168,6 +181,7 @@ int main(int argc,char** argv){
     bool ok=true;
     for(auto& m:meters){
         if(!m.stop())ok=false;
+        for(auto d:m.diag)cout<<"WS_ISSUE kind="<<d.type<<" seq="<<d.seq<<" flags="<<d.flags<<" size="<<(d.bytes<=4096?d.bytes:9999)<<endl;
         Sum test;map<tuple<string,DWORD,DWORD,DWORD,uint64_t>,size_t> observed;
         map<tuple<int,DWORD,string>,Sum> grouped;
         for(const auto& i:m.items){
