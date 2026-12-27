@@ -19,6 +19,9 @@ use winstrata_protocols::{
 
 mod parse;
 
+#[cfg(windows)]
+mod windows_cache;
+
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod host;
@@ -408,6 +411,18 @@ impl StartupTracker {
 
 pub fn capture() -> io::Result<StartupSnapshot> {
     host::capture()
+}
+
+/// 同一授权会话的连续观察。采样线程退出时释放解析结果和目录句柄。
+pub fn session_capture() -> impl FnMut() -> io::Result<StartupSnapshot> {
+    #[cfg(windows)]
+    {
+        host::session_capture()
+    }
+    #[cfg(not(windows))]
+    {
+        capture
+    }
 }
 
 #[cfg(target_os = "linux")]
