@@ -1331,7 +1331,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 - Related requirement: [PL-01 · PL-25](../roadmap/REQUIREMENTS.md) · [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - Source PR: [093](STATUS.md#pr-093) · [#103](https://github.com/zemeng5208/winstrata/pull/103)
-- Current state: Hosted checks passed on Windows Server 2022. Client and sustained measurements remain open.
+- Current state: Hosted checks passed on Windows Server 2022. Client and sustained measurements remain open. [093 candidate and main](STATUS.md#post-093) each passed 106/106. Short VM samples leave 24-hour application file writes unverified.
 - Reason it is incomplete: Short server runs do not cover a full day on client Windows.
 - Responsible PR: U07 · U11
 - Handoff owner: zemeng5208
