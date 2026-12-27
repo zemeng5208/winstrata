@@ -18,7 +18,7 @@ s = s.replace(a,b)
 file.write_text(s,encoding="utf-8")
 file = root / "pr093_fullgui_bench.rs"
 s = file.read_text(encoding="utf-8")
-a, b = "    let host_pid = std::process::id();", "    use std::io::{BufRead, BufReader};\n    use std::process::Stdio;\n    let host_pid = std::process::id();\n    let mut meter=Command::new(std::env::var_os(\"WS_METER\").expect(\"fixture meter\"))\n        .arg(\"fixture\").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect(\"file counters\");\n    let mut output=BufReader::new(meter.stdout.take().unwrap());\n    let mut meter_in=meter.stdin.take().unwrap();\n    fn wait_for(m:&mut impl BufRead, want:&str){\n        let mut msg=String::new();m.read_line(&mut msg).unwrap();\n        assert_eq!(msg.trim(),want);\n    }\n    wait_for(&mut output, \"READY\");"
+a, b = "    let host_pid = std::process::id();", "    use std::io::{BufRead, BufReader};\n    use std::process::Stdio;\n    let host_pid = std::process::id();\n    let mut meter=Command::new(std::env::var_os(\"WS_METER\").expect(\"fixture meter\"))\n        .arg(\"fixture\").arg(host_pid.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect(\"file counters\");\n    let mut output=BufReader::new(meter.stdout.take().unwrap());\n    let mut meter_in=meter.stdin.take().unwrap();\n    fn wait_for(m:&mut impl BufRead, want:&str){\n        let mut msg=String::new();m.read_line(&mut msg).unwrap();\n        assert_eq!(msg.trim(),want);\n    }\n    wait_for(&mut output, \"READY\");"
 assert s.count(a)==1, a
 s = s.replace(a,b)
 a, b = "        \"host_pid\": host_pid,", "        \"host_pid\": host_pid,\n        \"meter_pid\":meter.id(),"

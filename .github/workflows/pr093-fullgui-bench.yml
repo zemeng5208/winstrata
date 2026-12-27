@@ -1,12 +1,12 @@
-name: WinStrata isolated validation
+name: WinStrata 60 min 25-plugin file accounting
 on:
   push:
-    branches: [codex/u04-095-lightweight-d]
+    branches: [codex/u04-095-host-reads]
 permissions: {}
 jobs:
   pr093-fullgui-windows:
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 95
     steps:
       - name: Stage measurement harness and checkout exact target commit
         shell: bash
@@ -81,7 +81,7 @@ jobs:
           Copy-Item -Path 'packages/ui/dist/*' -Destination (Join-Path $stage 'ui') -Recurse -Force
           Get-ChildItem -Path 'target/release' -Filter 'winstrata-*.exe' | Copy-Item -Destination $stage -Force
           Get-ChildItem -Path $stage -Filter 'winstrata-*.exe' | Select-Object Name,Length | Format-Table -AutoSize
-      - name: 3. Run Release live-GUI + 25 official plugins with isolated Rescue 300s measurement (production EnvOptions intact)
+      - name: 3. Run Release live-GUI + 25 official plugins with isolated Rescue 3600s measurement (production EnvOptions intact)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -91,7 +91,7 @@ jobs:
           $env:FULLGUI_RELEASE_STAGE = $stage
           $env:FULLGUI_MEASURE_SCRIPT = Join-Path $env:RUNNER_TEMP 'fullgui-093/measure_fullgui.py'
           $env:WS_METER = Join-Path $env:RUNNER_TEMP 'ws-file-meter.exe'
-          $env:FULLGUI_DURATION = '300'
+          $env:FULLGUI_DURATION = '3600'
           $env:FULLGUI_JSON_OUT = Join-Path $env:RUNNER_TEMP 'fullgui-093/report.json'
           $env:FULLGUI_MD_OUT = Join-Path $env:RUNNER_TEMP 'fullgui-093/report.md'
           $benchTest = 'apps/desktop/tests/pr093_fullgui_bench.rs'

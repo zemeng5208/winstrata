@@ -23,7 +23,7 @@ static const GUID provider={0xedd08927,0x9cc4,0x4e65,{0xb9,0x70,0xc2,0x56,0x0f,0
 using Tick = long long;
 static Tick now_tick(){LARGE_INTEGER t;QueryPerformanceCounter(&t);return t.QuadPart;}
 struct Sum {uint64_t ops=0,bytes=0;};
-struct Item {Tick when; DWORD pid; string bucket; DWORD size, flags;};
+struct Item {Tick when; DWORD pid; string bucket; DWORD size, flags; bool read;};
 static bool contains(const wstring& path,const wchar_t* n){return path.find(n)!=wstring::npos;}
 static string classify(wstring path){
     transform(path.begin(),path.end(),path.begin(),[](wchar_t c){return wchar_t(towlower(c));});
@@ -94,6 +94,10 @@ struct Meter {
     thread consumer;
     unordered_map<uint64_t,string> opened, fileNames;
     vector<Item> items;
+    DWORD host=0;
+    map<tuple<Tick,string,bool>,Sum> readGroups;
+    Tick zero=now_tick(),ticks=0;
+    uint64_t selfRead=0;
     unordered_map<uint64_t,Item> pending;
     uint64_t attempts=0,declined=0,dropped=0;
     uint64_t overflow=0,malformed=0,opens=0,writes=0;
@@ -110,9 +114,16 @@ struct Meter {
             auto done=value(r,8,8);
             if(status==0 && done<=it->second.size) {
                 it->second.size=static_cast<DWORD>(done);
-                if(items.size()<150000)items.push_back(it->second);
+                if(it->second.read){
+                    auto& i=it->second;
+                    if(i.pid==GetCurrentProcessId()&&i.bucket=="selftest")selfRead+=done;
+                    else if(i.pid==host){
+                        auto &slot=readGroups[make_tuple((i.when-zero)/(ticks*15),i.bucket,(i.flags&2)!=0)];
+                        slot.ops++;slot.bytes+=done;
+                    }
+                } else if(items.size()<150000)items.push_back(it->second);
                 else ++overflow;
-            } else if(status==0xc01c0004ULL&&done==0)++declined;
+            } else if(it->second.read&&status!=0){ } else if(status==0xc01c0004ULL&&done==0)++declined;
             else if(status==0||done) ++malformed;
             else ++dropped;
             pending.erase(it);return;
@@ -127,10 +138,11 @@ struct Meter {
             if(fileKey)fileNames[fileKey]=classify(wstring(ptr,(r.UserDataLength-width)/sizeof(wchar_t)));
             return;
         }
-        if(id!=12&&id!=13&&id!=14&&id!=16)return;
+        if(id!=12&&id!=13&&id!=14&&id!=15&&id!=16)return;
+        if(id==15&&h.ProcessId!=host&&h.ProcessId!=GetCurrentProcessId())return;
         if(v>1){malformed++;return;}
         const unsigned p=(h.Flags&EVENT_HEADER_FLAG_32_BIT_HEADER)?4:8;
-        const unsigned obj=(v?1:2)*p+(id==16?8:0);const uint64_t key=value(r,obj,p);
+        const unsigned obj=(v?1:2)*p+(id>=15?8:0);const uint64_t key=value(r,obj,p);
         if(!key){malformed++;return;}
         if(id==13)return;
         if(id==14){opened.erase(key);return;}
@@ -145,7 +157,7 @@ struct Meter {
         }
         const unsigned pos=obj+2*p+(v?4:0);
         if(pos+8>r.UserDataLength){++malformed;return;}
-        ++writes;
+        if(id==16)++writes;
         if(pending.size()>=16384){++overflow;return;}
         auto it=opened.find(key);
         auto named=fileNames.find(value(r,obj+p,p));
@@ -157,8 +169,8 @@ struct Meter {
         auto irp=value(r,8,p);
         if(!irp||pending.count(irp))++malformed;
         auto amount=static_cast<DWORD>(value(r,pos,4));
-        attempts+=amount;
-        pending[irp]={h.TimeStamp.QuadPart,h.ProcessId,bucket,amount,static_cast<DWORD>(value(r,pos+4,4))};
+        if(id==16)attempts+=amount;
+        pending[irp]={h.TimeStamp.QuadPart,h.ProcessId,bucket,amount,static_cast<DWORD>(value(r,pos+4,4)),id==15};
     }
     static void WINAPI receive(EVENT_RECORD* r){
         static_cast<Meter*>(r->UserContext)->track(*r);
@@ -177,11 +189,11 @@ struct Meter {
         cfg.EventRecordCallback=receive;handle=OpenTraceW(&cfg);
         if(handle==INVALID_PROCESSTRACE_HANDLE){cerr<<"meter open "<<GetLastError()<<endl;return false;}
         consumer=thread([this](){result=ProcessTrace(&handle,1,nullptr,nullptr);});
-        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[7];} ids={TRUE,0,7,{10,11,12,13,14,16,24}};
+        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[8];} ids={TRUE,0,8,{10,11,12,13,14,15,16,24}};
         EVENT_FILTER_DESCRIPTOR filter={reinterpret_cast<ULONGLONG>(&ids),sizeof(ids),EVENT_FILTER_TYPE_EVENT_ID};
         ENABLE_TRACE_PARAMETERS opts={};opts.Version=ENABLE_TRACE_PARAMETERS_VERSION_2;
         opts.EnableFilterDesc=&filter;opts.FilterDescCount=1;
-        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2f0,0,10000,&opts);
+        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x3f0,0,10000,&opts);
         if(rc){cerr<<"meter enable "<<rc<<endl;return false;}
         return true;
     }
@@ -216,12 +228,18 @@ static bool calibrate(){
     cerr<<"WS_COMPARE ops="<<c1.WriteOperationCount-c0.WriteOperationCount<<" bytes="<<c1.WriteTransferCount-c0.WriteTransferCount<<endl;
     ok=ok&&c1.WriteOperationCount-c0.WriteOperationCount==18&&c1.WriteTransferCount-c0.WriteTransferCount==69755;
     LARGE_INTEGER size{};bool same=GetFileSizeEx(f,&size)&&size.QuadPart==4096;
+    DWORD got=0;
+    if(SetFilePointer(f,0,nullptr,FILE_BEGIN)!=0||!ReadFile(f,bytes.data(),4096,&got,nullptr)||got!=4096||bytes[0]!=17)ok=false;
     CloseHandle(f);
     return same&&ok;
 }
 int main(int argc,char** argv){
-    const bool interactive=argc==2&&string(argv[1])=="fixture";
+    const bool interactive=argc==3&&string(argv[1])=="fixture";
     Meter meters[1];
+    LARGE_INTEGER frequency{};
+    if(!QueryPerformanceFrequency(&frequency))return 2;
+    meters[0].ticks=frequency.QuadPart;
+    if(interactive)meters[0].host=static_cast<DWORD>(stoul(argv[2]));
     if(!meters[0].start(0))return 2;
     Sleep(150);
     if(!calibrate()){cerr<<"could not calibrate"<<endl;return 3;}
@@ -239,6 +257,12 @@ int main(int argc,char** argv){
     bool ok=true;
     for(auto& m:meters){
         if(!m.stop())ok=false;
+        cout<<"WS_READ_CONTROL "<<m.selfRead<<" "<<(live-m.zero)/m.ticks<<endl;
+        if(m.selfRead!=4096)ok=false;
+        for(const auto& [key,row]:m.readGroups){
+            const auto& [period,cat,paging]=key;
+            cout<<"WS_READ "<<period<<" "<<cat<<" "<<paging<<" "<<row.ops<<" "<<row.bytes<<"\n";
+        }
         Sum test;
         map<tuple<int,DWORD,string,DWORD>,Sum> grouped;
         map<tuple<Tick,string,bool,DWORD>,Sum> bins;
