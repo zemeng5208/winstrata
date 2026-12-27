@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::sampler_control::{self, Control, Readers, Worker};
 use winstrata_protocols::Event;
-use winstrata_strata_startup::{Kind, StartupSnapshot, StartupTracker, capture, decode_inventory};
+use winstrata_strata_startup::{Kind, StartupSnapshot, StartupTracker, decode_inventory, session_capture};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 const MAX_EVENT_BYTES: u64 = 16 * 1024 * 1024;
@@ -49,9 +49,10 @@ impl Session {
             .name("ws-startup".to_owned())
             .spawn(move || {
                 if let Some(progress) = &worker.progress {
+                    let mut capture = session_capture();
                     let mut sequence = 0u64;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
-                        let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
+                        let (snapshot, waiting) = worker.readers.sample(&mut capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let failed = snapshot.source_failure.is_some();
                         let partial = snapshot.truncated || !snapshot.unreadable_scopes.is_empty();
@@ -132,6 +133,7 @@ fn restore(state: &Path, tracker: &mut StartupTracker) -> io::Result<()> {
 }
 
 fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
+    let mut capture = session_capture();
     let mut tracker = StartupTracker::new();
     let history_error = restore(&state, &mut tracker).err();
     // 未来版本或无权访问的清单保持原样，实时采集继续，持久化缺口可见。
@@ -161,7 +163,7 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, mut commands: Worker) {
                 return;
             }
         }
-        let result = shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
+        let result = shared.readers.sample(&mut capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
             let summary = summary(&snapshot);
             tracker
                 .observe(&snapshot)
