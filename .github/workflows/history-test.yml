@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u04-096-owner-sampling]
+    branches: [codex/u04-096-net-counters]
 permissions: {}
 jobs:
   windows:

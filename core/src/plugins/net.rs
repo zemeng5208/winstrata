@@ -79,6 +79,21 @@ pub(super) fn build_observe_payload(
     encode_frame_json(&obj, "net.observe payload exceeds plugin frame limit")
 }
 
+pub(super) fn topology_request(
+    raw: &str,
+    host_pid: u32,
+    scope: &[String],
+    paused: bool,
+) -> Result<String, PluginError> {
+    let mut query = parse_object_or_empty(raw)?;
+    let map = query.as_object_mut().expect("object");
+    map.retain(|key, _| matches!(key.as_str(), "view" | "offset" | "limit"));
+    map.insert("host_pid".into(), json!(host_pid));
+    map.insert("budget_paused".into(), json!(paused));
+    map.insert("scope_interfaces".into(), json!(scope.iter().take(8).collect::<Vec<_>>()));
+    encode_frame_json(&query, "net.topology payload exceeds plugin frame limit")
+}
+
 pub(super) fn parse_policy_request(
     raw: &str,
     current_cap: usize,
