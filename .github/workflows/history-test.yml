@@ -65,3 +65,11 @@ jobs:
           cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact --nocapture
       - name: Test desktop window lifecycle and preferences
         run: cargo test --locked -p winstrata-desktop --lib
+      - name: Repeat fast reopen under the same deadlines
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          for ($round = 1; $round -le 6; $round++) {
+            cargo test --locked -p winstrata-desktop --test official_gui windows_tray_release_preserves_background_pulse_and_reopens_cleanly -- --exact --nocapture
+          }
