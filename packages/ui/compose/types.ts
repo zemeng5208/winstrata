@@ -1,6 +1,30 @@
 export type Language = 'en' | 'zh-CN'
 export type ThemeName = 'white-acrylic' | 'black-acrylic' | 'liquid-glass'
 export type CloseName = 'ask' | 'tray' | 'exit'
+export type TrayReleaseDelay = 0 | 60 | 300 | 900 | 1800
+export type TrayWebViewState =
+  | 'attached'
+  | 'hidden_paused'
+  | 'releasing'
+  | 'released'
+  | 'unavailable'
+  | 'unsupported'
+export type PluginFilterValue = 'all' | 'implemented' | 'planned' | 'opted_in'
+
+export type TrayReleaseState = {
+  delaySecs: TrayReleaseDelay
+  configured: boolean
+  supported: boolean
+  webviewState: TrayWebViewState
+  releaseCount: number
+  lastReleasedUnixMs: string | null
+}
+
+export type UiResumeState = {
+  route: string
+  sidebarCollapsed: boolean
+  pluginFilter?: PluginFilterValue
+}
 
 export type ScopeState = {
   roots: string[]
@@ -146,6 +170,8 @@ export type HostState = {
   systemLocale: string | null
   close: CloseName | null
   closePending: boolean
+  trayRelease?: TrayReleaseState | null
+  uiResume?: UiResumeState | null
   dashboard: DashboardLayout | null
   uiStyle: UiStyle | null
   nativeChrome: boolean

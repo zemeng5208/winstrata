@@ -1194,3 +1194,84 @@ export function resolveLanguage(
 export function copyFor(language: Language | null | undefined, systemLocale?: string | null): Copy {
   return resolveLanguage(language, systemLocale) === 'zh-CN' ? zh : en
 }
+
+export type TrayReleaseCopy = {
+  title: string
+  description: string
+  backgroundNotice: string
+  unsupportedNotice: string
+  delayLabel: string
+  defaultBadge: string
+  stateLabel: string
+  releaseCountLabel: string
+  lastReleasedLabel: string
+  neverReleased: string
+  openSettings: string
+  delays: Record<0 | 60 | 300 | 900 | 1800, string>
+  states: Record<'attached' | 'hidden_paused' | 'releasing' | 'released' | 'unavailable' | 'unsupported', string>
+}
+
+const trayReleaseEn: TrayReleaseCopy = {
+  title: 'Auto-release UI memory when hidden to tray',
+  description: 'Pause offscreen rendering immediately on hide, then release WebView2 processes after the chosen delay.',
+  backgroundNotice: 'Background monitoring and collection continue uninterrupted while the window is hidden or released.',
+  unsupportedNotice: 'Tray WebView2 auto-release is only supported on Windows hosts; this platform stays read-only.',
+  delayLabel: 'Release delay',
+  defaultBadge: 'Default: 5 min',
+  stateLabel: 'WebView2 status',
+  releaseCountLabel: 'Session releases',
+  lastReleasedLabel: 'Last released',
+  neverReleased: 'Not released yet',
+  openSettings: 'Open Settings',
+  delays: {
+    0: 'Off',
+    60: '1 min',
+    300: '5 min',
+    900: '15 min',
+    1800: '30 min',
+  },
+  states: {
+    attached: 'Running',
+    hidden_paused: 'Hidden (Paused)',
+    releasing: 'Releasing',
+    released: 'Released',
+    unavailable: 'Unavailable',
+    unsupported: 'Unsupported',
+  },
+}
+
+const trayReleaseZh: TrayReleaseCopy = {
+  title: '隐藏到托盘后自动释放界面内存',
+  description: '窗口隐藏到托盘时立即停止离屏重绘，并在达到设定延迟后自动释放 WebView2 进程以降低常驻内存。',
+  backgroundNotice: '后台监控采集不受窗口释放影响，重新打开托盘窗口时会先校验锁定与权限状态再恢复页面。',
+  unsupportedNotice: '托盘自动释放 WebView2 仅在 Windows 宿主上可用，当前平台保持只读不支持状态。',
+  delayLabel: '自动释放延迟',
+  defaultBadge: '默认 5 分钟',
+  stateLabel: '当前 WebView2 状态',
+  releaseCountLabel: '本次会话释放次数',
+  lastReleasedLabel: '上次释放时间',
+  neverReleased: '尚未释放',
+  openSettings: '前往设置',
+  delays: {
+    0: '关闭',
+    60: '1 分钟',
+    300: '5 分钟',
+    900: '15 分钟',
+    1800: '30 分钟',
+  },
+  states: {
+    attached: '运行中',
+    hidden_paused: '隐藏暂停',
+    releasing: '释放中',
+    released: '已释放',
+    unavailable: '不可用',
+    unsupported: '不支持',
+  },
+}
+
+export function trayReleaseCopyFor(
+  language: Language | null | undefined,
+  systemLocale?: string | null,
+): TrayReleaseCopy {
+  return resolveLanguage(language, systemLocale) === 'zh-CN' ? trayReleaseZh : trayReleaseEn
+}
