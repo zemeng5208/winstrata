@@ -432,11 +432,8 @@ fn folder_facts(
     Ok((facts, truncated))
 }
 
-fn link_command(mut file: &fs::File) -> io::Result<Option<String>> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-    Ok(parse::link_local_path(&bytes))
+fn link_command(file: &fs::File) -> io::Result<Option<String>> {
+    parse::link_target(file, file.metadata()?.len())
 }
 
 const MAX_TASKS: usize = 4096;
