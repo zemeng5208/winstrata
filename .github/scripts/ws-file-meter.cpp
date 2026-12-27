@@ -34,7 +34,7 @@ static string classify(wstring path){
         if(contains(path,L"gpucache")||contains(path,L"shadercache"))return "browser-gpu";
         if(contains(path,L"\\leveldb\\")||contains(path,L".sqlite")||contains(path,L"\\session storage\\"))return "browser-db";
         if(contains(path,L"\\preferences")||contains(path,L"\\local state"))return "browser-prefs";
-        if(contains(path,L"\\browsermetrics\\"))return "browser-metrics";
+        if(contains(path,L"\\browsermetrics"))return "browser-metrics";
         if(contains(path,L"\\crashpad\\"))return "browser-crashpad";
         if(contains(path,L"\\network\\"))return "browser-network";
         if(contains(path,L"\\local storage\\")||contains(path,L"\\indexeddb\\"))return "browser-storage";
@@ -45,7 +45,15 @@ static string classify(wstring path){
         if(contains(path,L"\\favicon")||contains(path,L"\\visited links"))return "browser-assets";
         if(contains(path,L"\\sessions\\"))return "browser-session";
         if(contains(path,L"\\shared_proto_db\\")||contains(path,L"\\site characteristics database\\"))return "browser-site-db";
-        if(contains(path,L".db")||contains(path,L"-journal")||contains(path,L"-wal"))return "browser-database";
+        if(contains(path,L"\\first_party_sets.db"))return "browser-first-party";
+        if(contains(path,L"\\heavy_ad_intervention"))return "browser-intervention";
+        if(contains(path,L"\\dips"))return "browser-dips";
+        if(contains(path,L"\\sharedstorage"))return "browser-shared";
+        if(contains(path,L"\\edgehubappusage")||contains(path,L"\\edgeedrop"))return "browser-edge-sql";
+        if(contains(path,L"\\webassist")||contains(path,L"\\extensionactivity"))return "browser-edge-tables";
+        if(contains(path,L"-journal"))return "browser-journal";
+        if(contains(path,L"-wal"))return "browser-wal";
+        if(contains(path,L".db"))return "browser-database";
         if(contains(path,L"\\service worker\\"))return "browser-workers";
         if(contains(path,L"\\dawn")||contains(path,L"\\grshadercache")||contains(path,L"\\graphite"))return "browser-gpu";
         if(contains(path,L"\\extension")||contains(path,L"\\edge"))return "browser-edge";
@@ -84,7 +92,7 @@ struct Meter {
     wstring name;
     TRACEHANDLE session=0,handle=INVALID_PROCESSTRACE_HANDLE;
     thread consumer;
-    unordered_map<uint64_t,string> opened;
+    unordered_map<uint64_t,string> opened, fileNames;
     vector<Item> items;
     unordered_map<uint64_t,Item> pending;
     uint64_t attempts=0,declined=0,dropped=0;
@@ -109,12 +117,23 @@ struct Meter {
             else ++dropped;
             pending.erase(it);return;
         }
+        if(id==10||id==11){
+            const unsigned width=(h.Flags&EVENT_HEADER_FLAG_32_BIT_HEADER)?4:8;
+            if(v!=0||r.UserDataLength<width+2||(r.UserDataLength-width)%2){++malformed;return;}
+            auto fileKey=value(r,0,width);
+            if(id==11){fileNames.erase(fileKey);return;}
+            if(fileNames.size()>=65536){++overflow;return;}
+            const auto ptr=reinterpret_cast<const wchar_t*>(static_cast<const BYTE*>(r.UserData)+width);
+            if(fileKey)fileNames[fileKey]=classify(wstring(ptr,(r.UserDataLength-width)/sizeof(wchar_t)));
+            return;
+        }
         if(id!=12&&id!=13&&id!=14&&id!=16)return;
         if(v>1){malformed++;return;}
         const unsigned p=(h.Flags&EVENT_HEADER_FLAG_32_BIT_HEADER)?4:8;
         const unsigned obj=(v?1:2)*p+(id==16?8:0);const uint64_t key=value(r,obj,p);
         if(!key){malformed++;return;}
-        if(id==13||id==14){opened.erase(key);return;}
+        if(id==13)return;
+        if(id==14){opened.erase(key);return;}
         if(id==12){
             ++opens;
             const unsigned off=obj+p+(v?4:0)+12;
@@ -129,11 +148,17 @@ struct Meter {
         ++writes;
         if(pending.size()>=16384){++overflow;return;}
         auto it=opened.find(key);
+        auto named=fileNames.find(value(r,obj+p,p));
+        string bucket=it==opened.end()?"unknown":it->second;
+        if(named!=fileNames.end()){
+            if(bucket=="unknown")bucket=named->second;
+            else if(bucket!=named->second)bucket="ambiguous";
+        }
         auto irp=value(r,8,p);
         if(!irp||pending.count(irp))++malformed;
         auto amount=static_cast<DWORD>(value(r,pos,4));
         attempts+=amount;
-        pending[irp]={h.TimeStamp.QuadPart,h.ProcessId,it==opened.end()?"unknown":it->second,amount};
+        pending[irp]={h.TimeStamp.QuadPart,h.ProcessId,bucket,amount};
     }
     static void WINAPI receive(EVENT_RECORD* r){
         static_cast<Meter*>(r->UserContext)->track(*r);
@@ -152,11 +177,11 @@ struct Meter {
         cfg.EventRecordCallback=receive;handle=OpenTraceW(&cfg);
         if(handle==INVALID_PROCESSTRACE_HANDLE){cerr<<"meter open "<<GetLastError()<<endl;return false;}
         consumer=thread([this](){result=ProcessTrace(&handle,1,nullptr,nullptr);});
-        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[5];} ids={TRUE,0,5,{12,13,14,16,24}};
+        struct {BOOLEAN in;UCHAR reserved;USHORT count;USHORT ids[7];} ids={TRUE,0,7,{10,11,12,13,14,16,24}};
         EVENT_FILTER_DESCRIPTOR filter={reinterpret_cast<ULONGLONG>(&ids),sizeof(ids),EVENT_FILTER_TYPE_EVENT_ID};
         ENABLE_TRACE_PARAMETERS opts={};opts.Version=ENABLE_TRACE_PARAMETERS_VERSION_2;
         opts.EnableFilterDesc=&filter;opts.FilterDescCount=1;
-        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2e0,0,10000,&opts);
+        rc=EnableTraceEx2(session,&provider,EVENT_CONTROL_CODE_ENABLE_PROVIDER,TRACE_LEVEL_VERBOSE,0x2f0,0,10000,&opts);
         if(rc){cerr<<"meter enable "<<rc<<endl;return false;}
         return true;
     }
@@ -216,6 +241,9 @@ int main(int argc,char** argv){
         if(!m.stop())ok=false;
         Sum test;
         map<tuple<int,DWORD,string>,Sum> grouped;
+        map<tuple<Tick,string,bool>,Sum> bins;
+        LARGE_INTEGER freq{};
+        if(!QueryPerformanceFrequency(&freq))return 6;
         for(const auto& i:m.items){
             if(i.pid==GetCurrentProcessId()&&i.bucket=="selftest"){
                 test.bytes+=i.size;test.ops++;continue;
@@ -223,9 +251,17 @@ int main(int argc,char** argv){
             if(!interactive||i.when<opened)continue;
             int part=i.when<live?0:i.when<finish?1:2;
             auto& row=grouped[make_tuple(part,i.pid,i.bucket)];row.ops++;row.bytes+=i.size;
+            if(part==1 && i.bucket!="unknown"&&i.bucket!="ambiguous"&&i.bucket!="other"&&i.bucket!="disk-other"&&i.bucket!="ipc"){
+                auto& bin=bins[make_tuple((i.when-live)/(freq.QuadPart*30),i.bucket,i.pid==4)];
+                ++bin.ops;bin.bytes+=i.size;
+            }
         }
         cout<<"WS_CONTROL calls="<<test.ops<<" bytes="<<test.bytes<<" size=4096"<<endl;
         if(test.ops!=18||test.bytes!=17*4096+123)ok=false;
+        for(const auto& [key,row]:bins){
+            const auto& [period,cat,system]=key;
+            cout<<"WS_BIN "<<period<<" "<<cat<<" "<<system<<" "<<row.ops<<" "<<row.bytes<<"\n";
+        }
         for(auto& [key,row]:grouped){
             auto [part,pid,cat]=key;
             cout<<"WS_FILEIO "<<part<<" "<<pid<<" "<<cat<<" "<<row.ops<<" "<<row.bytes<<"\n";
