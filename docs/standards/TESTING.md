@@ -26,11 +26,17 @@ Investigate the root cause and scan the repository for related faults, shared co
 
 Measure applicable CPU, memory, I/O, storage growth, driver work, throughput and latency, GUI and plugin overhead, startup, and size against comparable prior environments and workloads. Maintain benchmarks. Diagnose and correct material regressions or request approval. Preserve collection coverage, precision, event integrity, and measurement definitions. Prioritize real workloads and limit wasteful microbenchmarks, I/O, and device write amplification. Use the [performance targets](../roadmap/ACCEPTANCE.md#section-10), verify platform build/packaging isolation under [AG-65](../../AGENTS.md#ag-65) and [PLATFORM_ISOLATION.md](PLATFORM_ISOLATION.md#section-2), and record unimplemented areas.
 
+For release candidates and changes to I/O, the runtime or the GUI, run the [live Windows GUI check](#ag-37) with all 25 official plugins active at the same time. Enable the 24 ordinary plugins through the desktop. Keep Rescue disabled in the product and run its idle host in a separate test workspace without rescue operations. Verify plugin identities and continued activity during measurement.
+
+Record the workload and elapsed time, host logical processor count and memory in MB, CPU seconds and mean cores used, resident and private memory in MB, and process logical reads and writes in MB for the host, WebView2 and plugins. Report file writes by path or category, directory size change and system disk reads and writes separately in MB. Include the WebView2 profile, workspace data, indexes, journal, plugin state, temporary files and exit flushes. Count repeated overwrites even when size stays constant. Identify IPC, shared costs, other system activity and measurement gaps. Mark unavailable counters as unknown. Assess device wear only from appropriate device evidence. See the [measurement protocol](../roadmap/UPGRADE.md#delivery).
+
 <a id="ag-37"></a>
 
 ## AG-37 Real GUI acceptance
 
 Start the actual Windows app and interact with its real backend. Verify resizing, switching, refresh, dynamic plugin lifecycle, languages, loading, empty, permissions, failure and unsupported states, longevity, responsiveness, and memory. Check upstream components, three themes, persistence, layout, and glass and transition costs. Record evidence and mark missing Windows GUI verification pending. Static screenshots, compilation, and review cannot substitute.
+
+For the [AG-18 workload](#ag-18), use the production WebView2 settings with active polling. Exercise the normal GUI paths, verify that the browser and plugin processes exit cleanly, and check removal of the session's temporary profile. Keep the measured file and resource limits and record failures under [AG-63](../../AGENTS.md#ag-63). A headless comparison alone leaves this check incomplete.
 
 <a id="ag-52"></a>
 
