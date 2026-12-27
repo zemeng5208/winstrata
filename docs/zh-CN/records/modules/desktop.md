@@ -729,7 +729,7 @@
 - 根因：`apps/desktop/src/bridge.rs:2444-2472`（`write_page`/`write_header`）未输出 `Cache-Control: no-store` / `Pragma: no-cache`；`apps/desktop/src/host.rs:780` 向 `CreateCoreWebView2EnvironmentWithOptions` 传入 `options = null_mut()`，导致临时配置目录下仍开启磁盘 HTTP/媒体/GPU 着色器缓存与后台组件更新。
 - 影响：约 2.6 分钟内产生约 481 MB C 盘物理写入放大、高 CPU 占用及过高 WebView2 内存开销。
 - 修复计划：PR 093 在 `apps/desktop/src/bridge.rs` 补充 `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache`，并在 `apps/desktop/src/host.rs` 实现仅 Windows COM `ICoreWebView2EnvironmentOptions` 传入 `--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`。
-- 复测结果：[2026-12-26 14:49 UTC](https://github.com/zemeng5208/winstrata/actions/runs/51962987063)修改时间检查失败，使用 InPrivate 避免轮询更新磁盘缓存块。[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 复测结果：[2026-12-26 14:49 UTC](https://github.com/zemeng5208/winstrata/actions/runs/51962987063)修改时间检查失败，使用 InPrivate 避免轮询更新磁盘缓存块。[093 开发验证](../STATUS.md#pr-093)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 - 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-199"></a>
@@ -744,7 +744,7 @@
 - 根因：后续官方插件合入后，`apps/desktop/src/bridge.rs`（`MONITORS`）与 `core/src/plugins/mod.rs`（`monitor_candidate` / `set_monitor_enabled`）中的静态列表未同步扩展，也未向 GUI 暴露 `reload-plugin` 命令或 `PluginHost::reload`。
 - 影响：首次使用用户无法从官方 GUI 启用 11 个已完成官方插件（违反 [AG-64](../../AGENTS.md#ui-completion)），也无法在 GUI 内热重载运行中的插件。
 - 修复计划：PR 093 将 `MONITORS`/`monitor_candidate`/`set_monitor_enabled` 扩展至全部 24 个非救援官方插件（含 3 个进程内采集器），新增受控 `"reload-plugin"` 命令 + `PluginHost::reload` + GUI 重载按钮，严格排除 `strata.rescue` 并保留既有全部 403 原始权限/启用拦截。
-- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 - 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-200"></a>
@@ -759,7 +759,7 @@
 - 根因：仅依赖无头基准，且 GUI 自动化测试缺少 HTTP 缓存头、真实磁盘读写上限与全部非救援官方插件可达性的断言。
 - 影响：严重的真实用户磁盘写入、CPU/内存开销与官方插件不可达问题绕过了自动化 CI 和基准门禁，直到人工 Windows 11 实测分析才暴露。
 - 修复计划：PR 093 在 `official_gui.rs` 新增自动化断言并更新 [ACCEPTANCE.md](../../roadmap/ACCEPTANCE.md)，要求后续发布与基准候选执行完整 GUI（真实 WebView2 + 轮询）、C/D 盘读写上限及全 24 可选插件核验。后续将另开独立 AG-60 规范 PR 把强制要求写入 `AG-18`/`AG-37`（不在 PR 093 内修改 `docs/standards/TESTING.md`）。
-- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过，候选与主线另验。
+- 复测结果：[093 开发验证](../STATUS.md#pr-093)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 - 当前状态：客户端实测见 [OI-068](../OPEN_ITEMS.md#oi-068)。
 
 <a id="err-202"></a>
@@ -768,7 +768,7 @@
 
 - [全局登记](../ERRORS.md#err-202) · 093 · 2026-12-26 13:52:23 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
 - Linux 桌面暂停测试仍统计旧 history.jsonl 行数。重开 Hybrid 核对暂停、恢复和停止后的实测点，并验证两份旧文件未生成。
-- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 
 <a id="err-203"></a>
 
@@ -776,7 +776,7 @@
 
 - [全局登记](../ERRORS.md#err-203) · 093 · 2026-12-26 13:53:30 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
 - Windows 创建环境时报 0x80070057。COM 返回有效的目标浏览器版本和语言字符串。缓存和窗口时序另行复核。
-- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过，候选和主线另验。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51960403533)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 
 <a id="err-204"></a>
 
@@ -784,7 +784,7 @@
 
 - [全局登记](../ERRORS.md#err-204) · 093 · 2026-12-26 14:03:47 UTC · [51957977139](https://github.com/zemeng5208/winstrata/actions/runs/51957977139) · GitHub Actions
 - Windows 并发测试未观察到窗口附加，首台机器具体实例未知。51959357991 在读到就绪标记后发现新增配置目录为零。现要求在原 10 秒内观察到专属目录、当前窗口句柄和附加状态。保留 512 KiB 限制并另验文件变化。
-- [窗口复测](https://github.com/zemeng5208/winstrata/actions/runs/51965928457)显示缓存 0 B。恢复 512 KiB 断言后的候选与主线另验。
+- [窗口复测](https://github.com/zemeng5208/winstrata/actions/runs/51965928457)显示缓存 0 B。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 
 <a id="err-205"></a>
 
@@ -792,7 +792,7 @@
 
 - [全局登记](../ERRORS.md#err-205) · 093 · 2026-12-26 15:13:12 UTC · [51966295868](https://github.com/zemeng5208/winstrata/actions/runs/51966295868) · GitHub Actions
 - 界面测试先在批量卡片中查找救援，51966597145 仍遗漏共享开关的影子 DOM。兼容两种共享开关，要求独立开关关闭、无救援卡片、重载返回 403 且授权不变。
-- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51966914528)通过，候选和主线另验。
+- [开发复测](https://github.com/zemeng5208/winstrata/actions/runs/51966914528)通过。[093 候选与主线复测](../STATUS.md#post-093)均通过。
 
 <a id="err-206"></a>
 
@@ -800,7 +800,7 @@
 
 - [全局登记](../ERRORS.md#err-206) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:33:15 UTC · [51968578892](https://github.com/zemeng5208/winstrata/actions/runs/51968578892) · GitHub Actions
 - Ubuntu 首次启用测试收到 sysfs.hwmon 上一帧的 49,850 毫摄氏度读数。旧断言只允许 measured 带数字，漏掉 075 [实时协议](../../architecture/PULSE.md)明确允许的两个缓存温度项。校验标识、来源、单位、整数值与更早的测量时间。其余行仍仅实测值可带数字，且不得带缓存时间。历史、导出及 10 秒时限不变。此项失败也阻断工作区汇总。
-- 候选 `175a0a97` 未通过，修复后复测合并候选与主线。
+- 候选 `175a0a97` 未通过，[093 候选与主线复测](../STATUS.md#post-093)均通过。
 
 <a id="err-207"></a>
 
@@ -808,4 +808,20 @@
 
 - [全局登记](../ERRORS.md#err-207) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:35:43 UTC · [51968834571](https://github.com/zemeng5208/winstrata/actions/runs/51968834571) · GitHub Actions
 - Windows 和 Linux 已选目录但未设置进程范围时，从进程、软件或依赖进入插件详情。通用设置文案取代具体操作，正常导航在启用前中断（[其他场景](https://github.com/zemeng5208/winstrata/actions/runs/51968940046)）。进程范围缺失时链接复用双语进程监视开关文案，其他范围复用监测范围文案。保留缺失项列表、原路由、授权与原界面测试。
-- 候选 `175a0a97` 未通过，修复后复测合并候选与主线。
+- 候选 `175a0a97` 未通过，[093 候选与主线复测](../STATUS.md#post-093)均通过。
+
+<a id="err-209"></a>
+
+## ERR-209
+
+- [全局登记](../ERRORS.md#err-209) · 094 · 2026-12-27 03:19:38 UTC · [52049663334](https://github.com/zemeng5208/winstrata/actions/runs/52049663334)
+- GitHub Windows Server 2022 独立校准时，向同一 4,096 B 文件覆盖写入 18 次、69,755 B，按请求统计却有 19 次、73,851 B。仅看[请求标志](https://github.com/zemeng5208/winstrata/actions/runs/52049864494)不能区分重试。[完成状态](https://github.com/zemeng5208/winstrata/actions/runs/52050315770)显示一次 4,096 B 请求返回 [STATUS_FLT_DISALLOW_FAST_IO](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55)，实际完成 0 B。按请求相加会高估文件流量。
+- 关联请求与完成事件，失败尝试单列，检查事件丢失。[校准复测](https://github.com/zemeng5208/winstrata/actions/runs/52050504639)两个会话均与 18 次、69,755 B 一致，无丢失和未匹配事件。此结果仅验证计量工具，应用文件归因另验。
+
+<a id="err-210"></a>
+
+## ERR-210
+
+- [全局登记](../ERRORS.md#err-210) · 094 · 2026-12-27 03:28:30 UTC · [52050699260](https://github.com/zemeng5208/winstrata/actions/runs/52050699260)
+- 独立验证分支 9cafe597 的替换字符串把 PowerShell 正则末尾的美元符号和引号解释为 JavaScript 替换指令，重复了后续步骤。GitHub 分配运行机前即拒绝该文件，没有应用测量数据。
+- 用回调插入完整步骤。[52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478) 已在 Windows Server 2022 启动、检出并通过原文件校准。项目工作流未改。

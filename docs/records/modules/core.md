@@ -769,16 +769,8 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Root cause: `strata.pulse` continued appending redundant plaintext `history.jsonl` and rewriting `latest.json` on every flush after compressed `Hybrid` storage became the authoritative store.
 - Impact: ~`1.46 GB/day` of needless plaintext D-drive writes (~25× larger than compressed `Hybrid` storage) and duplicate plaintext telemetry on disk.
 - Fix plan: In PR 093, stop appending `history.jsonl` and rewriting `latest.json`, write `peaks.json` only on change, and keep compressed `Hybrid` as the single source of truth.
-- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 - Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
-
-<a id="err-201"></a>
-
-## ERR-201
-
-- [Register](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
-- The locked Core test on both platforms passed the same segment to drop_segments twice. Use distinct segment IDs and keep the deletion, replay and vault-lock assertions.
-- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
 
 <a id="err-198"></a>
 
@@ -792,7 +784,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Root cause: `Core::markers()` re-opened `Hybrid` and replayed `journal.wsj` (`1.07 MB`+) on every 2 s `/state` poll when `marker_count > 0` and no history snapshot was open.
 - Impact: Unnecessary repeated disk/cache reads and elevated desktop process CPU usage during steady-state polling.
 - Fix plan: In PR 093, add a metadata-keyed `markers_cache` on `Core`, invalidated on lock/write/directory/journal changes, while always checking vault locked state first.
-- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 - Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
 
 <a id="err-201"></a>
@@ -801,4 +793,12 @@ Queue local contenders by the identity of the opened private lock file, with one
 
 - [Register](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
 - The locked Core test on both platforms passed the same segment to drop_segments twice. Use distinct segment IDs and keep the deletion, replay and vault-lock assertions.
-- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
+
+<a id="err-208"></a>
+
+## ERR-208
+
+- [Register](../ERRORS.md#err-208) · 094 · 2026-12-27 03:18:41 UTC · [093 / #103](https://github.com/zemeng5208/winstrata/blob/eb20cb3f6012b4932006031027b058b12d5cf52f/docs/records/modules/core.md#err-201)
+- On merged main eb20cb3f both Core registers had two identical ERR-201 blocks, one on each side of ERR-198. A repeated insertion made internal links ambiguous. Keep the full entry after ERR-198, including the original failure and retest.
+- The duplicate alone was removed. Verify one matching anchor per language on the candidate and main.
