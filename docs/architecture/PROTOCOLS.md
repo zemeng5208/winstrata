@@ -129,3 +129,9 @@ Run `cargo test --locked -p winstrata-protocols` from the workspace with the pin
 A Linux x64 release microbenchmark repeatedly decoded and encoded one freshly observed 447-byte process record through the public entry points. Three batches of 10,000 round trips took 36.252, 33.771 and 36.215 ms, a median of about 3.62 µs per round trip. The run used Rust 1.100.0, a Xeon Platinum 8573C and compiler optimization barriers. It measured one in-memory sample and excluded collection, transport and persistence.
 
 The workspace pins serde 1.0.229 with derive and serde_json 1.0.154. Cargo locks 11 registry packages including build-time macros. On 2026-11-27 their crates.io versions, checksums and withdrawal status were verified, and an OSV query for each exact version returned no listed vulnerability. Both direct crates offer MIT or Apache-2.0. The locked closure also includes memchr (Unlicense or MIT), unicode-ident (MIT or Apache-2.0, together with Unicode-3.0) and zmij (MIT). Retain applicable notices when packaging. [Cargo lockfile](../../Cargo.lock) · [serde](https://crates.io/crates/serde/1.0.229) · [serde_json](https://crates.io/crates/serde_json/1.0.154) · [OSV query](https://google.github.io/osv.dev/post-v1-querybatch/)
+
+<a id="reload-plugin"></a>
+
+## 093 · `reload-plugin`
+
+Authenticated desktop sessions use `POST /command` with exactly `{"command":"reload-plugin","plugin":"strata.pulse"}`. The selected non-rescue plugin must be in scope, enabled and running or individually paused. Global pause, lock, missing grants, extra fields and Rescue block the request. HTTP 200 returns `{ok:true,plugin}`. Refresh state to confirm the instance. Access and state refusals return 403, unavailable runtimes 503 and other invalid requests 400. On failure read state again before retrying.

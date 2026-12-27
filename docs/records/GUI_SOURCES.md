@@ -146,3 +146,7 @@ The shadcn-admin shell remains the layout. Fluent UI and Astryx example trees fr
 Plan 059 keeps the pinned component sources and licenses. In `packages/ui/build.mjs`, only the inline style renderer imported by `react-remove-scroll-bar` is replaced by external scroll locking in `shell.css`. The Radix dialog keeps its counter, keyboard handling and focus trap. Rebuilt `dist/{layout.css,shell.css,shell.js,stamp.json}`. [Regression evidence](STATUS.md#pr-059).
 
 [061](STATUS.md#pr-061) · The official pages reuse the registered primitives and the existing shadcn-admin layout. The native Windows folder dialog and tray icon belong to the [host](../standards/PLATFORM_ISOLATION.md#section-1). The page uses the existing Button to request a path. Main content and sidebar scroll independently. The shell keeps the existing Alert and refresh Button for [workspace errors](modules/desktop.md#err-086). `node packages/ui/build.mjs` rebuilds `dist/{layout.css,shell.css,shell.js,stamp.json}`. Upstream revisions, licenses and notices are unchanged.
+
+### 093 · Plugin details
+
+Reuse the registered built-in plugin page, tiles, Checkbox, Badge, Button, Alert, RefreshCw and all three themes. Scope guidance, reload and feedback use `packages/ui/compose/shell.tsx`, `api.ts` and `copy.ts`. No change to upstream versions, licenses or assets.

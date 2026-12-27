@@ -484,6 +484,7 @@ pub struct PluginHost {
     trace_availability: String,
     trace_epoch: u64,
     trace_scope: Vec<String>,
+    trace_scope_implicit: bool,
 }
 
 impl Drop for PluginHost {
@@ -580,6 +581,7 @@ impl PluginHost {
             trace_availability: ready_availability(),
             trace_epoch: 0,
             trace_scope: Vec::new(),
+            trace_scope_implicit: false,
         };
         host.read_entries()?;
         host.seed_process_collector()?;
@@ -810,6 +812,40 @@ impl PluginHost {
 
     /// 核对桌面可选的内置进程与其编译时清单。该检查不会安装、授权或启动插件。
     pub fn monitor_candidate(&self, id: &str) -> Result<PluginReport, PluginError> {
+        // 进程内官方插件不写入 self.entries，单独核对现有授权与待决权限。
+        match id {
+            REGISTRY_PLUGIN_ID => {
+                let report = self.report_registry();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            ENV_PLUGIN_ID => {
+                let report = self.report_environment();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            TRACE_ID => {
+                let report = self.report_trace();
+                if !report.pending.is_empty() || report.grants.is_empty() {
+                    return Err(PluginError::new(
+                        "permission_denied",
+                        "existing permissions do not match",
+                    ));
+                }
+                return Ok(report);
+            }
+            _ => {}
+        }
         let (manifest, binary) = match id {
             PROCESS_PLUGIN => (
                 PROCESS_MANIFEST,
@@ -841,6 +877,32 @@ impl PluginHost {
             SCRIPT_PLUGIN => (
                 SCRIPT_MANIFEST,
                 collector_beside(&self.runtime, "winstrata-strata-script"),
+            ),
+            tag::PLUGIN => (tag::MANIFEST, tag::beside(&self.runtime)),
+            storage::PLUGIN => (storage::MANIFEST, storage::beside(&self.runtime)),
+            trust::PLUGIN => (
+                trust::MANIFEST,
+                collector_beside(&self.runtime, trust::PROGRAM),
+            ),
+            update::PLUGIN => (
+                update::MANIFEST,
+                collector_beside(&self.runtime, update::PROGRAM),
+            ),
+            snapshot::PLUGIN => (
+                snapshot::MANIFEST,
+                collector_beside(&self.runtime, snapshot::PROGRAM),
+            ),
+            rules::PLUGIN => (
+                rules::MANIFEST,
+                collector_beside(&self.runtime, rules::PROGRAM),
+            ),
+            timeline::PLUGIN => (
+                timeline::MANIFEST,
+                collector_beside(&self.runtime, timeline::PROGRAM),
+            ),
+            mcp::PLUGIN => (
+                mcp::MANIFEST,
+                collector_beside(&self.runtime, mcp::PROGRAM),
             ),
             _ => {
                 return Err(PluginError::new(
@@ -889,6 +951,66 @@ impl PluginHost {
         enabled: bool,
     ) -> Result<PluginReport, PluginError> {
         let id = reviewed.id.as_str();
+        if matches!(id, REGISTRY_PLUGIN_ID | ENV_PLUGIN_ID | TRACE_ID) {
+            let running = match id {
+                REGISTRY_PLUGIN_ID => self.registry.is_some(),
+                ENV_PLUGIN_ID => self.environment.is_some(),
+                TRACE_ID => self.trace.is_some(),
+                _ => unreachable!(),
+            };
+            if running || reviewed.enabled == enabled || self.monitor_candidate(id)? != *reviewed {
+                return Err(PluginError::new("rejected", "monitor selection is stale"));
+            }
+            let action = if enabled { "enable" } else { "disable" };
+            self.audit(id, action, "requested", "stopped")?;
+            let (prev_enabled, prev_availability) = match id {
+                REGISTRY_PLUGIN_ID => {
+                    let prev = (self.registry_enabled, self.registry_availability.clone());
+                    self.registry_enabled = enabled;
+                    self.registry_availability = ready_availability();
+                    prev
+                }
+                ENV_PLUGIN_ID => {
+                    let prev = (self.env_enabled, self.env_availability.clone());
+                    self.env_enabled = enabled;
+                    self.env_availability = ready_availability();
+                    prev
+                }
+                TRACE_ID => {
+                    let prev = (self.trace_enabled, self.trace_availability.clone());
+                    self.trace_enabled = enabled;
+                    self.trace_availability = ready_availability();
+                    prev
+                }
+                _ => unreachable!(),
+            };
+            if let Err(error) = self.save() {
+                match id {
+                    REGISTRY_PLUGIN_ID => {
+                        self.registry_enabled = prev_enabled;
+                        self.registry_availability = prev_availability;
+                    }
+                    ENV_PLUGIN_ID => {
+                        self.env_enabled = prev_enabled;
+                        self.env_availability = prev_availability;
+                    }
+                    TRACE_ID => {
+                        self.trace_enabled = prev_enabled;
+                        self.trace_availability = prev_availability;
+                    }
+                    _ => unreachable!(),
+                }
+                let _ = self.audit(id, action, "error", error.code());
+                return Err(error);
+            }
+            self.audit(
+                id,
+                action,
+                "ok",
+                if enabled { "stopped" } else { "disabled" },
+            )?;
+            return self.report(id);
+        }
         if self.live.contains_key(id)
             || reviewed.enabled == enabled
             || self.monitor_candidate(id)? != *reviewed
@@ -948,6 +1070,91 @@ impl PluginHost {
         }
     }
 
+    /// 安全热重载单个已启用、处于运行或暂停状态且通过清单校验的官方插件，不影响兄弟插件进程、总线或授权范围。
+    pub fn reload(&mut self, id: &str) -> Result<PluginReport, PluginError> {
+        let reviewed = self.monitor_candidate(id)?;
+        if !reviewed.enabled {
+            return Err(PluginError::new("rejected", "plugin is not enabled"));
+        }
+        let active = match id {
+            REGISTRY_PLUGIN_ID => self.registry.is_some(),
+            ENV_PLUGIN_ID => self.environment.is_some(),
+            TRACE_ID => self.trace.is_some(),
+            _ => self.live.contains_key(id),
+        };
+        if !active {
+            return Err(PluginError::new(
+                "rejected",
+                "plugin is not running or paused",
+            ));
+        }
+        if matches!(id, REGISTRY_PLUGIN_ID | ENV_PLUGIN_ID | TRACE_ID) {
+            let started = match id {
+                REGISTRY_PLUGIN_ID => {
+                    if let Some(mut session) = self.registry.take() {
+                        session.stop();
+                    }
+                    self.registry_paused = false;
+                    self.start_registry()
+                }
+                ENV_PLUGIN_ID => {
+                    if let Some(mut session) = self.environment.take() {
+                        session.stop();
+                    }
+                    self.env_paused = false;
+                    self.start_environment()
+                }
+                TRACE_ID => {
+                    if let Some(mut session) = self.trace.take() {
+                        session.stop();
+                    }
+                    self.trace_paused = false;
+                    self.start_trace_with_fallback()
+                }
+                _ => unreachable!(),
+            };
+            return match started {
+                Ok(report) => {
+                    self.audit(id, "reload", "ok", &report.phase)?;
+                    Ok(report)
+                }
+                Err(error) => {
+                    let _ = self.audit(id, "reload", "error", error.code());
+                    Err(error)
+                }
+            };
+        }
+        let view_only = self.live.get(id).is_some_and(|live| live.view_only);
+        self.finish_process(id, "stop", "ready")?;
+        self.monitor_candidate(id)?;
+        match self.start_mode(id, view_only) {
+            Ok(report) => {
+                self.audit(id, "reload", "ok", &report.phase)?;
+                Ok(report)
+            }
+            Err(error) => {
+                let _ = self.audit(id, "reload", "error", error.code());
+                Err(error)
+            }
+        }
+    }
+
+    fn start_trace_with_fallback(&mut self) -> Result<PluginReport, PluginError> {
+        if !self.trace_enabled
+            || !self.trace_scope.is_empty()
+            || self.collection_scope.roots.is_empty()
+        {
+            return self.start_trace();
+        }
+        let validated = trace_fallback_scope(&self.collection_scope.roots)?;
+        self.trace_scope = validated;
+        self.trace_scope_implicit = true;
+        let result = self.start_trace();
+        self.trace_scope.clear();
+        self.trace_scope_implicit = false;
+        result
+    }
+
     pub fn start(&mut self, id: &str) -> Result<PluginReport, PluginError> {
         self.start_mode(id, false)
     }
@@ -979,7 +1186,7 @@ impl PluginHost {
             return self.start_environment();
         }
         if id == TRACE_ID {
-            return self.start_trace();
+            return self.start_trace_with_fallback();
         }
         self.absent(id)?;
         if let Some(process) = self.live.get(id) {
@@ -3563,7 +3770,11 @@ impl PluginHost {
                 .collect(),
             trace_enabled: self.trace_enabled,
             trace_availability: self.trace_availability.clone(),
-            trace_scope: self.trace_scope.clone(),
+            trace_scope: if self.trace_scope_implicit {
+                Vec::new()
+            } else {
+                self.trace_scope.clone()
+            },
         };
         files::write_json(self.anchor(), "host.json", &stored)?;
         Ok(())
@@ -3725,6 +3936,30 @@ fn static_code(code: Option<&str>) -> &'static str {
         Some("protected_target") => "protected_target",
         _ => "rejected",
     }
+}
+
+fn trace_fallback_scope(roots: &[PathBuf]) -> Result<Vec<String>, PluginError> {
+    let scope = winstrata_strata_trace::Scope::from_paths(roots)
+        .map_err(|error| PluginError::new(error.code(), error.detail()))?;
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let profile = std::env::var_os(key).map(PathBuf::from).unwrap_or_default();
+    let mut saved = Vec::with_capacity(scope.paths().len());
+    for path in scope.paths() {
+        let Some(text) = path.to_str() else {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        };
+        let Ok(metadata) = fs::symlink_metadata(path) else {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        };
+        if metadata.file_type().is_symlink()
+            || !metadata.is_dir()
+            || crate::scope::foreign_private(path, Some(&profile))
+        {
+            return Err(PluginError::new("collector_fault", "invalid trace scope"));
+        }
+        saved.push(text.to_owned());
+    }
+    Ok(saved)
 }
 
 fn collector_beside(runtime: &Path, stem: &str) -> Option<PathBuf> {

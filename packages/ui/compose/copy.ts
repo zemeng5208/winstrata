@@ -151,6 +151,22 @@ export type Copy = {
   pluginSession: string
   scriptMissing: string
   pluginsScope: string
+  pluginsScopeMissingPrefix: string
+  pluginsScopeNeedRoots: string
+  pluginsScopeNeedInterfaces: string
+  pluginsScopeNeedProcess: string
+  pluginsScopeGoSettings: string
+  pluginsSummarySelectable: string
+  pluginsSummaryRunning: string
+  pluginsSummaryScope: string
+  pluginsSummaryDisabled: string
+  pluginsSummaryRescueOff: string
+  pluginsSummaryRescueOn: string
+  pluginReload: string
+  pluginReloading: string
+  pluginReloadSuccess: string
+  pluginReloadFailed: string
+  pluginReloadInProcess: string
   pluginsActive: string
   pluginsOff: string
   rescue: string
@@ -526,6 +542,22 @@ const en: Copy = {
   pluginSession: 'Rules apply to this monitoring session.',
   scriptMissing: 'An interpreter is unavailable. You can still edit scripts.',
   pluginsScope: 'Set monitoring scope',
+  pluginsScopeMissingPrefix: 'Missing prerequisite:',
+  pluginsScopeNeedRoots: 'folder root',
+  pluginsScopeNeedInterfaces: 'network interface',
+  pluginsScopeNeedProcess: 'process watch or process name',
+  pluginsScopeGoSettings: 'Configure in Settings',
+  pluginsSummarySelectable: 'Selectable',
+  pluginsSummaryRunning: 'Running',
+  pluginsSummaryScope: 'Need scope',
+  pluginsSummaryDisabled: 'Disabled',
+  pluginsSummaryRescueOff: 'StrataRescue stays default-off.',
+  pluginsSummaryRescueOn: 'StrataRescue is manually turned on.',
+  pluginReload: 'Reload',
+  pluginReloading: 'Reloading…',
+  pluginReloadSuccess: 'Reloaded',
+  pluginReloadFailed: 'Reload failed',
+  pluginReloadInProcess: 'in-process',
   pluginsActive: 'Enabled',
   pluginsOff: 'Off',
   rescue: 'StrataRescue',
@@ -901,6 +933,22 @@ const zh: Copy = {
   pluginSession: '规则在本次监控期间生效。',
   scriptMissing: '当前缺少解释器，仍可编辑脚本。',
   pluginsScope: '设置监测范围',
+  pluginsScopeMissingPrefix: '缺少前置范围：',
+  pluginsScopeNeedRoots: '监视目录',
+  pluginsScopeNeedInterfaces: '网卡名称',
+  pluginsScopeNeedProcess: '进程监视或进程名称',
+  pluginsScopeGoSettings: '前往设置配置',
+  pluginsSummarySelectable: '可选官方插件',
+  pluginsSummaryRunning: '运行中',
+  pluginsSummaryScope: '待配范围',
+  pluginsSummaryDisabled: '未启用',
+  pluginsSummaryRescueOff: 'StrataRescue 默认关闭。',
+  pluginsSummaryRescueOn: 'StrataRescue 已手动开启。',
+  pluginReload: '热重载',
+  pluginReloading: '正在热重载…',
+  pluginReloadSuccess: '已完成热重载',
+  pluginReloadFailed: '热重载失败',
+  pluginReloadInProcess: '进程内',
   pluginsActive: '已启用',
   pluginsOff: '未启用',
   rescue: 'StrataRescue（救援通道）',

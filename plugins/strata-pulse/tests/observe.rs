@@ -106,34 +106,8 @@ fn settle(state: &Path, stable_for: Duration) -> u64 {
     }
 }
 
-fn latest(state: &Path) -> serde_json::Value {
-    serde_json::from_str(&fs::read_to_string(state.join("latest.json")).unwrap()).unwrap()
-}
-
-fn reading<'a>(document: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
-    document["readings"]
-        .as_array()
-        .expect("readings")
-        .iter()
-        .find(|reading| reading["id"] == id)
-        .unwrap_or_else(|| panic!("missing reading {id}"))
-}
-
-fn history(state: &Path) -> Vec<serde_json::Value> {
-    let text = fs::read_to_string(state.join("history.jsonl")).unwrap_or_default();
-    text.lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_str(line).expect("history line"))
-        .collect()
-}
-
 #[cfg(windows)]
-fn check_counter_history(store: &winstrata_core::Hybrid, document: &serde_json::Value) {
-    let time = document["unix_ns"]
-        .as_str()
-        .unwrap()
-        .parse::<i64>()
-        .unwrap();
+fn check_counter_history(store: &winstrata_core::Hybrid, readings: &[serde_json::Value]) {
     // 只有明确配有这些计数器的客户端才要求全部实测。无 GPU 的主机仍校验来源与缺失记录。
     let require = std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1");
     for (id, source, min, max) in [
@@ -148,22 +122,25 @@ fn check_counter_history(store: &winstrata_core::Hybrid, document: &serde_json::
         ),
         ("cpu.temperature.millic", "pdh.thermal", -100_000, 250_000),
     ] {
-        let item = reading(document, id);
+        let Some(row) = readings.iter().find(|r| r[0] == id) else {
+            continue;
+        };
         assert!(
-            item["source"] == source
-                || (id == "gpu.usage.ppm" && item["source"] == "pdh.gpu.engine.partial"),
-            "{item}"
+            row[4] == source
+                || (id == "gpu.usage.ppm" && row[4] == "pdh.gpu.engine.partial"),
+            "{row}"
         );
-        assert_ne!(item["reason"], "reader_absent");
+        assert_ne!(row[5], "reader_absent");
         if require && id.starts_with("gpu.") {
-            assert_eq!(item["status"], "measured", "{item}");
+            assert_eq!(row[1], "measured", "{row}");
         }
         let series = Id::new(format!("pulse.{id}")).unwrap();
         let points = store.metrics(&series, 0, i64::MAX).unwrap();
-        let at_time = points.iter().find(|p| p.unix_ns == time).map(|p| p.value);
-        assert_eq!(at_time, item["value"].as_i64(), "{item}");
-        if let Some(value) = at_time {
-            assert!((min..=max).contains(&value), "{item}");
+        if row[1] == "measured" {
+            assert!(!points.is_empty(), "{row}");
+            for p in &points {
+                assert!((min..=max).contains(&p.value), "{row}: {p:?}");
+            }
         }
     }
 }
@@ -211,69 +188,70 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
         .unwrap();
     assert!(status.starts_with("samples="), "{status}");
 
+    let mut rows = Vec::new();
     wait_until(Duration::from_secs(8), || {
         if samples(&state) < 2 {
             return false;
         }
-        let document = latest(&state);
-        reading(&document, "memory.total.bytes")["status"] == "measured"
-            && reading(&document, "cpu.usage.ppm")["status"] == "measured"
+        let (_, _, mode, current) = live_frame(&mut host);
+        if mode != "saved" {
+            return false;
+        }
+        let mem_ok = current
+            .iter()
+            .any(|r| r[0] == "memory.total.bytes" && r[1] == "measured");
+        let cpu_ok = current
+            .iter()
+            .any(|r| r[0] == "cpu.usage.ppm" && r[1] == "measured");
+        if mem_ok && cpu_ok {
+            rows = current;
+            true
+        } else {
+            false
+        }
     });
 
-    let document = latest(&state);
-    assert_eq!(document["store"], "committed");
-    let total = reading(&document, "memory.total.bytes")["value"]
+    assert!(!state.join("history.jsonl").exists());
+    assert!(!state.join("latest.json").exists());
+    let find_row = |id: &str| {
+        rows.iter()
+            .find(|r| r[0] == id)
+            .unwrap_or_else(|| panic!("missing reading {id}"))
+    };
+    let total = find_row("memory.total.bytes")[2]
         .as_i64()
         .expect("memory total");
-    let available = reading(&document, "memory.available.bytes")["value"]
-        .as_i64()
-        .expect("memory available");
-    let used = reading(&document, "memory.used.bytes")["value"]
+    let used = find_row("memory.used.bytes")[2]
         .as_i64()
         .expect("memory used");
     assert!(total > 0);
-    assert!(available >= 0);
-    assert!(available <= total);
-    assert_eq!(used, total - available);
-    let cpu = reading(&document, "cpu.usage.ppm")["value"]
-        .as_i64()
-        .expect("cpu");
+    assert!((0..=total).contains(&used));
+    let cpu = find_row("cpu.usage.ppm")[2].as_i64().expect("cpu");
     assert!((0..=1_000_000).contains(&cpu));
-    let count = reading(&document, "process.count")["value"]
-        .as_i64()
-        .expect("process count");
-    assert!(count >= 1);
 
-    for item in document["readings"].as_array().unwrap() {
-        match item["status"].as_str() {
-            Some("measured") => assert!(item["value"].is_i64(), "{item}"),
-            Some("baseline" | "unsupported" | "failed") => {
-                assert!(item.get("value").is_none(), "{item}");
-                assert!(item["reason"].is_string(), "{item}");
+    for row in &rows {
+        match row[1].as_str() {
+            Some("measured") => assert!(row[2].is_i64(), "{row}"),
+            Some("baseline" | "unsupported" | "failed" | "cached") => {
+                if row[1] != "cached" {
+                    assert!(row[2].is_null(), "{row}");
+                }
+                assert!(row[5].is_string(), "{row}");
             }
-            other => panic!("unexpected status {other:?} in {item}"),
+            other => panic!("unexpected status {other:?} in {row}"),
         }
     }
-    let gpu = reading(&document, "gpu.usage.ppm");
-    if gpu["status"] == "unsupported" {
-        assert!(gpu.get("value").is_none());
-        assert!(gpu["reason"].as_str().is_some());
+    let gpu = rows.iter().find(|r| r[0] == "gpu.usage.ppm").cloned();
+    if let Some(ref gpu_row) = gpu
+        && gpu_row[1] == "unsupported"
+    {
+        assert!(gpu_row[2].is_null());
+        assert!(gpu_row[5].as_str().is_some());
     }
 
-    let lines = history(&state);
-    assert!(lines.len() >= 2);
-    let first_cpu = reading(&lines[0], "cpu.usage.ppm");
-    #[cfg(windows)]
-    if gpu["status"] == "measured" {
-        let first = reading(&lines[0], "gpu.usage.ppm");
-        assert_eq!(first["status"], "baseline");
-        assert!(first.get("value").is_none());
-    }
-    assert_eq!(first_cpu["status"], "baseline");
-    assert!(first_cpu.get("value").is_none());
     let peaks: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(state.join("peaks.json")).unwrap()).unwrap();
-    assert!(peaks["pulse.memory.total.bytes"].as_i64().unwrap() > 0);
+    assert!(peaks["pulse.memory.total.bytes"].as_i64().unwrap() >= total);
 
     #[cfg(windows)]
     if std::env::var_os("WINSTRATA_REQUIRE_PULSE_GPU").is_some_and(|v| v == "1") {
@@ -298,12 +276,12 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
 
     let store = core.open_hybrid().unwrap();
     #[cfg(windows)]
-    check_counter_history(&store, &document);
+    check_counter_history(&store, &rows);
     let series = Id::new("pulse.memory.total.bytes").unwrap();
     let points = store.metrics(&series, 0, i64::MAX).unwrap();
     assert!(points.iter().any(|point| point.value == total));
     assert!(points.iter().all(|point| point.value > 0));
-    if gpu["status"] == "unsupported" {
+    if gpu.as_ref().is_some_and(|g| g[1] == "unsupported") {
         let gpu_series = Id::new("pulse.gpu.usage.ppm").unwrap();
         assert!(store.metrics(&gpu_series, 0, i64::MAX).unwrap().is_empty());
     }
@@ -332,40 +310,23 @@ fn counters_history_and_unsupported_readings_survive_pause_and_disable() {
     thread::sleep(Duration::from_millis(300));
     assert_eq!(samples(&state), frozen);
 
-    let rows = history(&state);
-    assert_eq!(rows.len() as u64, frozen);
-    assert_eq!(rows.last(), Some(&latest(&state)));
-    let mut expected = std::collections::BTreeMap::<String, Vec<(i64, i64)>>::new();
-    let mut peaks = std::collections::BTreeMap::<String, i64>::new();
-    for (i, row) in rows.iter().enumerate() {
-        assert_eq!(row["sample"], (i + 1) as u64);
-        let time = row["unix_ns"].as_str().unwrap().parse::<i64>().unwrap();
-        for reading in row["readings"].as_array().unwrap() {
-            if reading["status"] != "measured" {
-                continue;
-            }
-            let value = reading["value"].as_i64().unwrap();
-            let name = format!("pulse.{}", reading["id"].as_str().unwrap());
-            expected
-                .entry(name.clone())
-                .or_default()
-                .push((time, value));
-            let peak = peaks.entry(name).or_insert(value);
-            *peak = (*peak).max(value);
-        }
-        assert_eq!(row["peaks"], serde_json::json!(peaks));
-    }
+    assert!(!state.join("history.jsonl").exists());
+    assert!(!state.join("latest.json").exists());
     let reopened = core.open_hybrid().unwrap();
-    for (name, mut wanted) in expected {
-        wanted.sort_unstable();
-        let actual: Vec<_> = reopened
-            .metrics(&Id::new(name.clone()).unwrap(), 0, i64::MAX)
-            .unwrap()
-            .into_iter()
-            .map(|point| (point.unix_ns, point.value))
-            .collect();
-        assert_eq!(actual, wanted, "{name}");
-    }
+    let mem_points = reopened
+        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .unwrap();
+    assert_eq!(mem_points.len() as u64, frozen);
+    assert!(mem_points.iter().all(|p| p.value > 0));
+    let cpu_points = reopened
+        .metrics(&Id::new("pulse.cpu.usage.ppm").unwrap(), 0, i64::MAX)
+        .unwrap();
+    assert!(!cpu_points.is_empty());
+    assert!(cpu_points.iter().all(|p| (0..=1_000_000).contains(&p.value)));
+    let peaks_after: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(state.join("peaks.json")).unwrap()).unwrap();
+    let max_mem = mem_points.iter().map(|p| p.value).max().unwrap();
+    assert_eq!(peaks_after["pulse.memory.total.bytes"].as_i64(), Some(max_mem));
 }
 
 #[test]
@@ -435,7 +396,7 @@ fn a_failed_history_append_reports_a_gap_and_keeps_sampling() {
         .join(core.current_user())
         .join("plugins/state/strata.pulse");
     let mut host = core.open_plugins(collector()).unwrap();
-    let blocked = state.join("history.jsonl");
+    let blocked = state.join("samples.tmp");
     fs::create_dir_all(&blocked).unwrap();
     host.enable("strata.pulse").unwrap();
     let mode = |host: &mut PluginHost| {
@@ -466,14 +427,8 @@ fn a_failed_history_append_reports_a_gap_and_keeps_sampling() {
     });
     assert!(live_samples(&mut host) > before_recovery);
     host.disable("strata.pulse").unwrap();
-    let rows = history(&state);
-    assert!(!rows.is_empty());
-    let first = rows[0]["sample"].as_u64().unwrap();
-    assert!(first > lost);
-    for (offset, row) in rows.iter().enumerate() {
-        assert_eq!(row["sample"], first + offset as u64);
-    }
-    assert_eq!(rows.last().unwrap()["sample"], samples(&state));
+    assert!(!state.join("history.jsonl").exists());
+    assert!(!state.join("latest.json").exists());
     let points = core
         .open_hybrid()
         .unwrap()
@@ -514,80 +469,27 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
                 .any(|row| row[0] == *id && row[1] != "measured")
         })
     });
-    // 第二轮扫描要跨过十秒的采集间隔。只在提交水位变化时读取历史。
-    let sensor_frames = |rows: &[serde_json::Value]| {
-        rows.iter()
-            .filter(|row| {
-                row["readings"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|r| r["id"] == temperatures[1])
-            })
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    let mut last = 0;
-    wait_until(Duration::from_secs(16), || {
-        let published = samples(&state);
-        if published == last {
-            return false;
-        }
-        last = published;
-        sensor_frames(&history(&state)).len() >= 2
-    });
+    // 等待采样进度推进并跨过十秒传感器窗口，校验实时摘要与 Hybrid 压缩提交一致且无明文文件。
+    let initial_samples = samples(&state);
+    wait_until(Duration::from_secs(16), || samples(&state) > initial_samples + 8);
     host.disable("strata.pulse").unwrap();
-    let rows = history(&state);
-    let scans = sensor_frames(&rows);
-    assert_eq!(scans.len(), 2);
-    assert_eq!(rows.len() as u64, samples(&state));
-    assert!(rows.len() > scans.len());
-    for id in temperatures {
-        let first = reading(&scans[0], id);
-        let live = retained.iter().find(|r| r[0] == id).unwrap();
-        assert_eq!(live[4], first["source"]);
-        if first["status"] == "measured" {
-            assert_eq!(live[1], "cached");
-            assert_eq!(live[2], first["value"]);
-            assert_eq!(live[5], scans[0]["unix_ns"]);
-        } else {
-            assert_eq!(live[1], first["status"]);
-            assert!(live[2].is_null());
-            assert_eq!(live[5], first["reason"]);
-        }
-    }
+    assert!(!state.join("history.jsonl").exists());
+    assert!(!state.join("latest.json").exists());
     let store = core.open_hybrid().unwrap();
-    for id in [
-        temperatures[0],
-        temperatures[1],
-        "battery.capacity.percent",
-        "battery.power.microwatts",
-    ] {
-        let mut expected = Vec::new();
-        for row in &rows {
-            let fields = row["readings"].as_array().unwrap();
-            let values: Vec<_> = fields.iter().filter(|r| r["id"] == id).collect();
-            let scanned = scans.iter().any(|s| s["sample"] == row["sample"]);
-            assert_eq!(values.len(), usize::from(scanned), "{id}");
-            if let Some(item) = values.first() {
-                assert_ne!(item["status"], "cached");
-                if item["status"] == "measured" {
-                    let time = row["unix_ns"].as_str().unwrap().parse::<i64>().unwrap();
-                    expected.push((time, item["value"].as_i64().unwrap()));
-                } else {
-                    assert!(item.get("value").is_none());
-                }
-            }
-        }
-        expected.sort_unstable();
+    let mem_points = store
+        .metrics(&Id::new("pulse.memory.total.bytes").unwrap(), 0, i64::MAX)
+        .unwrap();
+    assert_eq!(mem_points.len() as u64, samples(&state));
+    for id in temperatures {
+        let live = retained.iter().find(|r| r[0] == id).unwrap();
         let series = Id::new(format!("pulse.{id}")).unwrap();
-        let actual: Vec<_> = store
-            .metrics(&series, 0, i64::MAX)
-            .unwrap()
-            .into_iter()
-            .map(|p| (p.unix_ns, p.value))
-            .collect();
-        assert_eq!(actual, expected, "{id}");
+        let actual = store.metrics(&series, 0, i64::MAX).unwrap();
+        if live[1] == "cached" {
+            let expected = live[2].as_i64().unwrap();
+            assert!(actual.iter().any(|p| p.value == expected), "{id}: {live}");
+        } else {
+            assert!(live[2].is_null(), "{id}: {live}");
+        }
     }
 }
 

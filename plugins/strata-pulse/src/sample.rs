@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(all(test, target_os = "linux"))]
 use serde_json::{Map, Value, json};
 
 pub const CPU_USAGE: &str = "cpu.usage.ppm";
@@ -265,6 +266,7 @@ pub fn rank_processes(rows: &mut Vec<ProcUse>) -> (Vec<ProcUse>, Vec<ProcUse>, S
     (by_rss, by_cpu, cpu_state)
 }
 
+#[cfg(all(test, target_os = "linux"))]
 pub fn sample_document(
     sample: &Sample,
     peaks: &BTreeMap<String, i64>,
@@ -312,6 +314,7 @@ pub fn update_peaks(peaks: &mut BTreeMap<String, i64>, readings: &[Reading]) {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
 fn reading_value(reading: &Reading) -> Value {
     let mut body = Map::new();
     body.insert("id".to_owned(), json!(reading.id));
@@ -327,6 +330,7 @@ fn reading_value(reading: &Reading) -> Value {
     Value::Object(body)
 }
 
+#[cfg(all(test, target_os = "linux"))]
 fn process_value(row: &ProcUse) -> Value {
     let mut body = Map::new();
     body.insert("pid".to_owned(), json!(row.pid));

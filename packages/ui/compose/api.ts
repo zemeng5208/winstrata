@@ -195,6 +195,23 @@ export function isSampler(id: string) {
   return id === 'strata.process' || id === 'strata.services' || id === 'strata.startup'
 }
 
+export type ScopePrerequisite = 'roots' | 'interfaces' | 'process'
+
+export function pluginScopeMissing(state: HostState, pluginId: string): ScopePrerequisite[] {
+  const scope = state.onboarding.scope
+  const missing: ScopePrerequisite[] = []
+  if (!scope.roots?.length) missing.push('roots')
+  if (pluginId === 'strata.net' && !scope.interfaces?.length) missing.push('interfaces')
+  if (
+    (pluginId === 'strata.process' || pluginId === 'strata.apps' || pluginId === 'strata.dependency') &&
+    !scope.watchProcesses &&
+    !scope.processes?.length
+  ) {
+    missing.push('process')
+  }
+  return missing
+}
+
 export function pluginToggle(state: HostState, plugin: PluginInfo) {
   if (plugin.id === 'strata.rescue') return 'unavailable'
   if (pluginChecked(state, plugin)) {
@@ -202,9 +219,7 @@ export function pluginToggle(state: HostState, plugin: PluginInfo) {
   }
   if (plugin.pending.length) return 'pending'
   if (!state.supportedMonitors.includes(plugin.id)) return 'unavailable'
-  const { roots, interfaces, watchProcesses, processes } = state.onboarding.scope
-  if ((plugin.id === 'strata.process' || plugin.id === 'strata.apps' || plugin.id === 'strata.dependency') && !watchProcesses && !processes.length) return 'scope'
-  if (!roots.length || (plugin.id === 'strata.net' && !interfaces.length)) return 'scope'
+  if (pluginScopeMissing(state, plugin.id).length > 0) return 'scope'
   return 'enable'
 }
 

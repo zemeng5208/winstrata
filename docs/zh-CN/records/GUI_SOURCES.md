@@ -146,3 +146,7 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 059 保持锁定组件来源和许可不变。`packages/ui/build.mjs` 仅把 `react-remove-scroll-bar` 引用的内联样式渲染替换为 `shell.css` 外部滚动锁。Radix 弹窗保留计数、键盘操作和焦点限制。重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`。[回归证据](STATUS.md#pr-059)。
 
 [061](STATUS.md#pr-061) · 官方页面复用已登记的基础组件和现有 shadcn-admin 布局。原生 Windows 目录对话框和托盘图标属于[宿主](../standards/PLATFORM_ISOLATION.md#section-1)，页面通过现有 Button 请求路径。主区与侧栏独立滚动，外壳保留 Alert 和刷新 Button 提示[工作区错误](modules/desktop.md#err-086)。`node packages/ui/build.mjs` 重建 `dist/{layout.css,shell.css,shell.js,stamp.json}`，上游版本、许可和声明保持不变。
+
+### 093 · 插件详情
+
+沿用本登记中的内置插件页、选项卡、Checkbox、Badge、Button、Alert、RefreshCw 与三套主题。复用 `packages/ui/compose/shell.tsx`、`api.ts`、`copy.ts` 绑定范围提示、重载和结果。上游版本、许可与资源不变。

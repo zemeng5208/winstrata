@@ -94,6 +94,14 @@ fn in_isolated_layout(test: &str) -> bool {
         "strata-filter",
         "strata-script",
         "strata-pulse",
+        "strata-tag",
+        "strata-storage",
+        "strata-trust",
+        "strata-update",
+        "strata-snapshot",
+        "strata-rules",
+        "strata-timeline",
+        "strata-mcp",
     ] {
         let name = format!("winstrata-{program}{suffix}");
         fs::copy(bin.join(&name), root.0.join(name))
@@ -288,8 +296,12 @@ fn selected_monitors_remain_stopped_until_live_and_reject_stale_reviews() {
     {
         let mut core = root.core();
         let mut host = core.open_plugins(&runtime()).unwrap();
-        for id in ["strata.rescue", "strata.tag", "strata.storage"] {
-            assert!(host.monitor_candidate(id).is_err());
+        assert_eq!(
+            host.monitor_candidate("strata.rescue").unwrap_err().code(),
+            "builtin_closed"
+        );
+        for id in ["strata.tag", "strata.storage"] {
+            assert!(host.monitor_candidate(id).is_ok(), "{id} should be selectable");
         }
         for name in [
             "strata.pulse",
@@ -542,12 +554,26 @@ fn onboarding_activates_once_and_live_queries_are_read_only() {
             assert_eq!(reply["sourcePid"], pid);
             let frame = &reply["sample"];
             assert!(frame["sequence"].as_str().and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > 0));
-            assert!(frame["sampledNs"].as_str().and_then(|s| s.parse::<i64>().ok()).is_some_and(|n| n > 0));
+            let sampled_ns = frame["sampledNs"].as_str().unwrap().parse::<i64>().unwrap();
+            assert!(sampled_ns > 0, "{reply}");
             assert!(reply.get("processes").is_none());
             assert!(rows.len() <= 8);
             for r in rows {
-                assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
-                assert!(r["unit"].is_string() && r["source"].is_string());
+                assert!(r["unit"].is_string() && r["source"].as_str().is_some_and(|s| !s.is_empty()), "{r}");
+                if r["status"] == "cached" {
+                    // 075 只允许实时温度沿用上次实测值，原始时间不能被替换成当前帧时间。
+                    assert!(matches!(
+                        r["id"].as_str(),
+                        Some("cpu.temperature.millic" | "sensor.temperature.max.millic")
+                    ), "{r}");
+                    assert_eq!(r["unit"], "millic", "{r}");
+                    assert!(r["value"].is_i64() && r.get("reason").is_none(), "{r}");
+                    let observed_ms = r["observedAtMs"].as_i64().unwrap();
+                    assert!(observed_ms > 0 && observed_ms < sampled_ns / 1_000_000, "{r}");
+                } else {
+                    assert!(r.get("observedAtMs").is_none(), "{r}");
+                    assert_eq!(r["value"].is_i64(), r["status"] == "measured", "{r}");
+                }
             }
             break;
         }
@@ -1223,7 +1249,8 @@ fn desktop_pause_and_stop_wait_for_pulse_history() {
     let status = exchange(&bridge, Value::Null, 200);
     let state = root.0.join("data").join(status["user"].as_str().unwrap())
         .join("plugins/state/strata.pulse");
-    let mut previous_rows = 0;
+    let mut previous_latest_ns = 0i64;
+    let mut previous_points = 0usize;
     for (start, stop) in [("start-live", "pause"), ("resume", "stop")] {
         command(&bridge, start);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -1239,9 +1266,38 @@ fn desktop_pause_and_stop_wait_for_pulse_history() {
         }
         command(&bridge, stop);
         assert_eq!(fs::read(state.join("released")).unwrap(), b"joined");
-        let rows = fs::read_to_string(state.join("history.jsonl")).unwrap().lines().count();
-        assert!(rows > previous_rows);
-        previous_rows = rows;
+        assert!(!state.join("history.jsonl").exists());
+        assert!(!state.join("latest.json").exists());
+        let local_samples: u64 = fs::read_to_string(state.join("samples"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(local_samples >= 1);
+        let peaks: Value =
+            serde_json::from_str(&fs::read_to_string(state.join("peaks.json")).unwrap()).unwrap();
+        assert!(peaks["pulse.memory.total.bytes"].as_i64().unwrap() > 0);
+        // samples 是进程内序号，重启后会归零；通过压缩 Hybrid 最新页确认真实提交持续推进。
+        let page = exchange(
+            &bridge,
+            json!({"command":"history-v1","request":{"action":"pulse","series":"memory.total.bytes","limit":50}}),
+            200,
+        );
+        assert_eq!(page["ok"], true, "{page}");
+        let points = page["result"]["points"].as_array().unwrap();
+        assert!(!points.is_empty(), "{page}");
+        let latest_ns = points
+            .iter()
+            .map(|p| p["unix_ns"].as_str().unwrap().parse::<i64>().unwrap())
+            .max()
+            .unwrap();
+        assert!(
+            latest_ns > previous_latest_ns,
+            "expected newer Hybrid pulse point after {stop}: {latest_ns} <= {previous_latest_ns}"
+        );
+        assert!(points.len() >= previous_points);
+        previous_latest_ns = latest_ns;
+        previous_points = points.len();
         fs::remove_file(state.join("released")).unwrap();
     }
 }
@@ -1594,7 +1650,11 @@ fn pending_disk_previews_share_only_during_continuous_authorization() {
     core.enable_encryption("disk-preview-test-091", 0).unwrap();
     core.build_baseline().unwrap();
     let mut host = core.open_plugins(&runtime()).unwrap();
-    assert!(host.monitor_candidate("strata.storage").is_err());
+    assert_eq!(
+        host.monitor_candidate("strata.rescue").unwrap_err().code(),
+        "builtin_closed"
+    );
+    assert!(host.monitor_candidate("strata.storage").is_ok());
     let scope = core.onboarding().unwrap().scope;
     assert!(!scope.watch_processes && scope.processes.is_empty() && scope.interfaces.is_empty());
     host.set_collection_scope(scope.clone()).unwrap();
@@ -2426,6 +2486,150 @@ fn shared_persistence_and_dependency_reuse_over_bridge() {
             assert!(!base.join(id).join(file).exists(), "{id} wrote {file}");
         }
     }
+    command(&bridge, "stop");
+}
+
+#[test]
+fn all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants() {
+    if !in_isolated_layout(
+        "all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants",
+    ) {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let interface = if cfg!(windows) {
+        "Loopback Pseudo-Interface 1"
+    } else {
+        "lo"
+    };
+    exchange(
+        &bridge,
+        json!({
+            "command": "set-scope",
+            "roots": [root.0.join("scope")],
+            "watchProcesses": true,
+            "interfaces": [interface]
+        }),
+        200,
+    );
+    let out_of_process = [
+        "strata.pulse",
+        "strata.net",
+        "strata.apps",
+        "strata.process",
+        "strata.services",
+        "strata.startup",
+        "strata.security",
+        "strata.snapshot",
+        "strata.rules",
+        "strata.health",
+        "strata.timeline",
+        "strata.budget",
+        "strata.mcp",
+        "strata.filter",
+        "strata.disk",
+        "strata.script",
+        "strata.dependency",
+        "strata.trust",
+        "strata.update",
+        "strata.tag",
+        "strata.storage",
+    ];
+    let in_process = ["strata.registry", "strata.env", "strata.trace"];
+    let state = exchange(&bridge, Value::Null, 200);
+    let supported = state["supportedMonitors"].as_array().unwrap();
+    for id in out_of_process.into_iter().chain(in_process) {
+        assert!(
+            supported.contains(&json!(id)),
+            "supportedMonitors missing {id}: {supported:?}"
+        );
+    }
+    assert!(!supported.contains(&json!("strata.rescue")));
+    assert_eq!(supported.len(), 24);
+
+    // 救援插件严格排除，且非法重载请求一律返回 403。
+    exchange(
+        &bridge,
+        json!({"command":"opt-in","ids":["strata.rescue"]}),
+        400,
+    );
+    for bad in [
+        json!({"command":"reload-plugin","plugin":"strata.rescue"}),
+        json!({"command":"reload-plugin","plugin":"unknown.plugin"}),
+        json!({"command":"reload-plugin","plugin":"strata.pulse","extra":true}),
+    ] {
+        exchange(&bridge, bad, 403);
+    }
+
+    let mut initial_grants = std::collections::BTreeMap::new();
+    for id in out_of_process.into_iter().chain(in_process) {
+        let entry = plugin(&bridge, id);
+        initial_grants.insert(id, entry["grants"].clone());
+    }
+
+    let active_ids: Vec<&str> = if cfg!(windows) {
+        out_of_process.into_iter().chain(in_process).collect()
+    } else {
+        out_of_process.into_iter().collect()
+    };
+    choose(&bridge, &active_ids);
+    command(&bridge, "start-live");
+
+    let mut pids = std::collections::BTreeMap::new();
+    for id in out_of_process {
+        let entry = plugin(&bridge, id);
+        assert_eq!(entry["phase"], "running", "{id}: {entry}");
+        assert_eq!(entry["grants"], initial_grants[id], "{id} grants changed");
+        pids.insert(id, entry["pid"].as_u64().expect(id));
+    }
+    #[cfg(windows)]
+    for id in in_process {
+        let entry = plugin(&bridge, id);
+        assert_eq!(entry["phase"], "running", "{id}: {entry}");
+        assert_eq!(entry["grants"], initial_grants[id], "{id} grants changed");
+        let reloaded = exchange(
+            &bridge,
+            json!({"command":"reload-plugin","plugin":id}),
+            200,
+        );
+        assert_eq!(reloaded["ok"], true, "{id}: {reloaded}");
+        assert_eq!(reloaded["plugin"]["id"], id);
+        assert_eq!(reloaded["plugin"]["phase"], "running");
+        assert_eq!(reloaded["plugin"]["grants"], initial_grants[id]);
+    }
+
+    for id in out_of_process {
+        let old_pid = pids[id];
+        let reloaded = exchange(
+            &bridge,
+            json!({"command":"reload-plugin","plugin":id}),
+            200,
+        );
+        assert_eq!(reloaded["ok"], true, "{id}: {reloaded}");
+        let view = &reloaded["plugin"];
+        assert_eq!(view["id"], id);
+        assert_eq!(view["phase"], "running", "{id}: {reloaded}");
+        assert_eq!(view["grants"], initial_grants[id], "{id} grants changed");
+        let new_pid = view["pid"].as_u64().expect(id);
+        assert_ne!(new_pid, old_pid, "{id} did not restart with a new PID");
+        pids.insert(id, new_pid);
+        let state_after = exchange(&bridge, Value::Null, 200);
+        let plugins_after = state_after["plugins"].as_array().unwrap();
+        for other in out_of_process {
+            if other == id {
+                continue;
+            }
+            let sibling = plugins_after
+                .iter()
+                .find(|entry| entry["id"] == other)
+                .unwrap();
+            assert_eq!(sibling["pid"], pids[other], "{other} changed during reload of {id}");
+            assert_eq!(sibling["grants"], initial_grants[other]);
+        }
+    }
+
     command(&bridge, "stop");
 }
 

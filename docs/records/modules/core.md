@@ -703,6 +703,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Remove the unused re-exports. Borrow each option for both fields so sequence and time come from one sample.
 - [Linux](https://github.com/zemeng5208/winstrata/actions/runs/51893599496/job/160440501108) reported the same three compiler errors at 04:03:23 UTC. The [retest](https://github.com/zemeng5208/winstrata/actions/runs/51894071994) of `01d42da4` passed 290 tests on Linux and 317 on Windows. Candidate and main verification remain open.
 - 2026-12-26 · [Second candidate retest](../STATUS.md#review-092) · Both workspaces built and tested the shared frames.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. The ownership and import corrections passed both workspaces.
 
 <a id="err-188"></a>
 
@@ -712,6 +713,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Run the 25-plugin persistence comparison. After the single-reader phase, sample.py:79 divided CPU time by a zero elapsed interval. The observer exited unsuccessfully and all_live rejected the run. The original fixed schedule can take adjacent readings at the same clock tick after a delay. The reason for the delay is unknown.
 - Measure each of the 60 full intervals from the preceding observation with a monotonic high-resolution counter. Keep all phases, checks and timeouts. No estimate or partial result replaces the failed measurement.
 - [160449107416](https://github.com/zemeng5208/winstrata/actions/runs/51896286794/job/160449107416) · Nine phases of 60 full intervals passed, with 66 to 69 checks per phase of all 25 running plugins, 576 requests and a further 48 pairs. See ERR-190 for the separate GUI failure.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. The high-resolution observer verified 60 full intervals in each of nine phases.
 
 <a id="err-189"></a>
 
@@ -724,6 +726,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - 2026-12-26 07:28:55 UTC · [#102](https://github.com/zemeng5208/winstrata/pull/102) candidate `e94b80de2bbc2f8bb7597f0e795e6b175587ea09` (head `efc3b0aa`) failed [Windows Server 2022 sharing](https://github.com/zemeng5208/winstrata/actions/runs/51914620280/job/160507519714) again at `plugin_activation.rs:2488` with `unavailable`. Run `shared_activity` before parallel `plugin_activation`. The other 23 tests passed. The failing log has no per-sampler timings. The specific blocked operation on this runner remains unknown. Keep the draft open, measure first enumeration, XML reads, sampler waits and transfers in that order and retest at the original deadlines.
 - [Four original runs](https://github.com/zemeng5208/winstrata/actions/runs/51915837344) passed 192/192 in the original order. Cold enumeration took 1647–2436 ms and total task reads 1846–2672 ms. [Six lookahead runs](https://github.com/zemeng5208/winstrata/actions/runs/51916185161) passed 288/288 at the original deadlines. Task times were 1222, 1378 and 2294 ms with four workers and 1023, 1886 and 2227 ms with eight. Keep four, sharing the queue for initial sibling directory buffers. Retain order and the depth limit. No cross-machine speedup estimate.
 - 2026-12-26 07:43:10 UTC · [51916681635](https://github.com/zemeng5208/winstrata/actions/runs/51916681635) (`trace_windows (4, 1..4)`: `160514118057`, `160514117982`, `160514117762`, `160514118004`) passed 4/4 on four hosted Windows Server 2022 runners at the original deadlines (including the new `cold_directory_batches_preserve_order_and_depth_limit` unit test). Combined with the [ERR-186](strata-apps.md#err-186) process-session fix, [51922376031](https://github.com/zemeng5208/winstrata/actions/runs/51922376031) passed 5/5 across Ubuntu and four Windows hosts. Full PR #102 candidate and main verification pending.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. The Windows cold paired read passed with the original deadline following the task scan fix.
 
 <a id="err-192"></a>
 
@@ -733,6 +736,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Register Security with Services alone and a graph with both sources. Read Security, then register a second view with both sources. The graph shared its new Startup frame and also forwarded the inherited Services frame to the late reader. The new test failed at line 2555 with `late reader reused servicesSequence`. This affects live freshness. No history is inserted.
 - Pin only the still-pending provider IDs at pairing. The later view gets a new sample for the other source. Verify mirrored Services and Startup order with real providers on both targets.
 - Windows also reproduced this at [160453244447](https://github.com/zemeng5208/winstrata/actions/runs/51897585753/job/160453244447) . After the fix [51897745521](https://github.com/zemeng5208/winstrata/actions/runs/51897745521) passed on both targets. Both provider orders require a strictly newer sequence for the inherited source and the same sequence for the fresh source.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. Both registration orders prevented late reuse of completed measurements.
 
 <a id="err-193"></a>
 
@@ -742,6 +746,7 @@ Queue local contenders by the identity of the opened private lock file, with one
 - Walk the error paths after sending some chunks or building the first page but before binding the host reader. A transfer, parse, access or deadline error could leave partial input or an unbound cache in Security. A group-only discard cannot see that new sample yet. No unauthorized delivery was observed.
 - Clear the host cursor and send `forget` on every failed first-page installation. Add coverage of partial inputs, an outstanding response and a subsequent empty build. Verification pending.
 - 2026-12-26 · [Second candidate retest](../STATUS.md#review-092) · Both platforms passed cleanup tests for partial transfers and pending responses.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. First-page cleanup checks passed for partial transfers, replies and the host cursor.
 
 <a id="err-194"></a>
 
@@ -750,3 +755,50 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Register](../ERRORS.md#err-194) · 092 · `pr/092-shared-persistence-view` · 2026-12-26 04:40:31 UTC · `e5bfa6a0` · [Ubuntu 24.04](https://github.com/zemeng5208/winstrata/actions/runs/51897941208/job/160454396729).
 - Run the locked core library tests. `live_child_is_counted_without_logging_process_identity` failed on `tree_rss_kib.unwrap()` at startup_tree.rs:284 with zero reported gaps, after both service metrics passed. 118 other tests passed. A descendant can retain its identity after losing RSS. The affected PID on this machine is unknown. Check an exited but unreaped child in isolation and keep all live-child assertions.
 - [160455512155](https://github.com/zemeng5208/winstrata/actions/runs/51898292964/job/160455512155) reproduced both failures together. The exited child had a verifiable identity but no VmRSS. Missing counters propagated through addition without increasing the membership gap count. Count incomplete observations per member and retain other verified totals. [160456249558](https://github.com/zemeng5208/winstrata/actions/runs/51898519825/job/160456249558) passed all three live-child, unreaped-child and missing-host-counter cases.
+- 2026-12-26 UTC · [Candidate and main](../STATUS.md#post-092) each passed 102/102. Linux tree counter gaps now cover missing readings. The live and exited child regressions passed.
+
+<a id="err-197"></a>
+
+## ERR-197
+
+- Error ID: ERR-197 · [Register](../ERRORS.md#err-197) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 profiling).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), `156.27 s` / 150 samples @ 1 Hz.
+- Reproduction method: Run the shipped Release desktop GUI with `strata.pulse` enabled on a D-drive workspace and observe file growth under `plugins\state\strata.pulse\` and `data\metrics\`.
+- Evidence: `plugins\state\strata.pulse\history.jsonl` grew `+2.49 MB` (`13.22 MB -> 15.71 MB`, 27/27 flushes, ~95% of D-drive net delta, ~`1.46 GB/day`) and `latest.json` was rewritten 27/27 times, while compressed `Hybrid` (`data\metrics\s00000003.wsg`) grew only `+101 KB` (25× smaller). Zero production readers consume `history.jsonl` or `latest.json` (legacy tests only).
+- Root cause: `strata.pulse` continued appending redundant plaintext `history.jsonl` and rewriting `latest.json` on every flush after compressed `Hybrid` storage became the authoritative store.
+- Impact: ~`1.46 GB/day` of needless plaintext D-drive writes (~25× larger than compressed `Hybrid` storage) and duplicate plaintext telemetry on disk.
+- Fix plan: In PR 093, stop appending `history.jsonl` and rewriting `latest.json`, write `peaks.json` only on change, and keep compressed `Hybrid` as the single source of truth.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
+
+<a id="err-201"></a>
+
+## ERR-201
+
+- [Register](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
+- The locked Core test on both platforms passed the same segment to drop_segments twice. Use distinct segment IDs and keep the deletion, replay and vault-lock assertions.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
+
+<a id="err-198"></a>
+
+## ERR-198
+
+- Error ID: ERR-198 · [Register](../ERRORS.md#err-198) · Plan 093 (`pr/093-gui-write-storm-and-all-plugins`, base `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed`).
+- Discovery time: 2026-12-26 (`session_092` live Windows 11 profiling).
+- Environment: Local Windows 11 Home Build 26200, i7-13650HX (20 logical cores), 15.6 GB RAM, WD PC SN560 1 TB, Release `4e9fb7748b21cc52bebda25fec01fc9b768f7472` (run `51931341454`), `156.27 s` / 150 samples @ 1 Hz.
+- Reproduction method: Run the shipped Release desktop GUI polling `/state` every 2 s with `marker_count > 0` and no open history snapshot; measure `winstrata-desktop.exe` logical reads and CPU time.
+- Evidence: `winstrata-desktop.exe` performed `258.713 MB` of logical reads and consumed `14.578 s` CPU during the `156.27 s` capture while replaying `journal.wsj` (`1.07 MB`+) on each poll.
+- Root cause: `Core::markers()` re-opened `Hybrid` and replayed `journal.wsj` (`1.07 MB`+) on every 2 s `/state` poll when `marker_count > 0` and no history snapshot was open.
+- Impact: Unnecessary repeated disk/cache reads and elevated desktop process CPU usage during steady-state polling.
+- Fix plan: In PR 093, add a metadata-keyed `markers_cache` on `Core`, invalidated on lock/write/directory/journal changes, while always checking vault locked state first.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
+
+<a id="err-201"></a>
+
+## ERR-201
+
+- [Register](../ERRORS.md#err-201) · 093 · 2026-12-26 13:44:57 UTC · [51956154060](https://github.com/zemeng5208/winstrata/actions/runs/51956154060) · GitHub Actions
+- The locked Core test on both platforms passed the same segment to drop_segments twice. Use distinct segment IDs and keep the deletion, replay and vault-lock assertions.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
