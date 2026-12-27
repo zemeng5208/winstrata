@@ -4,6 +4,82 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-094"></a>
+
+## 2026-12-27 · Plan 094 · Measure the active Windows GUI and file I/O
+
+[AG-60](../../AGENTS.md#ag-60) decision approved on 2026-12-27 UTC for a dedicated standards PR after [093](#post-093). Base `eb20cb3f6012b4932006031027b058b12d5cf52f`. Reread [AG-65](../standards/PLATFORM_ISOLATION.md) revision `603452260a99e6f36aa8759e0b59933069f9e0f9`.
+
+[AG-18](../standards/TESTING.md#ag-18) already required comparable resource tests and [AG-37](../standards/TESTING.md#ag-37) required real Windows interaction. The previous rules did not connect the two workloads. A headless run missed WebView2 cache activity in [ERR-196](ERRORS.md#err-196) and [ERR-200](ERRORS.md#err-200). A repeated write can keep a file at its original size.
+
+For release candidates and changes to the runtime, I/O or GUI, the amended rules require production WebView2 polling, all 25 plugins with isolated idle Rescue, separate CPU, memory and I/O measurements, and clean exit. The original measurement and error rules still apply. Additional hosted Windows time is the main cost. Only the roadmap order fixture changes with the rule. No product change, dependency, privilege, storage policy or codec change.
+
+Builds, tests and performance experiments for this upgrade run on GitHub-hosted workers. No workload runs on the development PC. Hosted Windows Server checks leave the Windows 10/11 client matrix and long-duration checks open under [OI-068](OPEN_ITEMS.md#oi-068).
+
+<a id="post-093"></a>
+
+### 093 candidate and merged main · 2026-12-27 UTC
+
+[PR #103](https://github.com/zemeng5208/winstrata/pull/103) had the same two parents and tree on the candidate and merged main. `2aa74d3bc2c7d54abfa12b49b0783bedb7582fed` + `634a987b0cf520714f91f8c7d173c33102dac64f` · `4599d357bab19bfa2e73f552d3aee87883ce0865`
+
+#### Merge candidate · 106/106
+
+`d42a2661251c7a1c8e5bc6c4efdffdd1e71ffe9e` · [Net](https://github.com/zemeng5208/winstrata/actions/runs/51970536709) · [Plugin GUI](https://github.com/zemeng5208/winstrata/actions/runs/51970306517) · [Original window checks](https://github.com/zemeng5208/winstrata/actions/runs/51970241334) · [Window with 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/51970281772)
+
+The three polling tests released their browsers in 246, 240, 231 ms. Both live window runs passed 13/13. Steady HTTP cache size was 0 B. The desktop ran 24 monitors with Rescue disabled. An idle Rescue host ran concurrently in an isolated test workspace without rescue operations. 46 samples verified 22 external PIDs alongside three in-process collectors. Windows Server 2022, 4 logical processors, 17174.36 MB RAM, 45 s. CPU 81.672 s, mean 1.815 cores, summed mean RSS 879.94 MB, private commit 391.742 MB, process logical read/write 164.44 / 50.651 MB, VM disk read/write 0.225 / 5.575 MB. End-of-window workspace size 72162 B, temporary profile removed at exit.
+
+**Merge candidate · regression subset 100/100** [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/51970159870) · [Artifacts and history](https://github.com/zemeng5208/winstrata/actions/runs/51970443174) · [Native and GUI](https://github.com/zemeng5208/winstrata/actions/runs/51970252215) · [Concurrent readers](https://github.com/zemeng5208/winstrata/actions/runs/51970294334) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/51970514304) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/51970325633) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/51970350045) · [Apps](https://github.com/zemeng5208/winstrata/actions/runs/51970380412) · [Resource preview](https://github.com/zemeng5208/winstrata/actions/runs/51970490074) · [Disk and Storage](https://github.com/zemeng5208/winstrata/actions/runs/51970466503) · [Services and Startup](https://github.com/zemeng5208/winstrata/actions/runs/51970415124). Windows passed 476 tests and Ubuntu passed 441. Three Windows machines verified 18 WebView2 launches, shutdowns, tray recovery and temporary profile cleanup. Browser release took 330–1024 ms, median 466 ms.
+
+[25-plugin comparison](https://github.com/zemeng5208/winstrata/actions/runs/51970415124/job/160683797384) · Windows Server 2022 · 4 logical processors, 17174.36 MB. Nine phases with 60 full intervals each. At least 66 checks per phase confirmed 25 running plugins, tracking 45 processes. Memory and I/O are decimal MB. Logical I/O includes IPC. VM disk counters include other workloads. Physical SSD wear is unknown.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.125 | 22.156 | 0.369 | 9.213 | 0.483 | 0.514 | 357.689 | 358.978 | 174.351 | 151.496 | 0.048 | 0.116 | 4.089 | 0.047 |
+| one | 60.119 | 24.094 | 0.401 | 10.019 | 0.515 | 0.593 | 360.659 | 361.845 | 177.067 | 182.299 | 26.916 | 0.324 | 3.547 | 0.047 |
+| two | 60.121 | 23.281 | 0.387 | 9.681 | 0.484 | 0.499 | 361.649 | 362.742 | 178.554 | 167.704 | 13.948 | 8.482 | 9.688 | 0.047 |
+| six | 60.120 | 23.359 | 0.389 | 9.714 | 0.499 | 0.546 | 362.080 | 363.241 | 179.289 | 157.618 | 4.988 | 1.033 | 6.404 | 0.047 |
+| six2 | 60.124 | 22.375 | 0.372 | 9.304 | 0.515 | 0.561 | 363.282 | 364.442 | 180.671 | 157.620 | 4.988 | 0.401 | 3.342 | 0.047 |
+| two2 | 60.134 | 24.375 | 0.405 | 10.134 | 0.546 | 0.577 | 364.433 | 365.261 | 182.081 | 167.775 | 13.948 | 0.033 | 3.416 | 0.046 |
+| one2 | 60.121 | 25.906 | 0.431 | 10.772 | 0.546 | 0.593 | 364.240 | 365.052 | 181.235 | 181.743 | 26.915 | 0.000 | 3.297 | 0.046 |
+| burst | 60.127 | 27.688 | 0.460 | 11.512 | 0.577 | 0.640 | 364.836 | 365.707 | 181.908 | 187.101 | 29.687 | 3.163 | 7.414 | 0.046 |
+| paired | 60.136 | 26.859 | 0.447 | 11.166 | 0.577 | 0.577 | 366.426 | 367.268 | 183.150 | 194.190 | 38.607 | 0.061 | 4.022 | 0.046 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=840 zero_writes=true median_us=450613 p95_us=651567 max_us=702580`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=58337 all_us=1198560 verified 2802 actual memory points and reopened settings`
+
+#### Merged main · 106/106
+
+`eb20cb3f6012b4932006031027b058b12d5cf52f` · [Net](https://github.com/zemeng5208/winstrata/actions/runs/52049156475) · [Plugin GUI](https://github.com/zemeng5208/winstrata/actions/runs/52049074249) · [Original window checks](https://github.com/zemeng5208/winstrata/actions/runs/52049074948) · [Window with 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/52049071784)
+
+The three polling tests released their browsers in 222, 212, 216 ms. Both live window runs passed 13/13. Steady HTTP cache size was 0 B. The desktop ran 24 monitors with Rescue disabled. An idle Rescue host ran concurrently in an isolated test workspace without rescue operations. 46 samples verified 22 external PIDs alongside three in-process collectors. Windows Server 2022, 4 logical processors, 17174.36 MB RAM, 45.016 s. CPU 83.563 s, mean 1.856 cores, summed mean RSS 778.901 MB, private commit 351.36 MB, process logical read/write 173.373 / 58.921 MB, VM disk read/write 3.576 / 15.589 MB. End-of-window workspace size 72142 B, temporary profile removed at exit.
+
+**Merged main · regression subset 100/100** [Workspace](https://github.com/zemeng5208/winstrata/actions/runs/52048993719) · [Artifacts and history](https://github.com/zemeng5208/winstrata/actions/runs/52049145684) · [Native and GUI](https://github.com/zemeng5208/winstrata/actions/runs/52049140702) · [Concurrent readers](https://github.com/zemeng5208/winstrata/actions/runs/52049126115) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/52049164103) · [Dependency](https://github.com/zemeng5208/winstrata/actions/runs/52049154366) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/52049131221) · [Apps](https://github.com/zemeng5208/winstrata/actions/runs/52049101263) · [Resource preview](https://github.com/zemeng5208/winstrata/actions/runs/52049116081) · [Disk and Storage](https://github.com/zemeng5208/winstrata/actions/runs/52049099587) · [Services and Startup](https://github.com/zemeng5208/winstrata/actions/runs/52049089243). Windows passed 476 tests and Ubuntu passed 441. Three Windows machines verified 18 WebView2 launches, shutdowns, tray recovery and temporary profile cleanup. Browser release took 333–860 ms, median 409 ms.
+
+[25-plugin comparison](https://github.com/zemeng5208/winstrata/actions/runs/52049089243/job/160935599920) · Windows Server 2022 · 4 logical processors, 17174.36 MB. Nine phases with 60 full intervals each. At least 66 checks per phase confirmed 25 running plugins, tracking 45 processes. Memory and I/O are decimal MB. Logical I/O includes IPC. VM disk counters include other workloads. Physical SSD wear is unknown.
+
+| Phase | Seconds | CPU s | Mean cores | Host % | P95 cores | Peak cores | Mean RSS | Peak RSS | Mean private commit | Logical read | Logical write | VM disk read | VM disk write | Data growth |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| regular | 60.095 | 18.188 | 0.303 | 7.566 | 0.359 | 0.406 | 356.960 | 358.167 | 174.675 | 153.173 | 0.048 | 10.547 | 30.301 | 0.046 |
+| one | 60.093 | 19.516 | 0.325 | 8.119 | 0.406 | 0.468 | 360.050 | 361.038 | 177.330 | 184.011 | 26.949 | 0.377 | 5.112 | 0.046 |
+| two | 60.094 | 18.422 | 0.307 | 7.664 | 0.374 | 0.437 | 361.048 | 362.164 | 178.377 | 169.399 | 13.965 | 0.172 | 3.260 | 0.047 |
+| six | 60.096 | 18.391 | 0.306 | 7.651 | 0.390 | 0.468 | 361.370 | 362.750 | 178.857 | 160.419 | 4.993 | 334.432 | 94.209 | 0.044 |
+| six2 | 60.094 | 17.594 | 0.293 | 7.319 | 0.359 | 0.390 | 362.849 | 364.163 | 180.773 | 159.301 | 4.992 | 8.569 | 10.348 | 0.046 |
+| two2 | 60.087 | 18.875 | 0.314 | 7.853 | 0.406 | 0.421 | 363.437 | 364.827 | 181.538 | 169.399 | 13.966 | 1.126 | 4.035 | 0.047 |
+| one2 | 60.086 | 19.266 | 0.321 | 8.016 | 0.421 | 0.452 | 362.898 | 363.667 | 180.351 | 184.014 | 26.950 | 0.274 | 3.949 | 0.046 |
+| burst | 60.088 | 19.375 | 0.322 | 8.061 | 0.453 | 0.499 | 363.170 | 364.331 | 180.781 | 188.268 | 29.724 | 0.000 | 3.138 | 0.047 |
+| paired | 60.092 | 19.453 | 0.324 | 8.093 | 0.468 | 0.499 | 365.029 | 365.937 | 182.999 | 195.353 | 38.656 | 0.356 | 3.244 | 0.047 |
+
+`U04_PERSISTENCE phase=paired observations=48 requests=96 shared_services_matches=48 shared_startup_matches=48 pages_read=48 page_extra_samples=0 max_dep_page_bytes=840 zero_writes=true median_us=318244 p95_us=467306 max_us=539000`
+
+`U04_PROVEN shared_persistence_deliveries=576 underlying_batches=208 paired_batches=48 total_pages_read=784 page_extra_samples=0 services_startup_writes=0 public_calls_blocked=6`
+
+`U04_DRAIN pulse_us=42551 all_us=693999 verified 2823 actual memory points and reopened settings`
+
+Both runs covered scope guidance, enable, reload and disable on the plugin page. Windows checked 24 entries and Linux 21, in two languages, three themes and six widths from 390 to 1340 px. Rescue reload returned 403. Other instances and grants stayed unchanged. Neither legacy Pulse file was created. Only the two cached temperatures accept prior observation times. Historical measurements remain fresh. See [ERR-196 through ERR-207](ERRORS.md#err-196). Logical writes include IPC. VM counters include system activity. End size cannot establish overwrite volume or physical wear. Client and long-duration attribution remain in [OI-068](OPEN_ITEMS.md#oi-068).
+
 <a id="pr-093"></a>
 
 ## 2026-12-26 · Plan 093 · GUI disk-write storm remediation, Pulse/Core I/O cleanup, all-24 plugins and hot-reload

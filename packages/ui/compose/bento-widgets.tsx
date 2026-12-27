@@ -13,6 +13,12 @@ import { copyFor, resolveLanguage } from './copy'
 import { useHost } from './shell'
 import { measuredNumber, temperatureReading, useLivePulse, usePluginQuery } from './telemetry-page'
 import { SparkAreaSvg } from './data-viz'
+import type { StorageRung } from './types'
+
+function thresholdWidth(rung?: StorageRung): string {
+  if (rung?.usage == null || rung.armed == null || rung.armed <= 0) return '0%'
+  return `${Math.max(0, Math.min(100, 100 * rung.usage / rung.armed))}%`
+}
 
 type DiskVolume = {
   mount?: string
@@ -578,7 +584,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                     <strong>{formatBytes(state.storageSummary?.capture?.usage)}</strong>
                   </div>
                   <div className='ws-anim-bar' style={{ height: 6 }}>
-                    <div className='ws-anim-bar-fill' style={{ width: '12%', background: 'linear-gradient(90deg,#2563eb,#60a5fa)' }} />
+                    <div className='ws-anim-bar-fill' style={{ width: thresholdWidth(state.storageSummary?.capture), background: 'linear-gradient(90deg,#2563eb,#60a5fa)' }} />
                   </div>
                 </div>
                 <div className='ws-sub-pill'>
@@ -587,7 +593,7 @@ export function OverviewBentoCockpit({ dark }: { dark: boolean }) {
                     <strong>{formatBytes(state.storageSummary?.logs?.usage)}</strong>
                   </div>
                   <div className='ws-anim-bar' style={{ height: 6 }}>
-                    <div className='ws-anim-bar-fill' style={{ width: '18%', background: 'linear-gradient(90deg,#059669,#34d399)' }} />
+                    <div className='ws-anim-bar-fill' style={{ width: thresholdWidth(state.storageSummary?.logs), background: 'linear-gradient(90deg,#059669,#34d399)' }} />
                   </div>
                 </div>
               </>
