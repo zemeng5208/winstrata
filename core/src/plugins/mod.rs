@@ -3206,6 +3206,19 @@ impl PluginHost {
                         "net payload does not fit a plugin frame",
                     ));
                 }
+                // 首次拓扑可能带出一次采样。只接受展示字段，采集范围始终取宿主授权。
+                let query;
+                let payload = if capability == "net.topology" {
+                    query = net::topology_request(
+                        payload,
+                        std::process::id(),
+                        &self.collection_scope.interfaces,
+                        self.budget_paused,
+                    )?;
+                    &query
+                } else {
+                    payload
+                };
                 let detail = self.invoke_raw(net::PLUGIN, capability, payload)?;
                 if !self.budget_paused
                     && let Some(bus) = self.bus.clone()

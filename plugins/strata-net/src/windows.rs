@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io;
 use std::mem::{MaybeUninit, size_of};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::windows::ffi::OsStrExt;
@@ -629,30 +629,22 @@ fn private_descriptor(user: &User) -> io::Result<LocalBlock> {
     Ok(LocalBlock(raw))
 }
 
-pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn open_private(path: &Path) -> io::Result<File> {
+    let file = open_existing(path)?;
+    verify_file(&User::current()?, &file)?;
+    Ok(file)
+}
+
+pub(super) fn create_private(path: &Path) -> io::Result<File> {
     let user = User::current()?;
     let descriptor = private_descriptor(&user)?;
-    match create_new(path, descriptor.0) {
-        Ok(mut file) => {
-            if let Err(error) = verify_file(&user, &file) {
-                drop(file);
-                let _ = std::fs::remove_file(path);
-                return Err(error);
-            }
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            Ok(())
-        }
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            let mut file = open_existing(path)?;
-            verify_file(&user, &file)?;
-            file.set_len(0)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            Ok(())
-        }
-        Err(error) => Err(error),
+    let file = create_new(path, descriptor.0)?;
+    if let Err(error) = verify_file(&user, &file) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(error);
     }
+    Ok(file)
 }
 
 fn create_new(path: &Path, descriptor: *mut c_void) -> io::Result<File> {

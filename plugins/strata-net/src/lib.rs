@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use winstrata_kernel::{Interface, InterfaceKind, Observer, PacketBody, capture as capture_system};
+use winstrata_kernel::{Interface, InterfaceKind, Observer, PacketBody};
 
 pub const PLUGIN_ID: &str = "strata.net";
 
@@ -37,8 +37,10 @@ const MAX_DISCOVER_PORTS: usize = 4;
 const MAX_DISCOVER_HOSTS: usize = 64;
 const MAX_FRAME_JSON: usize = 960;
 const STATS_FILE: &str = "stats.json";
+const STATS_LIMIT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PersistedStats {
     version: u32,
     observations: u64,
@@ -176,6 +178,9 @@ pub struct NetEngine {
     paused: bool,
     stop_flag: Arc<AtomicBool>,
     stats: PersistedStats,
+    stored: Option<Vec<u8>>,
+    first_dirty: Option<(Instant, i64)>,
+    save_failed: bool,
     flows: VecDeque<ObservedFlow>,
     last_snapshot: Option<platform::PlatformNetSnapshot>,
     last_capture_state: String,
@@ -191,18 +196,32 @@ impl NetEngine {
     pub fn open(state_dir: &Path) -> io::Result<Self> {
         std::fs::create_dir_all(state_dir)?;
         let stats_path = state_dir.join(STATS_FILE);
-        let mut stats = match std::fs::read_to_string(&stats_path) {
-            Ok(text) => serde_json::from_str::<PersistedStats>(&text).unwrap_or_default(),
-            Err(_) => PersistedStats::default(),
+        let stored = platform::read_private(&stats_path)?;
+        let mut stats = match stored.as_deref() {
+            None => PersistedStats::default(),
+            Some(bytes) => {
+                let value: PersistedStats = serde_json::from_slice(bytes)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                if value.version != 1
+                    || !matches!(value.policy.as_str(), "memory_only" | "tagged_only")
+                    || !(256..=16_777_216).contains(&value.cap_bytes)
+                {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid net statistics"));
+                }
+                value
+            }
         };
         // 启动始终回到只存内存，未显式请求前保持局域发现关闭。
         stats.policy = "memory_only".to_owned();
         stats.discovery_enabled = false;
-        let engine = Self {
+        let mut engine = Self {
             state_dir: state_dir.to_path_buf(),
             paused: false,
             stop_flag: Arc::new(AtomicBool::new(false)),
             stats,
+            stored,
+            first_dirty: None,
+            save_failed: false,
             flows: VecDeque::with_capacity(MAX_FLOW_HISTORY),
             last_snapshot: None,
             last_capture_state: "uncollected".to_owned(),
@@ -266,6 +285,17 @@ impl NetEngine {
             .get("mode")
             .and_then(Value::as_str)
             .unwrap_or("collect");
+        if mode == "save_stats" {
+            self.persist_stats().map_err(|e| EngineError::new("io", e.to_string()))?;
+            return Ok(json!({"ok":true,"mode":mode,"stats_state":"saved","observations":self.stats.observations}));
+        }
+        if mode == "stats_status" {
+            return Ok(json!({
+                "ok":true,"mode":mode,"stats_state":self.stats_state(),
+                "stats_since":self.first_dirty.map(|(_, t)| t.to_string()),
+                "observations":self.stats.observations
+            }));
+        }
         if matches!(mode, "collect" | "refresh") || self.last_snapshot.is_none() {
             self.run_observation(args)?;
         }
@@ -298,6 +328,8 @@ impl NetEngine {
                 "firewall_profiles": snap.firewall.enabled_profiles,
                 "policy": self.stats.policy,
                 "cap_bytes": self.stats.cap_bytes,
+                "stats_state": self.stats_state(),
+                "stats_since": self.first_dirty.map(|(_, t)| t.to_string()),
             })),
             "flows" => {
                 let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -451,11 +483,25 @@ impl NetEngine {
             .get("sample_limit")
             .and_then(Value::as_u64)
             .map(|v| v as usize);
-        if let Some(policy) = args.get("policy").and_then(Value::as_str) {
-            self.stats.policy = policy.to_owned();
-        }
-        if let Some(cap_bytes) = args.get("cap_bytes").and_then(Value::as_u64) {
-            self.stats.cap_bytes = cap_bytes as usize;
+        let policy = match args.get("policy") {
+            None => self.stats.policy.as_str(),
+            Some(value) => match value.as_str() {
+                Some(mode @ ("memory_only" | "tagged_only")) => mode,
+                _ => return Err(EngineError::new("invalid_input", "unknown net policy")),
+            },
+        };
+        let cap = match args.get("cap_bytes") {
+            None => self.stats.cap_bytes,
+            Some(value) => match value.as_u64() {
+                Some(v @ 256..=16_777_216) => v as usize,
+                _ => return Err(EngineError::new("invalid_input", "net cap_bytes is out of range")),
+            },
+        };
+        if self.stats.policy != policy || self.stats.cap_bytes != cap {
+            let mut updated = self.stats.clone();
+            updated.policy = policy.to_owned();
+            updated.cap_bytes = cap;
+            self.commit_settings(updated)?;
         }
 
         let observer = Observer::open();
@@ -467,15 +513,8 @@ impl NetEngine {
         let kernel_snap = observer
             .collect(Duration::from_millis(wait_ms), 32)
             .map_err(|e| EngineError::new("io", e.to_string()))?;
-        let proc_snap = capture_system().ok();
+        let proc_index = kernel_snap.process_owners().unwrap_or_default();
         let platform_snap = platform::collect_snapshot();
-
-        let mut proc_index: BTreeMap<u32, (Option<i64>, String)> = BTreeMap::new();
-        if let Some(procs) = &proc_snap {
-            for row in &procs.processes {
-                proc_index.insert(row.pid, (row.start_unix_ns, row.name.clone()));
-            }
-        }
 
         let mut ip_to_iface: BTreeMap<IpAddr, String> = BTreeMap::new();
         let mut loopback_iface = String::new();
@@ -600,13 +639,23 @@ impl NetEngine {
         self.last_visibility_gaps = gaps.clone();
         self.topology = build_topology(&platform_snap, &self.flows, gaps);
         self.last_snapshot = Some(platform_snap);
-        self.persist_stats()
-            .map_err(|e| EngineError::new("io", e.to_string()))
+        self.mark_pending(Instant::now());
+        Ok(())
     }
 
     fn topology_view(&mut self, args: &Value) -> Result<Value, EngineError> {
+        if self.paused || self.stop_flag.load(Ordering::SeqCst) {
+            return Err(EngineError::new("paused", "strata.net observer is paused"));
+        }
         if self.last_snapshot.is_none() {
-            self.run_observation(args)?;
+            // 连接范围、策略和容量由宿主填入。拒绝把拓扑展示字段当成配置保存。
+            let mut selected = serde_json::Map::new();
+            for key in ["host_pid", "scope_interfaces", "budget_paused"] {
+                if let Some(value) = args.get(key) {
+                    selected.insert(key.to_owned(), value.clone());
+                }
+            }
+            self.run_observation(&Value::Object(selected))?;
         }
         let view = args
             .get("view")
@@ -747,10 +796,10 @@ impl NetEngine {
                     .get("enabled")
                     .and_then(Value::as_bool)
                     .unwrap_or(self.stats.discovery_enabled);
+                let mut updated = self.stats.clone();
+                updated.discovery_enabled = enabled;
+                self.commit_settings(updated)?;
                 self.discovery = config;
-                self.stats.discovery_enabled = enabled;
-                self.persist_stats()
-                    .map_err(|e| EngineError::new("io", e.to_string()))?;
                 Ok(json!({
                     "ok": true,
                     "action": "configure",
@@ -993,10 +1042,10 @@ impl NetEngine {
                 ));
             }
         };
-        self.stats.policy = mode.to_owned();
-        self.stats.cap_bytes = cap_bytes;
-        self.persist_stats()
-            .map_err(|e| EngineError::new("io", e.to_string()))?;
+        let mut updated = self.stats.clone();
+        updated.policy = mode.to_owned();
+        updated.cap_bytes = cap_bytes;
+        self.commit_settings(updated)?;
         Ok(json!({
             "ok": true,
             "policy": self.stats.policy,
@@ -1034,10 +1083,68 @@ impl NetEngine {
         }))
     }
 
-    fn persist_stats(&self) -> io::Result<()> {
-        let text = serde_json::to_string(&self.stats)
+    fn stats_state(&self) -> &'static str {
+        if self.save_failed {
+            "failed"
+        } else if self.first_dirty.is_some() {
+            "pending"
+        } else {
+            "saved"
+        }
+    }
+
+    fn mark_pending(&mut self, started: Instant) {
+        self.first_dirty.get_or_insert_with(|| (started, now_unix_ns()));
+    }
+
+    pub fn save_wait(&self, now: Instant) -> Option<Duration> {
+        if self.save_failed {
+            return None;
+        }
+        let (first, _) = self.first_dirty?;
+        Some(STATS_LIMIT.saturating_sub(now.saturating_duration_since(first)))
+    }
+
+    pub fn save_if_due(&mut self, now: Instant) {
+        if self.save_wait(now) == Some(Duration::ZERO) {
+            // 失败时保留累计值和最早未提交时间。等明确保存或会话结束，不自动重试。
+            let _ = self.persist_stats();
+        }
+    }
+
+    fn commit_settings(&mut self, updated: PersistedStats) -> Result<(), EngineError> {
+        let before = std::mem::replace(&mut self.stats, updated);
+        if let Err(error) = self.persist_stats() {
+            self.stats = before;
+            return Err(EngineError::new("io", error.to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn persist_stats(&mut self) -> io::Result<()> {
+        let result = self.publish();
+        self.save_failed = result.is_err();
+        if self.save_failed {
+            self.mark_pending(Instant::now());
+        } else {
+            self.first_dirty = None;
+        }
+        result
+    }
+
+    fn publish(&mut self) -> io::Result<()> {
+        let path = self.state_dir.join(STATS_FILE);
+        let bytes = serde_json::to_vec(&self.stats)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        platform::write_private(&self.state_dir.join(STATS_FILE), text.as_bytes())
+        if self.stored.as_ref() == Some(&bytes) {
+            if platform::read_private(&path)? == self.stored {
+                return Ok(());
+            }
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "net file changed"));
+        }
+        platform::replace_private(&path, self.stored.as_deref(), &bytes)?;
+        self.stored = Some(bytes);
+        Ok(())
     }
 }
 
@@ -1289,4 +1396,124 @@ pub fn now_unix_ns() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod counter_tests {
+    use super::*;
+
+    struct State(PathBuf);
+    impl State {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "net-counter-test-{}-{}-{:?}", std::process::id(), now_unix_ns(), std::thread::current().id()
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+        fn stats(&self) -> PathBuf { self.0.join(STATS_FILE) }
+    }
+    impl Drop for State {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn corrupt_unknown_or_oversized_counters_are_never_replaced_with_defaults() {
+        let state = State::new();
+        let mut future = PersistedStats::default();
+        future.version += 1;
+        let mut invalid = PersistedStats::default();
+        invalid.policy = "not-allowed".into();
+        let cases = vec![
+            b"{".to_vec(), vec![b' '; 4097], serde_json::to_vec(&future).unwrap(),
+            serde_json::to_vec(&invalid).unwrap(),
+        ];
+        for bytes in cases {
+            platform::write_private(&state.stats(), &bytes).unwrap();
+            assert!(NetEngine::open(&state.0).is_err());
+            assert_eq!(std::fs::read(state.stats()).unwrap(), bytes);
+            std::fs::remove_file(state.stats()).unwrap();
+        }
+    }
+
+    #[test]
+    fn five_minutes_start_at_first_observation_and_commit_the_full_count_once() {
+        let state = State::new();
+        let mut engine = NetEngine::open(&state.0).unwrap();
+        let start = Instant::now();
+        let bytes = std::fs::read(state.stats()).unwrap();
+        for i in 0..10_043 {
+            engine.stats.observations += 1;
+            engine.stats.flows_seen += 3;
+            engine.mark_pending(start + Duration::from_millis(i * 25));
+        }
+        assert_eq!(engine.stats_state(), "pending");
+        assert_eq!(engine.save_wait(start), Some(Duration::from_secs(300)));
+        engine.save_if_due(start + Duration::from_millis(299_999));
+        assert_eq!(std::fs::read(state.stats()).unwrap(), bytes);
+        engine.save_if_due(start + Duration::from_secs(300));
+        assert_eq!(engine.stats_state(), "saved");
+        assert_eq!(engine.save_wait(start), None);
+        let again = NetEngine::open(&state.0).unwrap();
+        assert_eq!(again.stats.observations, 10_043);
+        assert_eq!(again.stats.flows_seen, 30_129);
+        assert_eq!(std::fs::read_dir(&state.0).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn replacement_conflict_retains_pending_counts_and_stops_automatic_retries() {
+        let state = State::new();
+        let mut engine = NetEngine::open(&state.0).unwrap();
+        let previous = std::fs::read(state.stats()).unwrap();
+        let start = Instant::now();
+        engine.stats.observations = 9;
+        engine.mark_pending(start);
+        let first = engine.first_dirty;
+        platform::write_private(&state.stats(), b"conflict").unwrap();
+        engine.save_if_due(start + STATS_LIMIT);
+        assert_eq!(engine.stats_state(), "failed");
+        assert_eq!(engine.save_wait(start + STATS_LIMIT), None);
+        assert_eq!(engine.first_dirty, first);
+        assert_eq!(std::fs::read_dir(&state.0).unwrap().count(), 1);
+        assert_eq!(std::fs::read(state.stats()).unwrap(), b"conflict");
+        assert!(engine.dispatch("net.policy", r#"{"mode":"tagged_only"}"#).is_err());
+        assert_eq!(engine.stats.policy, "memory_only");
+        platform::write_private(&state.stats(), &previous).unwrap();
+        engine.save_if_due(start + STATS_LIMIT * 2);
+        assert_eq!(std::fs::read(state.stats()).unwrap(), previous);
+        engine.dispatch("net.observe", r#"{"mode":"save_stats"}"#).unwrap();
+        assert_eq!(NetEngine::open(&state.0).unwrap().stats.observations, 9);
+    }
+
+    #[test]
+    fn topology_payload_cannot_enter_saved_configuration_and_stop_drains() {
+        let state = State::new();
+        let mut engine = NetEngine::open(&state.0).unwrap();
+        let sentinel = "untrusted.invalid";
+        let args = json!({"policy":sentinel,"cap_bytes":99,"view":"summary"});
+        engine.dispatch("net.topology", &args.to_string()).unwrap();
+        assert_eq!(engine.stats.policy, "memory_only");
+        assert_eq!(engine.stats.cap_bytes, PersistedStats::default().cap_bytes);
+        assert!(engine.dispatch("net.observe", &args.to_string()).is_err());
+        assert_eq!(engine.stats_state(), "pending");
+        engine.release().unwrap();
+        let again = NetEngine::open(&state.0).unwrap();
+        assert_eq!(again.stats.observations, 1);
+        for file in std::fs::read_dir(&state.0).unwrap() {
+            let bytes = std::fs::read(file.unwrap().path()).unwrap();
+            assert!(!String::from_utf8_lossy(&bytes).contains(sentinel));
+        }
+    }
+
+    #[test]
+    fn linked_statistics_are_not_read_or_overwritten() {
+        let state = State::new();
+        NetEngine::open(&state.0).unwrap();
+        let original = std::fs::read(state.stats()).unwrap();
+        let link = state.0.join("link");
+        std::fs::hard_link(state.stats(), &link).unwrap();
+        assert!(NetEngine::open(&state.0).is_err());
+        assert!(platform::write_private(&state.stats(), b"replacement").is_err());
+        assert_eq!(std::fs::read(link).unwrap(), original);
+    }
 }
