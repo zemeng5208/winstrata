@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use winstrata_kernel::{Interface, InterfaceKind, Observer, PacketBody, capture as capture_system};
+use winstrata_kernel::{Interface, InterfaceKind, Observer, PacketBody};
 
 pub const PLUGIN_ID: &str = "strata.net";
 
@@ -467,15 +467,8 @@ impl NetEngine {
         let kernel_snap = observer
             .collect(Duration::from_millis(wait_ms), 32)
             .map_err(|e| EngineError::new("io", e.to_string()))?;
-        let proc_snap = capture_system().ok();
+        let proc_index = kernel_snap.process_owners().unwrap_or_default();
         let platform_snap = platform::collect_snapshot();
-
-        let mut proc_index: BTreeMap<u32, (Option<i64>, String)> = BTreeMap::new();
-        if let Some(procs) = &proc_snap {
-            for row in &procs.processes {
-                proc_index.insert(row.pid, (row.start_unix_ns, row.name.clone()));
-            }
-        }
 
         let mut ip_to_iface: BTreeMap<IpAddr, String> = BTreeMap::new();
         let mut loopback_iface = String::new();
