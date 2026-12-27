@@ -1238,6 +1238,49 @@ fn sharing_conflicts_leave_intent_and_history_consistent() {
 }
 
 #[test]
+fn net_counters_survive_desktop_pause_stop_and_window_exit() {
+    if !in_isolated_layout("net_counters_survive_desktop_pause_stop_and_window_exit") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let interface = if cfg!(windows) { "Loopback Pseudo-Interface 1" } else { "lo" };
+    exchange(&bridge, json!({
+        "command":"set-scope", "roots":[root.0.join("scope")], "interfaces":[interface]
+    }), 200);
+    choose(&bridge, &["strata.net"]);
+    let info = exchange(&bridge, Value::Null, 200);
+    let directory = root.0.join("data").join(info["user"].as_str().unwrap())
+        .join("plugins/state/strata.net");
+    let saved = || {
+        let bytes = fs::read(directory.join("stats.json")).unwrap();
+        let value: Value = serde_json::from_slice(&bytes).unwrap();
+        value["observations"].as_u64().unwrap()
+    };
+    for (start, end, count) in [("start-live", "pause", 1u64), ("resume", "stop", 2), ("start-live", "exit", 3)] {
+        command(&bridge, start);
+        let instance = plugin(&bridge, "strata.net");
+        let pid = instance["pid"].as_u64().unwrap();
+        let observed = exchange(&bridge, json!({"command":"net-query","capability":"net.observe"}), 200);
+        assert_eq!(observed["stats_state"], "pending", "{observed}");
+        let status = exchange(&bridge, json!({"command":"net-stats-status","pid":pid}), 200);
+        assert_eq!(status["observations"], count.to_string());
+        assert_eq!(saved(), count - 1);
+        if end == "exit" {
+            break;
+        }
+        command(&bridge, end);
+        exchange(&bridge, json!({"command":"net-save-stats","pid":pid}), 403);
+        assert_eq!(saved(), count);
+        assert_eq!(fs::read_to_string(directory.join("released")).unwrap(), "joined");
+    }
+    drop(bridge);
+    assert_eq!(saved(), 3);
+    assert_eq!(fs::read_to_string(directory.join("released")).unwrap(), "joined");
+}
+
+#[test]
 fn desktop_pause_and_stop_wait_for_pulse_history() {
     if !in_isolated_layout("desktop_pause_and_stop_wait_for_pulse_history") {
         return;
