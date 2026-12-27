@@ -310,10 +310,10 @@ try {
       }
       await resize(1340)
       await click('main .ws-bento-card a[href="/storage"]')
-      await until('location.pathname==="/storage" && document.querySelector("main").innerText.length>30','working storage path')
+      await until('["StrataStorage Capacity & Retention","StrataStorage 容量警戒与清理确认"].includes(document.querySelector("main h1")?.innerText.trim()) && document.querySelector("main").innerText.length>30','working storage path')
       await click('a[href="/"]')
       await click('main .ws-bento-card a[href="/telemetry"]')
-      await until('location.pathname==="/telemetry" && document.querySelector("main").innerText.length>30','working telemetry path')
+      await until('["Pulse, Health & Resource Budget","性能脉搏、自检诊断与资源预算"].includes(document.querySelector("main h1")?.innerText.trim()) && document.querySelector("main").innerText.length>30','working telemetry path')
       console.log('PASS DASHBOARD',language,theme,sizes.length)
 
     }
