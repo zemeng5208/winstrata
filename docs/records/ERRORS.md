@@ -188,6 +188,9 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-208 | Duplicate ERR-201 anchor in the Core register | [Core](modules/core.md#err-208)<a id="err-208"></a> |
 | ERR-209 | File meter counted a declined fast I/O attempt | [Desktop](modules/desktop.md#err-209)<a id="err-209"></a> |
 | ERR-210 | Invalid measurement workflow during insertion of the Windows toolchain step | [Desktop](modules/desktop.md#err-210)<a id="err-210"></a> |
+| ERR-211 | Two Windows file event sessions reported the same writes · single session verified | [Desktop](modules/desktop.md#err-211)<a id="err-211"></a> |
+| ERR-212 | Dependency activity returned unavailable on Windows during 094 validation · unchanged rerun passed, cause unknown | [Desktop](modules/desktop.md#err-212)<a id="err-212"></a> |
+| ERR-213 | GitHub hostname resolution failed before checkout · unchanged retry passed | [Desktop](modules/desktop.md#err-213)<a id="err-213"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
