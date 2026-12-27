@@ -729,7 +729,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Root cause: `apps/desktop/src/bridge.rs:2444-2472` (`write_page`/`write_header`) omitted `Cache-Control: no-store` / `Pragma: no-cache`; `apps/desktop/src/host.rs:780` passed `options = null_mut()` to `CreateCoreWebView2EnvironmentWithOptions`, leaving disk HTTP/media/GPU-shader caches and component updates enabled per temporary profile.
 - Impact: Severe C-drive write amplification (~481 MB physical writes in ~2.6 min), high CPU consumption, and excessive WebView2 memory footprint.
 - Fix plan: In PR 093, add `Cache-Control: no-store, no-cache, max-age=0` + `Pragma: no-cache` in `apps/desktop/src/bridge.rs` and implement Windows-only COM `ICoreWebView2EnvironmentOptions` in `apps/desktop/src/host.rs` passing `--disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update`.
-- Retest result: [2026-12-26 14:49 UTC](https://github.com/zemeng5208/winstrata/actions/runs/51962987063) failed modification-time checks. InPrivate avoids the disk-backed HTTP cache on each poll. [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Retest result: [2026-12-26 14:49 UTC](https://github.com/zemeng5208/winstrata/actions/runs/51962987063) failed modification-time checks. InPrivate avoids the disk-backed HTTP cache on each poll. [093 development checks](../STATUS.md#pr-093) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 - Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
 
 <a id="err-199"></a>
@@ -744,7 +744,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Root cause: Static allowlists in `apps/desktop/src/bridge.rs` (`MONITORS`) and `core/src/plugins/mod.rs` (`monitor_candidate` / `set_monitor_enabled`) were not expanded as subsequent official plugins landed, and no `reload-plugin` bridge command or `PluginHost::reload` action was exposed in the GUI.
 - Impact: First-time users cannot enable 11 completed official plugins through the official GUI (violating [AG-64](../../../AGENTS.md#ui-completion)) and cannot hot-reload running plugins from the GUI.
 - Fix plan: In PR 093, expand `MONITORS`/`monitor_candidate`/`set_monitor_enabled` to all 24 non-rescue official plugins (including the 3 in-process collectors), add reviewed `"reload-plugin"` command + `PluginHost::reload` + GUI Reload button, while keeping `strata.rescue` strictly excluded and all existing 403 raw permission/enable blocks intact.
-- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 - Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
 
 <a id="err-200"></a>
@@ -759,7 +759,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Root cause: Headless-only benchmarking and missing automated assertions for HTTP cache headers, real disk I/O ceilings, and full non-rescue official plugin reachability in GUI tests.
 - Impact: Severe real-user disk writes, CPU/memory overhead, and inaccessible official plugins escaped automated CI and benchmark gates until manual Windows 11 profiling.
 - Fix plan: In PR 093, add automated assertions to `official_gui.rs` and update [ACCEPTANCE.md](../../roadmap/ACCEPTANCE.md) to require full-GUI (live WebView2 + polling), C:/D: write/read ceilings, and all-24-selectable-plugin verification on release/benchmark candidates. Queue a separate standalone AG-60 standards PR after PR 093 to codify these mandatory rules in `AG-18`/`AG-37` (`docs/standards/TESTING.md` is not modified inside PR 093).
-- Retest result: [093 development checks](../STATUS.md#pr-093) passed. Verify candidate and main separately.
+- Retest result: [093 development checks](../STATUS.md#pr-093) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 - Current state: Client verification remains under [OI-068](../OPEN_ITEMS.md#oi-068).
 
 <a id="err-202"></a>
@@ -768,7 +768,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-202) · 093 · 2026-12-26 13:52:23 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
 - The Linux desktop pause test counted removed history.jsonl records. Reopen Hybrid and compare real committed points across pause, resume and stop. Verify both obsolete files stay absent.
-- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 
 <a id="err-203"></a>
 
@@ -776,7 +776,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-203) · 093 · 2026-12-26 13:53:30 UTC · [51956906373](https://github.com/zemeng5208/winstrata/actions/runs/51956906373) · GitHub Actions
 - Windows returned 0x80070057 during environment creation. Supply valid browser version and language strings via COM. The separate cache and window timing checks follow below.
-- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. Recheck the candidate and main.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51960403533) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 
 <a id="err-204"></a>
 
@@ -784,7 +784,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-204) · 093 · 2026-12-26 14:03:47 UTC · [51957977139](https://github.com/zemeng5208/winstrata/actions/runs/51957977139) · GitHub Actions
 - The parallel Windows tests missed attachment. The original instance is unknown. Run 51959357991 observed zero new profiles after reading a ready snapshot. Require a dedicated profile, current handle and attachment within the original ten seconds. Keep the 512 KiB ceiling and detect file changes separately.
-- [Window retest](https://github.com/zemeng5208/winstrata/actions/runs/51965928457) recorded 0 B. Recheck the restored 512 KiB assertion on the candidate and main.
+- [Window retest](https://github.com/zemeng5208/winstrata/actions/runs/51965928457) recorded 0 B. [093 candidate and main](../STATUS.md#post-093) both passed.
 
 <a id="err-205"></a>
 
@@ -792,7 +792,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-205) · 093 · 2026-12-26 15:13:12 UTC · [51966295868](https://github.com/zemeng5208/winstrata/actions/runs/51966295868) · GitHub Actions
 - The GUI probe searched ordinary tiles for Rescue, then missed the shared switch inside its shadow root in 51966597145. Inspect the independent switch in either shared implementation. Require it off, no Rescue tile, a 403 response to reload and unchanged permissions.
-- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51966914528) passed. Recheck the candidate and main.
+- [Development retest](https://github.com/zemeng5208/winstrata/actions/runs/51966914528) passed. [093 candidate and main](../STATUS.md#post-093) both passed.
 
 <a id="err-206"></a>
 
@@ -800,7 +800,7 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-206) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:33:15 UTC · [51968578892](https://github.com/zemeng5208/winstrata/actions/runs/51968578892) · GitHub Actions
 - On Ubuntu the onboarding test saw a 49,850 millic sysfs.hwmon value from an earlier frame. Its numeric-value assertion only recognized measured rows. The 075 [live contract](../../architecture/PULSE.md) allows two cached temperatures. Check the exact IDs, source, unit, integer value and earlier observation time. For other rows retain the measured-only assertion and reject observation times. Leave history, exports and the 10 s deadline unchanged. The failed job also blocked the aggregate workspace check.
-- Candidate `175a0a97` failed. Recheck the corrected candidate and merged main.
+- Candidate `175a0a97` failed. [093 candidate and main](../STATUS.md#post-093) both passed.
 
 <a id="err-207"></a>
 
@@ -808,4 +808,20 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 
 - [Register](../ERRORS.md#err-207) · [#103](https://github.com/zemeng5208/winstrata/pull/103) · 2026-12-26 15:35:43 UTC · [51968834571](https://github.com/zemeng5208/winstrata/actions/runs/51968834571) · GitHub Actions
 - On Windows and Linux with a directory selected and no process scope, open Process, Apps or Dependency. Generic Settings text replaced the required action. The normal UI paths stopped before enabling monitoring ([more cases](https://github.com/zemeng5208/winstrata/actions/runs/51968940046)). Reuse the bilingual process switch label for this link and the monitoring scope label for other prerequisites. Keep the missing scope list, existing route, grants and the original UI checks.
-- Candidate `175a0a97` failed. Recheck the corrected candidate and merged main.
+- Candidate `175a0a97` failed. [093 candidate and main](../STATUS.md#post-093) both passed.
+
+<a id="err-209"></a>
+
+## ERR-209
+
+- [Register](../ERRORS.md#err-209) · 094 · 2026-12-27 03:19:38 UTC · [52049663334](https://github.com/zemeng5208/winstrata/actions/runs/52049663334)
+- On GitHub Windows Server 2022 the isolated meter observed 19 requests for 73,851 B when the fixture overwrote a 4,096 B file 18 times with 69,755 B. [Request flags](https://github.com/zemeng5208/winstrata/actions/runs/52049864494) alone could not distinguish retries. [Operation ends](https://github.com/zemeng5208/winstrata/actions/runs/52050315770) showed a 4,096 B request completed zero bytes with [STATUS_FLT_DISALLOW_FAST_IO](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55). Summing requests would overstate file traffic.
+- Pair each request with its completion, report unsuccessful attempts separately and check for lost events. [Calibration](https://github.com/zemeng5208/winstrata/actions/runs/52050504639) matched 18 completed writes and 69,755 B on both sessions, no lost or unmatched events. This checks the meter only. Application attribution is separate.
+
+<a id="err-210"></a>
+
+## ERR-210
+
+- [Register](../ERRORS.md#err-210) · 094 · 2026-12-27 03:28:30 UTC · [52050699260](https://github.com/zemeng5208/winstrata/actions/runs/52050699260)
+- The independent validation branch generated an invalid workflow at 9cafe597. A replacement string interpreted the PowerShell regular expression terminator and quotation mark as a JavaScript substitution, duplicating later steps. GitHub rejected the file before allocating a runner. No application measurement was recorded.
+- Insert the step through a callback. [52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478) started on Windows Server 2022, checked out the harness and passed the original file calibration. No changes to the project workflows.
