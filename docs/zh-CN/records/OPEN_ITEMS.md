@@ -1331,7 +1331,7 @@
 
 - 关联需求: [PL-01 · PL-25](../roadmap/REQUIREMENTS.md) · [E2E-15](../roadmap/ACCEPTANCE.md#e2e-15)
 - 来源 PR: [093](STATUS.md#pr-093) · [#103](https://github.com/zemeng5208/winstrata/pull/103)
-- 当前状态: 已在 GitHub Windows Server 2022 验证，客户端与长时测量开放。
+- 当前状态: 已在 GitHub Windows Server 2022 验证，客户端与长时测量开放。 [093 候选与主线](STATUS.md#post-093)各通过 106/106，未用短时整机计数替代应用 24 小时文件写入。
 - 未完成原因: 服务器冷启动与短测无法代表客户端整日驻留。
 - 负责 PR: U07 · U11
 - 交接负责人: zemeng5208
