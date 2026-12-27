@@ -825,3 +825,27 @@
 - [全局登记](../ERRORS.md#err-210) · 094 · 2026-12-27 03:28:30 UTC · [52050699260](https://github.com/zemeng5208/winstrata/actions/runs/52050699260)
 - 独立验证分支 9cafe597 的替换字符串把 PowerShell 正则末尾的美元符号和引号解释为 JavaScript 替换指令，重复了后续步骤。GitHub 分配运行机前即拒绝该文件，没有应用测量数据。
 - 用回调插入完整步骤。[52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478) 已在 Windows Server 2022 启动、检出并通过原文件校准。项目工作流未改。
+
+<a id="err-211"></a>
+
+## ERR-211
+
+- [全局登记](../ERRORS.md#err-211) · 094 · 2026-12-27 03:37:26 UTC · [52051063478](https://github.com/zemeng5208/winstrata/actions/runs/52051063478)
+- GitHub Windows Server 2022 上的 45 秒窗口测量用两个 Kernel-File 会话分别设置程序名筛选，但两路各报告相同的 5,650 次请求，按时间段、PID、类别汇总的 73 行逐项相同。[第二轮](https://github.com/zemeng5208/winstrata/actions/runs/52051201372)也逐项重复。这些筛选在本环境中未能分开事件，相加会把同一写入算两次。两路各自的覆盖写校准都能通过。
+- 改用单会话，对完成写按测试目录分类。[校准](https://github.com/zemeng5208/winstrata/actions/runs/52052132165)及两次 25 插件实窗复验均通过（[52052203153](https://github.com/zemeng5208/winstrata/actions/runs/52052203153) / [52052208480](https://github.com/zemeng5208/winstrata/actions/runs/52052208480)）。各 120 秒观察均为单一事件流，校准为 18 次、69,755 B，无丢失、解析失败或未配对的请求。路径未知的写入仍单列。无产品改动。
+
+<a id="err-212"></a>
+
+## ERR-212
+
+- [全局登记](../ERRORS.md#err-212) · 094 · 2026-12-27 03:44:08 UTC · [52051955411](https://github.com/zemeng5208/winstrata/actions/runs/52051955411/job/160944860300)
+- GitHub Windows Server 2022 上用 #104 候选 `4f2f4a9b` 跑工作区检查。`dependency_details_require_three_current_instances_and_one_sample` 选择三个运行中实例，活动请求预期 200，实际返回 HTTP 400 和 `unavailable`。激活用例通过 24/25，汇总检查失败。产品代码与 093 主线相同。仅凭 HTTP 错误不能区分采样失败、读者两秒等待或活动视图三秒预算耗尽。根因暂未确认。
+- [Windows 同提交复验](https://github.com/zemeng5208/winstrata/actions/runs/52051955411/job/160946912462)通过。[主线与候选](https://github.com/zemeng5208/winstrata/actions/runs/52052657954)各通过三轮完整激活组（每轮 25 项）和五轮单例。[独立计时分支](https://github.com/zemeng5208/winstrata/actions/runs/52053515266)仅加诊断输出，四轮整组通过，八次配对响应耗时 249～548 毫秒。#104 未改变产品逻辑、断言或时限。原故障未再现，具体根因仍未知。后续全量回归继续核对读者等待与活动预算。
+
+<a id="err-213"></a>
+
+## ERR-213
+
+- [全局登记](../ERRORS.md#err-213) · 094 · 2026-12-27 03:50:43 UTC · [52052110463](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/160945358611)
+- #104 的 Windows Server 2022 托管任务 shared-release 在检出时报告 `Could not resolve host: github.com`，退出码 128。运行机无法解析仓库地址，具体上游 DNS 原因未知。测试程序未启动。
+- [原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/161052419128)核对 `4f2f4a9b` 双亲与目录树，25 插件并行通过五个各 60 秒的阶段，验证 1,586 个真实内存点并重新打开设置。程序和时限均未改变。
