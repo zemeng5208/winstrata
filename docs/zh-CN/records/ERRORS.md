@@ -173,18 +173,24 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-193 | 首次分页失败后分块、响应和宿主游标清理回归通过，见 [092 复核](STATUS.md#post-092) | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux 进程树已计入内存缺失，三项回归通过 | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-195 | 手动刷新下网络页未识别暂停，复用只读状态检查与实例重置后双端 2/2 通过（`51916446640`），见 [092 复核](STATUS.md#post-092) | [桌面](modules/desktop.md#err-195)<a id="err-195"></a> |
-| ERR-196 | WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`156.27 s` 逻辑写 `650.449 MB` / 同期 C 盘系统写 `481.22 MB`）；[093 开发复验](STATUS.md#pr-093)通过 | [桌面](modules/desktop.md#err-196)<a id="err-196"></a> |
-| ERR-197 | `strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，约 `1.46 GB/day`）与 `latest.json` D 盘写入；[093 开发复验](STATUS.md#pr-093)通过 | [核心](modules/core.md#err-197)<a id="err-197"></a> |
-| ERR-198 | `Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（读 `258.713 MB` / CPU `14.578 s`）；[093 开发复验](STATUS.md#pr-093)通过 | [核心](modules/core.md#err-198)<a id="err-198"></a> |
-| ERR-199 | GUI 仅接入 13/25 官方插件（屏蔽 11 个非救援插件）且缺少热重载动作；[093 开发复验](STATUS.md#pr-093)通过 | [桌面](modules/desktop.md#err-199)<a id="err-199"></a> |
-| ERR-200 | 仅无头基准盲区（`all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言；[093 开发复验](STATUS.md#pr-093)通过（另开 AG-60 PR 修订 `TESTING.md`） | [桌面](modules/desktop.md#err-200)<a id="err-200"></a> |
-| ERR-201 | 标记缓存用例重复提交同一段 | [Core](modules/core.md#err-201)<a id="err-201"></a> |
-| ERR-202 | Pulse 暂停测试仍读取旧文件 | [桌面](modules/desktop.md#err-202)<a id="err-202"></a> |
-| ERR-203 | WebView2 环境选项无效 | [桌面](modules/desktop.md#err-203)<a id="err-203"></a> |
-| ERR-204 | 窗口测试可能读到上次附加状态 | [桌面](modules/desktop.md#err-204)<a id="err-204"></a> |
-| ERR-205 | 市场测试定位了错误的救援控件 | [桌面](modules/desktop.md#err-205)<a id="err-205"></a> |
-| ERR-206 | Linux 实时查询断言误拒缓存温度 | [桌面](modules/desktop.md#err-206)<a id="err-206"></a> |
-| ERR-207 | 插件页未明确标注进程监视入口 | [桌面](modules/desktop.md#err-207)<a id="err-207"></a> |
+| ERR-196 | WebView2 C 盘 HTTP 与 GPU 磁盘缓存风暴（`156.27 s` 逻辑写 `650.449 MB` / 同期 C 盘系统写 `481.22 MB`） · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-196)<a id="err-196"></a> |
+| ERR-197 | `strata.pulse` 冗余明文 `history.jsonl`（+`2.49 MB`，约 `1.46 GB/day`）与 `latest.json` D 盘写入 · [093 候选与主线](STATUS.md#post-093)均通过 | [核心](modules/core.md#err-197)<a id="err-197"></a> |
+| ERR-198 | `Core::markers()` 每次 2 s `/state` 轮询重放 `journal.wsj`（读 `258.713 MB` / CPU `14.578 s`） · [093 候选与主线](STATUS.md#post-093)均通过 | [核心](modules/core.md#err-198)<a id="err-198"></a> |
+| ERR-199 | GUI 仅接入 13/25 官方插件（屏蔽 11 个非救援插件）且缺少热重载动作 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-199)<a id="err-199"></a> |
+| ERR-200 | 仅无头基准盲区（`all_live.rs` 无 WebView2）与 `official_gui.rs` 缺少断言（另开 AG-60 PR 修订 `TESTING.md`） · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-200)<a id="err-200"></a> |
+| ERR-201 | 标记缓存用例重复提交同一段 · [093 候选与主线](STATUS.md#post-093)均通过 | [Core](modules/core.md#err-201)<a id="err-201"></a> |
+| ERR-202 | Pulse 暂停测试仍读取旧文件 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-202)<a id="err-202"></a> |
+| ERR-203 | WebView2 环境选项无效 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-203)<a id="err-203"></a> |
+| ERR-204 | 窗口测试可能读到上次附加状态 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-204)<a id="err-204"></a> |
+| ERR-205 | 市场测试定位了错误的救援控件 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-205)<a id="err-205"></a> |
+| ERR-206 | Linux 实时查询断言误拒缓存温度 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-206)<a id="err-206"></a> |
+| ERR-207 | 插件页未明确标注进程监视入口 · [093 候选与主线](STATUS.md#post-093)均通过 | [桌面](modules/desktop.md#err-207)<a id="err-207"></a> |
+| ERR-208 | 核心错误登记重复了 ERR-201 锚点 | [核心](modules/core.md#err-208)<a id="err-208"></a> |
+| ERR-209 | 文件计量误计了被拒绝的快速 I/O 尝试 | [桌面](modules/desktop.md#err-209)<a id="err-209"></a> |
+| ERR-210 | Windows 工具链步骤插入后计量工作流无效 | [桌面](modules/desktop.md#err-210)<a id="err-210"></a> |
+| ERR-211 | Windows 两路文件事件会话重复报告相同写入 · 单会话复验通过 | [桌面](modules/desktop.md#err-211)<a id="err-211"></a> |
+| ERR-212 | 094 的 Windows 验证中依赖活动返回 unavailable · 原样复测通过，根因未知 | [桌面](modules/desktop.md#err-212)<a id="err-212"></a> |
+| ERR-213 | GitHub 托管机检出前域名解析失败 · 原样复测通过 | [桌面](modules/desktop.md#err-213)<a id="err-213"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
