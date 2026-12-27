@@ -173,18 +173,21 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-193 | First-page cleanup checks passed for partial transfers, replies and the host cursor · [092 retest](STATUS.md#post-092) | [Core](modules/core.md#err-193)<a id="err-193"></a> |
 | ERR-194 | Linux missing RSS gap accounted for. Three regressions passed | [Core](modules/core.md#err-194)<a id="err-194"></a> |
 | ERR-195 | Network page missed a paused host with manual refresh; access-bound retest passed 2/2 (`51916446640`) · [092 retest](STATUS.md#post-092) | [Desktop](modules/desktop.md#err-195)<a id="err-195"></a> |
-| ERR-196 | WebView2 C-drive HTTP & GPU disk cache storm (`650.449 MB` logical / `481.22 MB` concurrent volume writes in `156.27 s`); [093 development retest](STATUS.md#pr-093) passed | [Desktop](modules/desktop.md#err-196)<a id="err-196"></a> |
-| ERR-197 | `strata.pulse` redundant plaintext `history.jsonl` (+`2.49 MB`, ~`1.46 GB/day`) + `latest.json` D-drive writes; [093 development retest](STATUS.md#pr-093) passed | [Core](modules/core.md#err-197)<a id="err-197"></a> |
-| ERR-198 | `Core::markers()` replayed `journal.wsj` on every 2 s `/state` poll (`258.713 MB` reads / `14.578 s` CPU); [093 development retest](STATUS.md#pr-093) passed | [Core](modules/core.md#err-198)<a id="err-198"></a> |
-| ERR-199 | Only 13/25 official plugins wired in GUI (11 non-rescue locked out) & missing hot-reload action; [093 development retest](STATUS.md#pr-093) passed | [Desktop](modules/desktop.md#err-199)<a id="err-199"></a> |
-| ERR-200 | Headless-only validation blind spot (`all_live.rs` without WebView2) & missing `official_gui.rs` assertions; [093 development retest](STATUS.md#pr-093) passed (AG-60 PR queued for `TESTING.md`) | [Desktop](modules/desktop.md#err-200)<a id="err-200"></a> |
-| ERR-201 | Marker fixture submitted duplicate segment IDs | [Core](modules/core.md#err-201)<a id="err-201"></a> |
-| ERR-202 | Pulse pause test read an obsolete file | [Desktop](modules/desktop.md#err-202)<a id="err-202"></a> |
-| ERR-203 | Invalid WebView2 environment options | [Desktop](modules/desktop.md#err-203)<a id="err-203"></a> |
-| ERR-204 | Window tests could observe the previous attachment | [Desktop](modules/desktop.md#err-204)<a id="err-204"></a> |
-| ERR-205 | The market probe looked for Rescue in the wrong control | [Desktop](modules/desktop.md#err-205)<a id="err-205"></a> |
-| ERR-206 | Linux live query rejected a cached temperature | [Desktop](modules/desktop.md#err-206)<a id="err-206"></a> |
-| ERR-207 | The plugin page lost the process monitoring link label | [Desktop](modules/desktop.md#err-207)<a id="err-207"></a> |
+| ERR-196 | WebView2 C-drive HTTP & GPU disk cache storm (`650.449 MB` logical / `481.22 MB` concurrent volume writes in `156.27 s`) · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-196)<a id="err-196"></a> |
+| ERR-197 | `strata.pulse` redundant plaintext `history.jsonl` (+`2.49 MB`, ~`1.46 GB/day`) + `latest.json` D-drive writes · [093 candidate and main](STATUS.md#post-093) passed | [Core](modules/core.md#err-197)<a id="err-197"></a> |
+| ERR-198 | `Core::markers()` replayed `journal.wsj` on every 2 s `/state` poll (`258.713 MB` reads / `14.578 s` CPU) · [093 candidate and main](STATUS.md#post-093) passed | [Core](modules/core.md#err-198)<a id="err-198"></a> |
+| ERR-199 | Only 13/25 official plugins wired in GUI (11 non-rescue locked out) & missing hot-reload action · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-199)<a id="err-199"></a> |
+| ERR-200 | Headless-only validation blind spot (`all_live.rs` without WebView2) & missing `official_gui.rs` assertions (AG-60 PR queued for `TESTING.md`) · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-200)<a id="err-200"></a> |
+| ERR-201 | Marker fixture submitted duplicate segment IDs · [093 candidate and main](STATUS.md#post-093) passed | [Core](modules/core.md#err-201)<a id="err-201"></a> |
+| ERR-202 | Pulse pause test read an obsolete file · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-202)<a id="err-202"></a> |
+| ERR-203 | Invalid WebView2 environment options · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-203)<a id="err-203"></a> |
+| ERR-204 | Window tests could observe the previous attachment · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-204)<a id="err-204"></a> |
+| ERR-205 | The market probe looked for Rescue in the wrong control · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-205)<a id="err-205"></a> |
+| ERR-206 | Linux live query rejected a cached temperature · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-206)<a id="err-206"></a> |
+| ERR-207 | The plugin page lost the process monitoring link label · [093 candidate and main](STATUS.md#post-093) passed | [Desktop](modules/desktop.md#err-207)<a id="err-207"></a> |
+| ERR-208 | Duplicate ERR-201 anchor in the Core register | [Core](modules/core.md#err-208)<a id="err-208"></a> |
+| ERR-209 | File meter counted a declined fast I/O attempt | [Desktop](modules/desktop.md#err-209)<a id="err-209"></a> |
+| ERR-210 | Invalid measurement workflow during insertion of the Windows toolchain step | [Desktop](modules/desktop.md#err-210)<a id="err-210"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
