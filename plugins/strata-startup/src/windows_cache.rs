@@ -74,7 +74,7 @@ struct Stamp {
     len: u64,
 }
 
-fn stamp(file: &File) -> Option<Stamp> {
+fn stamp(file: &File, len: u64) -> Option<Stamp> {
     let mut id = FILE_ID_INFO::default();
     let mut basic = FILE_BASIC_INFO::default();
     let handle = file.as_raw_handle();
@@ -97,13 +97,13 @@ fn stamp(file: &File) -> Option<Stamp> {
         id: id.FileId.Identifier,
         change: basic.ChangeTime,
         modified: basic.LastWriteTime,
-        len: file.metadata().ok()?.len(),
+        len,
     })
 }
 
 pub(super) struct Cache<T> {
     watch: Option<Watch>,
-    rows: BTreeMap<PathBuf, (Stamp, T)>,
+    rows: BTreeMap<PathBuf, (Stamp, T, usize)>,
     bytes: usize,
 }
 
@@ -133,6 +133,13 @@ impl<T: Clone> Cache<T> {
         self.bytes = 0;
     }
 
+    // 一个条目被占用或缺少可靠标识时，只撤销这一个，避免其余可读任务每次都重新解析。
+    fn discard(&mut self, path: &Path) {
+        if let Some((_, _, bytes)) = self.rows.remove(path) {
+            self.bytes -= bytes;
+        }
+    }
+
     fn stable(&mut self) -> bool {
         match self.watch.as_ref().and_then(Watch::changed) {
             Some(false) => true,
@@ -152,30 +159,32 @@ impl<T: Clone> Cache<T> {
         &mut self,
         path: &Path,
         file: &File,
+        len: u64,
         parse: impl FnOnce() -> io::Result<Option<T>>,
         payload_bytes: impl FnOnce(&T) -> usize,
     ) -> io::Result<Option<T>> {
         if self.watch.is_none() {
             return parse();
         }
-        let Some(before) = stamp(file) else {
-            self.clear();
+        let Some(before) = stamp(file, len) else {
+            self.discard(path);
             return parse();
         };
-        if self.stable() && let Some((old, value)) = self.rows.get(path) {
+        if self.stable() && let Some((old, value, _)) = self.rows.get(path) {
             if *old == before {
                 return Ok(Some(value.clone()));
             }
-            self.clear();
+            self.discard(path);
         }
         let Some(value) = parse()? else { return Ok(None) };
         // 三个范围独立限额。超限仍正常解析和交付，绝不以缓存空间限制事实或历史。
-        let bytes = size_of::<(PathBuf, Stamp, T)>() + path.as_os_str().len() + payload_bytes(&value);
+        let bytes = size_of::<(PathBuf, Stamp, T, usize)>() + path.as_os_str().len() + payload_bytes(&value);
         if self.rows.len() < 1024 && self.bytes.saturating_add(bytes) <= 512 * 1024
-            && stamp(file) == Some(before) && self.stable()
+            && file.metadata().ok().and_then(|meta| stamp(file, meta.len())) == Some(before)
+            && self.stable()
         {
             self.bytes += bytes;
-            self.rows.insert(path.to_owned(), (before, value.clone()));
+            self.rows.insert(path.to_owned(), (before, value.clone(), bytes));
         }
         Ok(Some(value))
     }
@@ -199,13 +208,13 @@ pub(super) fn read<T: Clone>(
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         if let Some(cache) = cache.as_deref_mut() {
-            cache.read(path, &file, || parse(&file), payload_bytes)
+            cache.read(path, &file, meta.len(), || parse(&file), payload_bytes)
         } else {
             parse(&file)
         }
     })();
     if result.is_err() && let Some(cache) = cache {
-        cache.clear();
+        cache.discard(path);
     }
     result
 }
@@ -260,6 +269,39 @@ mod tests {
         drop(cache);
         fs::remove_file(&path).unwrap();
         fs::remove_dir(&root).unwrap();
+    }
+
+    #[test]
+    fn one_locked_entry_keeps_unrelated_parses_and_releases_its_budget() {
+        let root = std::env::temp_dir().join(format!("ws-startup-share-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let first = root.join("first");
+        let second = root.join("second");
+        fs::write(&first, "one").unwrap();
+        fs::write(&second, "two").unwrap();
+        let mut cache = Cache::default();
+        cache.begin(&root, false);
+        let parse = |mut file: &File| -> io::Result<Option<String>> {
+            let mut s = String::new();
+            file.read_to_string(&mut s)?;
+            Ok(Some(s))
+        };
+        read(&first, Some(&mut cache), parse, String::len).unwrap();
+        let initial = cache.bytes;
+        assert!(initial > 0);
+        read(&second, Some(&mut cache), parse, String::len).unwrap();
+        assert!(cache.bytes > initial);
+        let other = OpenOptions::new().read(true).share_mode(0).open(&second).unwrap();
+        assert!(read(&second, Some(&mut cache), parse, String::len).is_err());
+        assert_eq!(cache.bytes, initial);
+        assert_eq!(read(&first, Some(&mut cache), |_| panic!("unexpected read"), String::len)
+            .unwrap().as_deref(), Some("one"));
+        drop(other);
+        assert_eq!(read(&second, Some(&mut cache), parse, String::len).unwrap().as_deref(), Some("two"));
+        drop(cache);
+        fs::remove_file(first).unwrap();
+        fs::remove_file(second).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]
