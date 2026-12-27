@@ -43,7 +43,9 @@
 - **C 盘与 D 盘读写上限**：计量 `msedgewebview2.exe` 与 `winstrata-desktop.exe` 的逻辑与物理读写（确认无 WebView2 缓存写风暴、`strata.pulse` 不再创建 `history.jsonl`，且 `Core::markers()` 不再每次轮询重放 `journal.wsj`）。
 - **全部 24 个非救援官方插件可选与可热重载**：核实全部 24 个非救援官方插件均可通过官方 GUI 选择启用与热重载，同时严格排除 `strata.rescue` 并保留既有全部 403 原始权限拦截。
 
-> **AG-60 合规说明**：PR 093 不修改 `docs/zh-CN/standards/TESTING.md`（或英文版）。后续将单开独立 AG-60 规范 PR，将强制全量 GUI 与磁盘写入核验写入 [`AG-18`](../standards/TESTING.md#ag-18) 与 [`AG-37`](../standards/TESTING.md#ag-37)。
+> [094](PLAN.md#pr-094) 独立合并后，[AG-18](../standards/TESTING.md#ag-18) 与 [AG-37](../standards/TESTING.md#ag-37) 已涵盖真实窗口、25 插件和文件写入。
+
+**095 验收路径。** 插件 → 启用监控 → 服务 → 实时 → 总览。核对忙碌状态和真实读数，切换存储与性能，执行暂停、恢复和停止。静止时检查动画，停止后核对风险抓包与日志阈值条。中英双语、三主题和 390 至 1340 像素六档宽度。启动项对照读取、同名替换、锁定、失效和退出，见[实测记录](../records/STATUS.md#pr-095)。 持续轮询一小时，任意稳态 15 秒主进程逻辑读取不超过 5 MiB。明文和加密工作区连续追加后逐点比对，另验锁定、删除和异常日志尾部恢复。
 
 [080 托管机窗口复测](../records/modules/desktop.md#err-147)记录首次超时和四台对照。控制器挂载与认证后首次读取状态分别核验。Windows 客户端 3 秒冷启动目标仍开放。 083 主线再次超过 10 秒挂载期限。复跑原测试并对照独立主机，分别记录首次与后续用时。
 
