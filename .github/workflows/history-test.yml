@@ -24,12 +24,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-091"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-091/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 907394fc7d8d6086a4ba56712a85cef44c96b769
-          git checkout --quiet --detach 907394fc7d8d6086a4ba56712a85cef44c96b769
-          test "$(git rev-parse HEAD)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^1)" = "eb20cb3f6012b4932006031027b058b12d5cf52f"
-          test "$(git rev-parse HEAD^2)" = "cdf76fb179c067d782262007ae0904c3d6faec0f"
-          test "$(git rev-parse HEAD^{tree})" = "5b0c3e35c5ca211d9a82a2174ccaeb1be26a38b9"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          git checkout --quiet --detach 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          test "$(git rev-parse HEAD)" = "47f1057b820e27ad19ce3e70a6967c3a6be7cb67"
+          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
+          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
+          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -79,12 +79,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-091"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-091/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 907394fc7d8d6086a4ba56712a85cef44c96b769
-          git checkout --quiet --detach 907394fc7d8d6086a4ba56712a85cef44c96b769
-          test "$(git rev-parse HEAD)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^1)" = "eb20cb3f6012b4932006031027b058b12d5cf52f"
-          test "$(git rev-parse HEAD^2)" = "cdf76fb179c067d782262007ae0904c3d6faec0f"
-          test "$(git rev-parse HEAD^{tree})" = "5b0c3e35c5ca211d9a82a2174ccaeb1be26a38b9"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          git checkout --quiet --detach 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          test "$(git rev-parse HEAD)" = "47f1057b820e27ad19ce3e70a6967c3a6be7cb67"
+          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
+          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
+          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -128,12 +128,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-091"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-091/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 907394fc7d8d6086a4ba56712a85cef44c96b769
-          git checkout --quiet --detach 907394fc7d8d6086a4ba56712a85cef44c96b769
-          test "$(git rev-parse HEAD)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^1)" = "eb20cb3f6012b4932006031027b058b12d5cf52f"
-          test "$(git rev-parse HEAD^2)" = "cdf76fb179c067d782262007ae0904c3d6faec0f"
-          test "$(git rev-parse HEAD^{tree})" = "5b0c3e35c5ca211d9a82a2174ccaeb1be26a38b9"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          git checkout --quiet --detach 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          test "$(git rev-parse HEAD)" = "47f1057b820e27ad19ce3e70a6967c3a6be7cb67"
+          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
+          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
+          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -183,12 +183,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-091"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-091/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 907394fc7d8d6086a4ba56712a85cef44c96b769
-          git checkout --quiet --detach 907394fc7d8d6086a4ba56712a85cef44c96b769
-          test "$(git rev-parse HEAD)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^1)" = "eb20cb3f6012b4932006031027b058b12d5cf52f"
-          test "$(git rev-parse HEAD^2)" = "cdf76fb179c067d782262007ae0904c3d6faec0f"
-          test "$(git rev-parse HEAD^{tree})" = "5b0c3e35c5ca211d9a82a2174ccaeb1be26a38b9"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          git checkout --quiet --detach 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          test "$(git rev-parse HEAD)" = "47f1057b820e27ad19ce3e70a6967c3a6be7cb67"
+          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
+          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
+          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -226,12 +226,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-091"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-091/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 907394fc7d8d6086a4ba56712a85cef44c96b769
-          git checkout --quiet --detach 907394fc7d8d6086a4ba56712a85cef44c96b769
-          test "$(git rev-parse HEAD)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^1)" = "eb20cb3f6012b4932006031027b058b12d5cf52f"
-          test "$(git rev-parse HEAD^2)" = "cdf76fb179c067d782262007ae0904c3d6faec0f"
-          test "$(git rev-parse HEAD^{tree})" = "5b0c3e35c5ca211d9a82a2174ccaeb1be26a38b9"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          git checkout --quiet --detach 47f1057b820e27ad19ce3e70a6967c3a6be7cb67
+          test "$(git rev-parse HEAD)" = "47f1057b820e27ad19ce3e70a6967c3a6be7cb67"
+          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
+          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
+          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare isolated probes
