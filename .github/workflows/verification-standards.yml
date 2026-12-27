@@ -47,7 +47,7 @@ jobs:
                   ids.append((tag,module))
               registry.append(ids)
               testing = (root / 'standards/TESTING.md').read_text()
-              for t in ['WebView2','25','MB','IPC','SSD','id="ag-18"','id="ag-37"']:
+              for t in ['WebView2','25','MB','IPC','SSD 磨损仅凭相应设备证据判断。' if root.name=='zh-CN' else 'Assess device wear only from appropriate device evidence.','id="ag-18"','id="ag-37"']:
                   assert t in testing, t
               for doc, anchor in [('roadmap/UPGRADE','delivery'),('records/STATUS','pr-094'),('records/STATUS','post-093')]:
                   assert (root / (doc + '.md')).read_text().count('<a id="'+anchor+'"></a>')==1
