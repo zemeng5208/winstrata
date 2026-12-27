@@ -142,11 +142,10 @@ fn handle(
     match request.op.as_str() {
         "ping" => (reply(manifest, true, "ok", phase, phase, pid), None),
         "pause" => {
-            if engine.persist_stats().is_err() {
-                return (reply(manifest, false, "io", "net counters pending", phase, pid), None);
-            }
             engine.pause();
             *phase = "paused".to_owned();
+            // 暂停必须生效。失败保留累计值和最早未保存时间，恢复后可查看和重试。
+            let _ = engine.persist_stats();
             (reply(manifest, true, "ok", phase, phase, pid), None)
         }
         "resume" => {

@@ -179,6 +179,7 @@ pub struct NetEngine {
     stop_flag: Arc<AtomicBool>,
     stats: PersistedStats,
     stored: Option<Vec<u8>>,
+    scope: Vec<String>,
     first_dirty: Option<(Instant, i64)>,
     save_failed: bool,
     flows: VecDeque<ObservedFlow>,
@@ -220,6 +221,7 @@ impl NetEngine {
             stop_flag: Arc::new(AtomicBool::new(false)),
             stats,
             stored,
+            scope: Vec::new(),
             first_dirty: None,
             save_failed: false,
             flows: VecDeque::with_capacity(MAX_FLOW_HISTORY),
@@ -262,6 +264,16 @@ impl NetEngine {
 
     pub fn dispatch(&mut self, capability: &str, payload: &str) -> Result<String, EngineError> {
         let value = parse_object_or_empty(payload)?;
+        if matches!(capability, "net.observe" | "net.topology") {
+            let scope = parse_string_list(value.get("scope_interfaces"));
+            if scope != self.scope {
+                self.flows.clear();
+                self.topology = TopologyGraph::default();
+                self.last_snapshot = None;
+                self.last_visibility_gaps.clear();
+                self.scope = scope;
+            }
+        }
         let result = match capability {
             "net.observe" => self.observe(&value),
             "net.topology" => self.topology_view(&value),
@@ -514,7 +526,19 @@ impl NetEngine {
             .collect(Duration::from_millis(wait_ms), 32)
             .map_err(|e| EngineError::new("io", e.to_string()))?;
         let proc_index = kernel_snap.process_owners().unwrap_or_default();
-        let platform_snap = platform::collect_snapshot();
+        let mut platform_snap = platform::collect_snapshot();
+        if !scope_ifaces.is_empty() {
+            // 路由、邻居、DNS 及拓扑沿用同一接口范围，不能从未筛选的快照重新带入。
+            platform_snap.interfaces.retain(|iface| {
+                scope_ifaces.iter().any(|name| name.eq_ignore_ascii_case(&iface.name))
+            });
+            let allowed = |index| platform_snap.interfaces.iter().any(|iface| iface.index == index);
+            platform_snap.routes.retain(|route| allowed(route.if_index));
+            platform_snap.neighbors.retain(|host| allowed(host.if_index));
+            platform_snap.dns_servers.retain(|ip| {
+                platform_snap.interfaces.iter().any(|iface| iface.dns_servers.contains(ip))
+            });
+        }
 
         let mut ip_to_iface: BTreeMap<IpAddr, String> = BTreeMap::new();
         let mut loopback_iface = String::new();

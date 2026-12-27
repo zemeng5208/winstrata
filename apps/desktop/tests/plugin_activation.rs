@@ -2600,6 +2600,36 @@ fn all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants() 
         assert_eq!(reloaded["plugin"]["grants"], initial_grants[id]);
     }
 
+    let pid = pids["strata.net"];
+    let query = json!({"command":"net-query","capability":"net.observe"});
+    let sample = exchange(&bridge, query.clone(), 200);
+    assert_eq!(sample["stats_state"], "pending", "{sample}");
+    let status = json!({"command":"net-stats-status","pid":pid});
+    let pending = exchange(&bridge, status.clone(), 200);
+    assert_eq!(pending["state"], "pending", "{pending}");
+    assert_eq!(pending["since"], sample["stats_since"]);
+    assert_eq!(exchange(&bridge, status.clone(), 200), pending);
+    let save = json!({"command":"net-save-stats","pid":pid});
+    for cmd in ["net-stats-status", "net-save-stats"] {
+        exchange(&bridge, json!({"command":cmd}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":0}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":pid,"payload":"{}"}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":pid,"capability":"net.policy"}), 403);
+    }
+    assert_eq!(exchange(&bridge, status.clone(), 200), pending);
+    let committed = exchange(&bridge, save.clone(), 200);
+    assert_eq!(committed["state"], "saved", "{committed}");
+    assert_eq!(committed["observations"], pending["observations"]);
+    assert!(committed["since"].is_null());
+    assert_eq!(exchange(&bridge, status.clone(), 200), committed);
+    assert_eq!(exchange(&bridge, save.clone(), 200), committed);
+    assert_eq!(exchange(&bridge, query, 200)["stats_state"], "pending");
+    let tail = exchange(&bridge, status.clone(), 200);
+    assert_eq!(
+        tail["observations"].as_str().unwrap().parse::<u64>().unwrap(),
+        committed["observations"].as_str().unwrap().parse::<u64>().unwrap() + 1
+    );
+
     for id in out_of_process {
         let old_pid = pids[id];
         let reloaded = exchange(
@@ -2614,6 +2644,13 @@ fn all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants() 
         assert_eq!(view["grants"], initial_grants[id], "{id} grants changed");
         let new_pid = view["pid"].as_u64().expect(id);
         assert_ne!(new_pid, old_pid, "{id} did not restart with a new PID");
+        if id == "strata.net" {
+            exchange(&bridge, save.clone(), 403);
+            exchange(&bridge, status.clone(), 403);
+            let restored = exchange(&bridge, json!({"command":"net-stats-status","pid":new_pid}), 200);
+            assert_eq!(restored["state"], "saved", "{restored}");
+            assert_eq!(restored["observations"], tail["observations"]);
+        }
         pids.insert(id, new_pid);
         let state_after = exchange(&bridge, Value::Null, 200);
         let plugins_after = state_after["plugins"].as_array().unwrap();

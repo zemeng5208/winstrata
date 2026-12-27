@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u04-096-net-counters]
+    branches: [codex/u04-096-net-save]
 permissions: {}
 jobs:
   windows:
@@ -22,6 +22,9 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p winstrata-kernel -p winstrata-strata-net
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --test official_gui new_plugin_queries_stay_idle_before_location -- --exact
+          cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact
           git diff --exit-code
 
   linux:
@@ -43,4 +46,7 @@ jobs:
           bash .github/scripts/install-ci-toolchain.sh
           set -euo pipefail
           cargo test --locked -p winstrata-kernel -p winstrata-strata-net
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-desktop --test official_gui new_plugin_queries_stay_idle_before_location -- --exact
+          cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact
           git diff --exit-code
