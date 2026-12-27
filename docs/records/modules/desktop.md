@@ -849,3 +849,43 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-213) · 094 · 2026-12-27 03:50:43 UTC · [52052110463](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/160945358611)
 - On the GitHub Windows Server 2022 shared-release runner for #104, the checkout step exited 128 with `Could not resolve host: github.com`. The test binary did not start. The runner could not resolve the repository host. The upstream DNS cause is unknown.
 - The [unchanged retry](https://github.com/zemeng5208/winstrata/actions/runs/52052110463/job/161052419128) checked the parents and tree of `4f2f4a9b` and passed all five 60 s phases with 25 plugins. It verified 1,586 actual memory points and reopened settings. No code or deadline changed.
+
+<a id="err-214"></a>
+
+## ERR-214
+
+- [Register](../ERRORS.md#err-214) · 095 · 2026-12-27 03:56 UTC · [52053594020](https://github.com/zemeng5208/winstrata/actions/runs/52053594020)
+- On 093 and 094, stop monitoring and open Overview without volume readings. The capture and log bars in `bento-widgets.tsx` showed fixed 12% and 18% values. `shell.tsx` showed zero loss in Chinese while live without a loss counter. The numbers could mislead the operator. The exact discovery minute is unknown. The timestamp above is the first recorded change.
+- Use the observed bytes and armed threshold, leave unavailable bars empty and remove the unsupported loss claim. [Windows and Linux](https://github.com/zemeng5208/winstrata/actions/runs/52089907075) passed 72 layout combinations, real navigation and stopped-state comparisons with the backend. Client acceptance remains under OI-068.
+
+<a id="err-215"></a>
+
+## ERR-215
+
+- [Register](../ERRORS.md#err-215) · 094 / #104 · 2026-12-27 09:23:03 UTC · [52087500828](https://github.com/zemeng5208/winstrata/actions/runs/52087500828)
+- The external Ubuntu audit on candidate `8d9120ad` checked both languages for the literal SSD. The English rule requires appropriate device evidence for device wear and uses no acronym. The diagnostic stopped before policy tests.
+- Check each approved sentence in its own language. The [same candidate](https://github.com/zemeng5208/winstrata/actions/runs/52087660190) passed both languages, 142 added links, 18 error records, 95 roadmap entries and nine policy tests. Repository content and thresholds were unchanged.
+
+<a id="err-216"></a>
+
+## ERR-216
+
+- [Register](../ERRORS.md#err-216) · U07-A · 2026-12-27 09:40:52 UTC · [52089244870](https://github.com/zemeng5208/winstrata/actions/runs/52089244870)
+- The Windows trial reopened the GUI during release. A new browser started while the prior one was still exiting. The old profile timed out, the retirement code counted failure as a successful release and the six-second cleanup assertion failed before measurement. The exact cause of the slow process exit remains unknown. This lifecycle is absent from 095.
+- The [trial fix](https://github.com/zemeng5208/winstrata/actions/runs/52089859026) serializes reattachment after retirement, reports failure separately and retains at most one owned retry for shutdown. Seven fast reopen tests passed without changing the budget. Keep the issue open for paired workloads and the U07-A candidate and main.
+
+<a id="err-217"></a>
+
+## ERR-217
+
+- [Register](../ERRORS.md#err-217) · 095 · 2026-12-27 09:42:56 UTC · [52089623058](https://github.com/zemeng5208/winstrata/actions/runs/52089623058)
+- On GitHub Windows and Ubuntu the storage heading was visible, but the trial expected the browser pathname to equal `/storage`. The official shell uses memory history and the pathname remained `/`. This stopped the theme and width sweep.
+- After the same click, verify the exact localized heading and rendered target content. Both [hosted jobs](https://github.com/zemeng5208/winstrata/actions/runs/52089907075) reached Storage and Telemetry, checked both fallback bars and completed all language, theme and width cases. The product and time limits did not change.
+
+<a id="err-218"></a>
+
+## ERR-218
+
+- [Register](../ERRORS.md#err-218) · 095 · 2026-12-27 10:31:55 UTC · [52087868109](https://github.com/zemeng5208/winstrata/actions/runs/52087868109)
+- GitHub Windows Server 2022, 25 plugins, active production WebView2, build `a950855dc8`. The 3,370–3,385 s interval reached 19,657,338 logical bytes. The original limit is 5,242,880. Other gates passed, including cleanup. This invalidates the long run for acceptance. The source of the repeated reads is under investigation.
+- Open. Attribute reads by file class and time, remove redundant work without skipping measurements, then repeat the hour and check the candidate and main at the same limit.
