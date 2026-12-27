@@ -22,8 +22,6 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $PSNativeCommandUseErrorActionPreference=$true
-          $provider = Get-WinEvent -ListProvider Microsoft-Windows-Kernel-File
-          $provider.Events | Where-Object {$_.Id -eq 24} | ForEach-Object { Write-Output ("WS_END_SCHEMA {0} {1} {2} {3}" -f $_.Id,$_.Version,$_.Task.Name,($_.Template -replace '\s+',' ')) }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) {throw 'Missing hosted C++ tools'}
           $meter = Join-Path $env:RUNNER_TEMP 'ws-file-meter.exe'
