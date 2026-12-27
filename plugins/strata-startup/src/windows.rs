@@ -71,7 +71,14 @@ struct SessionFiles {
 
 pub(super) fn session_capture() -> impl FnMut() -> io::Result<StartupSnapshot> {
     let mut files = SessionFiles::default();
-    move || capture_with(Some(&mut files))
+    let mut count = 0;
+    move || {
+        let now = std::time::Instant::now();
+        let result = capture_with(Some(&mut files));
+        count += 1;
+        if count <= 12 { eprintln!("WS_SCAN startup {} {}", count, now.elapsed().as_micros()); }
+        result
+    }
 }
 
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
