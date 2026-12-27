@@ -14,7 +14,7 @@
     },
     {
       "path": "compose/bento-widgets.tsx",
-      "sha256": "f3429a46c15ae668ad1f7f249ee8da18b9695fc10f5a8dea53634451881f2686"
+      "sha256": "74b4e6db166f69085535898f6271206783edd8bcee4ac0a94a849c269119369f"
     },
     {
       "path": "compose/copy.ts",
@@ -102,11 +102,11 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "20fa8afdc4c582850f6530b94d3ae730b77717d312176feb679cd0153254b10b"
+      "sha256": "013a65b1ad50413b6e595db8bbe0567d5ce00b5ee53faf9a927cd8036cd9137f"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "64a1df4dba720c70b95d3d619356267f606cc8aa8358bddd66f82f9c991fa3d9"
+      "sha256": "21be26510f239277d84cc760293606f0a641d395314e8e411556c7c4e87ddbd5"
     },
     {
       "path": "compose/slots.tsx",
