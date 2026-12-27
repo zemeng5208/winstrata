@@ -1,0 +1,37 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-094-measure-reader-waits]
+permissions: {}
+jobs:
+  timed:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify checkout for timed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --quiet --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show -s --format="%H %T %P"
+      - name: timed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          python - <<'PY'
+          from pathlib import Path
+          for p,old,new in [["core/src/plugins/activity.rs","        return Err(PluginError::new(\"unavailable\", \"activity view budget exhausted\"));","        eprintln!(\"WS_BUDGET view elapsed={}ms\", started.elapsed().as_millis());\n        return Err(PluginError::new(\"unavailable\", \"activity view budget exhausted\"));"],["core/src/plugins/activity.rs","            let frame = send(self, if part == 0 { operation } else { \"next\" })?;","            let mark = Instant::now();\n            let result = send(self, if part == 0 { operation } else { \"next\" });\n            if part==0 && operation==\"take\" && target==PROCESS_PLUGIN { eprintln!(\"WS_BUDGET process={}ms result={}\", mark.elapsed().as_millis(), result.as_ref().err().map_or(\"ok\", |e| e.code())); }\n            let frame = result?;"],["core/src/plugins/activity/readers.rs","        let list = self.deliver_programs(programs)?;\n        let view = self.deliver_activity(activity)?;","        let pre = started.elapsed().as_millis();\n        let list = self.deliver_programs(programs)?;\n        let sealed = started.elapsed().as_millis();\n        let view = self.deliver_activity(activity)?;\n        eprintln!(\"WS_BUDGET pre={pre} list={sealed} details={}\", started.elapsed().as_millis());"],["apps/desktop/tests/plugin_activation.rs","    let stdout = String::from_utf8_lossy(&result.stdout);","    let stdout = String::from_utf8_lossy(&result.stdout);\n    for line in String::from_utf8_lossy(&result.stderr).lines().filter(|l| l.starts_with(\"WS_BUDGET \")) {eprintln!(\"{line} test={test}\");}"]]:
+              path=Path(p)
+              body=path.read_text(encoding='utf-8')
+              assert body.count(old)==1
+              path.write_text(body.replace(old,new),encoding='utf-8')
+          PY
+          cargo build --locked --workspace --bins
+          for i in 1 2 3 4; do
+            echo "WS_ROUND $i"
+            cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          done
