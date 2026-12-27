@@ -22,10 +22,14 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $PSNativeCommandUseErrorActionPreference=$true
-          $provider = Get-WinEvent -ListProvider Microsoft-Windows-Kernel-File
-          Write-Output "HOST_PROVIDER $($provider.Id)"
-          $provider.Keywords | ForEach-Object { Write-Output ("HOST_KEY {0} {1:X}" -f $_.Name,$_.Value) }
-          $provider.Events | Where-Object { $_.Id -in @(10,11,12,13,14,15,16,17,18,22,23,25,26,27,28,30,31,32,33,34) } | ForEach-Object { Write-Output ("HOST_SCHEMA {0} {1} {2} {3} {4}" -f $_.Id,$_.Version,$_.Task.Name,($_.Keywords.Name -join ','),($_.Template -replace '\s+', ' ')) }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) {throw 'Missing hosted C++ tools'}
-          Write-Output "HAS_HOST_SDK"
+          $meter = Join-Path $env:RUNNER_TEMP 'ws-file-meter.exe'
+          $cpp = Resolve-Path '.github/scripts/ws-file-meter.cpp'
+          $vc = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $vars = & cmd.exe /d /c "call ""$vc"" >NUL && set"
+          foreach($item in $vars){if($item -match '^(PATH|INCLUDE|LIB|LIBPATH)=(.+)$'){ [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }}
+          & cl.exe /std:c++17 /EHsc /W4 /O2 /nologo "/Fo$env:RUNNER_TEMP\ws-file-meter.obj" "/Fe$meter" "$cpp" advapi32.lib
+          if($LASTEXITCODE -ne 0){throw 'Failed to compile measurement control'}
+          & $meter
+          if($LASTEXITCODE -ne 0){throw 'Repeated-overwrite control failed'}
