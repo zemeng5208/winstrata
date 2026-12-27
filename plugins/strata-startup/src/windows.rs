@@ -21,6 +21,7 @@ use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
 use windows_sys::core::GUID;
 use winstrata_protocols::Id;
 
+use super::windows_cache::{self, Cache};
 use super::{
     Coverage, Fact, Kind, Origin, StartupSnapshot, limit_facts, parse, startup_enabled, unix_now,
 };
@@ -59,8 +60,38 @@ struct RunKey {
     approved: Option<&'static str>,
 }
 
+#[derive(Default)]
+struct SessionFiles {
+    device: String,
+    boot: String,
+    tasks: Cache<TaskAction>,
+    user: Cache<String>,
+    common: Cache<String>,
+}
+
+pub(super) fn session_capture() -> impl FnMut() -> io::Result<StartupSnapshot> {
+    let mut files = SessionFiles::default();
+    move || capture_with(Some(&mut files))
+}
+
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
+    capture_with(None)
+}
+
+fn capture_with(mut files: Option<&mut SessionFiles>) -> io::Result<StartupSnapshot> {
     let (device, boot, identity_failure) = machine_identity();
+    if let Some(session) = files.as_deref_mut() {
+        if identity_failure.is_some() || device.is_empty() {
+            *session = SessionFiles::default();
+            files = None;
+        } else if session.device != device || session.boot != boot {
+            *session = SessionFiles {
+                device: device.clone(),
+                boot: boot.clone(),
+                ..SessionFiles::default()
+            };
+        }
+    }
     let mut facts = Vec::new();
     let mut unreadable = BTreeSet::new();
     let mut truncated = false;
@@ -80,7 +111,13 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             }
         }
     }
-    match read_folder(&FOLDERID_STARTUP, "user-startup", "hkcu", HKEY_CURRENT_USER) {
+    match read_folder(
+        &FOLDERID_STARTUP,
+        "user-startup",
+        "hkcu",
+        HKEY_CURRENT_USER,
+        files.as_deref_mut().map(|f| &mut f.user),
+    ) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
             truncated |= hit;
@@ -98,6 +135,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
         "common-startup",
         "public",
         HKEY_LOCAL_MACHINE,
+        files.as_deref_mut().map(|f| &mut f.common),
     ) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -111,7 +149,7 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
             source_failure.get_or_insert_with(|| format!("folder:{code}"));
         }
     }
-    match read_tasks() {
+    match read_tasks(files.as_deref_mut().map(|f| &mut f.tasks)) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
             truncated |= hit;
@@ -122,6 +160,17 @@ pub(super) fn capture() -> io::Result<StartupSnapshot> {
         Scope::Failed(code) => {
             unreadable.insert("tasks".to_owned());
             source_failure.get_or_insert_with(|| format!("tasks:{code}"));
+        }
+    }
+    if let Some(session) = files {
+        if unreadable.contains("tasks") {
+            session.tasks = Cache::default();
+        }
+        if unreadable.contains("user-startup") {
+            session.user = Cache::default();
+        }
+        if unreadable.contains("common-startup") {
+            session.common = Cache::default();
         }
     }
     let (facts, hit_cap) = limit_facts(facts);
@@ -265,12 +314,21 @@ fn read_run_key(spec: &RunKey) -> Scope {
     Scope::Rows(facts, values.1)
 }
 
-fn read_folder(guid: &GUID, scope: &str, principal: &str, hive: HKEY) -> Scope {
+fn read_folder(
+    guid: &GUID,
+    scope: &str,
+    principal: &str,
+    hive: HKEY,
+    mut cache: Option<&mut Cache<String>>,
+) -> Scope {
     let path = match known_folder(guid) {
         Ok(path) => path,
         Err(error) if error.kind() == ErrorKind::PermissionDenied => return Scope::Denied,
         Err(error) => return Scope::Failed(error.raw_os_error().unwrap_or(1) as u32),
     };
+    if let Some(cache) = &mut cache {
+        cache.begin(&path, false);
+    }
     let entries = match fs::read_dir(&path) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Scope::Rows(Vec::new(), false),
@@ -286,7 +344,7 @@ fn read_folder(guid: &GUID, scope: &str, principal: &str, hive: HKEY) -> Scope {
             .collect::<BTreeMap<_, _>>(),
         Enum::Missing => BTreeMap::new(),
         Enum::Denied | Enum::Failed(_) => {
-            let facts = folder_facts(entries, scope, principal, None, true);
+            let facts = folder_facts(entries, scope, principal, None, true, cache);
             return match facts {
                 Ok((facts, hit)) => Scope::Rows(facts, hit),
                 Err(error) if error.kind() == ErrorKind::PermissionDenied => Scope::Denied,
@@ -294,7 +352,7 @@ fn read_folder(guid: &GUID, scope: &str, principal: &str, hive: HKEY) -> Scope {
             };
         }
     };
-    match folder_facts(entries, scope, principal, Some(&approved), false) {
+    match folder_facts(entries, scope, principal, Some(&approved), false, cache) {
         Ok((facts, hit)) => Scope::Rows(facts, hit),
         Err(error) if error.kind() == ErrorKind::PermissionDenied => Scope::Denied,
         Err(error) => Scope::Failed(error.raw_os_error().unwrap_or(1) as u32),
@@ -307,6 +365,7 @@ fn folder_facts(
     principal: &str,
     approved: Option<&BTreeMap<String, Vec<u8>>>,
     approved_denied: bool,
+    mut cache: Option<&mut Cache<String>>,
 ) -> io::Result<(Vec<Fact>, bool)> {
     let mut facts = Vec::new();
     let mut truncated = false;
@@ -341,12 +400,9 @@ fn folder_facts(
         let path = entry.path();
         let mut partial = None;
         let command = if name.to_ascii_lowercase().ends_with(".lnk") {
-            match fs::read(&path) {
-                Ok(bytes) => parse::link_local_path(&bytes).unwrap_or_else(|| {
-                    partial = Some("link-unresolved".to_owned());
-                    path.display().to_string()
-                }),
-                Err(_) => {
+            match windows_cache::read(&path, cache.as_deref_mut(), link_command, String::len) {
+                Ok(Some(command)) => command,
+                Ok(None) | Err(_) => {
                     partial = Some("link-unresolved".to_owned());
                     path.display().to_string()
                 }
@@ -376,10 +432,14 @@ fn folder_facts(
     Ok((facts, truncated))
 }
 
+fn link_command(file: &fs::File) -> io::Result<Option<String>> {
+    parse::link_target(file, file.metadata()?.len())
+}
+
 const MAX_TASKS: usize = 4096;
 const MAX_TASK_BYTES: u64 = 1024 * 1024;
 
-fn read_tasks() -> Scope {
+fn read_tasks(mut cache: Option<&mut Cache<TaskAction>>) -> Scope {
     use std::sync::atomic::{AtomicBool, Ordering};
     static FIRST_SCAN: AtomicBool = AtomicBool::new(true);
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
@@ -387,7 +447,10 @@ fn read_tasks() -> Scope {
     if FIRST_SCAN.swap(false, Ordering::Relaxed) {
         std::thread::scope(|scope| scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() }))
     } else {
-        scan_tasks(&root, TaskScan::default())
+        if let Some(cache) = &mut cache {
+            cache.begin(&root, true);
+        }
+        scan_tasks(&root, TaskScan { cache, ..TaskScan::default() })
     }
 }
 
@@ -430,6 +493,7 @@ impl TaskRead {
 
 #[derive(Default)]
 struct TaskScan<'scope, 'env> {
+    cache: Option<&'env mut Cache<TaskAction>>,
     scope: Option<&'scope std::thread::Scope<'scope, 'env>>,
     facts: Vec<Fact>,
     truncated: bool,
@@ -462,7 +526,8 @@ impl<'scope, 'env> TaskScan<'scope, 'env> {
 
     fn visit(&mut self, id: String, path: PathBuf) {
         let Some(scope) = self.scope else {
-            self.record(read_task(id, &path));
+            let fact = read_task_cached(id, &path, self.cache.as_deref_mut());
+            self.record(fact);
             return;
         };
         if self.jobs.is_none() {
@@ -583,40 +648,53 @@ fn walk_entries(root: &Path, mut entries: Entries, scan: &mut TaskScan<'_, '_>, 
     Ok(())
 }
 
-fn task_bytes(path: &Path) -> io::Result<Vec<u8>> {
-    use std::io::Read;
-    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT};
-
-    // 排队后文件可能已被替换。只信任这次打开的普通文件，拒绝跟随重解析点。
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(ErrorKind::PermissionDenied.into());
-    }
-    let mut bytes = Vec::with_capacity(meta.len().min(MAX_TASK_BYTES + 1) as usize);
-    file.take(MAX_TASK_BYTES + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
+fn read_task(id: String, path: &Path) -> Option<Fact> {
+    read_task_cached(id, path, None)
 }
 
-fn read_task(id: String, path: &Path) -> Option<Fact> {
-    let bytes = match task_bytes(path) {
-        Ok(bytes) if bytes.len() as u64 <= MAX_TASK_BYTES => bytes,
-        Ok(_) => return None,
-        Err(_) => {
-            return Some(task_fact(
-                id,
-                path.display().to_string(),
-                String::new(),
-                true,
-                None,
-                Some("task-unreadable".to_owned()),
-            ));
-        }
+#[derive(Clone)]
+struct TaskAction {
+    command: String,
+    enabled: bool,
+    principal: Option<String>,
+    partial: Option<String>,
+}
+
+impl TaskAction {
+    fn payload(&self) -> usize {
+        self.command.len()
+            + self.principal.as_ref().map_or(0, String::len)
+            + self.partial.as_ref().map_or(0, String::len)
+    }
+}
+
+fn read_task_cached(id: String, path: &Path, cache: Option<&mut Cache<TaskAction>>) -> Option<Fact> {
+    let action = match windows_cache::read(path, cache, task_action, TaskAction::payload) {
+        Ok(action) => action?,
+        Err(_) => TaskAction {
+            command: String::new(),
+            enabled: true,
+            principal: None,
+            partial: Some("task-unreadable".to_owned()),
+        },
     };
+    Some(task_fact(
+        id,
+        path.display().to_string(),
+        action.command,
+        action.enabled,
+        action.principal,
+        action.partial,
+    ))
+}
+
+fn task_action(file: &fs::File) -> io::Result<Option<TaskAction>> {
+    use std::io::Read;
+    let mut bytes = Vec::with_capacity(file.metadata()?.len().min(MAX_TASK_BYTES + 1) as usize);
+    file.take(MAX_TASK_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_TASK_BYTES {
+        return Ok(None);
+    }
     let xml = decode_xml(&bytes);
     let actions = section_loose(&xml, "Actions");
     let commands = tag_all(actions, "Command");
@@ -640,18 +718,12 @@ fn read_task(id: String, path: &Path) -> Option<Fact> {
         None
     };
     let user = tag_text(&xml, "UserId").unwrap_or("");
-    Some(task_fact(
-        id,
-        path.display().to_string(),
+    Ok(Some(TaskAction {
         command,
-        settings_enabled(&xml),
-        if user.is_empty() {
-            None
-        } else {
-            Some(user.to_owned())
-        },
+        enabled: settings_enabled(&xml),
+        principal: (!user.is_empty()).then(|| user.to_owned()),
         partial,
-    ))
+    }))
 }
 
 fn task_fact(
@@ -1057,6 +1129,40 @@ mod tests {
             assert_eq!(truncated, limited);
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cached_task_actions_keep_current_identity_access_and_limits() {
+        use super::*;
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = std::env::temp_dir().join(format!("ws-task-recheck-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("item");
+        let write = |cmd: &str| {
+            fs::write(&path, format!("<Task><Actions><Exec><Command>{cmd}</Command></Exec></Actions></Task>")).unwrap();
+        };
+        write("one");
+        let mut cache = Cache::default();
+        cache.begin(&root, true);
+        let action = |id: &str, cache: &mut Cache<TaskAction>| {
+            read_task_cached(id.into(), &path, Some(cache))
+        };
+        assert_eq!(action("task:first", &mut cache), read_task("task:first".into(), &path));
+        assert_eq!(action("task:next", &mut cache).unwrap().id, "task:next");
+        let locked = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let denied = action("task:next", &mut cache).unwrap();
+        assert!(denied.command.is_empty());
+        assert_eq!(denied.partial.as_deref(), Some("task-unreadable"));
+        drop(locked);
+        write("two");
+        assert_eq!(action("task:next", &mut cache).unwrap().command, "two");
+        fs::File::create(&path).unwrap().set_len(MAX_TASK_BYTES + 1).unwrap();
+        assert!(action("task:next", &mut cache).is_none());
+        write("end");
+        assert_eq!(action("task:next", &mut cache).unwrap().command, "end");
+        drop(cache);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(&root).unwrap();
     }
 
     #[test]

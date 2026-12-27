@@ -90,8 +90,16 @@ pub struct ModeMarker {
     pub release_drivers: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MarkersCacheKey {
+const MODE_PREFIX: &str = "mode-";
+
+pub(crate) struct MarkersCache {
+    key: MarkersCacheKey,
+    cursor: crate::hybrid::HistoryIndex,
+    markers: Vec<ModeMarker>,
+}
+
+#[derive(PartialEq, Eq)]
+struct MarkersCacheKey {
     root: std::path::PathBuf,
     marker_count: u64,
     journal_len: Option<u64>,
@@ -545,30 +553,58 @@ impl Core {
             return Ok(Vec::new());
         }
         let cache_key = markers_cache_key(&root, &dir, record.marker_count);
-        drop(dir);
-        if let Some(ref key) = cache_key {
-            if let Some((cached_key, cached)) = &self.markers_cache {
-                if cached_key == key {
-                    return Ok(cached.clone());
+        if let (Some(key), Some(mut cached)) = (&cache_key, self.markers_cache.take()) {
+            // 同长改写、截断、标记数量或对象目录变化都须重新读取。仅日志追加时，
+            // 核对新提交并从原位置重新校验标记正文，避免每轮回放全部指标。
+            let unchanged = key == &cached.key;
+            let appended = key.root == cached.key.root
+                && key.marker_count == cached.key.marker_count
+                && key.objects_dir == cached.key.objects_dir
+                && matches!((cached.key.journal_len, key.journal_len), (Some(a), Some(b)) if b > a);
+            if unchanged || appended {
+                let mut seal = self.seal.clone();
+                if let Some(ref mut key) = seal {
+                    key.refresh_idle = false;
+                }
+                let result = cached.cursor.read(dir, seal, |store| {
+                    if unchanged {
+                        Ok(None)
+                    } else {
+                        Self::read_markers(store, record.marker_count).map(Some)
+                    }
+                });
+                if let Ok(fresh) = result {
+                    if cached.cursor.objects_current() {
+                        if let Some(markers) = fresh {
+                            cached.markers = markers;
+                        }
+                        cached.key.journal_len = key.journal_len;
+                        cached.key.journal_modified = key.journal_modified;
+                        let markers = cached.markers.clone();
+                        self.markers_cache = Some(cached);
+                        return Ok(markers);
+                    }
                 }
             }
         }
-        let markers = if let Some(markers) =
+        if let Some(markers) =
             self.current_history_objects(|store| Self::read_markers(store, record.marker_count))?
         {
-            markers
-        } else {
-            #[cfg(test)]
-            {
-                self.markers_replays = self.markers_replays.saturating_add(1);
-            }
-            let store = self.open_hybrid_with_activity(false)?;
-            Self::read_markers(&store, record.marker_count)?
-        };
+            return Ok(markers);
+        }
+        #[cfg(test)]
+        {
+            self.markers_replays = self.markers_replays.saturating_add(1);
+        }
+        let store = self.open_hybrid_with_activity(false)?;
+        let markers = Self::read_markers(&store, record.marker_count)?;
         if let Some(key) = cache_key {
-            self.markers_cache = Some((key, markers.clone()));
-        } else {
-            self.markers_cache = None;
+            let cursor = crate::hybrid::HistoryIndex::capture_objects(store, MODE_PREFIX)?;
+            self.markers_cache = Some(Box::new(MarkersCache {
+                key,
+                cursor,
+                markers: markers.clone(),
+            }));
         }
         Ok(markers)
     }
@@ -576,9 +612,8 @@ impl Core {
     fn read_markers(store: &crate::Hybrid, count: u64) -> io::Result<Vec<ModeMarker>> {
         let mut markers = Vec::new();
         // 基线也会占用序号，清理后序号还可能有空洞。只访问保留的正规编号。
-        const PREFIX: &str = "mode-";
-        for key in store.object_keys(PREFIX)? {
-            let digits = &key[PREFIX.len()..];
+        for key in store.object_keys(MODE_PREFIX)? {
+            let digits = &key[MODE_PREFIX.len()..];
             if digits.starts_with(['0', '+']) {
                 continue;
             }
@@ -1457,6 +1492,66 @@ mod tests {
             threads_truncated: false,
             limited: false,
         }
+    }
+
+    #[test]
+    fn status_follows_metric_appends_without_replaying_or_losing_history() {
+        for encrypted in [false, true] {
+            let (temp, mut core, _) = opened();
+            pending_encryption(&temp, &mut core, None);
+            if encrypted {
+                core.enable_onboarding_encryption("marker test key", 0).unwrap();
+            } else {
+                core.skip_onboarding("encryption").unwrap();
+            }
+            core.skip_onboarding("mcp").unwrap();
+            core.skip_onboarding("baseline").unwrap();
+            let initial = [core.begin_live().unwrap()];
+            assert_eq!(core.markers().unwrap(), initial);
+            let before = core.markers_replays;
+            let mut writer = core.open_hybrid().unwrap();
+            let id = Id::new("pulse.test").unwrap();
+            let mut expected = Vec::new();
+            for n in 1..=12 {
+                let point = crate::Point { unix_ns: n * 101, value: 17 - n * 3 };
+                let mut batch = Batch::new();
+                batch.append_metrics(id.clone(), vec![point.clone()]).unwrap();
+                writer.commit(batch).unwrap();
+                expected.push(point);
+                assert_eq!(core.markers().unwrap(), initial);
+                assert_eq!(core.markers_replays, before);
+            }
+            drop(writer);
+            let reopened = core.open_hybrid().unwrap();
+            assert_eq!(reopened.metrics(&id, 0, i64::MAX).unwrap(), expected);
+            if encrypted {
+                core.lock().unwrap();
+                assert!(crate::vault::is_locked(&core.markers().unwrap_err()));
+                assert!(core.markers_cache.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn torn_append_invalidates_marker_cursor_and_runs_recovery() {
+        use std::io::Write;
+
+        let (temp, mut core, root) = opened();
+        pending_encryption(&temp, &mut core, None);
+        for step in ["encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+        let initial = [core.begin_live().unwrap()];
+        assert_eq!(core.markers().unwrap(), initial);
+        let before = core.markers_replays;
+        let dir = storage::data_dir(&root, core.current_user(), false).unwrap();
+        let journal = dir.io_path().join("data").join("indexes").join("journal.wsj");
+        let len = fs::metadata(&journal).unwrap().len();
+        fs::OpenOptions::new().append(true).open(&journal).unwrap()
+            .write_all(b"torn").unwrap();
+        assert_eq!(core.markers().unwrap(), initial);
+        assert!(core.markers_replays > before);
+        assert_eq!(fs::metadata(journal).unwrap().len(), len);
     }
 
     #[test]
