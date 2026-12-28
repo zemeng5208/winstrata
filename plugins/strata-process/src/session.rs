@@ -128,6 +128,8 @@ fn sample_loop(
     mut commands: Worker,
 ) {
     let mut tracker = ProcessTracker::new();
+    let mut observed_ns=0u128;
+    let mut collected_ns=0u128;
     let mut checkpoint = Checkpoint::default();
     let mut had_error = state.join("sample-error.txt").exists();
     loop {
@@ -141,8 +143,13 @@ fn sample_loop(
                 return;
             }
         }
+        let start=Instant::now();
         match shared.readers.sample(capture, |s| s.sampled_unix_ns).and_then(|(snapshot, waiting)| {
-            tracker.observe(&snapshot).map(|events| (snapshot, waiting, events))
+            collected_ns+=start.elapsed().as_nanos();
+            let now=Instant::now();
+            let ret=tracker.observe(&snapshot).map(|events| (snapshot, waiting, events));
+            observed_ns+=now.elapsed().as_nanos();
+            ret
         }) {
             Ok((snapshot, waiting, events)) => {
                 // 每次采样立即追加事件。完整树只是兼容旧读取方的检查点。
@@ -151,6 +158,7 @@ fn sample_loop(
                     return;
                 }
                 let samples = shared.samples.fetch_add(1, Ordering::Release) + 1;
+                if samples%250==0 {eprintln!("WS_PROC_TRACK {samples} {collected_ns} {observed_ns}");}
                 shared.events.fetch_add(
                     u64::try_from(events.len()).unwrap_or(u64::MAX),
                     Ordering::Release,

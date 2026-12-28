@@ -37,8 +37,20 @@ use crate::windows_buffer::Buffer;
 const WINDOWS_EPOCH_100NS: u64 = 116_444_736_000_000_000;
 const SERVICE_BUFFER_CAP: usize = 4 * 1024 * 1024;
 
+static TIMES: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) };8];
+fn tick(i:usize,from:std::time::Instant){TIMES[i].fetch_add(from.elapsed().as_nanos() as u64,std::sync::atomic::Ordering::Relaxed);}
 pub(super) fn sample() -> io::Result<HostSample> {
-    sample_for(None)
+    let start=std::time::Instant::now();
+    let v=sample_for(None);
+    tick(0,start);
+    if let Ok(s)=&v {
+        TIMES[6].fetch_add(s.processes.len() as u64,std::sync::atomic::Ordering::Relaxed);
+        TIMES[7].fetch_add(s.processes.iter().map(|p|p.modules.len() as u64).sum::<u64>(),std::sync::atomic::Ordering::Relaxed);
+    }
+    static N:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+    let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+    if n%250==0 { eprintln!("WS_PROC_PART {} {:?}",n,TIMES.each_ref().map(|a|a.load(std::sync::atomic::Ordering::Relaxed))); }
+    v
 }
 
 pub(super) fn sample_for(owners: Option<&BTreeSet<u32>>) -> io::Result<HostSample> {
@@ -189,6 +201,12 @@ fn limit_threads(mut threads: Vec<u32>) -> (Vec<u32>, bool) {
 }
 
 fn read_threads() -> BTreeMap<u32, Vec<u32>> {
+    let t=std::time::Instant::now();
+    let out=measured_read_threads();
+    tick(1,t);
+    out
+}
+fn measured_read_threads() -> BTreeMap<u32, Vec<u32>> {
     let Ok(snap) = toolhelp(TH32CS_SNAPTHREAD, 0) else {
         return BTreeMap::new();
     };
@@ -215,6 +233,12 @@ fn read_threads() -> BTreeMap<u32, Vec<u32>> {
 }
 
 fn query_process(pid: u32) -> (Option<String>, Option<i64>) {
+    let t=std::time::Instant::now();
+    let out=measured_query_process(pid);
+    tick(2,t);
+    out
+}
+fn measured_query_process(pid: u32) -> (Option<String>, Option<i64>) {
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() || handle == INVALID_HANDLE_VALUE {
         return (None, None);
@@ -267,6 +291,13 @@ fn filetime_to_unix_ns(ticks: u64) -> Option<i64> {
 }
 
 fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, bool) {
+    let t=std::time::Instant::now();
+    let out=measured_read_modules(pid,preferred);
+    tick(3,t);
+    out
+}
+fn measured_read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, bool) {
+    let timer=std::time::Instant::now();
     let snap = match toolhelp(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) {
         Ok(snap) => snap,
         Err(_) => match toolhelp(TH32CS_SNAPMODULE, pid) {
@@ -274,6 +305,7 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
             Err(_) => return (Vec::new(), true, false),
         },
     };
+    tick(5,timer);
     let mut entry: MODULEENTRY32W = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
     if unsafe { Module32FirstW(snap.as_raw_handle(), &mut entry) } == 0 {
@@ -303,6 +335,12 @@ fn read_modules(pid: u32, preferred: Option<&str>) -> (Vec<ModuleRow>, bool, boo
 }
 
 fn read_services() -> (Vec<ServiceRow>, bool) {
+    let t=std::time::Instant::now();
+    let out=measured_read_services();
+    tick(4,t);
+    out
+}
+fn measured_read_services() -> (Vec<ServiceRow>, bool) {
     let manager = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_ENUMERATE_SERVICE) };
     if manager.is_null() {
         return (Vec::new(), true);
