@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "3325869ab6c4f311e03895b6947bcc8da5679bfb3eaaab34995bd0b6d37c4eb2"
+      "sha256": "412aa9267cb850c5d8db3ada3e2fb7a080b6b2dc35e0eed1f344d64bd582120f"
     },
     {
       "path": "compose/persistence-query.ts",

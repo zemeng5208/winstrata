@@ -1839,6 +1839,48 @@ fn command_response(
             let bytes = serde_json::to_vec(&body).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "net-save-stats" | "net-stats-status" => {
+            // 计数的状态与显式提交都绑定当前实例。只允许固定请求，不转发网页提供的字段。
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct NetCounters {
+                command: String,
+                pid: u32,
+            }
+            let Ok(request) = serde_json::from_slice::<NetCounters>(body) else {
+                return denied(stream);
+            };
+            const NET: &str = "strata.net";
+            if request.command != name || !guard.core.as_mut().is_some_and(|core| {
+                can_monitor(core) && core.onboarding().is_ok_and(|r| {
+                    r.complete && selected(&r, NET) && in_scope(&r, NET)
+                })
+            }) {
+                return denied(stream);
+            }
+            let Some(host) = running_host(guard.monitor.as_mut().map(|m| m.host.as_mut()), NET) else {
+                return denied(stream);
+            };
+            if !host.report(NET).is_ok_and(|p| p.enabled && p.pid == Some(request.pid)) {
+                return denied(stream);
+            }
+            let (payload, mode) = if name == "net-save-stats" {
+                (r#"{"mode":"save_stats"}"#, "save_stats")
+            } else {
+                (r#"{"mode":"stats_status"}"#, "stats_status")
+            };
+            let result = match host.call(NET, "net.observe", payload) {
+                Ok(reply) => net_counter_reply(&reply, mode, request.pid),
+                Err(error) => json!({"ok":false, "code":error.code()}),
+            };
+            guard.check_monitor();
+            if guard.monitor.is_none() {
+                return denied(stream);
+            }
+            drop(guard);
+            let bytes = serde_json::to_vec(&result).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "pulse-archive-v1" => {
             // 写入意向和只读轮询分开。使用当前实时会话的进程身份，旧页面不能操作新实例。
             #[derive(serde::Deserialize)]
@@ -2188,6 +2230,29 @@ fn pulse_query(monitor: Option<&mut PluginHost>) -> Value {
 fn running_host<'a>(monitor: Option<&'a mut PluginHost>, plugin_id: &str) -> Option<&'a mut PluginHost> {
     let host = monitor?;
     (host.report(plugin_id).ok()?.phase == "running").then_some(host)
+}
+
+fn net_counter_reply(reply: &str, mode: &str, pid: u32) -> Value {
+    let invalid = || json!({"ok":false, "code":"invalid_record"});
+    let Ok(value) = serde_json::from_str::<Value>(reply) else {
+        return invalid();
+    };
+    let Some(count) = value["observations"].as_u64() else {
+        return invalid();
+    };
+    if value["ok"] != true || value["mode"] != mode {
+        return invalid();
+    }
+    let state = value["stats_state"].as_str();
+    let since = value["stats_since"].as_str().filter(|s| {
+        s.len() <= 19 && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<i64>().is_ok_and(|t| t > 0)
+    });
+    match state {
+        Some("saved") if value["stats_since"].is_null() => {}
+        Some("pending" | "failed") if since.is_some() && mode == "stats_status" => {}
+        _ => return invalid(),
+    }
+    json!({"ok":true, "pid":pid, "state":state, "since":since, "observations":count.to_string()})
 }
 
 fn plugin_json_query(
