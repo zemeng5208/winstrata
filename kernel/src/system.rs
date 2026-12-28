@@ -77,7 +77,33 @@ pub(crate) struct HostSample {
 }
 
 pub fn capture() -> io::Result<SystemSnapshot> {
-    let mut sample = host::sample()?;
+    finish_sample(host::sample()?)
+}
+
+impl crate::net::Snapshot {
+    /// 本轮连接表中的 PID 对应的启动时间与进程名。每次重新采样，不缓存或推断退出。
+    /// 空表不采集。只输出本轮的所有者，不向网络插件暴露模块、线程或服务。
+    pub fn process_owners(&self) -> io::Result<BTreeMap<u32, (Option<i64>, String)>> {
+        if self.endpoints.len() > crate::net::MAX_ENDPOINTS {
+            return Err(io::Error::new(ErrorKind::InvalidInput, "too many endpoints"));
+        }
+        let wanted: std::collections::BTreeSet<_> =
+            self.endpoints.iter().filter_map(|e| e.pid).filter(|pid| *pid != 0).collect();
+        if wanted.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        #[cfg(windows)]
+        let sample = finish_sample(host::sample_for(Some(&wanted))?)?;
+        #[cfg(target_os = "linux")]
+        let sample = capture()?;
+        Ok(sample.processes.into_iter()
+            .filter(|row| wanted.contains(&row.pid))
+            .map(|row| (row.pid, (row.start_unix_ns, row.name)))
+            .collect())
+    }
+}
+
+fn finish_sample(mut sample: HostSample) -> io::Result<SystemSnapshot> {
     sample.device = identity(&sample.device)?;
     sample.boot = identity(&sample.boot)?;
     let processes_truncated = finish_processes(&mut sample.processes);
