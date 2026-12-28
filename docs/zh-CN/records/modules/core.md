@@ -802,3 +802,12 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [全局登记](../ERRORS.md#err-208) · 094 · 2026-12-27 03:18:41 UTC · [093 / #103](https://github.com/zemeng5208/winstrata/blob/eb20cb3f6012b4932006031027b058b12d5cf52f/docs/records/modules/core.md#err-201)
 - 主线 eb20cb3f 的中英文核心登记各在 ERR-198 前后出现两份相同的 ERR-201。重复插入导致链接目标不唯一。保留 ERR-198 后的完整条目、失败证据和复测链接。
 - 仅移除重复副本，候选和主线分别核对两种语言的锚点唯一性。
+
+<a id="err-229"></a>
+
+## ERR-229
+
+- [全局登记](../ERRORS.md#err-229) · 097 · 2026-12-28 00:37 UTC · [52196094099](https://github.com/zemeng5208/winstrata/actions/runs/52196094099)
+- GitHub 隔离分支 Windows 和 Linux 作业 161406789263、161406789732 各回读全部 10,043 个点。用例数值由 102 回绕至 0 时，十对同刻点的二十个位置有差异。新增断言按插入顺序比对，Hybrid 实际按时间和值排序。
+- 仅按查询键对预期数据排序。保留返回次序逐点比较，并核对总数和 201 个稀疏温度点。双平台复测中，读取器、既有断言和时限均未更改。
+- [隔离分支复测](https://github.com/zemeng5208/winstrata/actions/runs/52196792818)通过 Windows 20 项和 Linux 24 项，逐点核对 10,043 个读数、201 个温度点及两次提交。长时实测和候选验收单独进行。

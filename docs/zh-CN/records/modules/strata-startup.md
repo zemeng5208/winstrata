@@ -31,3 +31,12 @@
 - 2026-12-18 · [三台 Windows Server 2022](https://github.com/zemeng5208/winstrata/actions/runs/50199408753)各跑四轮完整桌面激活和一轮启动项测试，195 项通过。首次读取计划任务分别为 3,277、1,820、1,811 毫秒，首次发布分别为 3,314、1,861、1,855 毫秒，均保留 168 条事实与 168 个事件。进入 Startup 计数检查后分别在 3,243、2,282、2,422 毫秒观察到三次采样。不同虚拟机的结果不能折算成同机加速比。保留原断言，仅在失败时增加计数和错误标记是否存在。待真实候选和主线。
 
 - 2026-12-18 · ERR-140、150 通过宿主正常关闭、冷启动顺序对照与[主线全插件](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447)复验。Startup 用 1.151 毫秒确认，900 毫秒后同 PID 恢复。保留初次失败证据与原期限。 [候选](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` 与[合并主线](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` 的树和父提交一致。两次均通过 Windows 410 项、Linux 381 项及汇总检查。详见[复验记录](../STATUS.md#post-079)。
+
+<a id="err-230"></a>
+
+## ERR-230
+
+- [全局登记](../ERRORS.md#err-230) · 096 · 2026-12-28 00:52 UTC · [52197999763](https://github.com/zemeng5208/winstrata/actions/runs/52197999763)
+- 检查 Windows 独立计时分支 53d1bc49 时发现，`windows_cache.rs` 的临时计时语句引用 `super::windows`，而启动项库把 `windows.rs` 声明为 `host`。只停止这个已被替换的诊断，不采信其计时。未改产品，未取消任何门禁。
+- 独立诊断改用声明的 `super::host`，保留原时限，[在三台 Windows 机器复测](https://github.com/zemeng5208/winstrata/actions/runs/52198043619)。
+- 替代诊断在三台机器编译并运行，两台完整通过，一台复现[ERR-221](desktop.md#err-221) 的服务请求超时。计时模块改动不进产品。
