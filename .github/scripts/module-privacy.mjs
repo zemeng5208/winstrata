@@ -193,11 +193,32 @@ try {
   await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.find(p=>p.id==="strata.net")?.phase==="running")', 'Net running')
   const net = report(await state(), 'strata.net')
   assert(net.pid > 0)
+  await evaluate(`(() => {
+    let last, prev, seq = 0
+    const start = performance.now()
+    const samples = window.__netSamples = []
+    function snapshot(trigger) {
+      const node = document.querySelector('main .ws-page-head .ws-badge-green')
+      const badge = node?.innerText || ''
+      const text = node?.textContent || ''
+      if (prev !== node) seq++
+      prev = node
+      const key = [document.hidden, badge, text, seq, document.querySelectorAll('main .ws-page-head button:disabled').length, Boolean(document.querySelector('main [role=alert]'))].join('|')
+      if (last !== key && samples.length < 40) samples.push([Math.round(performance.now()-start),trigger,key])
+      last = key
+      return badge
+    }
+    window.__netProbe = snapshot
+    const observer = new MutationObserver(() => snapshot("dom"))
+    observer.observe(document.body, {attributes:true,childList:true,subtree:true,characterData:true})
+    snapshot("start")
+  })()`)
   await click('a[href="/network"]')
   const count = 'document.querySelector("main .ws-page-head .ws-badge-green")?.innerText ?? ""'
-  await until('/[0-9]+ active flows/.test(' + count + ')', 'Net measurement')
+  await until('/[0-9]+ active flows/.test(window.__netProbe("probe"))', 'Net measurement')
   const measured = await evaluate(count)
   console.log('OBSERVED', measured)
+  console.log('FLOWTRACE', await evaluate('JSON.stringify(window.__netSamples)'))
   await command('pause')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.paused && s.plugins.find(p=>p.id==="strata.net")?.phase!=="running")', 'Net paused by host')
   await until('Array.from(document.querySelectorAll("main .ws-page-head button")).length===4 && Array.from(document.querySelectorAll("main .ws-page-head button")).every(b=>b.disabled)', 'Net unavailable in GUI')
