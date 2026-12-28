@@ -282,6 +282,7 @@ impl PluginHost {
         &mut self,
         pid: u32,
     ) -> Result<SharedServiceFrame, PluginError> {
+        let started=Instant::now();
         let (body, _) = match self.activity_transfer(
             SERVICES_PLUGIN,
             "services.observe",
@@ -291,10 +292,12 @@ impl PluginHost {
         ) {
             Ok(data) => data,
             Err(error) => {
+                eprintln!("WS_PAIR services 0 {}",started.elapsed().as_micros());
                 let _ = self.invoke_raw(SERVICES_PLUGIN, "services.observe", "activity-v1/clear");
                 return Err(error);
             }
         };
+        eprintln!("WS_PAIR services 1 {}",started.elapsed().as_micros());
         if body.len() > MAX_TRANSFER {
             return Err(invalid());
         }
@@ -313,6 +316,7 @@ impl PluginHost {
         &mut self,
         pid: u32,
     ) -> Result<SharedStartupFrame, PluginError> {
+        let started=Instant::now();
         let (body, _) = match self.activity_transfer(
             STARTUP_PLUGIN,
             "startup.observe",
@@ -322,10 +326,12 @@ impl PluginHost {
         ) {
             Ok(data) => data,
             Err(error) => {
+                eprintln!("WS_PAIR startup 0 {}",started.elapsed().as_micros());
                 let _ = self.invoke_raw(STARTUP_PLUGIN, "startup.observe", "activity-v1/clear");
                 return Err(error);
             }
         };
+        eprintln!("WS_PAIR startup 1 {}",started.elapsed().as_micros());
         if body.len() > MAX_TRANSFER {
             return Err(invalid());
         }

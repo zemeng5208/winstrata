@@ -199,18 +199,25 @@ pub(super) fn read<T: Clone>(
 ) -> io::Result<Option<T>> {
     let result = (|| {
         // 一个条目排队后可能被替换。保留原任务读取的重解析点保护。
+        let now=std::time::Instant::now();
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;
+        super::host::TIME_OPEN.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
+        let now=std::time::Instant::now();
         let meta = file.metadata()?;
+        super::host::TIME_METADATA.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
         if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         if let Some(cache) = cache.as_deref_mut() {
             cache.read(path, &file, meta.len(), || parse(&file), payload_bytes)
         } else {
-            parse(&file)
+            let now=std::time::Instant::now();
+            let val=parse(&file);
+            super::host::TIME_PARSE.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
+            val
         }
     })();
     if result.is_err() && let Some(cache) = cache {
