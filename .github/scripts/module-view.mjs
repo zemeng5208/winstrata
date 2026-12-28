@@ -353,6 +353,45 @@ try {
       assert(BigInt(end.status.commit)>0n)
       assert.equal(end.status.uncertainFrames,'0')
       assert.equal(end.status.missedFrames,'0')
+      const u = (await state()).user
+      const root = path.resolve(process.env.RUNNER_TEMP,'saved-history')
+      assert.equal(process.env.GITHUB_ACTIONS,'true')
+      assert(u && path.basename(u)===u)
+      const dest = path.resolve(root,u,'plugins','state','strata.pulse','samples.tmp')
+      assert(dest.startsWith(root+path.sep)&&!dest.includes('..'))
+      assert(!fs.existsSync(dest))
+      const waitForPoint = async () => {
+        for (let i=0;i<35;i++) {
+          const check=await ctrl()
+          if(check.status.points>0) return check
+          await wait(100)
+        }
+        throw new Error('no pending measured sample')
+      }
+      const fresh = await waitForPoint()
+      const checkedPage = async () => (await command('history-v1',{request:{action:'pulse',series:'memory.total.bytes',limit:50}})).result.points
+      fs.mkdirSync(dest)
+      let committedRows
+      try {
+        await press(zh?'立即保存':'Save now')
+        await until('('+card+')?.innerText.includes('+JSON.stringify(zh?'实测点已提交':'Points are committed')+')','metadata warning')
+        const held=await ctrl()
+        assert.equal(held.status.issue,'metadata')
+        assert(BigInt(held.status.confirmed)>=BigInt(fresh.status.confirmed)+BigInt(fresh.status.frames))
+        assert.equal(held.status.uncertainFrames,'0')
+        committedRows=await checkedPage()
+        assert(committedRows.length>0)
+      } finally {
+        fs.rmdirSync(dest)
+      }
+      await press(zh?'立即保存':'Save now')
+      await expect(zh?'待存帧已提交':'Pending frames committed')
+      const healed=await ctrl()
+      assert.equal(healed.status.issue,'none')
+      const rows=await checkedPage()
+      const old=committedRows[0]
+      assert.equal(rows.filter(p=>p.unix_ns===old.unix_ns && p.value===old.value).length,1)
+      console.log('PASS PULSE METADATA',language,theme)
       await click('main a[href="/history/pulse"]')
       await until('!!document.querySelector("#history-series")','history entry')
       const result = await command('history-v1',{request:{action:'pulse',series:'memory.total.bytes',limit:5}})
