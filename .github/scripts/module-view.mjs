@@ -296,6 +296,10 @@ try {
         await layout('plugins',language,theme,'document.querySelector("#plugin-details")')
       }
       console.log('PASS MARKET',language,theme)
+      const entryPid = report(await state(),'strata.net').pid
+      const beforeEntry = await command('net-stats-status',{pid:entryPid})
+      assert.match(beforeEntry.observations,/^\d+$/)
+      const startNetworkCommands = commands.length
       await resize(1340)
       await click('a[href="/network"]')
       const statCard='Array.from(document.querySelectorAll("main h2")).find(e=>["网络累计计数","Network counters"].includes(e.innerText.trim()))?.closest(".ws-page-head")'
@@ -320,7 +324,10 @@ try {
       const context = await state()
       const observedPid=report(context,'strata.net').pid
       const preSave=await command('net-stats-status',{pid:observedPid})
+      assert.equal(entryPid,observedPid)
       assert.equal(preSave.state,'pending')
+      assert.equal(BigInt(preSave.observations),BigInt(beforeEntry.observations)+1n, 'Each visit must count exactly one observation')
+      console.log('NET TOTAL +1',language,theme)
       assert(preSave.since && preSave.observations===prev.match(/\d+/)[0])
       const folder=path.resolve(process.env.RUNNER_TEMP,'saved-history')
       assert(context.user&&path.basename(context.user)===context.user)
@@ -358,6 +365,9 @@ try {
       assert.equal(response.state,'saved')
       assert.equal(response.observations,prev.match(/\d+/)[0])
       assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).observations.toString(),response.observations)
+      const observationCalls = commands.slice(startNetworkCommands).map(v=>JSON.parse(v)).filter(c=>c.command==='net-query')
+      console.log('ENTRY QUERIES',language,theme,observationCalls.length,observationCalls.map(c=>c.capability).join(','))
+      assert.deepEqual(observationCalls.map(c=>c.capability),['net.observe'],'Each visit must sample exactly once')
       console.log('PASS NET SAVE',language,theme,sizes.length)
     }
   }
