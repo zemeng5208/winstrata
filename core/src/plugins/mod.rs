@@ -492,8 +492,8 @@ impl Drop for PluginHost {
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             if let Some(live) = self.live.remove(&id) {
-                if matches!(id.as_str(), PULSE_PLUGIN | PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN) {
-                    // 先按已有期限完成 Pulse 尾批或采样检查点，再回收子进程。
+                if matches!(id.as_str(), PULSE_PLUGIN | PROCESS_PLUGIN | SERVICES_PLUGIN | STARTUP_PLUGIN | net::PLUGIN) {
+                    // 按原有期限提交 Pulse 尾批、Net 累计量或采样检查点，再回收子进程。
                     Self::stop_live(live, "stop");
                 } else {
                     live.finish();
@@ -3206,6 +3206,19 @@ impl PluginHost {
                         "net payload does not fit a plugin frame",
                     ));
                 }
+                // 首次拓扑可能带出一次采样。只接受展示字段，采集范围始终取宿主授权。
+                let query;
+                let payload = if capability == "net.topology" {
+                    query = net::topology_request(
+                        payload,
+                        std::process::id(),
+                        &self.collection_scope.interfaces,
+                        self.budget_paused,
+                    )?;
+                    &query
+                } else {
+                    payload
+                };
                 let detail = self.invoke_raw(net::PLUGIN, capability, payload)?;
                 if !self.budget_paused
                     && let Some(bus) = self.bus.clone()

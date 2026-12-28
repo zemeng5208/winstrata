@@ -68,15 +68,41 @@ pub(super) fn build_observe_payload(
     map.insert("staged_count".to_owned(), json!(staged_count));
     map.insert("retained_bytes".to_owned(), json!(retained_bytes));
     map.insert("discarded".to_owned(), json!(discarded));
-    if !map.contains_key("scope_interfaces") && !scope_interfaces.is_empty() {
-        let bounded: Vec<&str> = scope_interfaces
-            .iter()
-            .take(8)
-            .map(String::as_str)
-            .collect();
-        map.insert("scope_interfaces".to_owned(), json!(bounded));
+    // 接口范围只由宿主提供。允许请求已有范围的非空子集，禁止空数组恢复为全局。
+    if map.remove("scope_interfaces").is_some() {
+        return Err(PluginError::new("forbidden", "interface scope is host-owned"));
+    }
+    if !scope_interfaces.is_empty() {
+        if let Some(selection) = map.get("interfaces") {
+            let valid = selection.as_array().is_some_and(|items| {
+                !items.is_empty() && items.iter().all(|item| {
+                    item.as_str().is_some_and(|name| {
+                        scope_interfaces.iter().any(|allowed| allowed.eq_ignore_ascii_case(name))
+                    })
+                })
+            });
+            if !valid {
+                return Err(PluginError::new("forbidden", "interface outside collection scope"));
+            }
+        }
+        map.insert("scope_interfaces".to_owned(), json!(scope_interfaces));
     }
     encode_frame_json(&obj, "net.observe payload exceeds plugin frame limit")
+}
+
+pub(super) fn topology_request(
+    raw: &str,
+    host_pid: u32,
+    scope: &[String],
+    paused: bool,
+) -> Result<String, PluginError> {
+    let mut query = parse_object_or_empty(raw)?;
+    let map = query.as_object_mut().expect("object");
+    map.retain(|key, _| matches!(key.as_str(), "view" | "offset" | "limit"));
+    map.insert("host_pid".into(), json!(host_pid));
+    map.insert("budget_paused".into(), json!(paused));
+    map.insert("scope_interfaces".into(), json!(scope));
+    encode_frame_json(&query, "net.topology payload exceeds plugin frame limit")
 }
 
 pub(super) fn parse_policy_request(

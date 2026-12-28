@@ -414,6 +414,20 @@ fn live_traffic_attribution_scope_topology_discovery_and_zero_untagged_disk_writ
     );
     assert_eq!(scoped["flows"].as_u64(), Some(0));
     assert!(scoped["unselected"].as_u64().unwrap() >= 1);
+    assert_eq!(scoped["interfaces"], 0);
+    assert_eq!(scoped["routes"], 0);
+    assert_eq!(scoped["neighbors"], 0);
+    assert_eq!(scoped["dns"], 0);
+    for invalid in [
+        json!({"interfaces":[]}),
+        json!({"interfaces":["lo"]}),
+        json!({"scope_interfaces":["lo"]}),
+        json!({"interfaces":[null]}),
+    ] {
+        assert!(host.call("strata.net", "net.observe", &invalid.to_string()).is_err());
+    }
+    let scoped_list = call_json(&mut host, "net.observe", json!({"mode":"interfaces"}));
+    assert!(scoped_list["items"].as_array().unwrap().is_empty());
     host.set_collection_scope(CollectionScope::default())
         .unwrap();
 

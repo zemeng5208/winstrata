@@ -28,6 +28,9 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 // 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
 const BATCH_SAMPLES: usize = 8;
 const MAX_WAIT: Duration = Duration::from_secs(2);
+const BUFFER_WAIT: Duration = Duration::from_secs(30 * 60);
+const HIGH_WATER: usize = 3 * 1024 * 1024;
+const SERIES_LIMIT: usize = 8192;
 
 struct Shared {
     protected: OnceLock<Mutex<Archive>>,
@@ -250,7 +253,7 @@ impl Drop for Session {
 fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Command>) {
     let mut sampler = Sampler::new();
     let mut peaks = None;
-    let mut pending = Pending::default();
+    let mut pending = Pending { buffered: true, ..Pending::default() };
     let mut had_error = state.join("sample-error.txt").exists();
     let mut command = None;
     let mut due = Instant::now();
@@ -378,20 +381,42 @@ fn wait_command(receiver: &mpsc::Receiver<Command>, delay: Duration) -> Option<C
 struct Pending {
     writer: Option<PluginMetricWriter>,
     first: Option<Instant>,
-    samples: Vec<(u64, Sample)>,
+    // 只留历史所需的实测标量。进程详情、实时缓存和未实测行随当帧释放。
+    points: BTreeMap<&'static str, Vec<Point>>,
+    maxima: BTreeMap<String, i64>,
+    frames: usize,
+    ordinal: u64,
+    allocated: usize,
+    longest: usize,
+    buffered: bool,
 }
 
 impl Pending {
     fn push(&mut self, ordinal: u64, sample: Sample) {
         self.first.get_or_insert_with(Instant::now);
-        self.samples.push((ordinal, sample));
+        self.frames += 1;
+        self.ordinal = ordinal;
+        update_peaks(&mut self.maxima, &sample.readings);
+        for reading in sample.readings {
+            if reading.status != Status::Measured {
+                continue;
+            }
+            if let Some(value) = reading.value {
+                let points = self.points.entry(reading.id).or_default();
+                let before = points.capacity();
+                points.push(Point { unix_ns: sample.unix_ns, value });
+                self.allocated += (points.capacity() - before) * std::mem::size_of::<Point>();
+                self.longest = self.longest.max(points.len());
+            }
+        }
     }
 
     fn due(&self, now: Instant) -> bool {
-        self.samples.len() >= BATCH_SAMPLES
-            || self
-                .first
-                .is_some_and(|t| now.duration_since(t) >= MAX_WAIT)
+        let limit = if self.buffered { BUFFER_WAIT } else { MAX_WAIT };
+        (!self.buffered && self.frames >= BATCH_SAMPLES)
+            || self.longest >= SERIES_LIMIT
+            || self.allocated >= HIGH_WATER
+            || self.first.is_some_and(|time| now.saturating_duration_since(time) >= limit)
     }
 
     fn publish(
@@ -400,7 +425,7 @@ impl Pending {
         peaks: &mut Option<BTreeMap<String, i64>>,
         shared: &Shared,
     ) {
-        if self.samples.is_empty() {
+        if self.frames == 0 {
             return;
         }
         let result = self.flush(state, peaks);
@@ -421,21 +446,25 @@ impl Pending {
     }
 
     fn flush(&mut self, state: &Path, peaks: &mut Option<BTreeMap<String, i64>>) -> io::Result<()> {
-        let Some(&(ordinal, _)) = self.samples.last() else {
+        if self.frames == 0 {
             return Ok(());
-        };
+        }
+        let ordinal = self.ordinal;
+        let values = std::mem::take(&mut self.points);
+        let maxima = std::mem::take(&mut self.maxima);
+        self.frames = 0;
+        self.allocated = 0;
+        self.longest = 0;
         let writer = self
             .writer
             .get_or_insert_with(|| PluginMetricWriter::new(state));
-        let samples = &self.samples;
-        let result = metric_batch(samples).and_then(|batch| {
+        let result = metric_batch(values).and_then(|batch| {
             writer.commit_with_history(batch, || {
                 let peaks = peaks.get_or_insert_with(|| load_peaks(state));
-                save_history(state, samples, peaks, ordinal)
+                save_history(state, maxima, peaks, ordinal)
             })
         });
         // 保险库拒绝或写入失败后不积压、不转存，也不重复提交结果不明的指标。
-        self.samples.clear();
         self.first = None;
         if result.is_err() {
             *peaks = None;
@@ -446,13 +475,14 @@ impl Pending {
 
 fn save_history(
     state: &Path,
-    samples: &[(u64, Sample)],
+    maxima: BTreeMap<String, i64>,
     peaks: &mut BTreeMap<String, i64>,
     ordinal: u64,
 ) -> io::Result<()> {
     let mut next_peaks = peaks.clone();
-    for (_, sample) in samples {
-        update_peaks(&mut next_peaks, &sample.readings);
+    for (id, value) in maxima {
+        let maximum = next_peaks.entry(id).or_insert(value);
+        *maximum = (*maximum).max(value);
     }
     write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
     // 仅在峰值实际变化时重写 peaks.json，避免每批无谓写盘；历史真值仅存于压缩 Hybrid 分段。
@@ -465,25 +495,18 @@ fn save_history(
     Ok(())
 }
 
-fn metric_batch(samples: &[(u64, Sample)]) -> io::Result<Batch> {
-    let mut series = BTreeMap::<&str, Vec<Point>>::new();
-    for (_, sample) in samples {
-        for reading in &sample.readings {
-            if reading.status == Status::Measured
-                && let Some(value) = reading.value
-            {
-                series.entry(reading.id).or_default().push(Point {
-                    unix_ns: sample.unix_ns,
-                    value,
-                });
-            }
-        }
-    }
+fn metric_batch(series: BTreeMap<&'static str, Vec<Point>>) -> io::Result<Batch> {
     let mut batch = Batch::new();
     for (name, mut points) in series {
         let id = Id::new(format!("pulse.{name}"))
             .map_err(|_| io::Error::new(ErrorKind::InvalidData, "invalid metric ID"))?;
         points.sort_by_key(|point| point.unix_ns);
+        // 同一帧可能提供多个同名实测值。保持原顺序，单序列不过 8192 点。
+        while points.len() > SERIES_LIMIT {
+            let rest = points.split_off(SERIES_LIMIT);
+            batch.append_metrics(id.clone(), points)?;
+            points = rest;
+        }
         batch.append_metrics(id, points)?;
     }
     Ok(batch)
@@ -611,6 +634,107 @@ mod tests {
         assert_eq!(summary[2][1], "failed");
         assert!(summary[2][2].is_null());
         assert_eq!(summary[2][5], "sensor_worker");
+    }
+
+    #[test]
+    fn long_batch_reopens_every_real_measurement_with_only_two_commits() {
+        use crate::sample::{Processes, Reading};
+        let dir = std::env::temp_dir().join(format!(
+            "ws-bounded-pulse-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let locator = dir.join("locator");
+        let data = dir.join("data");
+        fs::create_dir(&locator).unwrap();
+        fs::create_dir(&data).unwrap();
+        let mut core = Core::open_at(&locator, None).unwrap();
+        core.select_directory(&data).unwrap();
+        let state = data.join(core.current_user()).join("plugins/state/strata.pulse");
+        fs::create_dir_all(&state).unwrap();
+        let original = core.open_hybrid().unwrap().commits();
+        let mut pending = Pending { buffered: true, ..Pending::default() };
+        let mut peaks = None;
+        let mut expected = Vec::new();
+        let mut sensors = Vec::new();
+        let mut maximum_allocated = 0;
+        for i in 0..10_043i64 {
+            let time = 1_735_000_000_000_000_000i64 + (i / 2) * 200_000_000;
+            let usage = (i / 5) % 103;
+            let mut readings = vec![
+                Reading::measured(CPU_USAGE, usage, "ppm", "test"),
+                Reading::baseline("test.baseline", "units", "test"),
+            ];
+            expected.push((time, usage));
+            if i % 50 == 0 {
+                readings.push(Reading::measured(CPU_TEMPERATURE, 37_000 + i, "millic", "test"));
+                sensors.push((time, 37_000 + i));
+            }
+            pending.push(i as u64 + 1, Sample {
+                unix_ns: time, readings, processes: Processes::failed(),
+            });
+            assert!(pending.allocated <= 4 * 1024 * 1024);
+            maximum_allocated = maximum_allocated.max(pending.allocated);
+            let first = pending.first.unwrap();
+            assert!(pending.due(first + BUFFER_WAIT));
+            if pending.due(first + BUFFER_WAIT - Duration::from_millis(1)) {
+                assert_eq!(i + 1, SERIES_LIMIT as i64);
+                pending.flush(&state, &mut peaks).unwrap();
+                assert_eq!(pending.allocated, 0);
+                assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "8192");
+            }
+        }
+        assert_eq!(pending.frames, 10_043 - SERIES_LIMIT);
+        pending.flush(&state, &mut peaks).unwrap();
+        pending.flush(&state, &mut peaks).unwrap();
+        drop(pending);
+        drop(core);
+        let mut core = Core::open_at(&locator, None).unwrap();
+        let store = core.open_hybrid().unwrap();
+        assert_eq!(store.commits(), original + 2);
+        let history = |name: &str| {
+            let id = Id::new(format!("pulse.{name}")).unwrap();
+            store.metrics(&id, 0, i64::MAX).unwrap().into_iter()
+                .map(|p| (p.unix_ns, p.value)).collect::<Vec<_>>()
+        };
+        // Hybrid::metrics 的既有次序是 (unix_ns, value)。仅排列预期向量，不改读回结果。
+        // 刻意保留相同时间、相同值及逆序的值对，逐点验证重复次数、取值和顺序。
+        assert_eq!(expected.len(), 10_043);
+        assert_eq!(sensors.len(), 201);
+        assert!(expected.windows(2).any(|pair| pair[0].0 == pair[1].0 && pair[0].1 > pair[1].1));
+        expected.sort_unstable();
+        let reopened = history(CPU_USAGE);
+        assert_eq!(reopened.len(), 10_043);
+        for (i, (actual, reference)) in reopened.iter().zip(&expected).enumerate() {
+            assert_eq!(actual, reference, "unexpected point at query position {i}");
+        }
+        assert_eq!(history(CPU_TEMPERATURE), sensors);
+        assert!(history("test.baseline").is_empty());
+        assert_eq!(load_peaks(&state).get("pulse.cpu.temperature.millic").copied(), Some(47_000));
+        assert_eq!(load_peaks(&state).get("pulse.cpu.usage.ppm").copied(), Some(102));
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "10043");
+        assert!(!state.join("latest.json").exists());
+        assert!(!state.join("history.jsonl").exists());
+        println!("WS_BOUNDED_BATCH frames={} sensors={} commits=2 point_capacity_bytes={maximum_allocated}", expected.len(), sensors.len());
+        drop(store);
+        drop(core);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn payload_high_water_and_original_short_interval_are_independent() {
+        let stamp = Instant::now();
+        let mut pending = Pending { first: Some(stamp), buffered: true, ..Pending::default() };
+        pending.allocated = HIGH_WATER - 1;
+        assert!(!pending.due(stamp));
+        pending.allocated += 1;
+        assert!(pending.due(stamp));
+        pending.allocated = 0;
+        pending.frames = BATCH_SAMPLES;
+        assert!(!pending.due(stamp + MAX_WAIT));
+        pending.buffered = false;
+        assert!(pending.due(stamp));
     }
 
     #[test]
