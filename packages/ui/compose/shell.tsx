@@ -587,6 +587,9 @@ export function Shell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const resolvedPathname = useRouterState({ select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname })
+  // Key the entrance to the route currently rendered by Outlet. Navigation starts
+  // before that change and the resolved location can settle a render later.
+  const renderedPathname = useRouterState({ select: (s) => s.matches.at(-1)?.pathname })
   const activeLang = resolveLanguage(state.language, state.systemLocale)
   const copy = copyFor(state.language, state.systemLocale)
   const activeTheme = effectiveTheme(state.theme)
@@ -848,7 +851,7 @@ export function Shell() {
     </div>
   ) : null
 
-  const isBentoHome = pathname === '/' && state.onboarding.complete
+  const isBentoHome = renderedPathname === '/' && state.onboarding.complete
 
   return (
     <HostContext.Provider value={{ state, refresh, pulseView }}>
@@ -1043,7 +1046,7 @@ export function Shell() {
             ) : isBentoHome ? (
               <Outlet />
             ) : (
-              <MotionEntrance key={resolvedPathname} entrance={uiStyle.entrance}>
+              <MotionEntrance key={renderedPathname} entrance={uiStyle.entrance}>
                 <Outlet />
               </MotionEntrance>
             )}
