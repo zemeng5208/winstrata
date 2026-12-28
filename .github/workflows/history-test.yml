@@ -1,0 +1,60 @@
+name: WinStrata isolated market entry
+on:
+  push:
+    branches: [codex/u04-096-linux-entry]
+permissions: {}
+jobs:
+  market-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        fresh: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/net-ui.mjs "$RUNNER_TEMP/history-ui.mjs"
+          cp .github/scripts/net_seed.rs "$RUNNER_TEMP/history_seed.rs"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
+          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
+          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
+          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
+          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git show -s --format='%H %T %P'
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/history-ui.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/history_seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - run: |
+          set -euo pipefail
+          google-chrome --version
+          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
+          if ! fc-list :lang=zh family | grep -q .; then
+            mkdir -p "$XDG_DATA_HOME/fonts"
+            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
+            fc-cache "$XDG_DATA_HOME/fonts"
+          fi
+          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
+          test -n "$(fc-list :lang=zh family)"
+          node packages/ui/build.mjs
+          git diff --exit-code -- packages/ui/dist
+          cargo build --locked --workspace
+          node "$RUNNER_TEMP/u01-gui.mjs"
