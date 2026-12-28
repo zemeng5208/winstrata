@@ -28,7 +28,7 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
 // 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
 const BATCH_SAMPLES: usize = 8;
 const MAX_WAIT: Duration = Duration::from_secs(2);
-const BUFFER_WAIT: Duration = Duration::from_secs(30 * 60);
+const BUFFER_WAIT: Duration = Duration::from_secs(1 * 60);
 const HIGH_WATER: usize = 3 * 1024 * 1024;
 const SERIES_LIMIT: usize = 8192;
 
