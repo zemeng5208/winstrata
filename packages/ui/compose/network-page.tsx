@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { postCommand } from './api'
+import { eventTime } from './history-query'
 import { Copy, Check } from 'lucide-react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
@@ -48,6 +50,109 @@ function classifyEndpoint(remote: string): 'loopback' | 'lan' | 'public' {
 }
 
 const observe = { command: 'net-query', capability: 'net.observe' }
+
+type CounterReply = {
+  ok: boolean
+  pid: number
+  state: 'saved' | 'pending' | 'failed'
+  since: string | null
+  observations: string
+}
+
+function NetworkCounters({ pid, zh, snapshot, busy, cardKind }: {
+  pid: number
+  zh: boolean
+  snapshot?: Record<string, unknown>
+  busy: boolean
+  cardKind: 'light' | 'dark'
+}) {
+  const [status, setStatus] = useState<CounterReply>()
+  const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  const read = useCallback(async (save = false) => {
+    if (document.hidden) return
+    pending.current?.abort()
+    const request = new AbortController()
+    pending.current = request
+    setSaving(save)
+    const send = (command: string) => postCommand<CounterReply>({ command, pid }, request.signal)
+    let reply = await send(save ? 'net-save-stats' : 'net-stats-status')
+    if (request.signal.aborted) return
+    const valid = () => reply.ok && reply.data?.ok && reply.data.pid === pid
+    // 一次性核实失败后仍在内存中的尾部，禁止循环重试写入。
+    const missed = save && !valid()
+    if (missed) reply = await send('net-stats-status')
+    if (request.signal.aborted) return
+    pending.current = null
+    setSaving(false)
+    setError(!valid() || (missed && reply.data.state === 'pending'))
+    setStatus(valid() ? reply.data : undefined)
+  }, [pid])
+
+  useEffect(() => {
+    if (!busy) void read()
+    function visibility() {
+      if (document.hidden) {
+        pending.current?.abort()
+        pending.current = null
+        setSaving(false)
+        setStatus(undefined)
+      } else if (!busy) void read()
+    }
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      pending.current?.abort()
+      pending.current = null
+    }
+  }, [read, snapshot, busy])
+
+  useEffect(() => {
+    if (busy || saving || status?.state !== 'pending' || !status.since) return
+    const due = Number(BigInt(status.since) / 1_000_000n) + 300_000
+    const delay = Math.max(0, Math.min(300_000, due - Date.now()))
+    const timer = window.setTimeout(() => { if (!pending.current) void read() }, delay + 500)
+    return () => window.clearTimeout(timer)
+  }, [read, busy, saving, status?.state, status?.since])
+
+  const failed = status?.state === 'failed'
+  const text = error ? (zh ? '无法确认保存状态' : 'Save status unavailable')
+    : saving ? (zh ? '正在保存…' : 'Saving…')
+    : failed ? (zh ? '保存失败，计数仍在内存中' : 'Save failed. Counts remain in memory.')
+    : status?.state === 'pending' ? (zh ? '待保存' : 'Pending')
+    : status?.state === 'saved' ? (zh ? '已保存' : 'Saved')
+    : (zh ? '正在查询…' : 'Checking…')
+  return (
+    <div className='ws-page-head glass ws-card-glass' data-kind={cardKind}>
+      <div className='min-w-0'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <h2 className='text-sm font-semibold'>{zh ? '网络累计计数' : 'Network counters'}</h2>
+          <Badge role='status' variant={failed || error ? 'destructive' : 'secondary'}>{text}</Badge>
+          {status && <span className='text-xs ws-num'>{zh ? '累计观测' : 'Observations'} {status.observations}</span>}
+        </div>
+        <p className='mt-1 text-xs text-muted-foreground'>
+          {zh ? '仅保存汇总计数和策略，不含地址、连接明细或包内容。通常每 5 分钟保存，异常退出可能丢失待存计数。'
+            : 'Only totals and settings are saved. No addresses, individual connections or packet data. Normally saved every 5 minutes. A crash can lose pending counts.'}
+        </p>
+        {status?.since && <p className='mt-1 text-xs break-words'>
+          {zh ? '最早待存时间' : 'Pending since'} {eventTime(status.since, zh ? 'zh-CN' : 'en')}
+        </p>}
+        {(failed || error) && <p role='alert' className='mt-1 text-xs text-destructive'>
+          {zh ? '请检查工作区连接、可用空间和写入权限，刷新状态后重试。' : 'Check workspace access, free space and write permissions, then refresh and retry.'}
+        </p>}
+      </div>
+      <div className='flex flex-wrap gap-2'>
+        <Button type='button' size='sm' variant='outline' disabled={saving || busy} onClick={() => void read()}>
+          {zh ? '刷新状态' : 'Refresh status'}
+        </Button>
+        <Button type='button' size='sm' disabled={saving || busy || !status} onClick={() => void read(true)}>
+          {zh ? '立即保存' : 'Save now'}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export function NetworkPage() {
   const state = useHost()
@@ -145,7 +250,7 @@ function NetworkSession() {
             {copy.activityScopeTitle}: {state.onboarding.scope.interfaces.join(', ') || copy.none} · {copy.networkBody}
           </p>
         </div>
-        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+        <div className='flex min-w-0 max-w-full flex-wrap items-center gap-1.5'>
           <Button type='button' size='sm' variant={activeCap === 'net.observe' ? 'default' : 'outline'} disabled={!running || busy} onClick={() => runCap('net.observe')}>
             {copy.networkObserve}
           </Button>
@@ -160,6 +265,10 @@ function NetworkSession() {
           </Button>
         </div>
       </div>
+
+      {running && plugin?.pid != null && (
+        <NetworkCounters pid={plugin.pid} zh={zh} cardKind={cardKind} snapshot={result} busy={busy} />
+      )}
 
       {running ? null : (
         <Alert>

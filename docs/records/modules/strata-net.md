@@ -28,3 +28,47 @@
 - During `cargo test --locked --workspace`, the network integration test expected an error and received a successful response at `plugins/strata-net/tests/net.rs:535`. Windows CI failed and held the merge.
 - Cause unknown. This change left the plugin and its tests untouched. The [same-commit rerun](https://github.com/zemeng5208/winstrata/actions/runs/49201271639/job/151360600902) passed with the original assertion. On recurrence, capture the environment and timing, reproduce separately and check the expected behavior before deciding on a fix.
 - [Current state](../ERRORS.md#err-109) · Not reproduced on rerun. Continue tracking.
+
+<a id="err-219"></a>
+
+## ERR-219
+
+- [Register](../ERRORS.md#err-219) · U04 · PL-02 · 2026-12-27 14:33 UTC · [L191-L218](https://github.com/zemeng5208/winstrata/blob/abeee47503477988401cbea805eae9d610def9e4/plugins/strata-net/src/lib.rs#L191-L218)
+- Code review of 095 on Windows and Linux. Open a Net state directory containing incomplete JSON or a file that cannot be read. NetEngine::open treated both as new and immediately wrote defaults. The previous writer truncated the destination before the replacement had succeeded. This could reset aggregate totals or leave an incomplete file. No loss on an owner device was observed.
+- Preserve bad input, distinguish absence, bound and validate the read, and publish through a private file in the same directory. Confirm failed publication leaves old bytes intact, then verify normal restart and recovery on hosted runners.
+- [Hosted retest](https://github.com/zemeng5208/winstrata/actions/runs/52129282588) passed 50 Windows and 47 Linux checks including malformed, linked and conflicting files. No automatic retry or overwrite after a conflict. Candidate and main remain separate.
+
+<a id="err-220"></a>
+
+## ERR-220
+
+- [Register](../ERRORS.md#err-220) · U04 · PL-02 · OI-025 · 2026-12-27 14:38 UTC · [L435-L459](https://github.com/zemeng5208/winstrata/blob/abeee47503477988401cbea805eae9d610def9e4/plugins/strata-net/src/lib.rs#L435-L459)
+- Code review on 095. On a fresh Net engine the first topology request could pass caller text to run_observation. A policy string and out-of-range cap could then enter the aggregate file. This violated the allowed-field contract. No untagged payload persistence is authorized.
+- Use trusted host policy for the initial observation, exclude topology arguments from persisted state and validate modes and caps. Verify with an isolated sentinel, an unchanged policy and inspection of every test file.
+- [Topology and counter retest](https://github.com/zemeng5208/winstrata/actions/runs/52129282588) passed on both platforms, including the initial topology call, unchanged policy and shutdown flush. The output is limited to versioned totals and validated settings.
+
+<a id="err-223"></a>
+
+## ERR-223
+
+- [Register](../ERRORS.md#err-223) · 096 · 2026-12-27 15:11 UTC · [52128648914](https://github.com/zemeng5208/winstrata/actions/runs/52128648914)
+- Review of core/src/plugins/net.rs and plugins/strata-net/src/lib.rs at abeee475. With only a nonmatching interface selected, direct requests could pass an empty interfaces array or a caller-selected scope. The plugin also built topology from a broader adapter snapshot and could reuse the last page after a scope change. The desktop query path already filters arbitrary payloads. No evidence of user data leaving the machine.
+- The host owns the interface scope. Reject outside selections, invalidate cached views on a scope change and restrict interfaces, routes, neighbors and DNS before building topology. Check both platforms with an absent interface and a running source. Keep untagged details in memory only. Retest in progress.
+- [Live scope retest](https://github.com/zemeng5208/winstrata/actions/runs/52129282588) passed on Windows and Linux including an unavailable adapter, host-selected scope and untagged traffic. Recheck real routing and lock revocation in the full candidate and main suites.
+
+<a id="err-224"></a>
+
+## ERR-224
+
+- [Register](../ERRORS.md#err-224) · 096 · 2026-12-27 15:19 UTC · [52126708200](https://github.com/zemeng5208/winstrata/actions/runs/52126708200)
+- GitHub Windows 2022 production GUI and all 25 plugins for 660 s. The Net process made two periodic saves totaling 618 B. No final write or joined marker was seen after closing the window. PluginHost::drop asked four samplers to stop and killed the others via Live::finish. The pilot moved counts into memory, so the last batch could be lost even on a normal exit. This pilot is outside the product baseline.
+- Use the existing bounded stop exchange for Net as well. Compare exact counter values on both sides of a pause, a stop, a plugin reload and a window close, including a live 25-plugin run. Keep the existing exit limits. Awaiting verification.
+- [Isolated lifecycle tests](https://github.com/zemeng5208/winstrata/actions/runs/52129282588) passed on both hosts. [Full-window retest](https://github.com/zemeng5208/winstrata/actions/runs/52196304994) with 25 plugins and 660.047 s of active polling saw 302 observations already stored, 332 in memory, 332 on disk after close, and `joined`. A stale PID was rejected. Check candidate and main independently.
+
+<a id="err-231"></a>
+
+## ERR-231
+
+- [Register](../ERRORS.md#err-231) · 096 · 2026-12-28 01:07 UTC · [52200209609](https://github.com/zemeng5208/winstrata/actions/runs/52200209609)
+- Review of the 096 branch before merge found a window between checking the old bytes and publishing the new file. Two valid Net processes using the same directory could both pass that check and publish conflicting totals. No loss was observed on a user device.
+- Hold one exclusive file lock per runtime and workspace, with private file checks. The reusable zero-byte lock carries no observations. The real reload and competing-writer checks passed on Windows (51) and Linux (48) with another workspace active. Repeat on the candidate and main.

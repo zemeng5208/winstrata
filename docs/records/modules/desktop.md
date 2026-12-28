@@ -519,6 +519,9 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-25 15:00:06 UTC · [090 main](../STATUS.md#post-090) (`827a5b54`, [#100](https://github.com/zemeng5208/winstrata/pull/100)) reproduced the timeout on first cold launch of [Windows Server 2022 host 3](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160150617575) (`official_gui.rs:1025`). Environment requested at 14:59:56.728, controller requested at 57.249 and returned 0 at 57.343; window thread stayed live with no callback within 10 s (`OFFICIAL_FAILED 1`, remaining 23 tests and launches #2–#6 on the same host passed in 1.613 s and 201.8–402.8 ms). Cause unknown. Same-commit rerun ([job 160154183687](https://github.com/zemeng5208/winstrata/actions/runs/51803095724/job/160154183687)) passed 6/6 with unchanged 10 s deadlines, yielding 18/18 verified exits (browser release 253.5–355.3 ms, median 283.9 ms). Preserve the first failure and keep [U01 client acceptance](../OPEN_ITEMS.md) open.
 - 2026-12-26 UTC · [091 candidate and merged main](../STATUS.md#post-091) each passed 89/89. The first controller callback in [160425999377](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160425999377) missed 10 seconds. Starts 2–6 passed. The same revision passed 6/6 on [160431619757](https://github.com/zemeng5208/winstrata/actions/runs/51889075601/job/160431619757). All 18 windows on each revision released the browser. The original failure, cold-start diagnosis and client verification remain open.
 
+- The first [candidate hour attempt](https://github.com/zemeng5208/winstrata/actions/runs/52122688167/job/161170994869) stopped during the real GUI prerequisite at 14:29:34 UTC. WebView2 requested its environment at 14:29:24.482 and its controller 9.058 seconds later. The test did not observe attachment within 10 seconds. This repeats ERR-147 before the measurement window. The cause of the slow first attachment is unknown. The same SHA and unchanged checks were resubmitted.
+- [Same candidate retry](https://github.com/zemeng5208/winstrata/actions/runs/52122688167/job/161172884946) and [merged main](https://github.com/zemeng5208/winstrata/actions/runs/52194771276) passed the original attach limit and one-hour measurement. Retain Windows client coverage under [OI-068](../OPEN_ITEMS.md#oi-068).
+
 <a id="err-148"></a>
 
 ## ERR-148
@@ -889,3 +892,61 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-218) · 095 · 2026-12-27 10:31:55 UTC · [52087868109](https://github.com/zemeng5208/winstrata/actions/runs/52087868109)
 - GitHub Windows Server 2022, 25 plugins, active production WebView2, build `a950855dc8`. The 3,370–3,385 s interval reached 19,657,338 logical bytes. The original limit is 5,242,880. Other gates passed, including cleanup. This invalidates the long run for acceptance. The source of the repeated reads is under investigation.
 - Open. Attribute reads by file class and time, remove redundant work without skipping measurements, then repeat the hour and check the candidate and main at the same limit.
+- [Read attribution](https://github.com/zemeng5208/winstrata/actions/runs/52121092254) reproduced the full journal replay at 22,495,456 B. Validate the appended journal span under the existing checks, falling back to full recovery when required. [Candidate](https://github.com/zemeng5208/winstrata/actions/runs/52122688167) and [main](https://github.com/zemeng5208/winstrata/actions/runs/52194771276) passed an hour with all 25 plugins. Maximum 15 s reads were 261,175 and 260,467 B against the original 5,242,880 B limit.
+
+<a id="err-221"></a>
+
+## ERR-221
+
+- [Register](../ERRORS.md#err-221) · PR #105 · 095 · 2026-12-27 14:42:41 UTC · [52122731454](https://github.com/zemeng5208/winstrata/actions/runs/52122731454)
+- GitHub Windows Server 2022, candidate 47f1057b, job 161171135800. Enable Services, Startup and Security, start live, then request both sources from Security with auto-lock active. The measured view reported no fresh reading despite three running providers. No sample was substituted. The initial cause is unconfirmed.
+- Preserve the original paired deadline. [Timing probes](https://github.com/zemeng5208/winstrata/actions/runs/52125014497) passed on three hosted machines. The first Startup scan took 1.944–2.301 s and the first paired Startup request 39–225 ms. Check the exact candidate and main, including automatic clearing after lock.
+- The unchanged 095 candidate passed on retry. [Main c03f73e3](https://github.com/zemeng5208/winstrata/actions/runs/52194811744), 2026-12-28 00:37:08 UTC, job 161402671117 returned `unavailable` (400 instead of 200) on the first valid `shared-persistence` request after the invalid-input matrix at `module-view.mjs:396`. Re-opened for 096. The individual sampler waits at most 2 s inside the 3 s view limit. Repeat both paths and time the first full task enumeration before closure.
+- The same main job passed unchanged on retry (161410841228). [Three Windows runs](https://github.com/zemeng5208/winstrata/actions/runs/52197363039) passed with first Startup scans of 2.051–2.625 s. [Per-provider trace](https://github.com/zemeng5208/winstrata/actions/runs/52198043619), 2026-12-28 00:55:31 UTC, job 161413103283 reproduced the first authenticated open failure. **Services** timed out after 2,010,489 µs before the request reached Startup. Successful first Services scans on the other two machines took 1.388 and 1.765 s. This narrows the reproduced failure without assigning an unmeasured cause to the earlier failures.
+- [Stage trace](https://github.com/zemeng5208/winstrata/actions/runs/52198632786) on 2026-12-28 at 00:59:44 UTC, job 161415002079, also caught the Startup wait at 2.013 s after Services succeeded. On three hosts, most of the first Services scan was driver enumeration (1.34–2.08 s). Each configuration pass took tens of milliseconds. Preserve both provider limits, the 3 s group limit and the full first measurement.
+- [Six temporary workers and earlier startup](https://github.com/zemeng5208/winstrata/actions/runs/52199192578) passed on four hosts. [Earlier startup alone](https://github.com/zemeng5208/winstrata/actions/runs/52199775355) also passed on four hosts. Keep four existing workers and begin both authorized sources before their consumers. The latter first pair waited 832–1,423 ms for Services and 591–730 ms for Startup. Keep the original 2 s and 3 s limits. No old sample is reused. Hardware variability remains subject to full regression.
+
+<a id="err-222"></a>
+
+## ERR-222
+
+- [Register](../ERRORS.md#err-222) · 095 · 2026-12-27 15:05 UTC · [52126751218](https://github.com/zemeng5208/winstrata/actions/runs/52126751218)
+- Hosted Windows probe A, preflight only. With write-through enabled, 18 direct calls totaling 69,755 B to a 4,096 B range produced another 18 paging writes (73,728 B). Mixing them failed the original 18-call assertion. Matching disk completions by the open instance alone attributed 0 B in the control, so this result cannot establish device attribution.
+- Open. Retain the original control, add an independent 16,384 B write-through file and correlate file keys. Verify exact control bytes, trace losses, closure and unknowns before interpreting the separate diagnostic. No product or test limit change.
+- [One-hour retest](https://github.com/zemeng5208/winstrata/actions/runs/52195072568) passed the 69,755 B direct-write and 16,384 B disk controls with zero ETW loss. Virtual-disk completions were 405.282304 MB to measurement precision, including 1.288192 MB unmapped. See [the separate accounting](../STATUS.md#pr-096).
+
+<a id="err-225"></a>
+
+## ERR-225
+
+- [Register](../ERRORS.md#err-225) · 095 · 2026-12-27 15:24 UTC · [52127682372](https://github.com/zemeng5208/winstrata/actions/runs/52127682372)
+- GitHub Windows 2022, disk probe B, one workspace entry could not be counted during 601 directory samples. The counter did not retain the exception type. The initial and final sizes reconcile but the per-second deletion estimate for this run is incomplete.
+- Do not use its directory sample stream as complete evidence. Keep the independent ETW record with both exact controls and no lost events. Report file churn from the separate zero-error run 52125629106 and recheck both counters on the next pilot.
+- [Repeat with file events and directory checks](https://github.com/zemeng5208/winstrata/actions/runs/52196304994) passed both control files. The 661 samples had no directory errors. Removals measured by directory polling remain a lower bound because transient files may disappear between polls.
+
+<a id="err-226"></a>
+
+## ERR-226
+
+- [Register](../ERRORS.md#err-226) · 096 · 2026-12-27 15:26 UTC · [52129660727](https://github.com/zemeng5208/winstrata/actions/runs/52129660727)
+- GitHub Windows WebView2 and Ubuntu Chrome, English black acrylic at 834 px. Open Network from the sidebar after starting the selected monitors. The 564 px main column expanded to 655 and 708 px. Discovery status extended past the right boundary. The original action row used shrink-0 despite its wrapping layout.
+- Allow the existing button group to shrink and wrap within the shared header. Retest both languages, three themes and six widths, including save, refresh and actual totals. Keep the original overflow assertion.
+- [Real navigation](https://github.com/zemeng5208/winstrata/actions/runs/52194900308) passed 72 combinations on Windows WebView2 and Ubuntu Chrome, including the original 834 px width. The save and refresh actions and observed count were checked in both languages.
+
+<a id="err-227"></a>
+
+## ERR-227
+
+- [Register](../ERRORS.md#err-227) · 096 · 2026-12-28 00:23 UTC · [52194327967](https://github.com/zemeng5208/winstrata/actions/runs/52194327967)
+- With the action group fixed, the shared structured view still reported a 306 px JSON panel requiring 326 px in Chrome and 321 px in WebView2 at a 390 px window. Both layout checks failed at the original tolerance.
+- Use the shared preformatted view, allow wrapping without changing payload text, then verify the expanded JSON parses and the full layout remains within bounds in both languages and all themes. Retest pending.
+- [Expanded raw view](https://github.com/zemeng5208/winstrata/actions/runs/52194900308) passed at 390 px in all 12 platform, language and theme combinations. The original text remained parseable and fit the shared panel.
+
+<a id="err-228"></a>
+
+## ERR-228
+
+- [Register](../ERRORS.md#err-228) · 096 · 2026-12-28 00:36 UTC · [52194021488](https://github.com/zemeng5208/winstrata/actions/runs/52194021488)
+- Windows Server 2022. After 660 s of live polling with all 25 plugins, the first full-window tail test joined the window thread and requested net-stats-status with the old PID. host.rs calls stop_session when WM_CLOSE selects exit. The bridge correctly returned 403. The measurement did not reach the disk comparison.
+- Read the expected in-memory value immediately before posting WM_CLOSE. Assert access is denied after close, then compare exact pre-close counts with the private file and verify the joined marker and all original gates. Leave authorization, clock and timeout checks intact. Retest pending.
+- [Corrected measurement order](https://github.com/zemeng5208/winstrata/actions/runs/52196304994) passed all original gates and the additional checks. The closing count matched 332/332 and the stale PID returned 403.
