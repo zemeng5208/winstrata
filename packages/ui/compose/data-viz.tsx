@@ -550,7 +550,7 @@ export function StructuredDataView({
         <summary className='cursor-pointer text-muted-foreground hover:text-foreground select-none'>
           {zh ? '展开原始 JSON 调试载荷' : 'Inspect raw JSON payload'}
         </summary>
-        <pre className='ws-pre ws-mono mt-2'>{JSON.stringify(record, null, 2)}</pre>
+        <pre className='ws-pre ws-mono mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]'>{JSON.stringify(record, null, 2)}</pre>
       </details>
     </div>
   )
