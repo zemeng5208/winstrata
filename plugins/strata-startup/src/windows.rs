@@ -71,7 +71,14 @@ struct SessionFiles {
 
 pub(super) fn session_capture() -> impl FnMut() -> io::Result<StartupSnapshot> {
     let mut files = SessionFiles::default();
-    move || capture_with(Some(&mut files))
+    let mut count = 0;
+    move || {
+        let now = std::time::Instant::now();
+        let result = capture_with(Some(&mut files));
+        count += 1;
+        if count <= 12 { eprintln!("WS_SCAN startup {} {}", count, now.elapsed().as_micros()); }
+        result
+    }
 }
 
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
@@ -149,6 +156,7 @@ fn capture_with(mut files: Option<&mut SessionFiles>) -> io::Result<StartupSnaps
             source_failure.get_or_insert_with(|| format!("folder:{code}"));
         }
     }
+    let timer=std::time::Instant::now();
     match read_tasks(files.as_deref_mut().map(|f| &mut f.tasks)) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -162,6 +170,7 @@ fn capture_with(mut files: Option<&mut SessionFiles>) -> io::Result<StartupSnaps
             source_failure.get_or_insert_with(|| format!("tasks:{code}"));
         }
     }
+    eprintln!("WS_SCAN tasks 0 {}",timer.elapsed().as_micros());
     if let Some(session) = files {
         if unreadable.contains("tasks") {
             session.tasks = Cache::default();
