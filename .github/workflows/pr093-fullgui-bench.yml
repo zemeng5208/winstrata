@@ -1,7 +1,7 @@
 name: WinStrata 60 min 25-plugin file accounting
 on:
   push:
-    branches: [codex/u05-097-pulse-hour-readback]
+    branches: [codex/u05-097-pulse-hour-5m]
 permissions: {}
 jobs:
   pr093-fullgui-windows:
