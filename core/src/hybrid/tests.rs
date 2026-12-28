@@ -1239,6 +1239,90 @@ fn plugin_workspace_rejects_inherited_directory_permissions() {
 }
 
 #[test]
+fn buffered_metrics_survive_a_failed_preflight_and_keep_the_directory_binding() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    assert!(!writer.protected().unwrap());
+    let mut slot = Some(metric_batch(1));
+    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 1);
+    assert!(slot.is_none());
+
+    let metrics = temp.0.join("user/data/metrics");
+    let original = temp.0.join("user/data/old-metrics");
+    fs::rename(&metrics, &original).unwrap();
+    user.child(std::ffi::OsStr::new("data"), false, true)
+        .unwrap()
+        .child(std::ffi::OsStr::new("metrics"), true, true)
+        .unwrap();
+    slot = Some(metric_batch(2));
+    for _ in 0..2 {
+        let result = writer.commit_buffered(&mut slot, || panic!("wrong target"));
+        assert_eq!(result.unwrap_err().to_string(), "metric workspace directory changed");
+        assert!(slot.is_some());
+        assert_eq!(fs::read_dir(&metrics).unwrap().count(), 0);
+    }
+    fs::remove_dir(&metrics).unwrap();
+    fs::rename(&original, &metrics).unwrap();
+    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 2);
+    assert!(slot.is_none());
+    assert_eq!(metric_values(&Hybrid::open(&user).unwrap()), [1, 2]);
+}
+
+#[test]
+fn buffered_metrics_never_replay_after_a_failed_compatibility_save() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    let mut slot = Some(metric_batch(1));
+    let mut reached = false;
+    let failure = writer.commit_buffered(&mut slot, || {
+        reached = true;
+        Err(std::io::Error::other("compatibility write failed"))
+    });
+    assert_eq!(failure.unwrap_err().to_string(), "compatibility write failed");
+    assert!(reached && slot.is_none());
+    assert!(writer.commit_buffered(&mut slot, || panic!("duplicate")).is_err());
+    slot = Some(Batch::new());
+    let mut repaired = false;
+    let commit = writer.commit_buffered(&mut slot, || {
+        repaired = true;
+        Ok(())
+    }).unwrap();
+    assert!(repaired && slot.is_none());
+    let store = Hybrid::open(&user).unwrap();
+    assert_eq!(commit, 1);
+    assert_eq!(store.commits(), 1);
+    assert_eq!(metric_values(&store), [1]);
+}
+
+#[test]
+fn buffered_journal_failure_marks_the_batch_uncertain_before_publishing() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let mut store = Hybrid::open(&user).unwrap();
+    let guard = super::writer_lock(&user).unwrap();
+    let journal = store.category_path(INDEXES).join(super::JOURNAL);
+    let kept = journal.with_extension("kept");
+    fs::rename(&journal, &kept).unwrap();
+    fs::create_dir(&journal).unwrap();
+    let pending = store.prepare(metric_batch(1)).unwrap();
+    let mut started = false;
+    let failure = store.commit_prepared(pending, || started = true);
+    assert!(failure.is_err() && started);
+    assert_eq!(store.commits(), 0);
+    fs::remove_dir(&journal).unwrap();
+    fs::rename(&kept, &journal).unwrap();
+    drop(guard);
+    drop(store);
+    assert!(metric_values(&Hybrid::open(&user).unwrap()).is_empty());
+}
+
+#[test]
 fn metric_session_tracks_foreign_commits_and_segment_rollover() {
     let temp = Temp::new();
     let user = temp.user();
