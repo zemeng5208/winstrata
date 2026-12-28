@@ -950,3 +950,11 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - Windows Server 2022. After 660 s of live polling with all 25 plugins, the first full-window tail test joined the window thread and requested net-stats-status with the old PID. host.rs calls stop_session when WM_CLOSE selects exit. The bridge correctly returned 403. The measurement did not reach the disk comparison.
 - Read the expected in-memory value immediately before posting WM_CLOSE. Assert access is denied after close, then compare exact pre-close counts with the private file and verify the joined marker and all original gates. Leave authorization, clock and timeout checks intact. Retest pending.
 - [Corrected measurement order](https://github.com/zemeng5208/winstrata/actions/runs/52196304994) passed all original gates and the additional checks. The closing count matched 332/332 and the stale PID returned 403.
+
+<a id="err-232"></a>
+
+## ERR-232
+
+- [Register](../ERRORS.md#err-232) · 096 · #106 · 2026-12-28 05:39 UTC · [52233186495](https://github.com/zemeng5208/winstrata/actions/runs/52233186495)
+- On candidate 3908c254, GitHub Linux job 161525455151 and [bilingual and governance verification](https://github.com/zemeng5208/winstrata/actions/runs/52233335744/job/161525938899) both failed at merge-policy.test.mjs:41. The English and Chinese roadmaps and the expected sequence contain 000 through 096. The exact count remained 96 instead of 97.
+- Update only the fixed cardinality to 97, as in 095. Keep the exact sequence, duplicate rejection, real merge checks and policy code unchanged. Repeat the full suite on a new candidate and on main.
