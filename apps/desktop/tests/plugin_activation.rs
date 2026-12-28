@@ -1238,6 +1238,49 @@ fn sharing_conflicts_leave_intent_and_history_consistent() {
 }
 
 #[test]
+fn net_counters_survive_desktop_pause_stop_and_window_exit() {
+    if !in_isolated_layout("net_counters_survive_desktop_pause_stop_and_window_exit") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let interface = if cfg!(windows) { "Loopback Pseudo-Interface 1" } else { "lo" };
+    exchange(&bridge, json!({
+        "command":"set-scope", "roots":[root.0.join("scope")], "interfaces":[interface]
+    }), 200);
+    choose(&bridge, &["strata.net"]);
+    let info = exchange(&bridge, Value::Null, 200);
+    let directory = root.0.join("data").join(info["user"].as_str().unwrap())
+        .join("plugins/state/strata.net");
+    let saved = || {
+        let bytes = fs::read(directory.join("stats.json")).unwrap();
+        let value: Value = serde_json::from_slice(&bytes).unwrap();
+        value["observations"].as_u64().unwrap()
+    };
+    for (start, end, count) in [("start-live", "pause", 1u64), ("resume", "stop", 2), ("start-live", "exit", 3)] {
+        command(&bridge, start);
+        let instance = plugin(&bridge, "strata.net");
+        let pid = instance["pid"].as_u64().unwrap();
+        let observed = exchange(&bridge, json!({"command":"net-query","capability":"net.observe"}), 200);
+        assert_eq!(observed["stats_state"], "pending", "{observed}");
+        let status = exchange(&bridge, json!({"command":"net-stats-status","pid":pid}), 200);
+        assert_eq!(status["observations"], count.to_string());
+        assert_eq!(saved(), count - 1);
+        if end == "exit" {
+            break;
+        }
+        command(&bridge, end);
+        exchange(&bridge, json!({"command":"net-save-stats","pid":pid}), 403);
+        assert_eq!(saved(), count);
+        assert_eq!(fs::read_to_string(directory.join("released")).unwrap(), "joined");
+    }
+    drop(bridge);
+    assert_eq!(saved(), 3);
+    assert_eq!(fs::read_to_string(directory.join("released")).unwrap(), "joined");
+}
+
+#[test]
 fn desktop_pause_and_stop_wait_for_pulse_history() {
     if !in_isolated_layout("desktop_pause_and_stop_wait_for_pulse_history") {
         return;
@@ -2600,6 +2643,36 @@ fn all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants() 
         assert_eq!(reloaded["plugin"]["grants"], initial_grants[id]);
     }
 
+    let pid = pids["strata.net"];
+    let query = json!({"command":"net-query","capability":"net.observe"});
+    let sample = exchange(&bridge, query.clone(), 200);
+    assert_eq!(sample["stats_state"], "pending", "{sample}");
+    let status = json!({"command":"net-stats-status","pid":pid});
+    let pending = exchange(&bridge, status.clone(), 200);
+    assert_eq!(pending["state"], "pending", "{pending}");
+    assert_eq!(pending["since"], sample["stats_since"]);
+    assert_eq!(exchange(&bridge, status.clone(), 200), pending);
+    let save = json!({"command":"net-save-stats","pid":pid});
+    for cmd in ["net-stats-status", "net-save-stats"] {
+        exchange(&bridge, json!({"command":cmd}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":0}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":pid,"payload":"{}"}), 403);
+        exchange(&bridge, json!({"command":cmd,"pid":pid,"capability":"net.policy"}), 403);
+    }
+    assert_eq!(exchange(&bridge, status.clone(), 200), pending);
+    let committed = exchange(&bridge, save.clone(), 200);
+    assert_eq!(committed["state"], "saved", "{committed}");
+    assert_eq!(committed["observations"], pending["observations"]);
+    assert!(committed["since"].is_null());
+    assert_eq!(exchange(&bridge, status.clone(), 200), committed);
+    assert_eq!(exchange(&bridge, save.clone(), 200), committed);
+    assert_eq!(exchange(&bridge, query, 200)["stats_state"], "pending");
+    let tail = exchange(&bridge, status.clone(), 200);
+    assert_eq!(
+        tail["observations"].as_str().unwrap().parse::<u64>().unwrap(),
+        committed["observations"].as_str().unwrap().parse::<u64>().unwrap() + 1
+    );
+
     for id in out_of_process {
         let old_pid = pids[id];
         let reloaded = exchange(
@@ -2614,6 +2687,13 @@ fn all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants() 
         assert_eq!(view["grants"], initial_grants[id], "{id} grants changed");
         let new_pid = view["pid"].as_u64().expect(id);
         assert_ne!(new_pid, old_pid, "{id} did not restart with a new PID");
+        if id == "strata.net" {
+            exchange(&bridge, save.clone(), 403);
+            exchange(&bridge, status.clone(), 403);
+            let restored = exchange(&bridge, json!({"command":"net-stats-status","pid":new_pid}), 200);
+            assert_eq!(restored["state"], "saved", "{restored}");
+            assert_eq!(restored["observations"], tail["observations"]);
+        }
         pids.insert(id, new_pid);
         let state_after = exchange(&bridge, Value::Null, 200);
         let plugins_after = state_after["plugins"].as_array().unwrap();
