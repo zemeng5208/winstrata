@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-097-journal-boundaries]
+    branches: [codex/u05-098-buffer-retry]
 permissions: {}
 jobs:
   windows:

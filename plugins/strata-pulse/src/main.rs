@@ -194,6 +194,18 @@ fn handle(
                         None,
                     );
                 }
+                if capability == "pulse.observe"
+                    && let Some(command) = request.payload.as_deref().and_then(|p| p.strip_prefix("buffer-v1/"))
+                {
+                    let answer = (phase.as_str() == "running").then(|| session.buffer(command)).flatten();
+                    return (
+                        match answer {
+                            Some(text) => reply(manifest, true, "ok", &text, phase, pid),
+                            None => reply(manifest, false, "rejected", "buffer unavailable", phase, pid),
+                        },
+                        None,
+                    );
+                }
                 let detail = if capability == "pulse.observe"
                     && request.payload.as_deref() == Some("live-v1")
                 {

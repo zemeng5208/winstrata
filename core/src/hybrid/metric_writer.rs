@@ -88,6 +88,11 @@ impl PluginMetricWriter {
         Ok(())
     }
 
+    /// 暂停时释放回放索引，保留会话已核对的目录身份。
+    pub fn release_cursor(&mut self) {
+        self.cached = None;
+    }
+
     pub fn commit(&mut self, batch: Batch) -> io::Result<u64> {
         self.commit_with_history(batch, || Ok(()))
     }

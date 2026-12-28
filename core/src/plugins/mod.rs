@@ -3613,7 +3613,9 @@ impl PluginHost {
         {
             return Err(PluginError::new("permission_denied", "host-only dependency transfer"));
         }
-        if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
+        if provider == PULSE_PLUGIN
+            && (payload.starts_with("archive-v1/") || payload.starts_with("buffer-v1/"))
+        {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
         }
         if provider == health::PLUGIN && capability == "health.observe" {
