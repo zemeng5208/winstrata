@@ -71,7 +71,14 @@ struct SessionFiles {
 
 pub(super) fn session_capture() -> impl FnMut() -> io::Result<StartupSnapshot> {
     let mut files = SessionFiles::default();
-    move || capture_with(Some(&mut files))
+    let mut count = 0;
+    move || {
+        let now = std::time::Instant::now();
+        let result = capture_with(Some(&mut files));
+        count += 1;
+        if count <= 12 { eprintln!("WS_SCAN startup {} {}", count, now.elapsed().as_micros()); }
+        result
+    }
 }
 
 pub(super) fn capture() -> io::Result<StartupSnapshot> {
@@ -149,6 +156,7 @@ fn capture_with(mut files: Option<&mut SessionFiles>) -> io::Result<StartupSnaps
             source_failure.get_or_insert_with(|| format!("folder:{code}"));
         }
     }
+    let timer=std::time::Instant::now();
     match read_tasks(files.as_deref_mut().map(|f| &mut f.tasks)) {
         Scope::Rows(rows, hit) => {
             facts.extend(rows);
@@ -162,6 +170,7 @@ fn capture_with(mut files: Option<&mut SessionFiles>) -> io::Result<StartupSnaps
             source_failure.get_or_insert_with(|| format!("tasks:{code}"));
         }
     }
+    eprintln!("WS_SCAN tasks 0 {}",timer.elapsed().as_micros());
     if let Some(session) = files {
         if unreadable.contains("tasks") {
             session.tasks = Cache::default();
@@ -445,7 +454,15 @@ fn read_tasks(mut cache: Option<&mut Cache<TaskAction>>) -> Scope {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
     let root = PathBuf::from(root).join("System32").join("Tasks");
     if FIRST_SCAN.swap(false, Ordering::Relaxed) {
-        std::thread::scope(|scope| scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() }))
+        let out=std::thread::scope(|scope| scan_tasks(&root, TaskScan { scope: Some(scope), ..TaskScan::default() }));
+        eprintln!("WS_SCAN file 0 {}",TIME_FILE.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN folder 0 {}",TIME_FOLDER.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN blocked 0 {}",TIME_BLOCKED.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN open 0 {}",TIME_OPEN.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN parse 0 {}",TIME_PARSE.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN io 0 {}",TIME_IO.load(Ordering::Relaxed));
+        eprintln!("WS_SCAN metadata 0 {}",TIME_METADATA.load(Ordering::Relaxed));
+        out
     } else {
         if let Some(cache) = &mut cache {
             cache.begin(&root, true);
@@ -466,6 +483,13 @@ fn scan_tasks(root: &Path, mut scan: TaskScan<'_, '_>) -> Scope {
     }
 }
 
+pub(super) static TIME_FILE:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_FOLDER:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_BLOCKED:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_OPEN:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_PARSE:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_IO:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+pub(super) static TIME_METADATA:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
 const TASK_BATCH: usize = 256;
 type Entries = std::iter::Peekable<fs::ReadDir>;
 
@@ -476,9 +500,11 @@ enum TaskRead {
 
 impl TaskRead {
     fn run(self) {
+        let now=std::time::Instant::now();
         match self {
             Self::File(id, path, reply) => {
                 let _ = reply.send(read_task(id, &path));
+                TIME_FILE.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
             }
             Self::Directory(path, reply) => {
                 let _ = reply.send(fs::read_dir(path).map(|dir| {
@@ -486,6 +512,7 @@ impl TaskRead {
                     let _ = iter.peek();
                     iter
                 }));
+                TIME_FOLDER.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
             }
         }
     }
@@ -625,7 +652,9 @@ fn walk_entries(root: &Path, mut entries: Entries, scan: &mut TaskScan<'_, '_>, 
         }
         if kind.is_dir() {
             if let Some(result) = opened {
+                let now=std::time::Instant::now();
                 let children = result.recv().map_err(|_| io::Error::other("task directory unavailable"))??;
+                TIME_BLOCKED.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
                 walk_entries(root, children, scan, depth + 1)?;
             } else {
                 walk_tasks(root, &path, scan, depth + 1)?;
@@ -691,7 +720,9 @@ fn read_task_cached(id: String, path: &Path, cache: Option<&mut Cache<TaskAction
 fn task_action(file: &fs::File) -> io::Result<Option<TaskAction>> {
     use std::io::Read;
     let mut bytes = Vec::with_capacity(file.metadata()?.len().min(MAX_TASK_BYTES + 1) as usize);
+    let now=std::time::Instant::now();
     file.take(MAX_TASK_BYTES + 1).read_to_end(&mut bytes)?;
+    TIME_IO.fetch_add(now.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);
     if bytes.len() as u64 > MAX_TASK_BYTES {
         return Ok(None);
     }
