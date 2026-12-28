@@ -653,6 +653,24 @@ mod tests {
                 .any(|gap| gap.reason == "payload_requires_capture")
         );
         let pid = process::id();
+        let mut selected = snapshot.clone();
+        selected.endpoints.retain(|endpoint| endpoint.pid == Some(pid));
+        assert!(!selected.endpoints.is_empty());
+        selected.endpoints.push(selected.endpoints[0].clone());
+        let owners = selected.process_owners().unwrap();
+        assert_eq!(owners.len(), 1);
+        let reference = crate::system::capture().unwrap().processes.into_iter()
+            .find(|row| row.pid == pid).unwrap();
+        assert!(reference.start_unix_ns.is_some());
+        assert_eq!(owners[&pid], (reference.start_unix_ns, reference.name));
+        for endpoint in &mut selected.endpoints {
+            endpoint.pid = None;
+        }
+        assert!(selected.process_owners().unwrap().is_empty());
+        selected.endpoints[0].pid = Some(0);
+        assert!(selected.process_owners().unwrap().is_empty());
+        selected.endpoints.resize(MAX_ENDPOINTS + 1, selected.endpoints[0].clone());
+        assert_eq!(selected.process_owners().unwrap_err().kind(), io::ErrorKind::InvalidInput);
         assert!(snapshot.endpoints.iter().any(|endpoint| {
             endpoint.local == server
                 && endpoint.remote.port() == 0
