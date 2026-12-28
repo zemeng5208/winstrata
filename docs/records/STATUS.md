@@ -20,6 +20,12 @@ Fixed narrow layouts for network actions and shared JSON details. [Real UI check
 
 [Additional failure checks](https://github.com/zemeng5208/winstrata/actions/runs/52232248830) moved the original file aside in the disposable workspace. Save now reported failure in 12 platform, language and theme combinations. The count and oldest pending time survived, with no temporary files left behind. Restoring the file, retrying through the same button and refreshing confirmed the same count on disk.
 
+### 096 navigation review
+
+Re-read AG-65 at `19b96529f92437f06fe8040e36c77dd18f86756c`. Original file pairing and first shared reads are recorded under [ERR-233](modules/desktop.md#err-233) and [ERR-234](modules/desktop.md#err-234). Unchanged repeats passed. The first failures remain recorded with unknown causes.
+
+Review of [ERR-235](modules/desktop.md#err-235) reproduced a disappearing count on Network. Across two languages and three themes in WebView2 and Chromium, 12 visits sent 24 observation requests in the [control](https://github.com/zemeng5208/winstrata/actions/runs/52277651976). Keying the same shared entrance to the rendered route reduced this to 12 requests in [12 visits](https://github.com/zemeng5208/winstrata/actions/runs/52277759220). Both versions passed 72 layout and 12 failure recovery checks. [Separate tracing](https://github.com/zemeng5208/winstrata/actions/runs/52277743169) showed one Network mount with a stable badge until pause. Pausing, locking or stopping cleared it. No interval, counter format or timeout changed.
+
 For [ERR-221](modules/desktop.md#err-221), launch authorized Services and Startup ahead of consumers. Keep the 2 s per-provider and 3 s group limits. Two groups of four Windows hosts completed the initial open and paging. Keep the ordering-only variant with the original worker and prefetch limits. Sources outside grants stay off. A slow cold host may still report unavailable.
 
 ### 095 main disk control
