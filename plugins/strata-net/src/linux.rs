@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::ffi::CStr;
 use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -42,17 +42,29 @@ pub fn collect_snapshot() -> PlatformNetSnapshot {
     }
 }
 
-pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = OpenOptions::new()
+pub(super) fn open_private(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::MetadataExt;
+
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    // SAFETY: geteuid 不接受指针，不保留调用方资源。
+    let user = unsafe { libc::geteuid() };
+    if !meta.is_file() || meta.nlink() != 1 || meta.uid() != user || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "net file is not private"));
+    }
+    Ok(file)
+}
+
+pub(super) fn create_private(path: &Path) -> io::Result<std::fs::File> {
+    OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(())
+        .open(path)
 }
 
 fn read_resolv_conf() -> Vec<IpAddr> {

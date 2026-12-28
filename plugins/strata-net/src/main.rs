@@ -62,31 +62,60 @@ fn run() -> io::Result<u8> {
     if declined(&manifest_path) {
         return Ok(3);
     }
+    let _writer = winstrata_strata_net::platform::claim_counters(&state_path)?;
     let mut engine = NetEngine::open(&state_path)?;
-    let code = exchange(&manifest, &state_path, &mut engine)?;
+    let result = exchange(&manifest, &state_path, &mut engine);
     engine.release()?;
-    Ok(code)
+    result
 }
 
 fn exchange(manifest: &Manifest, state: &Path, engine: &mut NetEngine) -> io::Result<u8> {
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin.lock());
     let mut stdout = io::stdout().lock();
-    let mut phase = "running".to_owned();
-    loop {
-        let body = read_plugin_frame(&mut reader)?;
-        let request =
-            PluginFrame::from_json(&body).map_err(|_| io::Error::other("invalid frame"))?;
-        let (response, exit) = handle(manifest, state, engine, &mut phase, &request);
-        let encoded = response
-            .to_json()
-            .map_err(|_| io::Error::other("invalid response"))?;
-        write_plugin_frame(&mut stdout, &encoded)?;
-        stdout.flush()?;
-        if let Some(code) = exit {
-            return Ok(code);
+    // 主线程保持原有阻塞帧读取。只在 Net 进程内用一个同步通道，
+    // 不排队请求。接收者按第一条待存记录的期限休眠，退出时先回收。
+    std::thread::scope(|scope| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<PluginFrame>(0);
+        let (reply, response) = std::sync::mpsc::sync_channel(0);
+        std::thread::Builder::new().name("net-session".to_owned()).spawn_scoped(scope, move || {
+            let mut phase = "running".to_owned();
+            loop {
+                engine.save_if_due(std::time::Instant::now());
+                let request = match engine.save_wait(std::time::Instant::now()) {
+                    Some(delay) => match receive.recv_timeout(delay) {
+                        Ok(request) => request,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(_) => break,
+                    },
+                    None => match receive.recv() {
+                        Ok(request) => request,
+                        Err(_) => break,
+                    },
+                };
+                let result = handle(manifest, state, engine, &mut phase, &request);
+                if reply.send(result).is_err() {
+                    break;
+                }
+            }
+        })?;
+        loop {
+            let body = read_plugin_frame(&mut reader)?;
+            let request =
+                PluginFrame::from_json(&body).map_err(|_| io::Error::other("invalid frame"))?;
+            send.send(request).map_err(|_| io::Error::other("net worker exited"))?;
+            let (response, exit) =
+                response.recv().map_err(|_| io::Error::other("net worker exited"))?;
+            let encoded = response
+                .to_json()
+                .map_err(|_| io::Error::other("invalid response"))?;
+            write_plugin_frame(&mut stdout, &encoded)?;
+            stdout.flush()?;
+            if let Some(code) = exit {
+                return Ok(code);
+            }
         }
-    }
+    })
 }
 
 fn declined(manifest_path: &Path) -> bool {
@@ -116,6 +145,8 @@ fn handle(
         "pause" => {
             engine.pause();
             *phase = "paused".to_owned();
+            // 暂停必须生效。失败保留累计值和最早未保存时间，恢复后可查看和重试。
+            let _ = engine.persist_stats();
             (reply(manifest, true, "ok", phase, phase, pid), None)
         }
         "resume" => {

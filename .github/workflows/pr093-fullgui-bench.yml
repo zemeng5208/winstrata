@@ -20,19 +20,19 @@ jobs:
           cp ".github/scripts/measure_fullgui.py" "$RUNNER_TEMP/fullgui-093/measure_fullgui.py"
           cp ".github/scripts/pr093_fullgui_bench.rs" "$RUNNER_TEMP/fullgui-093/pr093_fullgui_bench.rs"
           python -m py_compile "$RUNNER_TEMP/fullgui-093/measure_fullgui.py"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          git checkout --quiet --detach "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^1)" = "907394fc7d8d6086a4ba56712a85cef44c96b769"
-          test "$(git rev-parse HEAD^2)" = "abeee47503477988401cbea805eae9d610def9e4"
-          test "$(git rev-parse HEAD^{tree})" = "e1c913986e2f83f894bad96469af93b6087e789e"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "3908c254449c76b335f22236c9cdfa176d8f046f"
+          git checkout --quiet --detach "3908c254449c76b335f22236c9cdfa176d8f046f"
+          test "$(git rev-parse HEAD)" = "3908c254449c76b335f22236c9cdfa176d8f046f"
+          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
+          test "$(git rev-parse HEAD^2)" = "19b96529f92437f06fe8040e36c77dd18f86756c"
+          test "$(git rev-parse HEAD^{tree})" = "92867bd09c8f6e1dd534f8cc74aba093e793958c"
           git show -s --format='%H %T %P %s'
           test -z "$(git status --porcelain)"
       - name: Record windows-2022 host hardware and toolchain
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Write-Output "Target: c03f73e36b (c03f73e36be91db7e99b15503f9b78e3645b4504)"
+          Write-Output "Target: 3908c25444 (3908c254449c76b335f22236c9cdfa176d8f046f)"
           rustc --version
           cargo --version
           python --version
