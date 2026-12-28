@@ -15,7 +15,76 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
-pub use backend::{collect_snapshot, write_private};
+pub use backend::collect_snapshot;
+
+/// 同一状态目录只允许运行一个 Net 写进程。锁文件不含数据，跨实例复用。
+pub struct CounterWriter {
+    _lock: std::fs::File,
+}
+
+pub fn claim_counters(state: &Path) -> io::Result<CounterWriter> {
+    let path = state.join("stats.lock");
+    let lock = match backend::open_private(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => backend::create_private(&path)?,
+        Err(error) => return Err(error),
+    };
+    if lock.metadata()?.len() != 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected counter lock contents"));
+    }
+    lock.try_lock().map_err(io::Error::from)?;
+    Ok(CounterWriter { _lock: lock })
+}
+
+pub(crate) fn read_private(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+
+    const LIMIT: u64 = 4096;
+    let file = match backend::open_private(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > LIMIT as usize {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "net file too large"));
+    }
+    Ok(Some(bytes))
+}
+
+pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let current = read_private(path)?;
+    replace_private(path, current.as_deref(), bytes)
+}
+
+// 先同步同目录中的私有新文件。原文件缺失、变化或不再私有时保留旧内容并报错。
+pub(crate) fn replace_private(path: &Path, previous: Option<&[u8]>, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let temporary = path.with_file_name(format!(
+        ".net-{}-{}-{}.tmp",
+        std::process::id(),
+        crate::now_unix_ns(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = backend::create_private(&temporary)?;
+    let result = (|| {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        if read_private(path)?.as_deref() != previous {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "net file changed"));
+        }
+        std::fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetInterface {
