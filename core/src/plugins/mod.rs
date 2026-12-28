@@ -661,6 +661,14 @@ impl PluginHost {
         if scope != self.collection_scope && self.pulse_archive_status().is_some_and(|s| s.active) {
             self.set_pulse_archive(false)?;
         }
+        if self.trust_storage.host_restricted
+            && self.trust_storage.seal.is_none()
+            && self.live.contains_key(PULSE_PLUGIN)
+            && scope != self.collection_scope
+        {
+            // 旧范围失效后不能继续交付它的缓冲。停止失败也必须撤销。
+            let _ = self.finish_process(PULSE_PLUGIN, "stop", "ready");
+        }
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
             self.activity_readers.clear();
             self.forget_dependencies()?;
@@ -1456,6 +1464,14 @@ impl PluginHost {
         let permission = Permission::parse(permission).map_err(|_| {
             PluginError::new("undeclared_permission", "permission is not recognized")
         })?;
+        if self.trust_storage.host_restricted
+            && self.trust_storage.seal.is_none()
+            && self.live.contains_key(PULSE_PLUGIN)
+            && id == PULSE_PLUGIN
+            && self.granted(id, permission)
+        {
+            let _ = self.finish_process(id, "stop", "ready");
+        }
         if id == PULSE_PLUGIN && self.granted(id, permission)
             && self.pulse_archive_status().is_some_and(|s| s.active)
         {

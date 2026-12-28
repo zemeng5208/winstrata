@@ -294,11 +294,19 @@ fn apply_monitor_command(
     }
     // 先关闭原范围的队列，再写新授权。采集器失联时也不能阻止撤权。
     if let Some(active) = monitor.as_mut()
-        && active.host.pulse_archive_status().is_some_and(|s| s.active)
+        && selected(&before, "strata.pulse")
         && session::changes_pulse_access(&before, command)?
-        && active.host.set_pulse_archive(false).is_err()
     {
-        let _ = active.host.stop("strata.pulse");
+        if core.protection()?.encrypted {
+            if active.host.pulse_archive_status().is_some_and(|s| s.active)
+                && active.host.set_pulse_archive(false).is_err()
+            {
+                let _ = active.host.stop("strata.pulse");
+            }
+        } else if active.host.report("strata.pulse").is_ok_and(|p| p.pid.is_some()) {
+            // 交付旧范围的尾批后再改变授权。即使失败也结束该实例，不能妨碍撤权。
+            let _ = active.host.stop("strata.pulse");
+        }
     }
     let follow = session::apply(core, command)?;
     let record = core.onboarding()?;
@@ -1881,6 +1889,57 @@ fn command_response(
             drop(guard);
             let bytes = serde_json::to_vec(&result).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
+        }
+        "pulse-buffer-status" | "pulse-buffer-save" | "pulse-buffer-interval" => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Request {
+                command: String,
+                pid: u32,
+                seconds: Option<u32>,
+                revision: Option<String>,
+            }
+            const PULSE: &str = "strata.pulse";
+            let Ok(request) = serde_json::from_slice::<Request>(body) else {
+                return denied(stream);
+            };
+            let change = name == "pulse-buffer-interval";
+            if request.command != name
+                || command.as_object().is_none_or(|args| args.len() != if change { 4 } else { 2 })
+                || !guard.core.as_mut().is_some_and(|core| {
+                    can_monitor(core)
+                        && core.protection().is_ok_and(|p| !p.encrypted && !p.locked)
+                        && core.onboarding().is_ok_and(|r| {
+                            r.complete && selected(&r, PULSE) && in_scope(&r, PULSE)
+                        })
+                })
+            {
+                return denied(stream);
+            }
+            let Some(host) = running_host(guard.monitor.as_mut().map(|m| m.host.as_mut()), PULSE) else {
+                return denied(stream);
+            };
+            if !host.report(PULSE).is_ok_and(|p| p.enabled && p.pid == Some(request.pid)) {
+                return denied(stream);
+            }
+            let response = match (change, request.seconds, request.revision.as_deref()) {
+                (true, Some(seconds @ (60 | 300 | 1800)), Some(revision)) => {
+                    host.set_pulse_history_interval(request.pid, revision, seconds)
+                }
+                (false, None, None) => host.pulse_history_buffer(request.pid, name == "pulse-buffer-save"),
+                _ => return denied(stream),
+            };
+            let result = match response {
+                Ok(buffer) => json!({"ok":true, "pid":request.pid, "buffer":buffer}),
+                Err(error) if error.code() == "permission_denied" => return denied(stream),
+                Err(error) => json!({"ok":false, "code":error.code()}),
+            };
+            guard.check_monitor();
+            if guard.monitor.is_none() {
+                return denied(stream);
+            }
+            drop(guard);
+            return write_status(stream, 200, "application/json", &serde_json::to_vec(&result)?);
         }
         "pulse-archive-v1" => {
             // 写入意向和只读轮询分开。使用当前实时会话的进程身份，旧页面不能操作新实例。

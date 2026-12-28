@@ -1,50 +1,63 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-098-trusted-interval]
+    branches: [codex/u05-098-host-interval]
 permissions: {}
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - name: Verify checkout for windows
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --quiet --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git show -s --format="%H %T %P"
-      - name: windows
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo test --locked -p winstrata-core --lib hybrid:: -- --nocapture
-          cargo test --locked -p winstrata-strata-pulse -- --nocapture
-          cargo test --locked -p winstrata-core --lib plugins::pulse::buffer:: -- --nocapture
-          git diff --exit-code
-
-  linux:
+  pulse_linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Verify checkout for linux
+      - name: Verify the exact checkout
         shell: bash
         run: |
           set -euo pipefail
           git init --quiet
-          git fetch --quiet --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git show -s --format="%H %T %P"
-      - name: linux
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Run isolated regression checks
         shell: bash
         run: |
-          bash .github/scripts/install-ci-toolchain.sh
           set -euo pipefail
-          cargo test --locked -p winstrata-core --lib hybrid:: -- --nocapture
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-core --lib scope::tests::cleared_plugin_environment_keeps_own_home_and_excludes_other_accounts -- --exact
+          export TMPDIR="$RUNNER_TEMP"
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
           cargo test --locked -p winstrata-strata-pulse -- --nocapture
-          cargo test --locked -p winstrata-core --lib plugins::pulse::buffer:: -- --nocapture
-          git diff --exit-code
+          cargo test --locked -p winstrata-core --lib plugins::pulse:: -- --nocapture
+  pulse_windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          cargo test --locked -p winstrata-strata-apps --test host shared_activity -- --nocapture
+          cargo test --locked -p winstrata-desktop --test plugin_activation -- --nocapture
+          cargo test --locked -p winstrata-strata-process -p winstrata-strata-apps
+          cargo test --locked -p winstrata-desktop --lib --bins pulse_
+          cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          cargo test --locked -p winstrata-core --lib plugins::pulse:: -- --nocapture
