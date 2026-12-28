@@ -209,6 +209,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-229 | Pulse 新增批量回读用例误判同刻顺序 | [core](modules/core.md#err-229)<a id="err-229"></a> |
 | ERR-230 | 冷扫描分段计时误用了文件名作为模块名 | [strata-startup](modules/strata-startup.md#err-230)<a id="err-230"></a> |
 | ERR-231 | 两个网络进程可能争写同一累计文件 | [strata-net](modules/strata-net.md#err-231)<a id="err-231"></a> |
+| ERR-232 | 顺序清单已加入 096，固定总数仍只覆盖 000～095 | [桌面](modules/desktop.md#err-232)<a id="err-232"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
