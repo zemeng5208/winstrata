@@ -958,3 +958,28 @@
 - [全局登记](../ERRORS.md#err-232) · 096 · #106 · 2026-12-28 05:39 UTC · [52233186495](https://github.com/zemeng5208/winstrata/actions/runs/52233186495)
 - 候选 3908c254 的 GitHub Linux 作业 161525455151 和[双语及策略核对](https://github.com/zemeng5208/winstrata/actions/runs/52233335744/job/161525938899)在 merge-policy.test.mjs 第 41 行失败。中英文路线图与预期顺序均为 000 至 096，漏将固定总数从 96 更新到 97。
 - 沿用 095 的处理，只把固定总数同步为 97。保留精确顺序、重复项拒绝、实际合并检查及策略实现。新候选和主线分别完整复验。
+
+<a id="err-233"></a>
+
+## ERR-233
+
+- [全局登记](../ERRORS.md#err-233) · 096 · #106 · 2026-12-28 06:01 UTC · [52234115024](https://github.com/zemeng5208/winstrata/actions/runs/52234115024)
+- [作业 161528384668](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161528384668) · GitHub Windows Server 2022，候选 `e1e21863` 的 Release 300 秒测量通过 13 项界面及资源检查，ETW 文件计量器以 5 退出。23,421 次写请求中，21,252 次完成、2,165 次快速路径被拒、2 次其他失败、2 次未匹配。事件丢失、缓冲丢失、损坏和溢出均为零。两次校准均为 18 次、69,755 字节。缺失完成事件的原因及相关文件尚不明确。
+- 整次结果不参与外推。保持未匹配为零的条件，仅原提交失败任务复测并保留首次日志。 [原作业复测 161535170612](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161535170612)通过同样的 13 项检查和严格配对。新候选和主线继续保留门槛。
+
+<a id="err-234"></a>
+
+## ERR-234
+
+- [全局登记](../ERRORS.md#err-234) · 096 · #106 · 2026-12-28 06:02 UTC · [52233547840](https://github.com/zemeng5208/winstrata/actions/runs/52233547840)
+- [作业 161526596332](https://github.com/zemeng5208/winstrata/actions/runs/52233547840/job/161526596332) · 原候选 `3908c254` 在 Windows Server 2022 并行运行 26 项启用测试。`cross_consumer_persistence_and_dependency_share_one_sample` 第一次调用 `deliver_persistence` 在 plugin_activation.rs 第 2772 行返回 `unavailable`，依赖读者无法核对两个序号。首份日志没有标明失败来源。测试直接启动提供者，未经过 ERR-221 的桌面启动顺序。
+- 保留首次失败。新机器分别测量两个来源的等待，保持并发、各 2 秒和整组 3 秒期限。复查两个投递顺序、实际界面、撤权与退出。 [原作业复测](https://github.com/zemeng5208/winstrata/actions/runs/52233547840/job/161664407606) 26/26 通过。[三台新机器](https://github.com/zemeng5208/winstrata/actions/runs/52236778854)与[另三台进程优化实验机](https://github.com/zemeng5208/winstrata/actions/runs/52236825017)的服务等待 96～188 毫秒、启动项等待 1,072～1,659 毫秒。首次失败具体来源仍未知，在候选和主线继续观察。
+
+<a id="err-235"></a>
+
+## ERR-235
+
+- [全局登记](../ERRORS.md#err-235) · 096 · #106 · 2026-12-28 06:11 UTC · [52234226913](https://github.com/zemeng5208/winstrata/actions/runs/52234226913)
+- [作业 161528739193](https://github.com/zemeng5208/winstrata/actions/runs/52234226913/job/161528739193) · 候选 `e1e21863` 在 Windows Server 2022 匹配到活跃流后、暂停前读出空串。[原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52276553448) Windows 35 条、Ubuntu 44 条。[单独跟踪](https://github.com/zemeng5208/winstrata/actions/runs/52276796968/job/161666939415)发现 34 条流显示 135 毫秒后消失。[两平台浏览器](https://github.com/zemeng5208/winstrata/actions/runs/52277410173)在宿主、授权范围、保护状态和插件实例不变时，一次进入均发送两条 net-query。Windows 在 35 条和 37 条之间替换页面容器。Linux 两次请求相隔 44 毫秒。取消前请求可能已到达采样器，带来额外计数与写入。无法据此确定既往计数的实际影响。
+- ERR-184 保护了离开页。但用稍后更新的已解析地址作为 MotionEntrance 键时，Outlet 切到新页后仍可能再次替换。改按当前生效的路由匹配设置入场键与首页容器。保留导航等待提示、实例核对与暂停、锁定、撤权时的清空。验证每次进入只观测一次，刷新和保存不再采样。
+- [对照组](https://github.com/zemeng5208/winstrata/actions/runs/52277651976)进入 12 次发出 24 个请求。[修复后跟踪](https://github.com/zemeng5208/winstrata/actions/runs/52277743169)确认两平台均只挂载一次。[累计值检查](https://github.com/zemeng5208/winstrata/actions/runs/52278149865)的 12 次进入都只发送一个 net.observe、累计值加一。查状态、保存失败与重试未增加计数。实际候选和主线按同样条件复验。
