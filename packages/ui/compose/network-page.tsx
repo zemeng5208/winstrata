@@ -250,7 +250,7 @@ function NetworkSession() {
             {copy.activityScopeTitle}: {state.onboarding.scope.interfaces.join(', ') || copy.none} · {copy.networkBody}
           </p>
         </div>
-        <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
+        <div className='flex min-w-0 max-w-full flex-wrap items-center gap-1.5'>
           <Button type='button' size='sm' variant={activeCap === 'net.observe' ? 'default' : 'outline'} disabled={!running || busy} onClick={() => runCap('net.observe')}>
             {copy.networkObserve}
           </Button>
