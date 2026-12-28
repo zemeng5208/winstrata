@@ -1,0 +1,53 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-096-services-first]
+permissions: {}
+jobs:
+  module-view-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [security]
+        host: [1, 2, 3, 4]
+    env:
+      TEST_ROUTE: ${{ matrix.route }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/win-092"
+          cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-092/"
+          git show -s --format='%H %T %P'
+          test -z "$(git status --porcelain)"
+      - name: Prepare an isolated workspace for the signed-in test user
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show -s --format='%H %T %P'
+          cp "$RUNNER_TEMP/win-092/module-view.mjs" "$RUNNER_TEMP/u01-gui.mjs"
+          test ! -e core/tests/history_seed.rs
+          cp "$RUNNER_TEMP/win-092/view-seed.rs" core/tests/history_seed.rs
+          node --check "$RUNNER_TEMP/u01-gui.mjs"
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - shell: pwsh
+        run: |
+          node packages/ui/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- packages/ui/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash packages/ui/dist/*
+          cargo build --locked --workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PERF_PROBE = "$env:RUNNER_TEMP/view-probe.exe"
+          rustc --crate-name view_probe plugins/strata-apps/tests/support/sample_app.rs -o "$env:PERF_PROBE"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/u01-gui.mjs"

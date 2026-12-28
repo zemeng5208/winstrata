@@ -74,12 +74,12 @@ const ACTIVITY_PLUGINS: [&str; 3] = ["strata.process", "strata.apps", "strata.de
 
 // All 24 non-rescue official plugins. `strata.rescue` stays strictly excluded (`batch: false`).
 const MONITORS: [&str; 24] = [
+    "strata.services",
+    "strata.startup",
     "strata.security",
     "strata.apps",
     "strata.dependency",
     "strata.process",
-    "strata.services",
-    "strata.startup",
     "strata.pulse",
     "strata.disk",
     "strata.net",
