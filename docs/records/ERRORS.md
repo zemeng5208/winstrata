@@ -210,6 +210,9 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-230 | Cold-scan measurement referenced the source file name instead of its module | [strata-startup](modules/strata-startup.md#err-230)<a id="err-230"></a> |
 | ERR-231 | Two Net runtimes could race while publishing the same counters | [strata-net](modules/strata-net.md#err-231)<a id="err-231"></a> |
 | ERR-232 | Plan 096 was added to the expected order but the fixed count still covered only 000–095 | [Desktop](modules/desktop.md#err-232)<a id="err-232"></a> |
+| ERR-233 | Two Windows write requests lack completion events | [Desktop](modules/desktop.md#err-233)<a id="err-233"></a> |
+| ERR-234 | The first cross-consumer Services and Startup request failed on Windows | [Desktop](modules/desktop.md#err-234)<a id="err-234"></a> |
+| ERR-235 | Navigation could mount a new page twice, requesting two network samples | [Desktop](modules/desktop.md#err-235)<a id="err-235"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

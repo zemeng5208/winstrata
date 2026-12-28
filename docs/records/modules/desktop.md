@@ -958,3 +958,28 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-232) · 096 · #106 · 2026-12-28 05:39 UTC · [52233186495](https://github.com/zemeng5208/winstrata/actions/runs/52233186495)
 - On candidate 3908c254, GitHub Linux job 161525455151 and [bilingual and governance verification](https://github.com/zemeng5208/winstrata/actions/runs/52233335744/job/161525938899) both failed at merge-policy.test.mjs:41. The English and Chinese roadmaps and the expected sequence contain 000 through 096. The exact count remained 96 instead of 97.
 - Update only the fixed cardinality to 97, as in 095. Keep the exact sequence, duplicate rejection, real merge checks and policy code unchanged. Repeat the full suite on a new candidate and on main.
+
+<a id="err-233"></a>
+
+## ERR-233
+
+- [Register](../ERRORS.md#err-233) · 096 · #106 · 2026-12-28 06:01 UTC · [52234115024](https://github.com/zemeng5208/winstrata/actions/runs/52234115024)
+- [Job 161528384668](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161528384668) · On GitHub Windows Server 2022, the 300 s Release measurement of candidate `e1e21863` passed all 13 GUI and resource checks. The ETW file meter exited with code 5. Of 23,421 write requests, 21,252 completed, 2,165 took a fallback after the fast path declined, 2 otherwise failed and 2 had no matching completion. Event loss, buffer loss, malformed events and overflow were all zero. Both calibration writes matched 18 calls and 69,755 bytes per test. The affected files and reason for the missing completions are unknown.
+- Exclude this entire attempt from projections. Keep zero unmatched requests as the gate. Rerun only the failed job on the same commit and retain the first log. [Repeat 161535170612](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161535170612) passed the same 13 gates and strict pairing. Retain this limit on the next candidate and main.
+
+<a id="err-234"></a>
+
+## ERR-234
+
+- [Register](../ERRORS.md#err-234) · 096 · #106 · 2026-12-28 06:02 UTC · [52233547840](https://github.com/zemeng5208/winstrata/actions/runs/52233547840)
+- [Job 161526596332](https://github.com/zemeng5208/winstrata/actions/runs/52233547840/job/161526596332) · The original `3908c254` candidate ran 26 activation tests in parallel on Windows Server 2022. The first `deliver_persistence` in `cross_consumer_persistence_and_dependency_share_one_sample` returned `unavailable` at plugin_activation.rs line 2772. The dependent reader could not verify its two sequences. The first log does not identify which provider failed. This test starts providers directly, outside the desktop activation ordering in ERR-221.
+- Keep the failure. Capture separate provider timings on fresh hosts with the same concurrency, 2 s per provider and 3 s for the group. Recheck both delivery orders, GUI navigation, revocation and shutdown. [Original job rerun](https://github.com/zemeng5208/winstrata/actions/runs/52233547840/job/161664407606) passed 26/26. [Three fresh runners](https://github.com/zemeng5208/winstrata/actions/runs/52236778854) and [three with a separate Process pilot](https://github.com/zemeng5208/winstrata/actions/runs/52236825017) waited 96–188 ms for Services and 1,072–1,659 ms for Startup. No specific cause isolated. Keep observing on the merge candidate and main.
+
+<a id="err-235"></a>
+
+## ERR-235
+
+- [Register](../ERRORS.md#err-235) · 096 · #106 · 2026-12-28 06:11 UTC · [52234226913](https://github.com/zemeng5208/winstrata/actions/runs/52234226913)
+- [Job 161528739193](https://github.com/zemeng5208/winstrata/actions/runs/52234226913/job/161528739193) · On Windows Server 2022, candidate `e1e21863` matched an active flow count, then logged an empty string before Pause. [The unchanged check](https://github.com/zemeng5208/winstrata/actions/runs/52276553448) saw 35 flows on Windows and 44 on Ubuntu. [A trace](https://github.com/zemeng5208/winstrata/actions/runs/52276796968/job/161666939415) showed 34 flows disappearing after 135 ms. [Both browsers](https://github.com/zemeng5208/winstrata/actions/runs/52277410173) sent two net-query commands per visit with unchanged host, scope, protection and plugin instance. The Windows wrapper was replaced between the counts of 35 and 37. Linux sent the requests 44 ms apart. A request can reach the sampler before cancellation, inflating counters and writes. The original trace cannot establish how many historical counters were affected.
+- ERR-184 protected the outgoing route. Using the later resolved URL to key MotionEntrance could still replace the new page after Outlet had already switched. Use the active route match for both the entrance and home wrapper. Keep pending navigation, plugin identity checks and clearing on pause, lock or revocation. Verify one observation per visit and unchanged counters across refresh and save.
+- [Control](https://github.com/zemeng5208/winstrata/actions/runs/52277651976) sent 24 requests on 12 visits. [Corrected tracing](https://github.com/zemeng5208/winstrata/actions/runs/52277743169) confirmed a single mount on each platform. [The counter test](https://github.com/zemeng5208/winstrata/actions/runs/52278149865) observed exactly one net.observe and a unit increase on all 12 visits. Reading status, the failed save and its retry never increased the count. Check the same conditions on the exact candidate and on main.
