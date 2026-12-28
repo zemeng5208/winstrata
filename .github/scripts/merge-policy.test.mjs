@@ -92,6 +92,7 @@ test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
     '093',
     '094',
     '095',
+    '096',
   ]);
   assert.throws(() => roadmapOrder('| <a id="pr-002"></a>002 |\n| <a id="pr-002"></a>002 |'));
 });
