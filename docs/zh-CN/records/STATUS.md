@@ -20,6 +20,12 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 [补充故障流程](https://github.com/zemeng5208/winstrata/actions/runs/52232248830)中，临时移走测试工作区原文件后，从网络页立即保存。两平台、双语和三主题共 12 组均显示失败，保留原计数和最早待存时间，无临时文件残留。还原文件后用原按钮重试，刷新并从文件读取相同次数。
 
+### 096 导航复查
+
+复读 AG-65 修订 `19b96529f92437f06fe8040e36c77dd18f86756c`。 原候选的文件配对与首次共享读取分别见 [ERR-233](modules/desktop.md#err-233)、[ERR-234](modules/desktop.md#err-234)。原样复测通过。保留首次记录，原因未查明。
+
+自审 [ERR-235](modules/desktop.md#err-235) 时复现了进入网络页后读数短暂消失。WebView2 和 Chromium 各测双语、三主题，[原版](https://github.com/zemeng5208/winstrata/actions/runs/52277651976) 12 次进入发出 24 个观测请求。保留统一入场组件，使用实际渲染路由来标记页面。[修复后](https://github.com/zemeng5208/winstrata/actions/runs/52277759220) 12 次进入只发 12 个请求。两版的 72 项布局与 12 项故障恢复均通过。[独立跟踪](https://github.com/zemeng5208/winstrata/actions/runs/52277743169)在暂停前只创建一次网络视图，数值持续可见，暂停、锁定、停止后移除。未调整采样间隔、计数格式或超时。
+
 [ERR-221](modules/desktop.md#err-221) 的冷读取在主线偶发失败。保留服务和启动项各自 2 秒及整组 3 秒时限，提前启动已授权来源。两组各四台 Windows 完成首次有效打开与分页。只调整次序组保留原线程和目录预取上限。未授权来源仍不启动。冷机器仍可能返回不可用。
 
 ### 095 主线磁盘对照
