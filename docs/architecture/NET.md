@@ -10,6 +10,22 @@ Plan 031 is the official plugin `strata.net` in `plugins/strata-net`. The displa
 
 Enable starts the `winstrata-strata-net` child process. Pause and resume keep the process and honor host budget throttling. Disable and stop reply cleanly, write `joined` to the private `released` file, flush only aggregate `stats.json`, and exit 0. A `fault` frame exits with code 7 and is isolated from sibling plugins.
 
+<a id="net-counters"></a>
+
+## 096 · Network counters
+
+Enable Net in Plugins, select an interface in Settings, start Live and open Network. Inspect the observation count, last reported save state and oldest unsaved time. Refresh status and Save now do not observe, change policy or initiate discovery. Check workspace access and free space on failure.
+
+Use the ordinary [U05 persistence interval](../roadmap/UPGRADE.md) for fixed aggregate fields. A monotonic deadline starts with the oldest pending count and stays fixed for 300 seconds. Settings, authorized discovery counters, explicit save, pause and exit can commit sooner. Forced exit can lose pending counts. On failure, keep the in-memory totals and oldest time and suspend timer retries. Unconfirmed data may be lost if storage fails or the process closes.
+
+The bridge accepts only the active process ID. With authorization, scope, nonempty interface selection and lock state checked, it maps `net-stats-status` and `net-save-stats` to fixed `net.observe` modes `stats_status` and `save_stats`. Counts and nanoseconds are strings. Workspace changes, locking, revocation and process replacement discard the old view.
+
+The host supplies the allowed interfaces. A request can narrow a nonempty selection. The scope covers interfaces, routes, neighbors, DNS and connections. A scope change invalidates the old snapshot and topology. `Snapshot::process_owners` resolves names and start times for current endpoint PIDs. An empty set skips enumeration. No results are cached across observations or used to infer exit. Full Windows system sampling is unchanged.
+
+Keep private `stats.json` v1 within 4,096 bytes. Only a missing file is initialized. Corrupt, unknown, inaccessible or unexpected contents block replacement. Sync a private temporary file in the same directory, check previous bytes and rename. Identical content requires verification only. No connection details, topology or raw packets are stored. [OI-025](../records/OPEN_ITEMS.md#oi-025) remains open.
+
+The Net runtime takes an exclusive lock on the empty private `stats.lock` file before opening counters. It holds the lock until exit. A reload ends the previous instance before reopening under the original grants. Separate workspaces remain independent. Changes to the statistics file by other programs are still checked as content conflicts.
+
 ## Observation, attribution, and protocol classification
 
 `net.observe` runs user-mode interface and IPv4/IPv6 TCP/UDP table collection via `winstrata_kernel::Observer::collect`, enriched with:
