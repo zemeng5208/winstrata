@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-098-buffer-retry]
+    branches: [codex/u05-098-trusted-interval]
 permissions: {}
 jobs:
   windows:
@@ -23,6 +23,7 @@ jobs:
           set -euo pipefail
           cargo test --locked -p winstrata-core --lib hybrid:: -- --nocapture
           cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          cargo test --locked -p winstrata-core --lib plugins::pulse::buffer:: -- --nocapture
           git diff --exit-code
 
   linux:
@@ -45,4 +46,5 @@ jobs:
           set -euo pipefail
           cargo test --locked -p winstrata-core --lib hybrid:: -- --nocapture
           cargo test --locked -p winstrata-strata-pulse -- --nocapture
+          cargo test --locked -p winstrata-core --lib plugins::pulse::buffer:: -- --nocapture
           git diff --exit-code

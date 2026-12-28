@@ -30,11 +30,20 @@ fn main() -> ExitCode {
 fn run() -> io::Result<u8> {
     let mut manifest_path = None;
     let mut state_path = None;
+    let mut period = None;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--manifest" => manifest_path = args.next(),
             "--state" => state_path = args.next(),
+            "--history-period" if period.is_none() => {
+                period = Some(match args.next().as_deref() {
+                    Some("60") => 60,
+                    Some("300") => 300,
+                    Some("1800") => 1800,
+                    _ => return Ok(1),
+                });
+            }
             _ => return Ok(1),
         }
     }
@@ -63,7 +72,7 @@ fn run() -> io::Result<u8> {
     if declined(&manifest_path) {
         return Ok(3);
     }
-    let session = Session::start(&state_path)?;
+    let session = Session::start(&state_path, period.unwrap_or(0))?;
     let code = exchange(&manifest, &state_path, &session)?;
     session.release()?;
     Ok(code)

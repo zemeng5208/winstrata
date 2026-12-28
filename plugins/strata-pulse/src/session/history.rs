@@ -66,8 +66,12 @@ pub(super) struct Pending {
 }
 
 impl Pending {
-    pub(super) fn new(writer: PluginMetricWriter) -> Self {
-        Self { writer: Some(writer), ..Self::default() }
+    pub(super) fn new(writer: PluginMetricWriter, period: u32) -> Self {
+        Self { writer: Some(writer), period, ..Self::default() }
+    }
+
+    pub(super) fn starts_window(&self) -> bool {
+        self.period != 0 && self.frames == 0 && self.failures == 0
     }
 
     fn allocated_bytes(&self) -> usize {
@@ -156,7 +160,8 @@ impl Pending {
         let success = result.is_ok();
         if let Ok(mut mode) = shared.storage.lock() {
             *mode = match result {
-                Ok(()) if matches!(*mode, "failed" | "gap") || self.missed.frames != 0
+                Ok(()) if *mode == "gap" || (self.period == 0 && *mode == "failed")
+                    || self.missed.frames != 0
                     || self.uncertain.frames != 0 => "gap",
                 Ok(()) => "saved",
                 Err(error)
@@ -269,7 +274,6 @@ impl Action {
         match op {
             "status" => Some(Self::Status),
             "save" => Some(Self::Save),
-            "period/0" => Some(Self::Period(0)),
             "period/60" => Some(Self::Period(60)),
             "period/300" => Some(Self::Period(300)),
             "period/1800" => Some(Self::Period(1800)),
@@ -292,7 +296,7 @@ impl Pending {
         peaks: &mut Option<Peaks>,
         shared: &Shared,
     ) -> Option<String> {
-        if shared.protected.get().is_some() {
+        if shared.protected.get().is_some() || self.period == 0 {
             return None;
         }
         match action {
@@ -572,7 +576,7 @@ mod tests {
         let original = core.open_hybrid().unwrap().commits();
         let writer = PluginMetricWriter::new(&state);
         assert!(!writer.protected().unwrap());
-        let mut pending = Pending::new(writer);
+        let mut pending = Pending::new(writer, 0);
         pending.period = 60;
         let mut peaks = None;
         let first = 1_735_000_000_000_000_000i64;

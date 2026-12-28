@@ -133,7 +133,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(state: &Path) -> io::Result<Self> {
+    pub fn start(state: &Path, period: u32) -> io::Result<Self> {
         let protected = OnceLock::new();
         let writer = PluginMetricWriter::new(state);
         let mode = match writer.protected() {
@@ -160,7 +160,7 @@ impl Session {
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
             .name("ws-pulse".to_owned())
-            .spawn(move || sample_loop(worker, directory, receiver, writer))
+            .spawn(move || sample_loop(worker, directory, receiver, writer, period))
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
             commands,
@@ -267,10 +267,11 @@ fn sample_loop(
     state: PathBuf,
     receiver: mpsc::Receiver<Command>,
     writer: PluginMetricWriter,
+    period: u32,
 ) -> io::Result<()> {
     let mut sampler = Sampler::new();
     let mut peaks = None;
-    let mut pending = Pending::new(writer);
+    let mut pending = Pending::new(writer, period);
     let mut had_error = state.join("sample-error.txt").exists();
     let mut command = None;
     let mut due = Instant::now();
@@ -360,8 +361,9 @@ fn accept_frame(
     had_error: &mut bool,
 ) {
     if sample.unix_ns < 0 {
-        let _ = write_error(state, &io::Error::other("clock is not available"));
-        *had_error = true;
+        if !*had_error {
+            *had_error = write_error(state, &io::Error::other("clock is not available")).is_ok();
+        }
         return;
     }
     let count = |status| {
@@ -389,6 +391,11 @@ fn accept_frame(
             .unwrap_or_else(|e| e.into_inner())
             .push(&sample, started);
     } else {
+        if pending.starts_window() && let Ok(mut mode) = shared.storage.lock()
+            && *mode == "saved"
+        {
+            *mode = "pending";
+        }
         pending.push(ordinal, sample);
     }
     if *had_error {

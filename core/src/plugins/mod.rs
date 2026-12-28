@@ -2252,6 +2252,13 @@ impl PluginHost {
             if view_only {
                 command.arg("--activity-view");
             }
+            if manifest.id.as_str() == PULSE_PLUGIN
+                && self.trust_storage.host_restricted
+                && self.trust_storage.seal.is_none()
+                && !crate::vault::exists(&self.trust_storage.user)?
+            {
+                command.arg("--history-period").arg(self.pulse_period()?.to_string());
+            }
             if manifest.id.as_str() == SCRIPT_PLUGIN {
                 self.pass_script_toolchain(&mut command);
             }
