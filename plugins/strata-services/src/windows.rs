@@ -48,6 +48,9 @@ impl Drop for Service {
 }
 
 pub(super) fn capture() -> io::Result<ServiceSnapshot> {
+    static N:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+    let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+    let now=std::time::Instant::now();
     // 受限令牌读不到机器身份时，仍要打开服务控制管理器。
     // 身份拒绝不能盖住管理器的拒绝访问，否则权限缺口不会被记下来。
     let (device, boot, identity_denied) = match machine_identity() {
@@ -106,6 +109,7 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
         snapshot.source_failure = Some("identity:5".to_owned());
     }
     snapshot.sampled_unix_ns = super::unix_now()?;
+    if n<=5 {eprintln!("WS_SCAN services {n} {}", now.elapsed().as_micros());}
     Ok(snapshot)
 }
 
