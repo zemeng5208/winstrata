@@ -1321,6 +1321,12 @@ fn new_plugin_queries_stay_idle_before_location() {
         assert_eq!(parsed["enabled"], false, "{command}: {parsed}");
     }
 
+    for command in ["net-stats-status", "net-save-stats"] {
+        let body = serde_json::json!({"command":command, "pid":1}).to_string();
+        let response = http(&bridge, "POST", "/command", Some(&body), true);
+        assert!(response.starts_with("HTTP/1.1 403"), "{response}");
+    }
+
     for (command, capability, payload) in [
         ("net-query", "net.discover", r#"{"action":"start"}"#),
         ("net-query", "net.policy", r#"{"mode":"tagged_only"}"#),
