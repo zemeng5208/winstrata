@@ -369,7 +369,7 @@ try {
         throw new Error('no pending measured sample')
       }
       const fresh = await waitForPoint()
-      const checkedPage = async () => (await command('history-v1',{request:{action:'pulse',series:'memory.total.bytes',limit:50}})).result.points
+      const checkedPage = async (bounds={}) => (await command('history-v1',{request:{action:'pulse',series:'memory.total.bytes',limit:50,...bounds}})).result.points
       fs.mkdirSync(dest)
       let committedRows
       try {
@@ -388,9 +388,16 @@ try {
       await expect(zh?'待存帧已提交':'Pending frames committed')
       const healed=await ctrl()
       assert.equal(healed.status.issue,'none')
-      const rows=await checkedPage()
+      const rolling=await checkedPage()
       const old=committedRows[0]
+      const latest=committedRows.at(-1)
+      const rows=await checkedPage({min_unix_ns:old.unix_ns,max_unix_ns:latest.unix_ns})
+      const atTime=await checkedPage({min_unix_ns:old.unix_ns,max_unix_ns:old.unix_ns})
+      console.log('BOUNDED_CHECK',committedRows.length,rolling.length,rolling.some(p=>p.unix_ns===old.unix_ns),rows.length,atTime.length)
+      assert.deepEqual(rows,committedRows)
+      assert.deepEqual(atTime,[old])
       assert.equal(rows.filter(p=>p.unix_ns===old.unix_ns && p.value===old.value).length,1)
+      assert.deepEqual(await checkedPage({min_unix_ns:latest.unix_ns,max_unix_ns:latest.unix_ns}),[latest])
       console.log('PASS PULSE METADATA',language,theme)
       await click('main a[href="/history/pulse"]')
       await until('!!document.querySelector("#history-series")','history entry')
