@@ -3,7 +3,7 @@
 //! 服务关联来自 `EnumServicesStatusExW` 的进程号。采样不创建、不启动、不停止服务，
 //! 也不加载驱动。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
@@ -38,13 +38,21 @@ const WINDOWS_EPOCH_100NS: u64 = 116_444_736_000_000_000;
 const SERVICE_BUFFER_CAP: usize = 4 * 1024 * 1024;
 
 pub(super) fn sample() -> io::Result<HostSample> {
+    sample_for(None)
+}
+
+pub(super) fn sample_for(owners: Option<&BTreeSet<u32>>) -> io::Result<HostSample> {
     let device = registry_sz("SOFTWARE\\Microsoft\\Cryptography\0", "MachineGuid\0")?;
     let boot = registry_dword(
         "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters\0",
         "BootId\0",
     )?;
-    let processes = read_processes()?;
-    let (services, services_unavailable) = read_services();
+    let processes = read_processes(owners)?;
+    let (services, services_unavailable) = if owners.is_none() {
+        read_services()
+    } else {
+        (Vec::new(), true)
+    };
     Ok(HostSample {
         device,
         boot: format!("boot:{boot}"),
@@ -121,14 +129,14 @@ fn wide_literal(value: &str) -> Vec<u16> {
     value.encode_utf16().collect()
 }
 
-fn read_processes() -> io::Result<Vec<ProcessRow>> {
+fn read_processes(owners: Option<&BTreeSet<u32>>) -> io::Result<Vec<ProcessRow>> {
     let snap = toolhelp(TH32CS_SNAPPROCESS, 0)?;
     let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
     if unsafe { Process32FirstW(snap.as_raw_handle(), &mut entry) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let mut threads_by_pid = read_threads();
+    let mut threads_by_pid = owners.is_none().then(read_threads).unwrap_or_default();
     let mut processes = Vec::new();
     loop {
         let pid = entry.th32ProcessID;
@@ -136,8 +144,17 @@ fn read_processes() -> io::Result<Vec<ProcessRow>> {
             let name = wide_slice(&entry.szExeFile);
             let (threads, threads_truncated) =
                 limit_threads(threads_by_pid.remove(&pid).unwrap_or_default());
-            let (image, start_unix_ns) = query_process(pid);
-            let (modules, module_failed, modules_truncated) = read_modules(pid, image.as_deref());
+            // 保留完整 PID 顺序，沿用进程上限和去重规则。只为连接所有者打开进程句柄。
+            let (image, start_unix_ns) = if owners.is_none_or(|ids| ids.contains(&pid)) {
+                query_process(pid)
+            } else {
+                (None, None)
+            };
+            let (modules, module_failed, modules_truncated) = if owners.is_none() {
+                read_modules(pid, image.as_deref())
+            } else {
+                (Vec::new(), false, false)
+            };
             let limited =
                 image.is_none() || start_unix_ns.is_none() || module_failed || threads.is_empty();
             processes.push(ProcessRow {
@@ -381,6 +398,26 @@ fn wide_slice(value: &[u16]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn net_projection_skips_details_and_preserves_current_owner() {
+        let pid = std::process::id();
+        let ids = BTreeSet::from([pid]);
+        let sample = sample_for(Some(&ids)).unwrap();
+        assert!(sample.services_unavailable && sample.services.is_empty());
+        assert!(sample.processes.iter().all(|p| p.modules.is_empty() && p.threads.is_empty()));
+        assert!(sample.processes.iter().filter(|p| p.pid != pid).all(|p| {
+            p.start_unix_ns.is_none() && p.image.is_none()
+        }));
+        let row = sample.processes.iter().find(|p| p.pid == pid).unwrap();
+        assert!(row.start_unix_ns.is_some() && row.image.is_some());
+        let full = sample_for(None).unwrap();
+        let current = full.processes.iter().find(|p| p.pid == pid).unwrap();
+        assert_eq!(row.start_unix_ns, current.start_unix_ns);
+        assert_eq!(row.name, current.name);
+        assert_eq!(row.image, current.image);
+        assert!(!current.threads.is_empty());
+    }
 
     #[test]
     fn filetime_epoch_is_zero_unix_time() {
