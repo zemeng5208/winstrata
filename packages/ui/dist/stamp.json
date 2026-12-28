@@ -102,7 +102,7 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "195f7b549b38dfe1c2f9aa700742081a30be15f525da33a976eb9e98630b6173"
+      "sha256": "d8c1a1c91349b311c8db0a38065872d0ea0fc24ed0a58a71320e3579970b5fda"
     },
     {
       "path": "compose/shell.tsx",
