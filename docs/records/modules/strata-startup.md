@@ -31,3 +31,12 @@ See [ERR-144](core.md#err-144) for the related host shutdown defect.
 - 2026-12-18 · [Three Windows Server 2022 hosts](https://github.com/zemeng5208/winstrata/actions/runs/50199408753) each passed four full desktop activation suites and one Startup suite, 195 checks in total. First task scans took 3,277, 1,820 and 1,811 ms. First publications took 3,314, 1,861 and 1,855 ms with 168 facts and 168 events each. The Startup count check observed three samples in 3,243, 2,282 and 2,422 ms. Different VMs preclude a paired speedup estimate. Keep the assertion and report the count and error marker presence only on failure. Actual candidate and main pending.
 
 - 2026-12-18 · ERR-140 and 150 passed regular shutdown, cold-read order comparisons and [main with all plugins](https://github.com/zemeng5208/winstrata/actions/runs/50208491287/job/154846834447). Startup acknowledged in 1.151 ms and resumed under the same PID after 900 ms. Preserve the original incident and deadline. [Candidate](https://github.com/zemeng5208/winstrata/actions/runs/50201178342) `a499916e` and [merged main](https://github.com/zemeng5208/winstrata/actions/runs/50208288082) `7110095b` matched by tree and both parents. Both passed 410 Windows and 381 Linux tests and the aggregate check. See [retest evidence](../STATUS.md#post-079).
+
+<a id="err-230"></a>
+
+## ERR-230
+
+- [Register](../ERRORS.md#err-230) · 096 · 2026-12-28 00:52 UTC · [52197999763](https://github.com/zemeng5208/winstrata/actions/runs/52197999763)
+- Review of the isolated Windows timing branch 53d1bc49 found references to `super::windows` from `windows_cache.rs`. The startup library declares `windows.rs` as `host`. Stopped only that superseded diagnostic before taking any timing result. No product change or gate cancellation.
+- Use the declared `super::host` in the temporary timing probe and repeat the three Windows runs at the original limits. [Replacement](https://github.com/zemeng5208/winstrata/actions/runs/52198043619).
+- The replacement compiled and executed on all three hosts. Two completed. The remaining run localized [ERR-221](desktop.md#err-221) to the Services request. No diagnostic module changes ship.
