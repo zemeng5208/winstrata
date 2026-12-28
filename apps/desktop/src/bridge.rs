@@ -293,6 +293,7 @@ fn apply_monitor_command(
         }
     }
     // 先关闭原范围的队列，再写新授权。采集器失联时也不能阻止撤权。
+    let mut resume_pulse = false;
     if let Some(active) = monitor.as_mut()
         && selected(&before, "strata.pulse")
         && session::changes_pulse_access(&before, command)?
@@ -303,12 +304,29 @@ fn apply_monitor_command(
             {
                 let _ = active.host.stop("strata.pulse");
             }
-        } else if active.host.report("strata.pulse").is_ok_and(|p| p.pid.is_some()) {
-            // 交付旧范围的尾批后再改变授权。即使失败也结束该实例，不能妨碍撤权。
-            let _ = active.host.stop("strata.pulse");
+        } else if active.host.report("strata.pulse").is_ok_and(|p| p.phase == "running") {
+            // 先交付旧范围的尾批。保留同一个授权实例，直到确定撤选或不再有可用范围。
+            if active.host.pause("strata.pulse").is_ok() {
+                resume_pulse = true;
+            } else {
+                // 写入失败不能妨碍撤权，也不允许旧队列跨越授权边界。
+                let _ = active.host.stop("strata.pulse");
+            }
         }
     }
-    let follow = session::apply(core, command)?;
+    let follow = match session::apply(core, command) {
+        Ok(follow) => follow,
+        Err(error) => {
+            if resume_pulse && let Some(active) = monitor.as_mut()
+                && core.onboarding().is_ok_and(|record| {
+                    record.scope == before.scope && selected(&record, "strata.pulse")
+                })
+            {
+                let _ = active.host.resume("strata.pulse");
+            }
+            return Err(error);
+        }
+    };
     let record = core.onboarding()?;
     if !record.complete || core.protection()?.locked {
         return Ok(follow);
@@ -343,6 +361,9 @@ fn apply_monitor_command(
         .host
         .set_collection_scope(record.scope.clone())
         .map_err(io::Error::other)?;
+    if resume_pulse && live && selected(&record, "strata.pulse") && in_scope(&record, "strata.pulse") {
+        active.host.resume("strata.pulse").map_err(io::Error::other)?;
+    }
     for id in MONITORS {
         let was_selected = selected(&before, id);
         let wanted = selected(&record, id);

@@ -1347,9 +1347,10 @@ fn pulse_history_actions_check_pid_revision_scope_and_real_tail() {
     assert_eq!(wait(next_pid)["status"]["seconds"], 60);
     let previous = latest();
     exchange(&bridge, json!({"command":"set-scope","roots":[root.0.join("scope")],"interfaces":["Loopback"]}), 200);
-    assert_ne!(current(), next_pid);
+    assert_eq!(current(), next_pid);
     assert!(latest() > previous);
-    denied(json!({"command":"pulse-buffer-status","pid":next_pid}));
+    assert_eq!(status(next_pid)["buffer"]["status"]["seconds"], 60);
+    denied(json!({"command":"pulse-buffer-status","pid":pid}));
     let last = current();
     wait(last);
     choose(&bridge, &[]);
