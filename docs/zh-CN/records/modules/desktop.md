@@ -950,3 +950,11 @@
 - Windows Server 2022、25 插件主动轮询 660 秒。第一次整窗尾批检查等待窗口线程结束后，以旧进程号请求 net-stats-status。host.rs 在 WM_CLOSE 选择退出时已调用 stop_session，桥接正确返回 403。此次未执行文件回读对比。
 - 改在发出 WM_CLOSE 前立即读取内存值。关闭后验证旧实例被拒，再与私有文件逐数比对并检查 joined 及原有全部门槛。授权、计时和超时条件不变。待复测。
 - [调整测量顺序后](https://github.com/zemeng5208/winstrata/actions/runs/52196304994)原门槛和新增检查均通过。关窗前后计数 332/332，上一会话的进程号被拒绝并返回 403。
+
+<a id="err-232"></a>
+
+## ERR-232
+
+- [全局登记](../ERRORS.md#err-232) · 096 · #106 · 2026-12-28 05:39 UTC · [52233186495](https://github.com/zemeng5208/winstrata/actions/runs/52233186495)
+- 候选 3908c254 的 GitHub Linux 作业 161525455151 和[双语及策略核对](https://github.com/zemeng5208/winstrata/actions/runs/52233335744/job/161525938899)在 merge-policy.test.mjs 第 41 行失败。中英文路线图与预期顺序均为 000 至 096，漏将固定总数从 96 更新到 97。
+- 沿用 095 的处理，只把固定总数同步为 97。保留精确顺序、重复项拒绝、实际合并检查及策略实现。新候选和主线分别完整复验。
