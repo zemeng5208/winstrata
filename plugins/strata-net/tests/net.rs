@@ -302,6 +302,37 @@ fn net_stays_absent_until_beside_runtime_and_isolates_faults() {
 }
 
 #[test]
+fn only_one_runtime_can_publish_network_counters_per_workspace() {
+    use winstrata_strata_net::platform::claim_counters;
+
+    let temp = TempDir::new("one-writer");
+    let runtime = stage_bin_dir(&temp.path().join("bin"), true);
+    let mut core = open_core(temp.path());
+    let state = temp.path().join("data").join(core.current_user()).join("plugins/state/strata.net");
+    let mut host = core.open_plugins(&runtime).unwrap();
+    host.enable("strata.net").unwrap();
+    let lock = state.join("stats.lock");
+    let original = fs::metadata(&lock).unwrap();
+    assert_eq!(original.len(), 0);
+    assert!(claim_counters(&state).is_err());
+    // 另一工作区独立，原进程的热重载按正常次序释放和重新取得。
+    let separate = TempDir::new("other-writer");
+    let _other = claim_counters(separate.path()).unwrap();
+    let first = host.ping("strata.net").unwrap().0;
+    host.reload("strata.net").unwrap();
+    assert_ne!(host.ping("strata.net").unwrap().0, first);
+    assert!(claim_counters(&state).is_err());
+    host.disable("strata.net").unwrap();
+    let guard = claim_counters(&state).unwrap();
+    assert!(claim_counters(&state).is_err());
+    drop(guard);
+    assert_eq!(fs::metadata(&lock).unwrap().modified().unwrap(), original.modified().unwrap());
+    fs::write(&lock, b"unexpected").unwrap();
+    assert!(claim_counters(&state).is_err());
+    assert_eq!(fs::read(&lock).unwrap(), b"unexpected");
+}
+
+#[test]
 fn live_traffic_attribution_scope_topology_discovery_and_zero_untagged_disk_writes() {
     let temp = TempDir::new("live");
     let runtime = stage_bin_dir(&temp.path().join("bin"), true);
@@ -414,6 +445,20 @@ fn live_traffic_attribution_scope_topology_discovery_and_zero_untagged_disk_writ
     );
     assert_eq!(scoped["flows"].as_u64(), Some(0));
     assert!(scoped["unselected"].as_u64().unwrap() >= 1);
+    assert_eq!(scoped["interfaces"], 0);
+    assert_eq!(scoped["routes"], 0);
+    assert_eq!(scoped["neighbors"], 0);
+    assert_eq!(scoped["dns"], 0);
+    for invalid in [
+        json!({"interfaces":[]}),
+        json!({"interfaces":["lo"]}),
+        json!({"scope_interfaces":["lo"]}),
+        json!({"interfaces":[null]}),
+    ] {
+        assert!(host.call("strata.net", "net.observe", &invalid.to_string()).is_err());
+    }
+    let scoped_list = call_json(&mut host, "net.observe", json!({"mode":"interfaces"}));
+    assert!(scoped_list["items"].as_array().unwrap().is_empty());
     host.set_collection_scope(CollectionScope::default())
         .unwrap();
 

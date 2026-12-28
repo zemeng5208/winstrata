@@ -802,3 +802,12 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Register](../ERRORS.md#err-208) · 094 · 2026-12-27 03:18:41 UTC · [093 / #103](https://github.com/zemeng5208/winstrata/blob/eb20cb3f6012b4932006031027b058b12d5cf52f/docs/records/modules/core.md#err-201)
 - On merged main eb20cb3f both Core registers had two identical ERR-201 blocks, one on each side of ERR-198. A repeated insertion made internal links ambiguous. Keep the full entry after ERR-198, including the original failure and retest.
 - The duplicate alone was removed. Verify one matching anchor per language on the candidate and main.
+
+<a id="err-229"></a>
+
+## ERR-229
+
+- [Register](../ERRORS.md#err-229) · 097 · 2026-12-28 00:37 UTC · [52196094099](https://github.com/zemeng5208/winstrata/actions/runs/52196094099)
+- The isolated Windows and Linux jobs 161406789263 and 161406789732 each returned all 10,043 points. Twenty positions differed across ten equal-time pairs when the test input wrapped from 102 to zero. The new assertion assumed insertion order, but Hybrid orders by time and value.
+- Sort only the fixture by the documented query keys. Compare every returned point in its original order, check the full count and the 201 sparse temperature points, and repeat on both platforms. No changes to the reader, existing assertions or time limits.
+- [Windows 20 and Linux 24 checks](https://github.com/zemeng5208/winstrata/actions/runs/52196792818) passed on the isolated branch with all 10,043 points, 201 temperature readings and two commits verified. The long live run and candidate checks remain separate.
