@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-097-point-order]
+    branches: [codex/u05-097-commit-boundaries]
 permissions: {}
 jobs:
   windows:

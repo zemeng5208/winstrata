@@ -637,6 +637,69 @@ mod tests {
     }
 
     #[test]
+    fn metric_errors_before_and_after_commit_do_not_replay_the_series() {
+        use crate::sample::{Processes, Reading};
+        let dir = std::env::temp_dir().join(format!(
+            "ws-pulse-close-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let locator = dir.join("locator");
+        let data = dir.join("data");
+        fs::create_dir(&locator).unwrap();
+        fs::create_dir(&data).unwrap();
+        let mut core = Core::open_at(&locator, None).unwrap();
+        core.select_directory(&data).unwrap();
+        let state = data.join(core.current_user()).join("plugins/state/strata.pulse");
+        fs::create_dir_all(&state).unwrap();
+        let original = core.open_hybrid().unwrap().commits();
+        let mut pending = Pending { buffered: true, ..Pending::default() };
+        let mut peaks = None;
+        let frame = |value| Sample {
+            unix_ns: 1_735_000_000_000_000_000i64 + value,
+            readings: vec![Reading::measured(CPU_USAGE, value, "ppm", "test")],
+            processes: Processes::failed(),
+        };
+        let check = |core: &mut Core, extra, values: &[i64]| {
+            let store = core.open_hybrid().unwrap();
+            assert_eq!(store.commits(), original + extra);
+            let id = Id::new(format!("pulse.{CPU_USAGE}")).unwrap();
+            let points = store.metrics(&id, 0, i64::MAX).unwrap();
+            assert_eq!(points.iter().map(|p| p.value).collect::<Vec<_>>(), values);
+        };
+
+        // 提交前工作区不可达。不能把失败报告为成功，也不转到其他路径。
+        pending.push(1, frame(10));
+        assert!(pending.flush(&dir.join("absent"), &mut peaks).is_err());
+        assert!(!dir.join("absent").exists());
+        assert!(!state.join("samples").exists());
+        check(&mut core, 0u64, &[]);
+        pending.writer = None;
+
+        // 主历史已提交，但兼容序号写入失败。禁止重放同一批。
+        let blocked = state.join("samples.tmp");
+        fs::create_dir(&blocked).unwrap();
+        pending.push(2, frame(20));
+        pending.push(3, frame(30));
+        assert!(pending.flush(&state, &mut peaks).is_err());
+        assert!(!state.join("samples").exists());
+        check(&mut core, 1, &[20, 30]);
+        fs::remove_dir(&blocked).unwrap();
+        pending.flush(&state, &mut peaks).unwrap();
+        check(&mut core, 1, &[20, 30]);
+        pending.push(4, frame(40));
+        pending.flush(&state, &mut peaks).unwrap();
+        drop(pending);
+        drop(core);
+        let mut reopened = Core::open_at(&locator, None).unwrap();
+        check(&mut reopened, 2, &[20, 30, 40]);
+        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "4");
+        drop(reopened);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn long_batch_reopens_every_real_measurement_with_only_two_commits() {
         use crate::sample::{Processes, Reading};
         let dir = std::env::temp_dir().join(format!(
