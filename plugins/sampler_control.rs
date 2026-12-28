@@ -62,7 +62,7 @@ impl<T> Readers<T> {
         })
     }
 
-    fn take(&self, completed: Option<i64>) -> Option<Reply<T>> {
+    pub(super) fn take(&self, completed: Option<i64>) -> Option<Reply<T>> {
         self.0.lock().ok()?.take_if(|reader| {
             completed.is_none_or(|end| reader.after.is_some_and(|start| start < end))
         }).map(|reader| reader.reply)

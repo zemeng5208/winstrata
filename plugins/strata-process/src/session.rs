@@ -53,6 +53,17 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
+                        // 只在桌面查看模式下按需取明细。过程中的新请求等待下一次完整采样。
+                        #[cfg(windows)]
+                        let (snapshot, waiting) = match worker.readers.take(None) {
+                            Some(reply) => (capture()?, Some(reply)),
+                            None => {
+                                let partial = winstrata_kernel::process_list_limited()?;
+                                sequence += 1;
+                                return Ok(partial);
+                            }
+                        };
+                        #[cfg(not(windows))]
                         let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let partial = snapshot.processes_truncated
