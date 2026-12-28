@@ -189,62 +189,15 @@ try {
   await click('a[href="/plugins"]')
   for (const pluginId of ids) await select(pluginId)
   await click('a[href="/service"]')
-  await evaluate(`(() => {
-    let last, prev, page, head, seq = 0, n = 0, h = 0, prevState
-    const json = Response.prototype.json
-    Response.prototype.json = async function (...args) {
-      const data = await json.apply(this,args)
-      if (this.url.endsWith('/state') && data?.plugins) {
-        const p = data.plugins.find(x => x.id === 'strata.net')
-        const id = {user:data.user,storage:data.storage,root:data.selectedRoot,protection:data.protection,scope:data.onboarding.scope,selected:data.onboarding.optedIn.includes('strata.net'),run:data.run,paused:data.paused,pid:p?.pid,phase:p?.phase,enabled:p?.enabled,pending:p?.pending}
-        const changed = prevState && Object.keys(id).filter(k=>JSON.stringify(prevState[k])!==JSON.stringify(id[k]))
-        samples.push([Math.round(performance.now()-start),"state",changed||"first",data.protection.locked,data.paused,p?.phase])
-        prevState = id
-      }
-      return data
-    }
-    const fetch0 = window.fetch
-    window.fetch = function (url,init) {
-      const c = typeof init?.body==='string' && init.body.match(/net-query|net-save-stats|net-stats-status/)
-      if (c) samples.push([Math.round(performance.now()-start),c[0]])
-      return fetch0.call(this,url,init)
-    }
-    const start = performance.now()
-    const samples = window.__netSamples = []
-    function snapshot(trigger) {
-      const node = document.querySelector('main .ws-page-head .ws-badge-green')
-      const badge = node?.innerText || ''
-      const text = node?.textContent || ''
-      if (prev !== node) seq++
-      prev = node
-      const main = document.querySelector("main")?.lastElementChild
-      const title = document.querySelector("main .ws-page-head")
-      if (page!==main) n++
-      if (head!==title) h++
-      page=main
-      head=title
-      const key = [n,h,location.pathname,document.hidden, badge, text, seq, document.querySelectorAll('main .ws-page-head button:disabled').length, Boolean(document.querySelector('main [role=alert]'))].join('|')
-      if (last !== key && samples.length < 40) samples.push([Math.round(performance.now()-start),trigger,key])
-      last = key
-      return badge
-    }
-    window.__netProbe = snapshot
-    const observer = new MutationObserver(() => snapshot("dom"))
-    observer.observe(document.body, {attributes:true,childList:true,subtree:true,characterData:true})
-    snapshot("start")
-  })()`)
   await press('Live')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.plugins.find(p=>p.id==="strata.net")?.phase==="running")', 'Net running')
   const net = report(await state(), 'strata.net')
   assert(net.pid > 0)
   await click('a[href="/network"]')
   const count = 'document.querySelector("main .ws-page-head .ws-badge-green")?.innerText ?? ""'
-  await until('/[0-9]+ active flows/.test(window.__netProbe("probe"))', 'Net measurement')
+  await until('/[0-9]+ active flows/.test(' + count + ')', 'Net measurement')
   const measured = await evaluate(count)
   console.log('OBSERVED', measured)
-  console.log('FLOWTRACE', await evaluate('JSON.stringify(window.__netSamples)'))
-  await wait(1250)
-  console.log('SETTLED', await evaluate('JSON.stringify(window.__netSamples)'))
   await command('pause')
   await until('fetch("/state").then(r=>r.json()).then(s=>s.paused && s.plugins.find(p=>p.id==="strata.net")?.phase!=="running")', 'Net paused by host')
   await until('Array.from(document.querySelectorAll("main .ws-page-head button")).length===4 && Array.from(document.querySelectorAll("main .ws-page-head button")).every(b=>b.disabled)', 'Net unavailable in GUI')
