@@ -1,9 +1,11 @@
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '../vendor/shadcn-admin/src/components/ui/alert'
 import { Badge } from '../vendor/shadcn-admin/src/components/ui/badge'
 import { Button } from '../vendor/shadcn-admin/src/components/ui/button'
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -60,6 +62,9 @@ export function FilterPage() {
         <div className='flex flex-wrap items-center gap-1.5 shrink-0'>
           <Button type='button' size='sm' disabled={!running || !value.trim()} onClick={() => void save()}>{copy.filtersSave}</Button>
           <Button type='button' size='sm' variant='outline' onClick={() => void show()}>{copy.filtersShow}</Button>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/settings/capture-policy'>{copy.capturePolicyOpen}</Link>
+          </Button>
         </div>
       </div>
 
@@ -99,6 +104,18 @@ export function FilterPage() {
           <AlertDescription>{copy.filtersBody}</AlertDescription>
         </Alert>
       )}
+
+      <Card className='glass ws-card-glass' data-kind={cardKind}>
+        <CardHeader>
+          <CardTitle className='text-sm'>{copy.capturePolicyTitle}</CardTitle>
+          <CardDescription>{copy.capturePolicyFilterHint}</CardDescription>
+          <CardAction>
+            <Button size='sm' variant='outline' asChild>
+              <Link to='/settings/capture-policy'>{copy.capturePolicyOpen}</Link>
+            </Button>
+          </CardAction>
+        </CardHeader>
+      </Card>
 
       <Card className='glass ws-card-glass' data-kind={cardKind}>
         <CardHeader>

@@ -351,6 +351,7 @@ export const OFFICIAL_ROUTES = [
   '/service',
   '/self-usage',
   '/settings',
+  '/settings/capture-policy',
   '/scripts',
   '/filters',
   '/tags',

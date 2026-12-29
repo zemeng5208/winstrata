@@ -10,15 +10,23 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "fb96d1944fcc1362feec93e6ba6be7f872e04dec3efad4d7c3a8f3564b5c61b1"
+      "sha256": "a5c2ff604b8e8632524eec6da0027e33e6ec1692173390c52ce8ceab16e282f3"
     },
     {
       "path": "compose/bento-widgets.tsx",
       "sha256": "757a3af2ff20e6b771258cc2cd0db4d824e6aa56475e7d38fef52f9d007386be"
     },
     {
+      "path": "compose/capture-policy-page.tsx",
+      "sha256": "ce4d1a7060e06e612b1d0f6f12827681965e1ee7cf9eab630160bbedcc429a55"
+    },
+    {
+      "path": "compose/capture-policy-query.ts",
+      "sha256": "c7b3ddd3073bf16f8d24d4e6b6bb7559bc96a403b65bb37412b87854249c5337"
+    },
+    {
       "path": "compose/copy.ts",
-      "sha256": "a8ef580a17fa3c0f47bc1104c751869dfe0fe7890869f428797e35e0bebf104c"
+      "sha256": "1ffefb7e7c6cc951d0247b9d66e8998efb7f5c02e9dbc28e0f3e1081cbc2a687"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -46,11 +54,11 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "ef64c5f728f1d5b9968371ca67493914cf3c5d1f0e58ec7f7c0f98be42c5020d"
+      "sha256": "6821a7ad80e763f1d5217f495a20d0ad202789f4687fdb5e4031090a58c63cfd"
     },
     {
       "path": "compose/filter-page.tsx",
-      "sha256": "68ff569cd6264be3c53205e4c57974f47a968a1ce1d4d8c37603764fc27b6344"
+      "sha256": "64533e0d01dda406dddc6de703979c778e46ae4dea1fe50150110e3f716605f8"
     },
     {
       "path": "compose/history-page.tsx",
@@ -106,7 +114,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "641963fd8f5919a2bc1f21f12e2bc8b6000bafb5dc6bc4a6458607d73a852c78"
+      "sha256": "15c6e02e0581f9edfc2ba884040687fa5ceeded0951aa34538fda90b766fb69a"
     },
     {
       "path": "compose/slots.tsx",

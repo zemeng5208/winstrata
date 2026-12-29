@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import { ActivityPage, DependencyPage, SecurityPage, SharedActivityPage } from './activity-page'
 import { AnalyticsPage } from './bento-widgets'
+import { CapturePolicyPage } from './capture-policy-page'
 import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
 import { HistoryPage } from './history-page'
@@ -94,6 +95,11 @@ const settingsRoute = createRoute({
   path: '/settings',
   component: SettingsPage,
 })
+const capturePolicyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings/capture-policy',
+  component: CapturePolicyPage,
+})
 const scriptsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/scripts',
@@ -129,6 +135,7 @@ const routeTree = rootRoute.addChildren([
   disksRoute,
   serviceRoute,
   settingsRoute,
+  capturePolicyRoute,
   selfUsageRoute,
   scriptsRoute,
   filtersRoute,
