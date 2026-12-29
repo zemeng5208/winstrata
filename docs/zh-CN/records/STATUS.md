@@ -4,6 +4,26 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-099"></a>
+
+## 2026-12-29 · 099 · U07 托盘隐藏停绘、自动释放 WebView2 与重开先鉴权恢复（预整理切片）
+
+在本地分支 `prep/099-tray-release-slice`（基于 `aa9ffcd38d28a2e0add98db959b1b11a189c3572`）提取自 `07857e26f50277d7d8210499f1ee094691d79c91` 的纯 Plan 099 增量（已排除临时 CI 文件；待计划 098 合入 `main` 后变基对接）。预整理前已按 AG-65 主动阅读[平台隔离规范](../standards/PLATFORM_ISOLATION.md)基线 `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd`（变基到 098 合并后的 `main` 时须刷新为最新主干修订）。
+
+### 改动与安全边界
+
+- **Windows 托盘隐藏停绘与非阻塞释放 WebView2**（[FRONTEND.md](../architecture/FRONTEND.md#tray-release)、[PROTOCOLS.md](../architecture/PROTOCOLS.md#tray-release)）：隐藏至托盘时立即调用 `ICoreWebView2Controller::put_IsVisible(0)`、在 `TrayLifecycle` 登记隐藏代际、同步 `<html data-window-hidden="true">`（在严格 `style-src 'self'` 下暂停离屏动画/过渡/`liquidGlass()`/`rAF` 并关闭高开销玻璃滤镜），并仅在两阶段隐藏页就绪确认（`tray-hide` / `tray-ready`，受 `!edited && canReleaseHiddenPage()` 门控，`PulseBuffer` 标 `data-tray-hold={!!choice || changed || busy}`、总览自定义卡片标 `data-tray-hold="true"`，`edited` 保守保留至路由切换）通过后才按策略释放 WebView2。
+- **六档延迟与后端加固**：`gui.json` v1 新增互斥字段 `tray_release_secs`（`{0, 60, 300, 900, 1800}`，默认 `300`）与 `tray_release_immediate: bool`，在 `/settings` 与 `/self-usage` 的 `TrayReleaseControl` 呈现 `'immediate' | 60 | 300 | 900 | 1800 | 0` 六档选项。`apps/desktop/src/host.rs`（`restore_from_tray`）在 `reopen_after_cleanup` 退役未完成 `active_profile` 前先递增 `webview_generation` 屏蔽过期挂载回调；`apps/desktop/src/bridge.rs` 对 `set-tray-release`、`tray-hide`、`tray-ready` 统一施加 `!cfg!(windows)` 门控（非 Windows 返回 HTTP 403）；`apps/desktop/src/prefs.rs` 单测覆盖 `{ tray_release_secs: 300, tray_release_immediate: true }` 互斥拒绝及含 `u32::MAX` 在内的非法值拒绝。
+- **重开先鉴权与锁库清空**：托盘重开以全新 `WebViewProfile` 和进程内存认证导航（`GET /?token=...`，不入日志不落盘）换取新会话 Cookie，首帧先经 `GET /state` 核验未锁定、存储 `Ready` 与已完成引导后再一次性恢复白名单静态路由（`OFFICIAL_ROUTES` 19 条）、`sidebarCollapsed` 与 `pluginFilter`；手动与自动空闲锁库均立即清空纯内存 `uiResume`。
+
+### 隔离试验与本机预检（不替代最终合并验收）
+
+- [隔离 Windows 托盘 + Linux 资产试验（`4e4c9c7c`）](https://github.com/zemeng5208/winstrata/actions/runs/52479726900)：`tray_windows` 与 `assets_linux` **PASS**（已包含 `restore_from_tray` 代际递增、`!cfg!(windows)` 门控与 `prefs.rs` 互斥单测）。
+- [隔离前端周期选择保持试验（`43541c71`）](https://github.com/zemeng5208/winstrata/actions/runs/52482887615)：`assets_linux` **PASS**（已被 `07857e26` 覆盖）。
+- [最新隔离 Windows 托盘 + Linux 资产试验（`07857e26`）](https://github.com/zemeng5208/winstrata/actions/runs/52483128891)：`tray_windows` 与 `assets_linux` **PASS**（叠加 `data-tray-hold={!!choice || changed || busy}` 与重建后的 `packages/ui/dist/{shell.js,stamp.json}`）。
+- **本机预检**：`node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**；`packages/ui/dist/stamp.json` **88/88** 源码 SHA-256 核对零失配且 `shell.css` 逐字节一致；`git diff --check` 无告警。
+- **待执行验收项**：待计划 098 合入 `main` 后变基、补齐 `PLAN.md` `099` 行与 `merge-policy.test.mjs`（`99 -> 100`），并完成合并候选完整 `WinStrata CI`（`Linux workspace checks`、`Windows workspace checks`、`isolation_gate`、双端 `dist` 哈希一致性与 `merge-policy`）、Windows 10/11 客户端实测及合并后主干 `main` 复验（见[未验收事项](OPEN_ITEMS.md#e2e-11)）。
+
 <a id="pr-097"></a>
 
 ## 2026-12-29 · 097 · 进程明细按需采集和总览刷新

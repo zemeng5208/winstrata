@@ -135,3 +135,33 @@ The workspace pins serde 1.0.229 with derive and serde_json 1.0.154. Cargo locks
 ## 093 · `reload-plugin`
 
 Authenticated desktop sessions use `POST /command` with exactly `{"command":"reload-plugin","plugin":"strata.pulse"}`. The selected non-rescue plugin must be in scope, enabled and running or individually paused. Global pause, lock, missing grants, extra fields and Rescue block the request. HTTP 200 returns `{ok:true,plugin}`. Refresh state to confirm the instance. Access and state refusals return 403, unavailable runtimes 503 and other invalid requests 400. On failure read state again before retrying.
+
+<a id="tray-release"></a>
+
+## 099 · Tray release, page-ready confirmation, and in-memory UI resume
+
+`apps/desktop` extends persisted desktop preferences (`gui.json` v1, retaining `#[serde(deny_unknown_fields)]`) with two mutually exclusive optional fields (`#[serde(default)]`):
+
+- `tray_release_secs: Option<u32>` restricted to `{0, 60, 300, 900, 1800}` seconds (`None` with `tray_release_immediate: false` defaults to `300` for backward compatibility with older `gui.json`; any other integer including `u32::MAX` is rejected with `InvalidInput`).
+- `tray_release_immediate: bool` (`skip_serializing_if = "Not::not"`). Setting `tray_release_immediate: true` together with `tray_release_secs: Some(...)` is rejected as an ambiguous mode (`InvalidInput` on `save`, `InvalidData` on `load`). Internally `TRAY_IMMEDIATE = u32::MAX` is confined to host atomic scheduling and is never serialized to `gui.json` or wire responses.
+
+`GET /state` adds two read-only top-level fields:
+
+- `trayRelease` (**exact 6 keys**): `{ delaySecs, configured, supported, webviewState, releaseCount, lastReleasedUnixMs }`
+  - `delaySecs`: `"immediate" | 0 | 60 | 300 | 900 | 1800` representing the effective release mode (`0` keeps WebView2 in memory after hide-pause).
+  - `configured`: boolean (`tray_release_immediate || tray_release_secs.is_some()`).
+  - `supported`: boolean (`true` on Windows; `false` on non-Windows/Linux).
+  - `webviewState`: Windows lifecycle state in `"attached" | "hidden_paused" | "releasing" | "released" | "unavailable"`; fixed `"unsupported"` on non-Windows/Linux.
+  - `releaseCount`: non-negative integer count of completed tray WebView2 releases in the current desktop session.
+  - `lastReleasedUnixMs`: canonical unsigned decimal millisecond timestamp string (`string | null`, no leading zeroes or `+` sign, validated against `u64::MAX`), aligned with this document's scalar precision rules.
+- `uiResume`: `null` when unset, locked (manual or automatic idle lock), or storage is not `Ready`; otherwise **exact 3 keys** `{ route, sidebarCollapsed, pluginFilter }` (`pluginFilter` defaults to `"all"` when omitted on `set-ui-resume`; non-destructive read consumed once on authenticated reopen).
+
+Authenticated `POST /command` (requiring a valid session cookie and preserving the existing `enable`/`grant`/`rescue` HTTP 403 denylist) adds four commands:
+
+- `tray-hide` (**exact 1 key**: `command`): `{ "command": "tray-hide" }`. Requires `!close_pending && cfg!(windows)` and an unconfirmed hidden epoch; returns **HTTP 200** `{"epoch":"<decimal u64>"}`, otherwise **HTTP 403** `{"error":"forbidden"}`.
+- `tray-ready` (**exact 2 keys**: `command`, `epoch`): `{ "command": "tray-ready", "epoch": "<canonical decimal u64>" }`. Requires `!close_pending && cfg!(windows)` and exact match to the current unconfirmed hide epoch; marks the hidden page ready for delayed/immediate release and raises `delay_dirty` (**HTTP 200** `{"ok":true}`), otherwise **HTTP 403** `{"error":"forbidden"}`.
+- `set-tray-release` (**exact 2 keys**: `command`, `delaySecs`): `{ "command": "set-tray-release", "delaySecs": "immediate" | 0 | 60 | 300 | 900 | 1800 }`. Invalid `delaySecs` values return **HTTP 400** `{"error":"invalid_record"}`; non-Windows hosts (`!cfg!(windows)`), unauthenticated requests, missing keys or extra keys return **HTTP 403** `{"error":"forbidden"}`. On Windows, persists `preferences.tray_release_secs` / `preferences.tray_release_immediate` to `gui.json`, updates `TrayLifecycle.delay_secs` and raises `delay_dirty` so hidden windows reschedule immediately.
+- `set-ui-resume` (**exact 3 keys** without `pluginFilter` or **exact 4 keys** with `pluginFilter`): `{ "command": "set-ui-resume", "route": "<OFFICIAL_ROUTES>", "sidebarCollapsed": bool, "pluginFilter"?: "all" | "implemented" | "planned" | "opted_in" }`. Stored strictly in process memory (never written to disk). `route` must match the static allowlist `OFFICIAL_ROUTES` (19 static routes from `packages/ui/compose/entry.tsx`: `/`, `/analytics`, `/history`, `/history/pulse`, `/plugins`, `/activity`, `/activity/shared`, `/activity/dependencies`, `/activity/security`, `/telemetry`, `/network`, `/disks`, `/service`, `/self-usage`, `/settings`, `/scripts`, `/filters`, `/tags`, `/storage`), rejecting query strings, dynamic paths, search text, passphrases or snapshot tokens.
+- **Lock-state clearing and error mapping**: Explicit `vault-lock`, `choose-location`, non-`Ready` storage, or an automatic idle vault lock observed in `Shared::check_monitor()`, `GET /state` or `set-ui-resume` (`!core.protection().is_ok_and(|p| !p.locked)`) immediately clears `ui_resume = None` so `GET /state` returns `"uiResume": null`. Calling `set-ui-resume` while locked, while storage is not `Ready`, unauthenticated, or with missing/extra keys returns **HTTP 403** `{"error":"forbidden"}`; invalid route, non-boolean `sidebarCollapsed` or invalid `pluginFilter` values return **HTTP 400** `{"error":"invalid_record"}`.
+
+Native plugin wire frames, the external SDK and Core storage formats are unchanged. See [Frontend tray release behavior](FRONTEND.md#tray-release).

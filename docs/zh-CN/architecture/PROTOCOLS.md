@@ -135,3 +135,33 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 ## 093 · `reload-plugin`
 
 已认证的桌面会话发送 `POST /command`，正文仅含 `{"command":"reload-plugin","plugin":"strata.pulse"}`。仅允许当前已选择、范围匹配、已启用且处于运行或暂停状态的非救援插件。全局暂停、锁定、缺少授权、额外字段与救援均拒绝。成功返回 HTTP 200 和 `{ok:true,plugin}`，刷新状态后核对实例。权限或状态拒绝为 403，运行时不可用为 503，其他无效请求为 400。失败后重新读取状态，不重复发起重载。
+
+<a id="tray-release"></a>
+
+## 099 · 托盘释放、隐藏页就绪确认与纯内存界面恢复
+
+`apps/desktop` 在持久化偏好（`gui.json` v1，保留 `#[serde(deny_unknown_fields)]`）中新增两项互斥可选字段（均带 `#[serde(default)]`）：
+
+- `tray_release_secs: Option<u32>`：严格限定为 `{0, 60, 300, 900, 1800}` 秒（与 `tray_release_immediate: false` 同为缺省时默认生效 `300`，兼容旧版 `gui.json`；其余整数含 `u32::MAX` 均按 `InvalidInput` 拒绝）。
+- `tray_release_immediate: bool`（`skip_serializing_if = "Not::not"`）：与 `tray_release_secs: Some(...)` 同时存在属于冲突模式，`save` 返回 `InvalidInput`、`load` 返回 `InvalidData`（`ambiguous tray release mode`）。内部调度哨兵 `TRAY_IMMEDIATE = u32::MAX` 仅用于宿主原子状态，绝不写入 `gui.json` 或响应报文。
+
+`GET /state` 新增两项顶层只读字段：
+
+- `trayRelease`（**固定 6 键**）：`{ delaySecs, configured, supported, webviewState, releaseCount, lastReleasedUnixMs }`
+  - `delaySecs`：`"immediate" | 0 | 60 | 300 | 900 | 1800`，表示当前生效的释放模式（`0` 表示隐藏停绘但保留在内存中）。
+  - `configured`：布尔值（`tray_release_immediate || tray_release_secs.is_some()`）。
+  - `supported`：布尔值（Windows 为 `true`，非 Windows/Linux 为 `false`）。
+  - `webviewState`：Windows 端枚举 `"attached" | "hidden_paused" | "releasing" | "released" | "unavailable"`；非 Windows/Linux 固定 `"unsupported"`。
+  - `releaseCount`：非负安全整数，记录当前桌面会话已完成的托盘 WebView2 释放次数。
+  - `lastReleasedUnixMs`：规范无符号十进制毫秒时间戳字符串（`string | null`，无前导零或正号，按 `u64::MAX` 校验），与本协议标量精度规范一致。
+- `uiResume`：为空、处于锁态（含手动锁库与自动空闲锁库）或存储非 `Ready` 时严格返回 `null`；否则固定返回 **3 键** `{ route, sidebarCollapsed, pluginFilter }`（`set-ui-resume` 缺省 `pluginFilter` 时默认 `"all"`；读不破坏，供重开首帧鉴权通过后一次性消费）。
+
+已认证的 `POST /command`（须携带有效会话 Cookie，并完整保留既有 `enable`/`grant`/`rescue` HTTP 403 黑名单）新增四条命令：
+
+- `tray-hide`（**精确 1 键**：`command`）：`{ "command": "tray-hide" }`。要求 `!close_pending && cfg!(windows)` 且存在未确认的隐藏代际；成功返回 **HTTP 200** `{"epoch":"<十进制 u64>"}`，否则返回 **HTTP 403** `{"error":"forbidden"}`。
+- `tray-ready`（**精确 2 键**：`command`、`epoch`）：`{ "command": "tray-ready", "epoch": "<规范十进制 u64>" }`。要求 `!close_pending && cfg!(windows)` 且与当前未确认隐藏代际精确匹配；标记隐藏页可按策略释放并置位 `delay_dirty`（**HTTP 200** `{"ok":true}`），否则返回 **HTTP 403** `{"error":"forbidden"}`。
+- `set-tray-release`（**精确 2 键**：`command`、`delaySecs`）：`{ "command": "set-tray-release", "delaySecs": "immediate" | 0 | 60 | 300 | 900 | 1800 }`。非法 `delaySecs` 返回 **HTTP 400** `{"error":"invalid_record"}`；非 Windows 宿主（`!cfg!(windows)`）、未认证、缺键或多余键返回 **HTTP 403** `{"error":"forbidden"}`。Windows 端同步落盘 `preferences.tray_release_secs` / `preferences.tray_release_immediate` 至 `gui.json`，更新共享 `TrayLifecycle.delay_secs` 并置位 `delay_dirty` 使隐藏中的窗口热重设延迟。
+- `set-ui-resume`（不含 `pluginFilter` 时**精确 3 键**，含 `pluginFilter` 时**精确 4 键**）：`{ "command": "set-ui-resume", "route": "<OFFICIAL_ROUTES>", "sidebarCollapsed": bool, "pluginFilter"?: "all" | "implemented" | "planned" | "opted_in" }`。严格保存在进程内存（永不落盘）。`route` 须命中静态白名单 `OFFICIAL_ROUTES`（对应 `packages/ui/compose/entry.tsx` 的 19 条官方静态路由：`/`、`/analytics`、`/history`、`/history/pulse`、`/plugins`、`/activity`、`/activity/shared`、`/activity/dependencies`、`/activity/security`、`/telemetry`、`/network`、`/disks`、`/service`、`/self-usage`、`/settings`、`/scripts`、`/filters`、`/tags`、`/storage`），拒绝查询串、动态路径、搜索词、口令或快照令牌。
+- **锁态清空与错误码映射**：当触发显式 `vault-lock`、`choose-location`、存储非 `Ready`，或在 `Shared::check_monitor()`、`GET /state`、`set-ui-resume` 中检测到空闲超时触发的**自动锁库**（`!core.protection().is_ok_and(|p| !p.locked)`）时，宿主立即清空 `ui_resume = None` 并在 `GET /state` 返回 `"uiResume": null`。锁定期间、存储未就绪、未认证或缺少/携带多余键调用 `set-ui-resume` 返回 **HTTP 403** `{"error":"forbidden"}`；非法路由、非布尔 `sidebarCollapsed` 或非法 `pluginFilter` 返回 **HTTP 400** `{"error":"invalid_record"}`。
+
+原生插件消息帧、外部 SDK 与 Core 存储格式均无变更。详见[前端托盘释放与重开恢复规范](FRONTEND.md#tray-release)。

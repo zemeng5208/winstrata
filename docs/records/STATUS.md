@@ -4,6 +4,26 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-099"></a>
+
+## 2026-12-29 · 099 · U07 tray hide suspension, auto-release of WebView2, and authenticated reopen (prep slice)
+
+Prepared on `prep/099-tray-release-slice` from `aa9ffcd38d28a2e0add98db959b1b11a189c3572` (pure Plan 099 delta extracted from `07857e26f50277d7d8210499f1ee094691d79c91` excluding temporary CI files; pending rebase onto merged `main` after Plan 098 merges). Actively read [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) at baseline `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd` before preparation (refresh to the post-098 `main` revision upon rebase).
+
+### Scope and design summary
+
+- **Windows tray hide suspension & non-blocking WebView2 release** ([FRONTEND.md](../architecture/FRONTEND.md#tray-release), [PROTOCOLS.md](../architecture/PROTOCOLS.md#tray-release)): hiding to tray immediately calls `ICoreWebView2Controller::put_IsVisible(0)`, marks the hide epoch in `TrayLifecycle`, sets `<html data-window-hidden="true">` (suspending offscreen animations, transitions, `liquidGlass()`/`rAF`, and heavy glass filters under strict `style-src 'self'`), and releases WebView2 only after two-phase hidden-page confirmation (`tray-hide` / `tray-ready`, gated by `!edited && canReleaseHiddenPage()`, with `data-tray-hold={!!choice || changed || busy}` on `PulseBuffer`, `data-tray-hold="true"` on Overview dashboard customization, and conservative `edited` retention until route change).
+- **Six-step delay & safety hardening**: `gui.json` v1 adds mutually exclusive `tray_release_secs` (`{0, 60, 300, 900, 1800}`, default `300`) and `tray_release_immediate: bool`, exposed as `'immediate' | 60 | 300 | 900 | 1800 | 0` via `TrayReleaseControl` on `/settings` and `/self-usage`. `apps/desktop/src/host.rs` (`restore_from_tray`) increments `webview_generation` before retiring an unfinished `active_profile` on `reopen_after_cleanup` to block stale attach callbacks; `apps/desktop/src/bridge.rs` gates `set-tray-release`, `tray-hide`, and `tray-ready` with `!cfg!(windows)` (HTTP 403 on non-Windows); `apps/desktop/src/prefs.rs` tests reject the ambiguous `{ tray_release_secs: 300, tray_release_immediate: true }` combination and invalid values including `u32::MAX`.
+- **Authenticated reopen & lock clearing**: reopening uses in-process authenticated navigation (`GET /?token=...`, never logged or persisted) with a fresh `WebViewProfile` and restores allowlisted static routes (`OFFICIAL_ROUTES`, 19 routes), `sidebarCollapsed`, and `pluginFilter` once after verifying unlocked/`Ready`/post-onboarding `GET /state`; manual and automatic idle vault locks immediately clear in-memory `uiResume`.
+
+### Isolated trials and local verification (not final merge acceptance)
+
+- [Isolated Windows tray + Linux assets trial (`4e4c9c7c`)](https://github.com/zemeng5208/winstrata/actions/runs/52479726900): `tray_windows` and `assets_linux` **PASS** (covering the `restore_from_tray` generation increment, `!cfg!(windows)` gate, and `prefs.rs` mutual-exclusion test).
+- [Isolated UI choice hold trial (`43541c71`)](https://github.com/zemeng5208/winstrata/actions/runs/52482887615): `assets_linux` **PASS** (superseded by `07857e26`).
+- [Latest isolated Windows tray + Linux assets trial (`07857e26`)](https://github.com/zemeng5208/winstrata/actions/runs/52483128891): `tray_windows` and `assets_linux` **PASS** (adding `data-tray-hold={!!choice || changed || busy}` and rebuilt `packages/ui/dist/{shell.js,stamp.json}`).
+- **Local prep checks**: `node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**; `packages/ui/dist/stamp.json` **88/88** source SHA-256 verified with byte-identical `shell.css`; `git diff --check` clean.
+- **Pending before acceptance**: rebasing onto post-098 `main`, adding the `099` row in `PLAN.md` and `merge-policy.test.mjs` (`99 -> 100`), full merge-candidate `WinStrata CI` (`Linux workspace checks`, `Windows workspace checks`, `isolation_gate`, dual-OS `dist` parity, `merge-policy`), Windows 10/11 client verification, and post-merge `main` re-verification remain **open** ([OPEN_ITEMS.md](OPEN_ITEMS.md#e2e-11)).
+
 <a id="pr-097"></a>
 
 ## 2026-12-29 · 097 · On-demand process detail and dashboard updates
