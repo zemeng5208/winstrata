@@ -944,8 +944,8 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
             </CardHeader>
             <CardContent className='overflow-x-auto'>
               {store ? (
-                <Table>
-                  <TableHeader>
+                <Table className='block w-full 2xl:table'>
+                  <TableHeader className='sr-only 2xl:not-sr-only 2xl:table-header-group'>
                     <TableRow>
                       <TableHead>{zh ? '版本 ID' : 'Version ID'}</TableHead>
                       <TableHead>{zh ? '名称' : 'Name'}</TableHead>
@@ -955,15 +955,15 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                       <TableHead>{zh ? '操作' : 'Actions'}</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className='block w-full 2xl:table-row-group'>
                     {store.versions.map((ver) => {
                       const isActive = ver.id === store.active_version_id
                       const isLastHealthy = ver.id === store.last_healthy_version_id
                       return (
-                        <TableRow key={ver.id}>
-                          <TableCell className='ws-mono text-xs font-medium'>{ver.id}</TableCell>
-                          <TableCell className='font-medium'>{ver.name}</TableCell>
-                          <TableCell>
+                        <TableRow className='grid w-full grid-cols-1 gap-1 py-2 md:grid-cols-2 xl:grid-cols-3 2xl:table-row' key={ver.id}>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-mono text-xs font-medium'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '版本 ID' : 'Version ID'}</span>{ver.id}</TableCell>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell font-medium'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '名称' : 'Name'}</span>{ver.name}</TableCell>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '状态' : 'Status'}</span>
                             <div className='flex flex-wrap items-center gap-1'>
                               {ver.built_in ? (
                                 <Badge variant='outline'>{zh ? '官方默认' : 'Official'}</Badge>
@@ -976,13 +976,13 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className='ws-num text-xs'>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-num text-xs'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '规则 / 来源' : 'Rules / Sources'}</span>
                             {ver.rules.length} / {ver.sources.length}
                           </TableCell>
-                          <TableCell className='ws-mono text-xs text-muted-foreground'>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-mono text-xs text-muted-foreground'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '创建时间' : 'Created'}</span>
                             {formatUnixSecs(ver.created_unix_s, locale, zh)}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '操作' : 'Actions'}</span>
                             <div className='flex flex-wrap items-center gap-1.5'>
                               <Button
                                 type='button'
@@ -1128,8 +1128,8 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                 </CardHeader>
                 <CardContent className='flex flex-col gap-3'>
                   <div className='overflow-x-auto'>
-                    <Table>
-                      <TableHeader>
+                    <Table className='block w-full 2xl:table'>
+                      <TableHeader className='sr-only 2xl:not-sr-only 2xl:table-header-group'>
                         <TableRow>
                           <TableHead>{zh ? '来源 ID' : 'Source'}</TableHead>
                           <TableHead>{zh ? '保存模式' : 'Mode'}</TableHead>
@@ -1138,11 +1138,11 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                           <TableHead>{zh ? '操作' : 'Action'}</TableHead>
                         </TableRow>
                       </TableHeader>
-                      <TableBody>
+                      <TableBody className='block w-full 2xl:table-row-group'>
                         {draft.sources.map((src, index) => (
-                          <TableRow key={`${src.source}-${index}`}>
-                            <TableCell className='ws-mono text-xs font-medium'>{src.source}</TableCell>
-                            <TableCell>
+                          <TableRow className='grid w-full grid-cols-1 gap-1 py-2 md:grid-cols-2 xl:grid-cols-3 2xl:table-row' key={`${src.source}-${index}`}>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-mono text-xs font-medium'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '来源 ID' : 'Source'}</span>{src.source}</TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '保存模式' : 'Mode'}</span>
                               <Select
                                 value={src.mode}
                                 disabled={busy}
@@ -1158,7 +1158,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                 </SelectContent>
                               </Select>
                             </TableCell>
-                            <TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '聚合窗 (秒)' : 'Window (s)'}</span>
                               <Input
                                 className='w-24 ws-mono text-xs'
                                 inputMode='numeric'
@@ -1172,7 +1172,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                 }}
                               />
                             </TableCell>
-                            <TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '刷盘间隔 (秒)' : 'Flush (s)'}</span>
                               <Input
                                 className='w-24 ws-mono text-xs'
                                 inputMode='numeric'
@@ -1186,7 +1186,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                 }}
                               />
                             </TableCell>
-                            <TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '操作' : 'Action'}</span>
                               <Button
                                 type='button'
                                 size='sm'
@@ -1205,7 +1205,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
 
                   <Separator />
 
-                  <div className='grid grid-cols-1 gap-2 sm:grid-cols-5 items-end'>
+                  <div className='grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 items-end'>
                     <div className='flex flex-col gap-1'>
                       <Label htmlFor='new-source-id'>{zh ? '来源 ID' : 'Source ID'}</Label>
                       <Input
@@ -1270,8 +1270,8 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                 </CardHeader>
                 <CardContent className='flex flex-col gap-3'>
                   <div className='overflow-x-auto'>
-                    <Table>
-                      <TableHeader>
+                    <Table className='block w-full 2xl:table'>
+                      <TableHeader className='sr-only 2xl:not-sr-only 2xl:table-header-group'>
                         <TableRow>
                           <TableHead>{zh ? '规则 ID' : 'Rule ID'}</TableHead>
                           <TableHead>{zh ? '字段' : 'Field'}</TableHead>
@@ -1282,7 +1282,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                           <TableHead>{zh ? '操作' : 'Remove'}</TableHead>
                         </TableRow>
                       </TableHeader>
-                      <TableBody>
+                      <TableBody className='block w-full 2xl:table-row-group'>
                         {draft.rules.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={7} className='text-xs text-muted-foreground'>
@@ -1291,9 +1291,9 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                           </TableRow>
                         ) : (
                           draft.rules.map((rule, index) => (
-                            <TableRow key={`${rule.id}-${index}`}>
-                              <TableCell className='ws-mono text-xs font-medium'>{rule.id}</TableCell>
-                              <TableCell>
+                            <TableRow className='grid w-full grid-cols-1 gap-1 py-2 md:grid-cols-2 xl:grid-cols-3 2xl:table-row' key={`${rule.id}-${index}`}>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-mono text-xs font-medium'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '规则 ID' : 'Rule ID'}</span>{rule.id}</TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '字段' : 'Field'}</span>
                                 <Select
                                   value={rule.field}
                                   disabled={busy}
@@ -1307,7 +1307,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                   </SelectContent>
                                 </Select>
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '动作' : 'Action'}</span>
                                 <Select
                                   value={rule.action}
                                   disabled={busy}
@@ -1321,15 +1321,15 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                   </SelectContent>
                                 </Select>
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '匹配值' : 'Pattern'}</span>
                                 <Input
-                                  className='min-w-36 ws-mono text-xs'
+                                  className='w-full min-w-0 ws-mono text-xs'
                                   value={rule.pattern}
                                   disabled={busy}
                                   onChange={(e) => updateDraftRule(index, { pattern: e.target.value })}
                                 />
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '路由模式' : 'Mode'}</span>
                                 <Select
                                   value={rule.mode}
                                   disabled={busy}
@@ -1343,7 +1343,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                   </SelectContent>
                                 </Select>
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '优先级' : 'Priority'}</span>
                                 <Input
                                   className='w-20 ws-mono text-xs'
                                   inputMode='numeric'
@@ -1357,7 +1357,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                                   }}
                                 />
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '操作' : 'Remove'}</span>
                                 <Button
                                   type='button'
                                   size='sm'
@@ -1377,7 +1377,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
 
                   <Separator />
 
-                  <div className='grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-7 items-end'>
+                  <div className='grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 items-end'>
                     <div className='flex flex-col gap-1'>
                       <Label htmlFor='new-rule-id'>{zh ? '规则 ID' : 'Rule ID'}</Label>
                       <Input
@@ -1572,7 +1572,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
           {preview ? (
             <>
               {/* Preview KPI & Bounds */}
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+              <div className='grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4'>
                 <Card className={card.className} data-kind={card.kind}>
                   <CardHeader>
                     <CardDescription>{zh ? '实时可见事实' : 'Realtime Visible'}</CardDescription>
@@ -1626,7 +1626,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                       : 'Measured independently at each stage: raw input → after filter → after 10s aggregation → after in-memory Zstd block compression.'}
                   </CardDescription>
                 </CardHeader>
-                <CardContent className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                <CardContent className='grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4'>
                   <div className='rounded-xl border border-border/60 p-3'>
                     <div className='text-xs text-muted-foreground'>{zh ? '1. 原始字节 (raw_bytes)' : '1. Raw (raw_bytes)'}</div>
                     <div className='ws-num text-lg font-semibold mt-1'>{formatBytes(preview.accounting.raw_bytes)}</div>
@@ -1638,7 +1638,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                     <div className='ws-mono text-xs text-muted-foreground'>{preview.accounting.after_filter_bytes.toLocaleString()} B</div>
                   </div>
                   <div className='rounded-xl border border-border/60 p-3'>
-                    <div className='text-xs text-muted-foreground'>{zh ? '3. 合并后字节 (after_aggregate_bytes)' : '3. After Aggregate (after_aggregate_bytes)'}</div>
+                    <div className='break-all text-xs text-muted-foreground'>{zh ? '3. 合并后字节 (after_aggregate_bytes)' : '3. After Aggregate (after_aggregate_bytes)'}</div>
                     <div className='ws-num text-lg font-semibold mt-1'>{formatBytes(preview.accounting.after_aggregate_bytes)}</div>
                     <div className='ws-mono text-xs text-muted-foreground'>{preview.accounting.after_aggregate_bytes.toLocaleString()} B</div>
                   </div>
@@ -1658,7 +1658,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className='flex flex-col gap-3'>
-                  <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 text-sm'>
+                  <dl className='grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 text-sm'>
                     <div>
                       <dt className='text-xs text-muted-foreground'>{zh ? '总输入 (total_input)' : 'Total Input'}</dt>
                       <dd className='ws-num font-semibold'>{preview.accounting.total_input.toLocaleString()}</dd>
@@ -1731,8 +1731,8 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className='overflow-x-auto'>
-                  <Table>
-                    <TableHeader>
+                  <Table className='block w-full 2xl:table'>
+                    <TableHeader className='sr-only 2xl:not-sr-only 2xl:table-header-group'>
                       <TableRow>
                         <TableHead>{zh ? '规则 / 来源 ID' : 'Rule / Source ID'}</TableHead>
                         <TableHead>{zh ? '动作' : 'Action'}</TableHead>
@@ -1741,7 +1741,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                         <TableHead>{zh ? '命中原因' : 'Reason'}</TableHead>
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody className='block w-full 2xl:table-row-group'>
                       {preview.rule_hits.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={5} className='text-xs text-muted-foreground'>
@@ -1750,16 +1750,16 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
                         </TableRow>
                       ) : (
                         preview.rule_hits.map((hit, idx) => (
-                          <TableRow key={`${hit.rule_id}-${hit.reason}-${idx}`}>
-                            <TableCell className='ws-mono text-xs font-medium'>{hit.rule_id}</TableCell>
-                            <TableCell>
+                          <TableRow className='grid w-full grid-cols-1 gap-1 py-2 md:grid-cols-2 xl:grid-cols-3 2xl:table-row' key={`${hit.rule_id}-${hit.reason}-${idx}`}>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-mono text-xs font-medium'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '规则 / 来源 ID' : 'Rule / Source ID'}</span>{hit.rule_id}</TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '动作' : 'Action'}</span>
                               <Badge variant={hit.action === 'exclude' ? 'destructive' : 'secondary'}>
                                 {actionLabel(hit.action, zh)}
                               </Badge>
                             </TableCell>
-                            <TableCell className='text-xs'>{modeLabel(hit.mode, zh)}</TableCell>
-                            <TableCell className='ws-num font-semibold'>{hit.count.toLocaleString()}</TableCell>
-                            <TableCell className='text-xs'>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell text-xs'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '模式' : 'Mode'}</span>{modeLabel(hit.mode, zh)}</TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell ws-num font-semibold'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '命中次数' : 'Hits'}</span>{hit.count.toLocaleString()}</TableCell>
+                            <TableCell className='block min-w-0 whitespace-normal break-words 2xl:table-cell text-xs'><span aria-hidden='true' className='mb-1 block text-xs font-normal text-muted-foreground 2xl:hidden'>{zh ? '命中原因' : 'Reason'}</span>
                               <div>{hitReasonLabel(hit.reason, zh)}</div>
                               <div className='ws-mono text-muted-foreground'>{hit.reason}</div>
                             </TableCell>
@@ -1776,7 +1776,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
 
         {/* Tab 4: Portable Redacted Export & Import with Diff Preview */}
         <TabsContent value='portable' className='flex flex-col gap-4'>
-          <div className='grid grid-cols-1 gap-4 lg:grid-cols-2 items-start'>
+          <div className='grid grid-cols-1 gap-4 xl:grid-cols-2 items-start'>
             <Card className={card.className} data-kind={card.kind}>
               <CardHeader>
                 <CardTitle className='text-base'>

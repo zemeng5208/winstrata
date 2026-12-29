@@ -1,18 +1,12 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-098-choice]
+    branches: [codex/u05-100-policy-assets]
 permissions: {}
 jobs:
-  module-view-linux:
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [market]
-    env:
-      TEST_ROUTE: ${{ matrix.route }}
+  assets_linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 15
     steps:
       - name: Verify the exact checkout
         shell: bash
@@ -22,99 +16,15 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/win-092"
-          cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs "$RUNNER_TEMP/win-092/"
-          git show -s --format='%H %T %P'
-          test -z "$(git status --porcelain)"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-092/module-view.mjs" "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp "$RUNNER_TEMP/win-092/view-seed.rs" core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
       - run: bash .github/scripts/install-ci-toolchain.sh
-      - run: |
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
           set -euo pipefail
-          google-chrome --version
-          export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
-          if ! fc-list :lang=zh family | grep -q .; then
-            mkdir -p "$XDG_DATA_HOME/fonts"
-            (
-              set -euo pipefail
-              cd "$RUNNER_TEMP"
-              meta=$(apt-cache --no-all-versions show fonts-noto-cjk)
-              file=$(printf '%s\n' "$meta" | awk '/^Filename: /{print $2}')
-              sha=$(printf '%s\n' "$meta" | awk '/^SHA256: /{print $2}')
-              [[ "$file" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+-]+_all.deb$ ]]
-              [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
-              for host in azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com; do
-                if curl -q --proto '=https' -fsS --connect-timeout 10 --max-time 60 "https://$host/ubuntu/$file" -o font.part && printf '%s  font.part\n' "$sha" | sha256sum -c -; then
-                  echo "Ubuntu package $file $sha"
-                  mv font.part fonts-noto-cjk.deb
-                  break
-                fi
-              done
-              printf '%s  fonts-noto-cjk.deb\n' "$sha" | sha256sum -c -
-              dpkg-deb -x fonts-noto-cjk.deb noto
-            )
-            cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
-            fc-cache "$XDG_DATA_HOME/fonts"
-          fi
-          fc-match -f '%{family}\n' 'sans:lang=zh-cn'
-          test -n "$(fc-list :lang=zh family)"
+          git show -s --format='%H %T %P'
           node packages/ui/build.mjs
-          git diff --exit-code --stat -- packages/ui/dist
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
+          git diff --stat -- packages/ui/dist
           sha256sum packages/ui/dist/*
-          cargo build --locked --workspace
-          export PERF_PROBE="$RUNNER_TEMP/view-probe"
-          rustc --crate-name view_probe plugins/strata-apps/tests/support/sample_app.rs -o "$PERF_PROBE"
-          node "$RUNNER_TEMP/u01-gui.mjs"
-  module-view-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [market]
-    env:
-      TEST_ROUTE: ${{ matrix.route }}
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mkdir "$RUNNER_TEMP/win-092"
-          cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs "$RUNNER_TEMP/win-092/"
-          git show -s --format='%H %T %P'
-          test -z "$(git status --porcelain)"
-      - name: Prepare an isolated workspace for the signed-in test user
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show -s --format='%H %T %P'
-          cp "$RUNNER_TEMP/win-092/module-view.mjs" "$RUNNER_TEMP/u01-gui.mjs"
-          test ! -e core/tests/history_seed.rs
-          cp "$RUNNER_TEMP/win-092/view-seed.rs" core/tests/history_seed.rs
-          node --check "$RUNNER_TEMP/u01-gui.mjs"
-      - shell: pwsh
-        run: .\.github\scripts\install-windows-node.ps1
-      - shell: pwsh
-        run: |
-          node packages/ui/build.mjs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code --stat -- packages/ui/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash packages/ui/dist/*
-          cargo build --locked --workspace
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:PERF_PROBE = "$env:RUNNER_TEMP/view-probe.exe"
-          rustc --crate-name view_probe plugins/strata-apps/tests/support/sample_app.rs -o "$env:PERF_PROBE"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node "$env:RUNNER_TEMP/u01-gui.mjs"
+          git diff --binary -- packages/ui/dist | gzip -n | base64 -w 1800 | sed 's/^/WINSTRATA_PATCH /'
