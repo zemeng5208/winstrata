@@ -372,8 +372,7 @@ unsafe extern "system" fn window_proc(
                     0
                 }
                 "exit" => {
-                    stop_session(&origin, &token);
-                    unsafe { DestroyWindow(hwnd) };
+                    finish_window(hwnd, &origin, &token);
                     0
                 }
                 _ => 0,
@@ -406,9 +405,8 @@ unsafe extern "system" fn window_proc(
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
                     if let Some((origin, token)) = quit {
-                        stop_session(&origin, &token);
+                        finish_window(hwnd, &origin, &token);
                     }
-                    unsafe { DestroyWindow(hwnd) };
                 }
                 MINIMIZE => {
                     unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
@@ -444,9 +442,9 @@ unsafe extern "system" fn window_proc(
             0
         }
         WM_DESTROY => {
-            CURRENT_HWND
-                .compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire)
-                .ok();
+            if CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                reset_snapshot();
+            }
             folder::cancel(hwnd);
             remove_tray(hwnd);
             if !data.is_null() {
@@ -517,6 +515,29 @@ fn request_close(origin: &str) -> String {
         "exit".to_owned()
     } else {
         "ask".to_owned()
+    }
+}
+
+// 只在确定退出后执行。父窗口仍有效时注销视图，停止页面轮询。
+// 让浏览器退出与后台尾批提交重叠，等待上限和目录所有权检查保持不变。
+fn finish_window(hwnd: HWND, origin: &str, token: &str) {
+    if CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return;
+    }
+    reset_snapshot();
+    // SAFETY: 仅在所属 STA 的窗口过程内调用。先取走唯一的引用，避免 Close 触发
+    // 嵌套消息时重复释放。WM_DESTROY 仍负责非正常销毁路径和其余窗口数据。
+    let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
+    if !data.is_null() {
+        let controller = unsafe { std::ptr::replace(&raw mut (*data).controller, null_mut()) };
+        if !controller.is_null() {
+            unsafe { release_controller(controller) };
+        }
+    }
+    stop_session(origin, token);
+    // SAFETY: Close 可能泵送窗口消息。仅销毁仍与原状态关联的父窗口。
+    if !data.is_null() && unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == data as isize {
+        unsafe { DestroyWindow(hwnd) };
     }
 }
 
