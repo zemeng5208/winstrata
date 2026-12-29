@@ -833,6 +833,23 @@ fn accept_loop(
     }
 }
 
+// Send the rejection first. Closing a socket with unread loopback data can
+// reset the peer before it sees the 413. Discard only data already queued,
+// with a fixed budget and no wait for a client that stopped sending.
+fn reject_oversize(mut stream: &TcpStream) -> io::Result<()> {
+    write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}")?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    stream.set_nonblocking(true)?;
+    let mut chunk = [0u8; 1024];
+    for _ in 0..64 {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    Ok(())
+}
+
 fn handle(
     stream: &TcpStream,
     shared: &Mutex<Shared>,
@@ -871,7 +888,7 @@ fn handle(
         }
         buffer.extend_from_slice(&chunk[..read]);
         if buffer.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
         if let Some(end) = buffer.windows(4).position(|mark| mark == b"\r\n\r\n") {
             header_end = end;
@@ -888,7 +905,7 @@ fn handle(
         return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
     };
     if length > 16 * 1024 {
-        return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+        return reject_oversize(stream);
     }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
@@ -898,7 +915,7 @@ fn handle(
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
     }
     body.truncate(length);
