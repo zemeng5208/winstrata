@@ -259,7 +259,7 @@ pub fn official_default_version() -> PolicyVersion {
             source("strata.trace", CaptureMode::Aggregate, DEFAULT_ORDINARY_FLUSH_SECS),
             source("strata.net", CaptureMode::Aggregate, DEFAULT_ORDINARY_FLUSH_SECS),
             // 性能指标默认 Aggregate（30 min）
-            source("strata.pulse", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
+            source("strata.pulse", CaptureMode::Aggregate, u64::from(crate::plugins::PULSE_HISTORY_DEFAULT_SECS)),
             source("strata.disk", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
             source("strata.health", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
             source("strata.budget", CaptureMode::Aggregate, DEFAULT_METRIC_FLUSH_SECS),
