@@ -139,6 +139,7 @@ export type Copy = {
   pluginsSwitch: string
   pluginFileBusy: string
   samplerNote: string
+  processSamplerNote: string
   samplerCount: string
   samplerPause: string
   samplerResume: string
@@ -530,6 +531,7 @@ const en: Copy = {
   pluginsSwitch: 'Switch a plugin on or off here. While live, changes take effect immediately. Otherwise selected plugins start the next time you choose Live.',
   pluginFileBusy: 'The settings file is in use. Wait for it to become available, check the current selection, then try the switch again.',
   samplerNote: 'Live only. Only the number of successful samples and source status are shown. Pausing this plugin leaves the others running.',
+  processSamplerNote: 'Live view only. The count includes successful process list scans. On Windows, thread and module details are read when requested. Pausing here leaves other plugins running.',
   samplerCount: 'Samples',
   samplerPause: 'Pause this plugin',
   samplerResume: 'Resume this plugin',
@@ -921,6 +923,7 @@ const zh: Copy = {
   pluginsSwitch: '勾选即可启用，取消勾选即可停用。实时监控期间立即生效，停止时会在下次监控时生效。',
   pluginFileBusy: '设置文件正被占用。请等文件解除占用，核对当前选择后再试一次。',
   samplerNote: '仅实时查看成功采样次数和来源状态。暂停此插件时，其他插件继续运行。',
+  processSamplerNote: '仅实时查看。成功次数包含进程列表检查。Windows 按需读取线程和模块详情。暂停此插件不影响其他插件。',
   samplerCount: '采样次数',
   samplerPause: '暂停此插件',
   samplerResume: '恢复此插件',
@@ -1193,4 +1196,87 @@ export function resolveLanguage(
 
 export function copyFor(language: Language | null | undefined, systemLocale?: string | null): Copy {
   return resolveLanguage(language, systemLocale) === 'zh-CN' ? zh : en
+}
+
+export type TrayReleaseCopy = {
+  title: string
+  description: string
+  backgroundNotice: string
+  unsupportedNotice: string
+  delayLabel: string
+  defaultBadge: string
+  stateLabel: string
+  releaseCountLabel: string
+  lastReleasedLabel: string
+  neverReleased: string
+  openSettings: string
+  delays: Record<'immediate' | 0 | 60 | 300 | 900 | 1800, string>
+  states: Record<'attached' | 'hidden_paused' | 'releasing' | 'released' | 'unavailable' | 'unsupported', string>
+}
+
+const trayReleaseEn: TrayReleaseCopy = {
+  title: 'Auto-release UI memory when hidden to tray',
+  description: 'Hiding pauses rendering. By default the window releases memory after 5 minutes. Edits and pending confirmations keep the page in memory.',
+  backgroundNotice: 'Background monitoring and collection continue uninterrupted while the window is hidden or released.',
+  unsupportedNotice: 'Tray WebView2 auto-release is only supported on Windows hosts; this platform stays read-only.',
+  delayLabel: 'Release delay',
+  defaultBadge: 'Default: 5 min',
+  stateLabel: 'WebView2 status',
+  releaseCountLabel: 'Session releases',
+  lastReleasedLabel: 'Last released',
+  neverReleased: 'Not released yet',
+  openSettings: 'Open Settings',
+  delays: {
+    immediate: 'Immediately',
+    0: 'Keep in memory',
+    60: '1 min',
+    300: '5 min',
+    900: '15 min',
+    1800: '30 min',
+  },
+  states: {
+    attached: 'Running',
+    hidden_paused: 'Hidden (Paused)',
+    releasing: 'Releasing',
+    released: 'Released',
+    unavailable: 'Unavailable',
+    unsupported: 'Unsupported',
+  },
+}
+
+const trayReleaseZh: TrayReleaseCopy = {
+  title: '隐藏到托盘后自动释放界面内存',
+  description: '收进托盘就停止绘制，默认 5 分钟后释放界面内存。页面有编辑内容或待确认操作时会保留。',
+  backgroundNotice: '后台监控采集不受窗口释放影响，重新打开托盘窗口时会先校验锁定与权限状态再恢复页面。',
+  unsupportedNotice: '托盘自动释放 WebView2 仅在 Windows 宿主上可用，当前平台保持只读不支持状态。',
+  delayLabel: '自动释放延迟',
+  defaultBadge: '默认 5 分钟',
+  stateLabel: '当前 WebView2 状态',
+  releaseCountLabel: '本次会话释放次数',
+  lastReleasedLabel: '上次释放时间',
+  neverReleased: '尚未释放',
+  openSettings: '前往设置',
+  delays: {
+    immediate: '立即释放',
+    0: '保留在内存中',
+    60: '1 分钟',
+    300: '5 分钟',
+    900: '15 分钟',
+    1800: '30 分钟',
+  },
+  states: {
+    attached: '运行中',
+    hidden_paused: '隐藏暂停',
+    releasing: '释放中',
+    released: '已释放',
+    unavailable: '不可用',
+    unsupported: '不支持',
+  },
+}
+
+export function trayReleaseCopyFor(
+  language: Language | null | undefined,
+  systemLocale?: string | null,
+): TrayReleaseCopy {
+  return resolveLanguage(language, systemLocale) === 'zh-CN' ? trayReleaseZh : trayReleaseEn
 }
