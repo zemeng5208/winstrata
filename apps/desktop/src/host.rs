@@ -694,22 +694,113 @@ impl WebViewProfile {
 
         let Some(browser) = self.browser.get() else { return Ok(()) };
         let started = std::time::Instant::now();
+        let diag_budget = Duration::from_secs(10).max(budget);
+        let heartbeat_step = Duration::from_millis(500);
+        let mut next_heartbeat = heartbeat_step;
+        let mut crossed_baseline = false;
+        let mut msg_count: u64 = 0;
+        let mut dispatched_count: u64 = 0;
+        let mut timeout_count: u64 = 0;
         let handle = browser.as_raw_handle();
+        let _ = writeln!(
+            std::io::stderr(),
+            "ERR237_DIAG start baseline_ms={} diag_budget_ms={} bridge_workers={}",
+            budget.as_millis(),
+            diag_budget.as_millis(),
+            crate::bridge::active_worker_count(),
+        );
         loop {
-            let remaining = budget.saturating_sub(started.elapsed());
+            let elapsed = started.elapsed();
+            if !crossed_baseline && elapsed >= budget {
+                crossed_baseline = true;
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ERR237_DIAG crossed_2275ms elapsed_ms={} msg_count={} dispatched_count={} timeout_count={} bridge_workers={}",
+                    elapsed.as_millis(),
+                    msg_count,
+                    dispatched_count,
+                    timeout_count,
+                    crate::bridge::active_worker_count(),
+                );
+            }
+            while elapsed >= next_heartbeat && next_heartbeat <= diag_budget {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ERR237_DIAG heartbeat elapsed_ms={} over_2275ms={} msg_count={} dispatched_count={} timeout_count={} bridge_workers={}",
+                    elapsed.as_millis(),
+                    elapsed >= budget,
+                    msg_count,
+                    dispatched_count,
+                    timeout_count,
+                    crate::bridge::active_worker_count(),
+                );
+                next_heartbeat += heartbeat_step;
+            }
+            if elapsed >= diag_budget {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ERR237_DIAG exit result=timeout elapsed_ms={} over_2275ms=true msg_count={} dispatched_count={} timeout_count={} bridge_workers={}",
+                    elapsed.as_millis(),
+                    msg_count,
+                    dispatched_count,
+                    timeout_count,
+                    crate::bridge::active_worker_count(),
+                );
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let until_diag = diag_budget.saturating_sub(elapsed);
+            let until_heartbeat = next_heartbeat.saturating_sub(elapsed);
+            let until_baseline = if crossed_baseline {
+                until_diag
+            } else {
+                budget.saturating_sub(elapsed)
+            };
+            let slice = until_diag.min(until_heartbeat).min(until_baseline);
+            let wait_ms = (slice.as_millis().min(u32::MAX as u128) as u32).max(1);
             // SAFETY: 当前线程的主循环已退出，控制器已经关闭，STA 尚未释放。
             // 进程句柄保持有效。逐条分派剩余消息，每次都核对同一截止时间。
             let result = unsafe {
-                MsgWaitForMultipleObjectsEx(1, &handle, remaining.as_millis() as u32, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+                MsgWaitForMultipleObjectsEx(1, &handle, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
             };
-            if result == WAIT_OBJECT_0 { return Ok(()); }
-            if result == WAIT_TIMEOUT || started.elapsed() >= budget {
-                return Err(std::io::ErrorKind::TimedOut.into());
+            if result == WAIT_OBJECT_0 {
+                let final_elapsed = started.elapsed();
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ERR237_DIAG exit result=exited elapsed_ms={} over_2275ms={} msg_count={} dispatched_count={} timeout_count={} bridge_workers={}",
+                    final_elapsed.as_millis(),
+                    final_elapsed >= budget,
+                    msg_count,
+                    dispatched_count,
+                    timeout_count,
+                    crate::bridge::active_worker_count(),
+                );
+                return Ok(());
             }
-            if result != WAIT_OBJECT_0 + 1 { return Err(std::io::Error::last_os_error()); }
+            if result == WAIT_TIMEOUT {
+                timeout_count += 1;
+                continue;
+            }
+            if result != WAIT_OBJECT_0 + 1 {
+                let err = std::io::Error::last_os_error();
+                let final_elapsed = started.elapsed();
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "ERR237_DIAG exit result=os_error code={:?} elapsed_ms={} over_2275ms={} msg_count={} dispatched_count={} timeout_count={} bridge_workers={}",
+                    err.raw_os_error(),
+                    final_elapsed.as_millis(),
+                    final_elapsed >= budget,
+                    msg_count,
+                    dispatched_count,
+                    timeout_count,
+                    crate::bridge::active_worker_count(),
+                );
+                return Err(err);
+            }
+            msg_count += 1;
             // SAFETY: 只有在取到消息后才读取 MSG。窗口销毁时已解除 userdata。
             let mut message = unsafe { std::mem::zeroed() };
             if unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
+                dispatched_count += 1;
                 unsafe {
                     TranslateMessage(&message);
                     DispatchMessageW(&message);
@@ -731,6 +822,7 @@ impl WebViewProfile {
         released?;
 
         // 加载器受限或打不开进程句柄时仍保留原来的有界重试。每次都重新核对身份。
+        let remove_started = std::time::Instant::now();
         let identity = file_identity(&self.owner)?.0;
         let mut delays = PROFILE_RETRIES_MS.into_iter();
         loop {
@@ -748,7 +840,7 @@ impl WebViewProfile {
                     // A cache child can disappear during traversal. Only the root
                     // identity check above can establish that our profile is gone.
                     let Some(delay) = delays.next() else { return Err(error) };
-                    let remaining = budget.saturating_sub(started.elapsed());
+                    let remaining = budget.saturating_sub(remove_started.elapsed());
                     if remaining.is_zero() { return Err(error); }
                     std::thread::sleep(Duration::from_millis(delay).min(remaining));
                 }

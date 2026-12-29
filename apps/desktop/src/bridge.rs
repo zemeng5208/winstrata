@@ -557,6 +557,32 @@ impl Drop for Bridge {
     }
 }
 
+#[cfg(windows)]
+static ACTIVE_WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(windows)]
+pub(crate) fn active_worker_count() -> usize {
+    ACTIVE_WORKERS.load(Ordering::Acquire)
+}
+
+#[cfg(windows)]
+struct ActiveWorkerGuard;
+
+#[cfg(windows)]
+impl ActiveWorkerGuard {
+    fn enter() -> Self {
+        ACTIVE_WORKERS.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ActiveWorkerGuard {
+    fn drop(&mut self) {
+        ACTIVE_WORKERS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 fn accept_loop(
     listener: TcpListener,
     shared: Arc<Mutex<Shared>>,
@@ -587,7 +613,11 @@ fn accept_loop(
                 let socket = Arc::new(stream);
                 let weak = Arc::downgrade(&socket);
                 let stopping = Arc::clone(&stop);
+                #[cfg(windows)]
+                let worker_guard = ActiveWorkerGuard::enter();
                 if let Ok(worker) = thread::Builder::new().spawn(move || {
+                    #[cfg(windows)]
+                    let _worker_guard = worker_guard;
                     let _ = handle(&socket, &shared, &session, &action, &appearance, &stopping);
                 }) {
                     workers.push((worker, weak));
