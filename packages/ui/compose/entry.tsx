@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import { ActivityPage, DependencyPage, SecurityPage, SharedActivityPage } from './activity-page'
 import { AnalyticsPage } from './bento-widgets'
+import { AppArchivePage } from './archive-page'
 import { DisksPage } from './disks-page'
 import { FilterPage } from './filter-page'
 import { HistoryPage } from './history-page'
@@ -38,6 +39,11 @@ const pulseHistoryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/history/pulse',
   component: () => <HistoryPage pulse />,
+})
+const appArchiveRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history/apps',
+  component: AppArchivePage,
 })
 const pluginsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -119,6 +125,7 @@ const routeTree = rootRoute.addChildren([
   analyticsRoute,
   historyRoute,
   pulseHistoryRoute,
+  appArchiveRoute,
   pluginsRoute,
   activityRoute,
   sharedActivityRoute,

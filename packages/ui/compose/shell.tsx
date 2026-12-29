@@ -496,6 +496,7 @@ function CommandDialog({
       { to: '/', label: copy.overview },
       { to: '/analytics', label: activeLang === 'zh-CN' ? '统计分析仪表盘' : 'Analytics Dashboard' },
       { to: '/history', label: activeLang === 'zh-CN' ? '历史检索' : 'Saved history' },
+      { to: '/history/apps', label: copy.appArchiveNav },
       { to: '/plugins', label: copy.plugins },
       { to: '/activity', label: copy.activityNav },
       { to: '/telemetry', label: copy.telemetryNav },
@@ -634,7 +635,7 @@ export function Shell() {
     ? state.plugins.find((item) => item.id === 'strata.pulse' && runningPhase(item) === 'running') : undefined
   // 曲线的寿命不超过当前宿主、实例和查看范围。离开两个页面、锁定或停用即释放。
   const pulseView = useMemo<PulseView>(() => ({}), [pulse?.pid])
-  const checkLock = pulse && state.protection?.encrypted && state.protection.autoLockSecs > 0
+  const checkLock = (pulse || pathname === '/history/apps') && state.protection?.encrypted && state.protection.autoLockSecs > 0
   // 手动刷新时仍要识别锁定。GET /state 不发起新采样。
   const watchAccess = pathname === '/activity/shared' || pathname === '/activity/dependencies'
     || pathname === '/activity/security' || pathname === '/network'
@@ -885,6 +886,8 @@ export function Shell() {
         return copy.overview
       case '/history/pulse':
         return activeLang === 'zh-CN' ? '性能历史' : 'Performance history'
+      case '/history/apps':
+        return copy.appArchiveNav
       case '/history':
         return activeLang === 'zh-CN' ? '历史检索' : 'Saved history'
       case '/analytics':

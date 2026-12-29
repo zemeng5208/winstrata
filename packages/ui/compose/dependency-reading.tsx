@@ -236,6 +236,7 @@ export function DependencyReading({ sourcePid, dependencyPid }: Providers) {
           </Link>
         )}
         <Link className='text-xs underline text-primary' to='/settings'>{copy.pluginsScope}</Link>
+        <Link className='text-xs underline text-primary' to='/history/apps'>{copy.appArchiveSharedLink}</Link>
       </div>
       <p className='text-xs text-muted-foreground'>
         {zh

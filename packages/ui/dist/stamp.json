@@ -10,7 +10,15 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "fb96d1944fcc1362feec93e6ba6be7f872e04dec3efad4d7c3a8f3564b5c61b1"
+      "sha256": "8b75033eeea48c90f80796c76e8d22dad09a4a957f28b44e3eeec5c35a0a9b50"
+    },
+    {
+      "path": "compose/archive-page.tsx",
+      "sha256": "85a2b303ec00a44f85d151737ca4f746a61d4943463b8d1e37f73e84f4e45b15"
+    },
+    {
+      "path": "compose/archive-query.ts",
+      "sha256": "b17487e65ffee850af084acc34e7221442a169937b7f4f232acd49dc7c8f76a5"
     },
     {
       "path": "compose/bento-widgets.tsx",
@@ -18,7 +26,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "a8ef580a17fa3c0f47bc1104c751869dfe0fe7890869f428797e35e0bebf104c"
+      "sha256": "2ee8985256e81b8bb58f4ceb993d13be3cc895ae4fcc5ce3e916b2e5a18b92c0"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -30,7 +38,7 @@
     },
     {
       "path": "compose/dependency-reading.tsx",
-      "sha256": "3f220a711307eef5dbad68d5bfad2c8d3d733205b366cdda06d076c5fc100073"
+      "sha256": "6bf6cfb4edd4aa92f82c04520659b5823cd775bcee407181aa5f6a6b2b96bd63"
     },
     {
       "path": "compose/disk-query.ts",
@@ -46,7 +54,7 @@
     },
     {
       "path": "compose/entry.tsx",
-      "sha256": "ef64c5f728f1d5b9968371ca67493914cf3c5d1f0e58ec7f7c0f98be42c5020d"
+      "sha256": "82dd933d9ab5a97b4c402c20a55eddce6ed071de38096c1be1b38944526c4c39"
     },
     {
       "path": "compose/filter-page.tsx",
@@ -54,7 +62,7 @@
     },
     {
       "path": "compose/history-page.tsx",
-      "sha256": "a50192f09ada7a14e13a7e7fbabddbeeff89bba9bf5f27024d616d7e21c2ebba"
+      "sha256": "867139b586d04c464f50df99a5c5419b6de0f20c79bcba220023390d1d45c71c"
     },
     {
       "path": "compose/history-query.ts",
@@ -79,6 +87,10 @@
     {
       "path": "compose/persistence-reading.tsx",
       "sha256": "b4f55ea7755998fc5ff175e765dda6fc49e2a146171df4b8800437ade22da342"
+    },
+    {
+      "path": "compose/pin-preview-dialog.tsx",
+      "sha256": "6e0f002ba7f8c32bf2bd564b1598502c2f456dd54623ead8fac632db98057dd2"
     },
     {
       "path": "compose/pulse-series.ts",
@@ -106,7 +118,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "641963fd8f5919a2bc1f21f12e2bc8b6000bafb5dc6bc4a6458607d73a852c78"
+      "sha256": "781b1ce5dd8a99a1f5ba8159aa47f53a46a084685414b7b4e2fb2a286582ad70"
     },
     {
       "path": "compose/slots.tsx",

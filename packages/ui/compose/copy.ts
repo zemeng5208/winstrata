@@ -398,6 +398,29 @@ export type Copy = {
   winClose: string
   storageHoldToConfirm: string
   storageHoldConfirmed: string
+  appArchiveNav: string
+  appArchiveTitle: string
+  appArchiveSubtitle: string
+  appArchiveSharedLink: string
+  appArchiveTabApps: string
+  appArchiveTabShared: string
+  appArchiveTabPins: string
+  appArchiveEmptyApps: string
+  appArchiveEmptyShared: string
+  appArchiveEmptyPins: string
+  appArchiveSingleCountBadge: string
+  appArchiveStaleDeleted: string
+  pinAction: string
+  pinDialogTitle: string
+  pinDialogSubtitle: string
+  pinPreviewAction: string
+  pinConfirmAction: string
+  pinReleaseAction: string
+  pinReleaseConfirmTitle: string
+  pinReleaseConfirmBody: string
+  pinNoticeNoRecover: string
+  pinNoticeNoAuth: string
+  pinNoticeAcknowledge: string
 }
 
 const en: Copy = {
@@ -790,6 +813,29 @@ const en: Copy = {
   winClose: 'Close',
   storageHoldToConfirm: 'Hold to Confirm Deletion',
   storageHoldConfirmed: 'Confirmed',
+  appArchiveNav: 'App archives & pins',
+  appArchiveTitle: 'Per-App Archives & Shared Files',
+  appArchiveSubtitle: 'Folded per-app sessions and windowed segments, single-counted shared DLL links, and read-only previewed pin protection.',
+  appArchiveSharedLink: 'Shared DLL archive',
+  appArchiveTabApps: 'App archives',
+  appArchiveTabShared: 'Shared files & DLLs',
+  appArchiveTabPins: 'Pin protection',
+  appArchiveEmptyApps: 'No archived app records match the current filters.',
+  appArchiveEmptyShared: 'No shared files or DLL links match the current filters.',
+  appArchiveEmptyPins: 'No pin protection records exist yet.',
+  appArchiveSingleCountBadge: 'counted once globally',
+  appArchiveStaleDeleted: 'Deleted · stale ref',
+  pinAction: 'Pin protection',
+  pinDialogTitle: 'Preview & Confirm Pin Protection',
+  pinDialogSubtitle: 'Run a read-only preview of impacted records first, then confirm to protect retained items from future tiering.',
+  pinPreviewAction: 'Generate read-only preview',
+  pinConfirmAction: 'Confirm pin protection',
+  pinReleaseAction: 'Release pin',
+  pinReleaseConfirmTitle: 'Release Pin Protection',
+  pinReleaseConfirmBody: 'Releasing only changes the pin status to released. Zero historical records will be deleted.',
+  pinNoticeNoRecover: 'Pin protection covers retained in-scope records only and never recovers dropped or live-only data.',
+  pinNoticeNoAuth: 'Pin protection never authorizes deletion or packet capture; releasing or expiring updates status only with zero automatic deletion.',
+  pinNoticeAcknowledge: 'I have reviewed the read-only impact preview and understand these two boundaries.',
 }
 
 const zh: Copy = {
@@ -1182,6 +1228,29 @@ const zh: Copy = {
   winClose: '关闭',
   storageHoldToConfirm: '长按确认删除',
   storageHoldConfirmed: '已提交确认',
+  appArchiveNav: '应用档案与固定保护',
+  appArchiveTitle: '按应用归档档案与共享文件',
+  appArchiveSubtitle: '查看按严格身份边界折叠的应用多会话与时间窗分段、单次计费的共享 DLL 双向关系，以及两步预览确认的固定保护。',
+  appArchiveSharedLink: '共享 DLL 归档',
+  appArchiveTabApps: '应用档案',
+  appArchiveTabShared: '共享文件与 DLL',
+  appArchiveTabPins: '固定保护',
+  appArchiveEmptyApps: '当前筛选条件下没有匹配的应用档案记录。',
+  appArchiveEmptyShared: '当前筛选条件下没有匹配的共享文件或 DLL 记录。',
+  appArchiveEmptyPins: '当前工作区暂无固定保护记录。',
+  appArchiveSingleCountBadge: '全局仅计一次',
+  appArchiveStaleDeleted: '已删除失效引用',
+  pinAction: '固定保护',
+  pinDialogTitle: '固定保护预览与确认',
+  pinDialogSubtitle: '先执行纯只读预览核对影响范围与预计占用，再进行二次确认写入固定保护。',
+  pinPreviewAction: '生成只读预览',
+  pinConfirmAction: '确认创建固定保护',
+  pinReleaseAction: '解除保护',
+  pinReleaseConfirmTitle: '确认解除固定保护',
+  pinReleaseConfirmBody: '解除操作仅将保护状态更新为已解除，绝不会删除任何历史记录。',
+  pinNoticeNoRecover: '固定保护仅保护当前范围内仍存在的记录，不恢复已丢弃或仅实时未落盘的数据。',
+  pinNoticeNoAuth: '固定保护不授予删除或抓包权限；解除或到期仅更新状态，不会触发任何自动删除。',
+  pinNoticeAcknowledge: '我已核对上方只读影响预览，并确认了解上述两项边界说明。',
 }
 
 export function resolveLanguage(

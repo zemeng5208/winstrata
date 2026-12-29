@@ -17,6 +17,7 @@ import { normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { blank, eventTime, openRequest } from './history-query'
 import type { Detail, Edges, EventPage, ObjectPage, PulsePage, Step } from './history-query'
+import { PinPreviewDialog } from './pin-preview-dialog'
 import { pulseSeries, pulseUnit, pulseValue } from './pulse-series'
 import { cardSurface, useHost, useRefreshState } from './shell'
 
@@ -76,6 +77,9 @@ export function HistoryPage({ pulse = false }: { pulse?: boolean } = {}) {
         </Button>
         <Button size='sm' variant={pulse ? 'default' : 'outline'} asChild>
           <Link to='/history/pulse'>{zh ? '性能读数' : 'Performance readings'}</Link>
+        </Button>
+        <Button size='sm' variant='outline' asChild>
+          <Link to='/history/apps'>{copy.appArchiveNav}</Link>
         </Button>
         {pulse && <Link to='/telemetry' className='text-sm underline'>{zh ? '采样与保存' : 'Sampling and saving'}</Link>}
       </div>
@@ -580,8 +584,13 @@ function ObjectEvidence({ detail, zh, busy, inspect }: Inspect & { detail: Detai
   return (
     <Card key={profile.id} className={card.className} data-kind={card.kind}>
       <CardHeader>
-        <CardTitle className='break-all'>{profile.label}</CardTitle>
-        <CardDescription className='ws-mono break-all'>{profile.kind} · {profile.id}</CardDescription>
+        <div className='flex flex-wrap items-start justify-between gap-2 min-w-0'>
+          <div className='min-w-0 flex-1'>
+            <CardTitle className='break-all'>{profile.label}</CardTitle>
+            <CardDescription className='ws-mono break-all'>{profile.kind} · {profile.id}</CardDescription>
+          </div>
+          <PinPreviewDialog rootId={profile.id} rootLabel={profile.label} rootKind={profile.kind} disabled={busy} />
+        </div>
       </CardHeader>
       <CardContent className='flex flex-col gap-3 text-sm'>
         <h2 className='font-medium'>{zh ? '对象依据与来源' : 'Object evidence and sources'}</h2>

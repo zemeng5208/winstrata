@@ -797,3 +797,430 @@ test('Plan 092 UI files stay free of enable/grant literals, inline styles and he
     }
   }
 })
+
+test('archive-v1 request builders enforce bounds, i64/u64 rules, depth <= 3 and clean text', async () => {
+  const aq = await import('../compose/archive-query.ts')
+
+  // apps_list: valid negative i64 timestamps and boundary lengths
+  const validApps = aq.buildAppsListRequest({
+    text: 'helper',
+    confidence: 'observed',
+    status: 'pending',
+    min_unix_ns: '-9223372036854775808',
+    max_unix_ns: '0',
+    limit: 50,
+  })
+  assert.equal(validApps.ok, true)
+  assert.deepEqual(validApps.request, {
+    action: 'apps_list',
+    limit: 50,
+    text: 'helper',
+    confidence: 'observed',
+    status: 'pending',
+    min_unix_ns: '-9223372036854775808',
+    max_unix_ns: '0',
+  })
+
+  // apps_list rejections: >128 B text, control char, inverted time, bad i64, limit > 50, >256 B cursor
+  assert.equal(aq.buildAppsListRequest({ text: 'a'.repeat(129) }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ text: 'bad\u0007text' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ min_unix_ns: '10', max_unix_ns: '9' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ min_unix_ns: '01' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ min_unix_ns: '+5' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ min_unix_ns: '-0' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ min_unix_ns: '9223372036854775808' }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ limit: 0 }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ limit: 51 }).ok, false)
+  assert.equal(aq.buildAppsListRequest({ cursor: 'c'.repeat(257) }).ok, false)
+
+  // app_detail, shared_files, file_relations, pin_list, pin_inspect
+  assert.equal(aq.buildAppDetailRequest({ app_id: 'app:demo', sessions_limit: 50, facts_limit: 1 }).ok, true)
+  assert.equal(aq.buildAppDetailRequest({ app_id: '' }).ok, false)
+  assert.equal(aq.buildAppDetailRequest({ app_id: 'x'.repeat(257) }).ok, false)
+  assert.equal(aq.buildAppDetailRequest({ app_id: 'app:demo', sessions_limit: 51 }).ok, false)
+
+  assert.equal(aq.buildSharedFilesRequest({ text: 'shared.dll', shared_only: true, include_deleted: true, limit: 24 }).ok, true)
+  assert.equal(aq.buildSharedFilesRequest({ text: 'x'.repeat(129) }).ok, false)
+
+  assert.equal(aq.buildFileRelationsRequest({ file_obj_id: 'file:1', direction: 'both', verb: 'uses_shared_file', include_stale: true }).ok, true)
+  assert.equal(aq.buildFileRelationsRequest({ file_obj_id: 'file:1', direction: 'sideways' }).ok, false)
+  assert.equal(aq.buildFileRelationsRequest({ file_obj_id: 'file:1', verb: 'unknown_verb' }).ok, false)
+
+  assert.deepEqual(aq.buildPinListRequest(), { ok: true, request: { action: 'pin_list' } })
+  assert.equal(aq.buildPinInspectRequest({ record_id: 'app:1' }).ok, true)
+  assert.equal(aq.buildPinInspectRequest({ record_id: 'bad\nid' }).ok, false)
+
+  // pin_preview & pin_create & pin_release
+  const validPreview = aq.buildPinPreviewRequest({
+    root_id: 'app:demo',
+    depth: 3,
+    relation_kinds: ['uses_shared_file', 'creates_file'],
+    min_unix_ns: '-1000',
+    max_unix_ns: '1000',
+    expires_at_ns: '9223372036854775807',
+  })
+  assert.equal(validPreview.ok, true)
+  assert.equal(aq.buildPinPreviewRequest({ root_id: 'app:demo', depth: 4, relation_kinds: [] }).code, 'depth')
+  assert.equal(aq.buildPinPreviewRequest({ root_id: 'app:demo', depth: -1, relation_kinds: [] }).code, 'depth')
+  assert.equal(aq.buildPinPreviewRequest({ root_id: 'app:demo', depth: 1, relation_kinds: ['a', 'a'] }).ok, false)
+  assert.equal(aq.buildPinPreviewRequest({ root_id: 'app:demo', depth: 1, relation_kinds: Array.from({ length: 9 }, (_, i) => `k${i}`) }).ok, false)
+
+  assert.equal(aq.buildPinCreateRequest({
+    expected_revision: 0,
+    preview_hash: '0123456789abcdef',
+    root_id: 'app:demo',
+    depth: 1,
+    relation_kinds: ['uses_shared_file'],
+    note: '保留证据',
+  }).ok, true)
+  assert.equal(aq.buildPinCreateRequest({
+    expected_revision: -1,
+    preview_hash: '0123456789abcdef',
+    root_id: 'app:demo',
+    depth: 1,
+    relation_kinds: [],
+  }).ok, false)
+  assert.equal(aq.buildPinCreateRequest({
+    expected_revision: Number.MAX_SAFE_INTEGER + 1,
+    preview_hash: '0123456789abcdef',
+    root_id: 'app:demo',
+    depth: 1,
+    relation_kinds: [],
+  }).ok, false)
+  assert.equal(aq.buildPinCreateRequest({
+    expected_revision: 1,
+    preview_hash: 'short',
+    root_id: 'app:demo',
+    depth: 1,
+    relation_kinds: [],
+  }).ok, false)
+  assert.equal(aq.buildPinCreateRequest({
+    expected_revision: 1,
+    preview_hash: '0123456789abcdef',
+    root_id: 'app:demo',
+    depth: 1,
+    relation_kinds: [],
+    note: 'a'.repeat(121),
+  }).code, 'length')
+
+  assert.equal(aq.buildPinReleaseRequest({ expected_revision: 2, pin_id: 'pin-01' }).ok, true)
+  assert.equal(aq.buildPinReleaseRequest({ expected_revision: 2, pin_id: 'p'.repeat(65) }).code, 'length')
+})
+
+test('archive-v1 response parsers validate BigInt timestamps, single-counted shared bytes, pin boundaries and errors', async () => {
+  const aq = await import('../compose/archive-query.ts')
+  const vol = '0123456789abcdef'
+  const fid = '0123456789abcdef0123456789abcdef'
+
+  const appItem = {
+    app_id: 'app:demo-a',
+    name: 'DemoA',
+    package_id: 'pkg.demo.a',
+    install_instance_id: 'inst:1',
+    latest_version: '1.2.0',
+    identity_confidence: 'observed',
+    session_count: 3,
+    active_sessions: 1,
+    segment_count: 5,
+    total_actions: 42,
+    read_bytes: 2048,
+    write_bytes: 1024,
+    key_change_count: 2,
+    exclusive_bytes: 4096,
+    shared_file_count: 1,
+    shared_referenced_bytes: 65536,
+    first_seen_ns: '-500000000',
+    last_seen_ns: '1700000000123456789',
+    status: 'pending',
+    pinned: true,
+    summary_facts: {
+      primary_category: 'file_io',
+      primary_count: 42,
+      primary_bytes: 3072,
+      highlight_change: 'shared_helper.dll loaded',
+    },
+  }
+  const appsListRaw = {
+    commit: '18446744073709551615',
+    pending_included: true,
+    pending_count: 1,
+    global_shared_file_count: 1,
+    global_shared_logical_bytes: 65536,
+    global_shared_actual_bytes: 65536,
+    unauthorized_excluded: 0,
+    next_cursor: null,
+    apps: [appItem],
+  }
+  const appsParsed = aq.parseAppsListResult(appsListRaw)
+  assert.ok(appsParsed)
+  const [zhLine1, zhLine2] = aq.formatAppSummaryLines(appsParsed.apps[0], true)
+  assert.ok(zhLine1.includes('3 个会话') && zhLine2?.includes('全局仅计一次'))
+  const [enLine1, enLine2] = aq.formatAppSummaryLines(appsParsed.apps[0], false)
+  assert.ok(enLine1.includes('3 sessions') && enLine2?.includes('counted once globally'))
+  assert.ok(aq.formatSharedSingleCountNote(1, 65536, 65536, true).includes('仅计一次'))
+  assert.ok(aq.formatArchiveTime('-500000000', true).includes('.500000000'))
+
+  // Reject unsafe integer bytes, inverted timestamps, and invalid u64 commit
+  assert.equal(aq.parseAppsListResult({ ...appsListRaw, commit: '18446744073709551616' }), null)
+  assert.equal(aq.parseAppsListResult({ ...appsListRaw, global_shared_logical_bytes: Number.MAX_SAFE_INTEGER + 1 }), null)
+  assert.equal(aq.parseAppsListResult({ ...appsListRaw, apps: [{ ...appItem, first_seen_ns: '10', last_seen_ns: '5' }] }), null)
+
+  // app_detail with sessions, windowed segments, amendment, key facts and linked files
+  const detailRaw = {
+    commit: '12',
+    pending_included: true,
+    profile: {
+      app_id: 'app:demo-a',
+      name: 'DemoA',
+      package_id: 'pkg.demo.a',
+      install_instance_id: 'inst:1',
+      volume_serial: vol,
+      file_id_128: fid,
+      identity_confidence: 'observed',
+      evidence: 'uninstall_key+file_id',
+      source: 'strata.apps',
+      versions: [{ version: '1.2.0', first_seen_ns: '-500', last_seen_ns: '500', evidence: 'pe_version' }],
+      exclusive_bytes: 4096,
+      shared_referenced_bytes: 65536,
+      status: 'pending',
+      pinned: true,
+      active_pin_ids: ['pin-1'],
+    },
+    sessions_next_cursor: null,
+    sessions: [{
+      session_id: 'appsess:1',
+      boot_id: 'boot-a',
+      pid: 4242,
+      started_unix_ns: '-500',
+      ended_unix_ns: '500',
+      monotonic_duration_ms: 1000,
+      sealed: true,
+      parent_session_id: null,
+      child_session_ids: [],
+      attribution_confidence: 'observed',
+      evidence: 'boot_id+pid+started_unix_ns',
+      status: 'saved',
+      segments: [{
+        segment_id: 'appseg:1:0',
+        window_start_ns: '-500',
+        window_end_ns: '500',
+        monotonic_duration_ms: 1000,
+        action_category: 'file_io',
+        count: 10,
+        read_bytes: 2048,
+        write_bytes: 1024,
+        outcome: 'normal',
+        peak_or_delta: 'peak 2 KiB',
+        is_amendment: true,
+        amendment_of: 'appseg:1:prior',
+        policy_version: 'v1',
+        precision_ns: '1000',
+        gap_reason: null,
+        overflow_ref_count: 0,
+        status: 'saved',
+      }],
+    }],
+    key_facts: [{
+      fact_id: 'evt:1',
+      event_type: 'dll_loaded',
+      unix_ns: '100',
+      source: 'strata.dependency',
+      confidence: 'observed',
+      evidence: 'module_map',
+      summary: 'Loaded shared_helper.dll',
+      status: 'saved',
+    }],
+    files: [{
+      file_obj_id: `file:${vol}:${fid}:0`,
+      path: 'C:\\Program Files\\Shared\\shared_helper.dll',
+      verb: 'uses_shared_file',
+      direction: 'out',
+      file_state: 'present',
+      relation_state: 'active',
+      logical_bytes: 65536,
+      actual_bytes: 65536,
+      shared: true,
+      shared_app_count: 2,
+      first_seen_ns: '100',
+      last_seen_ns: '200',
+      action_count: 4,
+      source: 'strata.dependency',
+      confidence: 'observed',
+      evidence: 'file_identity',
+    }],
+  }
+  assert.ok(aq.parseAppDetailResult(detailRaw))
+  assert.equal(aq.parseAppDetailResult({
+    ...detailRaw,
+    sessions: [{ ...detailRaw.sessions[0], started_unix_ns: '600', ended_unix_ns: '500' }],
+  }), null)
+
+  // shared_files & file_relations with deleted stale ref
+  const sharedRaw = {
+    commit: '12',
+    pending_included: false,
+    global_shared_file_count: 1,
+    global_shared_logical_bytes: 65536,
+    global_shared_actual_bytes: null,
+    unauthorized_excluded: 1,
+    next_cursor: null,
+    files: [{
+      file_obj_id: `file:${vol}:${fid}:0`,
+      path: 'C:\\Program Files\\Shared\\shared_helper.dll',
+      path_aliases: ['C:\\Alias\\shared_helper.dll'],
+      volume_serial: vol,
+      file_id_128: fid,
+      lifecycle_gen: 0,
+      logical_bytes: 65536,
+      actual_bytes: null,
+      file_state: 'deleted',
+      deleted_at_ns: '1700000000999999999',
+      runtime_hint: 'msvcrt',
+      app_count: 2,
+      shared: true,
+      active_ref_count: 0,
+      stale_ref_count: 2,
+      status: 'saved',
+      pinned: false,
+    }],
+  }
+  assert.ok(aq.parseSharedFilesResult(sharedRaw))
+  assert.equal(aq.parseSharedFilesResult({ ...sharedRaw, files: [{ ...sharedRaw.files[0], volume_serial: 'bad' }] }), null)
+
+  const relRaw = {
+    commit: '12',
+    pending_included: false,
+    file: {
+      file_obj_id: `file:${vol}:${fid}:0`,
+      path: 'C:\\Program Files\\Shared\\shared_helper.dll',
+      path_aliases: [],
+      volume_serial: vol,
+      file_id_128: fid,
+      lifecycle_gen: 0,
+      logical_bytes: 65536,
+      actual_bytes: 65536,
+      file_state: 'deleted',
+      deleted_at_ns: '1700000000999999999',
+      runtime_hint: null,
+      source: 'strata.dependency',
+      confidence: 'observed',
+      evidence: 'file_identity',
+      pinned: false,
+    },
+    next_cursor: null,
+    relations: [{
+      rel_fact_id: 'relfact:0123456789abcdef',
+      app_id: 'app:demo-a',
+      app_name: 'DemoA',
+      verb: 'uses_shared_file',
+      direction: 'in',
+      source: 'strata.dependency',
+      first_seen_ns: '100',
+      last_seen_ns: '200',
+      action_count: 4,
+      state: 'stale_deleted',
+      confidence: 'observed',
+      evidence: 'module_map',
+      status: 'saved',
+    }],
+  }
+  assert.ok(aq.parseFileRelationsResult(relRaw))
+
+  // pin_preview, pin_list, pin_create, pin_release (OI-024 deleted_history_records === 0), pin_inspect
+  const previewRaw = {
+    preview_hash: 'abcdef0123456789',
+    root_id: 'app:demo-a',
+    root_kind: 'app-archive',
+    root_label: 'DemoA',
+    depth: 1,
+    matched_objects: 3,
+    matched_relations: 2,
+    matched_events: 4,
+    matched_segments: 5,
+    total_records: 14,
+    saved_bytes: 4096,
+    pending_bytes: 1024,
+    estimated_bytes: 5120,
+    already_pinned_overlap: 0,
+    truncated: false,
+    unauthorized_excluded: 0,
+    cannot_recover_dropped: true,
+    does_not_grant_delete_or_capture: true,
+    sample_items: [{ id: 'app:demo-a', kind: 'app-archive', label: 'DemoA', status: 'saved', estimated_bytes: 4096 }],
+  }
+  assert.ok(aq.parsePinPreviewResult(previewRaw))
+  assert.equal(aq.parsePinPreviewResult({ ...previewRaw, cannot_recover_dropped: false }), null)
+  assert.equal(aq.parsePinPreviewResult({ ...previewRaw, does_not_grant_delete_or_capture: false }), null)
+
+  const pinStoreRaw = {
+    schema_version: 1,
+    revision: 3,
+    persisted: true,
+    active_count: 1,
+    expired_count: 0,
+    released_count: 0,
+    pins: [{
+      pin_id: 'pin-1',
+      root_id: 'app:demo-a',
+      root_kind: 'app-archive',
+      root_label: 'DemoA',
+      depth: 1,
+      relation_kinds: ['uses_shared_file'],
+      min_unix_ns: null,
+      max_unix_ns: null,
+      created_at_ns: '1700000000000000000',
+      expires_at_ns: null,
+      released_at_ns: null,
+      state: 'active',
+      note: 'keep',
+      locked_objects: 3,
+      locked_relations: 2,
+      locked_events: 4,
+      locked_segments: 5,
+      estimated_bytes: 5120,
+    }],
+  }
+  assert.ok(aq.parsePinListResult(pinStoreRaw))
+  assert.equal(aq.parsePinListResult({ ...pinStoreRaw, schema_version: 2 }), null)
+  assert.ok(aq.parsePinCreateResult({ created_pin_id: 'pin-1', store: pinStoreRaw }))
+  assert.ok(aq.parsePinReleaseResult({ released_pin_id: 'pin-1', deleted_history_records: 0, store: pinStoreRaw }))
+  assert.equal(aq.parsePinReleaseResult({ released_pin_id: 'pin-1', deleted_history_records: 1, store: pinStoreRaw }), null)
+  assert.ok(aq.parsePinInspectResult({ record_id: 'app:demo-a', pinned: true, active_pin_ids: ['pin-1'], nearest_expiry_ns: null }))
+
+  // Error reply & message mapping
+  const conflict = aq.parseArchiveReply({ ok: false, code: 'revision_conflict', current_revision: 7 }, aq.parsePinCreateResult)
+  assert.deepEqual(conflict, { ok: false, code: 'revision_conflict', current_revision: 7 })
+  assert.equal(aq.parseArchiveReply({ ok: false, code: 'revision_conflict' }, aq.parsePinCreateResult).code, 'invalid_response')
+  for (const code of ['revision_conflict', 'stale_preview', 'resource_limit', 'unsupported_version', 'locked', 'unavailable', 'permission_denied', 'not_found', 'invalid_input', 'busy']) {
+    assert.ok(aq.archiveErrorMessage(code, true, 7).length > 0)
+    assert.ok(aq.archiveErrorMessage(code, false, 7).length > 0)
+  }
+})
+
+test('U05-C archive UI modules stay free of enable/grant literals and inline style=', async () => {
+  for (const rel of [
+    '../compose/archive-query.ts',
+    '../compose/archive-page.tsx',
+    '../compose/pin-preview-dialog.tsx',
+    '../compose/dependency-reading.tsx',
+    '../compose/history-page.tsx',
+    '../compose/entry.tsx',
+  ]) {
+    const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!source.includes('"enable"'), `${rel} must not contain "enable"`)
+    assert.ok(!source.includes("'enable'"), `${rel} must not contain 'enable'`)
+    assert.ok(!source.includes('"grant"'), `${rel} must not contain "grant"`)
+    assert.ok(!source.includes("'grant'"), `${rel} must not contain 'grant'`)
+    assert.ok(!/\bstyle\s*=/.test(source), `${rel} must not contain inline style=`)
+  }
+  const { copyFor } = await import('../compose/copy.ts')
+  for (const lang of ['en', 'zh-CN']) {
+    const c = copyFor(lang)
+    for (const [key, val] of Object.entries(c)) {
+      if (key.startsWith('appArchive') || key.startsWith('pin')) {
+        assert.ok(typeof val === 'string' && val.length > 0, `${lang}.${key} must be non-empty`)
+        assert.ok(!/enable|grant/i.test(key) && !/enable|grant/i.test(val), `${lang}.${key} must not contain enable/grant`)
+      }
+    }
+  }
+})

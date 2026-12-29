@@ -39,12 +39,13 @@ pub const WEBVIEW_STATE_RELEASED: u8 = 4;
 pub const WEBVIEW_STATE_UNSUPPORTED: u8 = 5;
 
 /// 官方静态路由白名单（与 `packages/ui/compose/entry.tsx` 保持同步；
-/// 后续与 U05-A/U05-C 汇合时同步增补 `/settings/capture-policy` 与 `/history/apps`）。
-pub const OFFICIAL_ROUTES: [&str; 19] = [
+/// 后续与 U05-A 汇合时同步增补 `/settings/capture-policy`）。
+pub const OFFICIAL_ROUTES: [&str; 20] = [
     "/",
     "/analytics",
     "/history",
     "/history/pulse",
+    "/history/apps",
     "/plugins",
     "/activity",
     "/activity/shared",
@@ -3200,7 +3201,7 @@ fn pulse_preserves_cached_observation_time_only_for_temperatures() {
 
 #[test]
 fn official_routes_whitelist_is_static_and_sanitized() {
-    assert_eq!(OFFICIAL_ROUTES.len(), 19);
+    assert_eq!(OFFICIAL_ROUTES.len(), 20);
     for route in OFFICIAL_ROUTES {
         assert!(route.starts_with('/'), "{route}");
         assert!(!route.contains('?') && !route.contains('#') && !route.contains(' '), "{route}");

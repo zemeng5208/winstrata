@@ -2066,7 +2066,7 @@ fn ui_resume_enforces_route_whitelist_memory_only_and_clears_on_manual_and_auto_
         send(invalid, "HTTP/1.1 400");
     }
 
-    // 19 条官方静态路由全部放行；缺省 pluginFilter 归一化为 "all"。
+    // 20 条官方静态路由全部放行；缺省 pluginFilter 归一化为 "all"。
     for route in OFFICIAL_ROUTES {
         send(
             json!({"command":"set-ui-resume","route":route,"sidebarCollapsed":false}),

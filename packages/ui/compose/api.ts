@@ -340,6 +340,7 @@ export const OFFICIAL_ROUTES = [
   '/analytics',
   '/history',
   '/history/pulse',
+  '/history/apps',
   '/plugins',
   '/activity',
   '/activity/shared',
