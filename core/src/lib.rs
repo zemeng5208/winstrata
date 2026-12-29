@@ -1,3 +1,4 @@
+mod app_archive;
 mod backup;
 mod bench;
 mod bus;
@@ -12,6 +13,7 @@ mod mcp_dev;
 mod migration;
 mod network;
 mod onboarding;
+mod pin_store;
 mod platform;
 mod plugins;
 mod process;
@@ -34,6 +36,17 @@ use storage::{
     validate_path,
 };
 
+pub use app_archive::{
+    AppArchiveInput, AppArchiveItem, AppDetailQuery, AppDetailResult, AppFileRelationView,
+    AppProfileView, AppSegmentInput, AppSegmentView, AppSessionInput, AppSessionView,
+    AppSummaryFacts, AppVersionRecord, AppsListQuery, AppsListResult, ArchiveError,
+    ArchiveTailView, FileRelationItem, FileRelationsQuery, FileRelationsResult, KIND_APP_ARCHIVE,
+    KIND_APP_SEGMENT, KIND_APP_SESSION, KIND_RELATION_FACT, KIND_SHARED_FILE, KeyFactView,
+    MAX_SAFE_INTEGER, ParentProcessEvidence, REL_CREATES_FILE, REL_DELETES_FILE, REL_EVIDENCE,
+    REL_HAS_SEGMENT, REL_HAS_SESSION, REL_MODIFIES_FILE, REL_SPAWNED_CHILD, REL_TARGET,
+    REL_USES_SHARED_FILE, RecordStatus, SharedFileDetail, SharedFileRelationInput,
+    SharedFileSummary, SharedFilesQuery, SharedFilesResult,
+};
 pub use backup::{BackupKind, BackupReport, RestoreReport};
 pub use bench::{PerfBudget, PerfReport, run_core_perf_suite};
 pub use crypto::sha256_reader;
@@ -63,6 +76,12 @@ pub use network::{
     flow_event, interface_event,
 };
 pub use onboarding::{ModeMarker, Onboarding};
+pub use pin_store::{
+    MAX_NOTE_BYTES, MAX_PINNED_EVENT_KEYS, MAX_PINNED_OBJECT_IDS, MAX_PINS, MAX_PINS_WRITE_BYTES,
+    MAX_PIN_DEPTH, MAX_RELATION_KINDS, MAX_ROOT_LABEL_BYTES, PINS_FILE, PINS_SCHEMA_VERSION,
+    PinCreateRequest, PinCreateResult, PinInspectResult, PinPreviewRequest, PinPreviewResult,
+    PinRecordView, PinReleaseRequest, PinReleaseResult, PinSampleItem, PinStoreView,
+};
 #[cfg(windows)]
 #[doc(hidden)]
 pub use plugins::ScriptChild;
@@ -1010,6 +1029,183 @@ impl Core {
                 encrypted,
             },
         })
+    }
+
+    // --- U05-C: 按应用归档档案、共享文件双向关系与固定保护预览 ---
+
+    pub fn record_app_archive(&mut self, input: &AppArchiveInput) -> Result<String, ArchiveError> {
+        app_archive::record_app_archive(self, input)
+    }
+
+    pub fn record_app_session(&mut self, input: &AppSessionInput) -> Result<String, ArchiveError> {
+        app_archive::record_app_session(self, input)
+    }
+
+    pub fn append_app_segment(&mut self, input: &AppSegmentInput) -> Result<String, ArchiveError> {
+        app_archive::append_app_segment(self, input)
+    }
+
+    pub fn record_shared_file_relation(
+        &mut self,
+        input: &SharedFileRelationInput,
+    ) -> Result<(String, String), ArchiveError> {
+        app_archive::record_shared_file_relation(self, input)
+    }
+
+    pub fn mark_shared_file_deleted(
+        &mut self,
+        file_obj_id: &str,
+        deleted_at_ns: i64,
+    ) -> Result<(), ArchiveError> {
+        app_archive::mark_shared_file_deleted(self, file_obj_id, deleted_at_ns)
+    }
+
+    pub fn archive_apps_list(
+        &mut self,
+        query: &AppsListQuery,
+    ) -> Result<AppsListResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        app_archive::query_apps_list(self, query, None, now_ns)
+    }
+
+    pub fn archive_apps_list_with_tail(
+        &mut self,
+        query: &AppsListQuery,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<AppsListResult, ArchiveError> {
+        app_archive::query_apps_list(self, query, tail, now_ns)
+    }
+
+    pub fn archive_app_detail(
+        &mut self,
+        query: &AppDetailQuery,
+    ) -> Result<AppDetailResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        app_archive::query_app_detail(self, query, None, now_ns)
+    }
+
+    pub fn archive_app_detail_with_tail(
+        &mut self,
+        query: &AppDetailQuery,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<AppDetailResult, ArchiveError> {
+        app_archive::query_app_detail(self, query, tail, now_ns)
+    }
+
+    pub fn archive_shared_files(
+        &mut self,
+        query: &SharedFilesQuery,
+    ) -> Result<SharedFilesResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        app_archive::query_shared_files(self, query, None, now_ns)
+    }
+
+    pub fn archive_shared_files_with_tail(
+        &mut self,
+        query: &SharedFilesQuery,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<SharedFilesResult, ArchiveError> {
+        app_archive::query_shared_files(self, query, tail, now_ns)
+    }
+
+    pub fn archive_file_relations(
+        &mut self,
+        query: &FileRelationsQuery,
+    ) -> Result<FileRelationsResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        app_archive::query_file_relations(self, query, None, now_ns)
+    }
+
+    pub fn archive_file_relations_with_tail(
+        &mut self,
+        query: &FileRelationsQuery,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<FileRelationsResult, ArchiveError> {
+        app_archive::query_file_relations(self, query, tail, now_ns)
+    }
+
+    pub fn pin_list(&mut self) -> Result<PinStoreView, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        pin_store::pin_list(self, now_ns)
+    }
+
+    pub fn pin_list_at(&mut self, now_ns: i64) -> Result<PinStoreView, ArchiveError> {
+        pin_store::pin_list(self, now_ns)
+    }
+
+    pub fn pin_preview(
+        &mut self,
+        request: &PinPreviewRequest,
+    ) -> Result<PinPreviewResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        pin_store::pin_preview(self, request, None, now_ns)
+    }
+
+    pub fn pin_preview_with_tail(
+        &mut self,
+        request: &PinPreviewRequest,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<PinPreviewResult, ArchiveError> {
+        pin_store::pin_preview(self, request, tail, now_ns)
+    }
+
+    pub fn pin_create(
+        &mut self,
+        request: &PinCreateRequest,
+    ) -> Result<PinCreateResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        pin_store::pin_create(self, request, None, now_ns)
+    }
+
+    pub fn pin_create_with_tail(
+        &mut self,
+        request: &PinCreateRequest,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<PinCreateResult, ArchiveError> {
+        pin_store::pin_create(self, request, tail, now_ns)
+    }
+
+    pub fn pin_release(
+        &mut self,
+        request: &PinReleaseRequest,
+    ) -> Result<PinReleaseResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        pin_store::pin_release(self, request, now_ns)
+    }
+
+    pub fn pin_release_at(
+        &mut self,
+        request: &PinReleaseRequest,
+        now_ns: i64,
+    ) -> Result<PinReleaseResult, ArchiveError> {
+        pin_store::pin_release(self, request, now_ns)
+    }
+
+    pub fn pin_inspect(&mut self, record_id: &str) -> Result<PinInspectResult, ArchiveError> {
+        let now_ns = app_archive::now_unix_ns();
+        pin_store::pin_inspect(self, record_id, None, now_ns)
+    }
+
+    pub fn pin_inspect_with_tail(
+        &mut self,
+        record_id: &str,
+        tail: Option<&ArchiveTailView>,
+        now_ns: i64,
+    ) -> Result<PinInspectResult, ArchiveError> {
+        pin_store::pin_inspect(self, record_id, tail, now_ns)
+    }
+
+    pub fn active_pinned_ids(
+        &mut self,
+        now_ns: i64,
+    ) -> Result<std::collections::BTreeSet<String>, ArchiveError> {
+        pin_store::active_pinned_ids(self, now_ns)
     }
 }
 

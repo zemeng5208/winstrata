@@ -2026,6 +2026,20 @@ fn command_response(
             let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "archive-v1" => {
+            let reply = crate::archive::respond(guard.core.as_mut(), body);
+            drop(guard);
+            let Some(reply) = reply else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "index-search" => {
             let query_text = command
                 .get("query")
