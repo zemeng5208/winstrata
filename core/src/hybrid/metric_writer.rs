@@ -105,15 +105,16 @@ impl PluginMetricWriter {
         batch: Batch,
         save: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<u64> {
-        self.write(Input::Owned(batch), None, save)
+        self.write(Input::Owned(batch), None, |_| save())
     }
 
     /// 仅用于未加密指标。返回错误时，只有仍在槽中的批次确认尚未追加日志。
-    /// 槽已清空时禁止重发。只有实际提交成功后才在同一锁内调用兼容文件回调。
+    /// 槽已清空时禁止重发。成功后在同一锁内向兼容文件回调传递提交号。
+    /// 空批只返回当前水位。回调失败也不会撤销已完成的提交。
     pub fn commit_buffered(
         &mut self,
         slot: &mut Option<Batch>,
-        save: impl FnOnce() -> io::Result<()>,
+        save: impl FnOnce(u64) -> io::Result<()>,
     ) -> io::Result<u64> {
         self.write(Input::Buffered(slot), None, save)
     }
@@ -125,14 +126,14 @@ impl PluginMetricWriter {
         key: DirectoryKey,
         seal: &vault::Seal,
     ) -> io::Result<u64> {
-        self.write(Input::Owned(batch), Some((key, seal)), || Ok(()))
+        self.write(Input::Owned(batch), Some((key, seal)), |_| Ok(()))
     }
 
     fn write(
         &mut self,
         source: Input<'_>,
         protection: Option<(DirectoryKey, &vault::Seal)>,
-        save: impl FnOnce() -> io::Result<()>,
+        save: impl FnOnce(u64) -> io::Result<()>,
     ) -> io::Result<u64> {
         // 仅在完整提交成功后放回。失败时下次从磁盘重新恢复，不重试结果不明的批次。
         let cached = self.cached.take();
@@ -192,7 +193,7 @@ impl PluginMetricWriter {
             ..Index::default()
         };
         let commit = source.commit(&mut store)?;
-        save()?;
+        save(commit)?;
         store.index.metrics.clear();
         self.cached = Some(Cursor {
             revision: store.revision,

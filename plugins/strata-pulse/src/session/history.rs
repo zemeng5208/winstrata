@@ -233,24 +233,22 @@ impl Pending {
 
     fn submit(&mut self, mut window: Submission, state: &Path, peaks: &mut Option<Peaks>) -> io::Result<()> {
         let writer = self.writer.get_or_insert_with(|| PluginMetricWriter::new(state));
-        let mut committed = false;
-        let result = writer.commit_buffered(&mut window.slot, || {
-            committed = true;
+        let mut committed = None;
+        let result = writer.commit_buffered(&mut window.slot, |sequence| {
+            committed = Some(sequence);
             let peaks = peaks.get_or_insert_with(|| load_peaks(state));
             save_history(state, &window.maxima, peaks, window.ordinal)
         });
-        if committed && !window.compatibility_only {
+        if let Some(sequence) = committed.filter(|_| !window.compatibility_only) {
             self.saved += window.frames;
+            if window.points != 0 {
+                self.commit = Some(sequence);
+            }
         }
         match result {
-            Ok(sequence) => {
-                if !window.compatibility_only && window.points != 0 {
-                    self.commit = Some(sequence);
-                }
-                Ok(())
-            }
+            Ok(_) => Ok(()),
             Err(error) => {
-                if committed {
+                if committed.is_some() {
                     // 指标已经提交。仅保留重写兼容文件所需的峰值和序号。
                     window.compatibility_only = true;
                     window.slot = Some(Batch::new());
@@ -618,12 +616,14 @@ mod tests {
         pending.flush(&state, &mut peaks).unwrap();
         check(&mut core, 2, &[10, 20]);
         assert_eq!(status(&pending)["confirmed"], "2");
+        assert_eq!(status(&pending)["commit"], (original + 2).to_string());
 
         let blocked = state.join("samples.tmp");
         fs::create_dir(&blocked).unwrap();
         pending.push(3, frame(30));
         assert!(pending.flush(&state, &mut peaks).is_err());
         assert_eq!(status(&pending)["issue"], "metadata");
+        assert_eq!(status(&pending)["commit"], (original + 3).to_string());
         assert_eq!(status(&pending)["points"], 0);
         assert_eq!(status(&pending)["confirmed"], "3");
         assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "2");
@@ -631,6 +631,7 @@ mod tests {
         fs::remove_dir(blocked).unwrap();
         pending.flush(&state, &mut peaks).unwrap();
         check(&mut core, 3, &[10, 20, 30]);
+        assert_eq!(status(&pending)["commit"], (original + 3).to_string());
         assert_eq!(status(&pending)["issue"], "none");
         assert_eq!(status(&pending)["confirmed"], "3");
         assert_eq!(load_peaks(&state).get("pulse.cpu.usage.ppm"), Some(&30));

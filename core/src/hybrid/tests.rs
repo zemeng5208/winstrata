@@ -1325,7 +1325,7 @@ fn buffered_metrics_survive_a_failed_preflight_and_keep_the_directory_binding() 
     let mut writer = super::PluginMetricWriter::new(&state);
     assert!(!writer.protected().unwrap());
     let mut slot = Some(metric_batch(1));
-    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 1);
+    assert_eq!(writer.commit_buffered(&mut slot, |_| Ok(())).unwrap(), 1);
     assert!(slot.is_none());
 
     let metrics = temp.0.join("user/data/metrics");
@@ -1337,14 +1337,14 @@ fn buffered_metrics_survive_a_failed_preflight_and_keep_the_directory_binding() 
         .unwrap();
     slot = Some(metric_batch(2));
     for _ in 0..2 {
-        let result = writer.commit_buffered(&mut slot, || panic!("wrong target"));
+        let result = writer.commit_buffered(&mut slot, |_| panic!("wrong target"));
         assert_eq!(result.unwrap_err().to_string(), "metric workspace directory changed");
         assert!(slot.is_some());
         assert_eq!(fs::read_dir(&metrics).unwrap().count(), 0);
     }
     fs::remove_dir(&metrics).unwrap();
     fs::rename(&original, &metrics).unwrap();
-    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 2);
+    assert_eq!(writer.commit_buffered(&mut slot, |_| Ok(())).unwrap(), 2);
     assert!(slot.is_none());
     assert_eq!(metric_values(&Hybrid::open(&user).unwrap()), [1, 2]);
 }
@@ -1358,16 +1358,18 @@ fn buffered_metrics_never_replay_after_a_failed_compatibility_save() {
     let mut writer = super::PluginMetricWriter::new(&state);
     let mut slot = Some(metric_batch(1));
     let mut reached = false;
-    let failure = writer.commit_buffered(&mut slot, || {
+    let failure = writer.commit_buffered(&mut slot, |sequence| {
+        assert_eq!(sequence, 1);
         reached = true;
         Err(std::io::Error::other("compatibility write failed"))
     });
     assert_eq!(failure.unwrap_err().to_string(), "compatibility write failed");
     assert!(reached && slot.is_none());
-    assert!(writer.commit_buffered(&mut slot, || panic!("duplicate")).is_err());
+    assert!(writer.commit_buffered(&mut slot, |_| panic!("duplicate")).is_err());
     slot = Some(Batch::new());
     let mut repaired = false;
-    let commit = writer.commit_buffered(&mut slot, || {
+    let commit = writer.commit_buffered(&mut slot, |sequence| {
+        assert_eq!(sequence, 1);
         repaired = true;
         Ok(())
     }).unwrap();

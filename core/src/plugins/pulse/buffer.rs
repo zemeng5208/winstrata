@@ -81,7 +81,12 @@ impl Status {
             || (s.missed_frames != "0") != s.missed_since.is_some()
             || (s.uncertain_frames != "0") != s.uncertain_since.is_some()
             || s.bytes > 4 * 1024 * 1024
-            || s.points > 4 * 1024 * 1024 / 16
+            || s.points > s.bytes / 16
+            || (s.points == 0) != (s.bytes == 0)
+            || (s.frames == 0 && s.points != 0)
+            || (s.missed_frames == "0" && s.missed_points != "0")
+            || (s.uncertain_frames == "0" && s.uncertain_points != "0")
+            || s.commit.as_ref().is_some_and(|v| v == "0" || s.confirmed == "0")
             || s.frames > 4 * 1024 * 1024
         {
             return Err(invalid());
@@ -236,7 +241,7 @@ impl PluginHost {
         mark: Mark,
         range: (i64, i64),
     ) -> std::io::Result<PendingPulse> {
-        let request = (token, series, mark.saved, mark.uncertain, mark.missed, range.0, range.1);
+        let request = (token, series, mark.saved, mark.uncertain, mark.missed, mark.blocked, range.0, range.1);
         let text = self.read_tail(pid, &format!("capture/{}", serde_json::to_string(&request)?))?;
         if text == "changed" {
             return Err(std::io::Error::new(ErrorKind::WouldBlock, "Pulse commit moved during capture"));
@@ -297,6 +302,28 @@ impl PluginHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inconsistent_counters_cannot_reach_a_history_reader() {
+        let valid = serde_json::json!({
+            "seconds": 300, "frames": 1, "points": 1, "bytes": 16, "since": "1000",
+            "confirmed": "2", "commit": "17", "issue": "metadata",
+            "uncertainSince": null, "uncertainFrames": "0", "uncertainPoints": "0",
+            "missedSince": null, "missedFrames": "0", "missedPoints": "0"
+        });
+        assert!(Status::parse(&valid.to_string()).is_ok());
+        for (key, value) in [
+            ("frames", Value::from(0)), ("bytes", Value::from(15)),
+            ("points", Value::from(0)), ("points", Value::from(2)),
+            ("uncertainPoints", Value::from("1")), ("missedPoints", Value::from("2")),
+            ("confirmed", Value::from("0")), ("commit", Value::from("0")),
+            ("seconds", Value::from(301)), ("since", Value::from("01")),
+        ] {
+            let mut row = valid.clone();
+            row[key] = value;
+            assert!(Status::parse(&row.to_string()).is_err(), "{key}");
+        }
+    }
 
     #[test]
     fn interval_has_an_explicit_default_noop_and_strict_revision() {
