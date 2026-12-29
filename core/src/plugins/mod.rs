@@ -84,6 +84,7 @@ const MAX_PACKAGE_FILE: u64 = 64 * 1024;
 const MAX_HISTORY_LINES: usize = 1024;
 const PROCESS_PLUGIN: &str = "strata.process";
 const PULSE_PLUGIN: &str = "strata.pulse";
+pub(crate) const PULSE_HISTORY_DEFAULT_SECS: u32 = 300;
 const SCRIPT_PLUGIN: &str = "strata.script";
 const SERVICES_PLUGIN: &str = "strata.services";
 const STARTUP_PLUGIN: &str = "strata.startup";

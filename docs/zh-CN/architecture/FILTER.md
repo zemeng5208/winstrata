@@ -49,14 +49,14 @@ U05-A（计划 100；见 [UPGRADE 分流流水线](../roadmap/UPGRADE.md#pipelin
   - 空工作区或未就绪状态（`StorageState != Ready`）返回 `unavailable`，零文件创建、零 `plugins/` 创建。
   - 遇到未知 `schema_version != 1` 返回 `unsupported_version` 并拒绝覆盖。
   - 保险库锁定时（`protection().locked == true`），Core 全部策略读写与预览入口统一返回 `vault::locked_error()`（`locked`）。
-  - 官方默认 v1 将安装、进程起止、启动项、注册表、安全与服务变更默认归入 `Summary`，将缓存、高频写入、重复查询与网络流归入 `Aggregate`（10 秒对齐整分钟窗；普通 5 分钟 / 4 MiB、性能指标 30 分钟），硬编码前置丢弃 `actor_self` 与未标记 `packet.raw`，并排除 `strata.rescue`。
+  - 官方默认 v1 将安装、进程起止、启动项、注册表、安全与服务变更默认归入 `Summary`，将缓存、高频写入、重复查询与网络流归入 `Aggregate`（10 秒对齐整分钟窗；普通 5 分钟 / 4 MiB、`strata.pulse` 复用 5 分钟默认 `PULSE_HISTORY_DEFAULT_SECS`、其余性能指标 30 分钟），硬编码前置丢弃 `actor_self` 与未标记 `packet.raw`，并排除 `strata.rescue`。
   - 全部 5 个写动作（`save`、`activate`、`restore_official`、`rollback`、`import_portable(apply: true)`）强制校验 `expected_revision: u64`；不匹配时返回 `revision_conflict` 并附带 `current_revision`。
 - **脱敏便携导入导出**：`export_portable` 剥离 `user`、工作区、本机绝对路径、密钥、授权与监测数据（`redacted: true`）；`import_portable` 限制 `portable_json <= 12 KiB`，先返回差异预览（`rules_added`、`rules_changed`、`rules_removed`、`sources_changed`、`scope_warnings` 与 `protected_overrides_rejected`，自动剥离并计数针对 `strata.rescue`/`packet.raw`/`actor_self` 的覆盖企图），仅在显式 `apply: true` 且 `expected_revision` 匹配时保存为新版本。
 
 ### 确定性 6 步纯内存分流流水线（`core/src/pipeline.rs`）
 
 1. **`CollectionScope` + `protect` 前置保护**：丢弃 `actor_self == true` 与未标记 `raw_packet == true && !risk_tagged`（计入 `protected_dropped`，未标记原始包落盘估算恒为 `0`），同时显式放行外部进程对 WinStrata 路径的修改（`actor_self == false` 且在 `CollectionScope` 内）。任何用户或导入规则均不可复活前置拒绝项。
-2. **有界去重与确定性指纹**：按 `(device, provider, epoch, sequence)` 建键，上限 `MAX_DEDUP_ENTRIES = 65_536`；超限淘汰时显式递增 `dedup_evicted` 并置 `dedup_bounded = true`。同键记录按固定字段顺序计算 64 位 FNV-1a 规范指纹：指纹一致计 `duplicate_delivery`，指纹不一致计 `key_conflicts` 并记录至多 8 项 `conflict_keys` 且不覆盖首条记录；不同序号的真实重复动作绝不误并。
+2. **有界精确去重**：按 `(device, provider, epoch, sequence)` 建键，上限 `MAX_DEDUP_ENTRIES = 65_536`；超限淘汰时显式递增 `dedup_evicted` 并置 `dedup_bounded = true`。同键记录直接借用当批输入逐字段精确比对（不复制或落盘原文）：内容一致计 `duplicate_delivery`，内容不一致计 `key_conflicts` 并记录至多 8 项 `conflict_keys` 且不覆盖首条记录；不同序号的真实重复动作绝不误并。
 3. **8 字段索引匹配**：覆盖 `process`、`app`、`path`、`event`、`protocol`、`ip`、`port` 与 `iface`；`Exclude` 优先，同字段 `Include` 取或，跨字段 `Include` 取且；路径规则复用 `crate::scope::under_root`（组件级比对，防 `C:\Cache` 误命中 `C:\Cache2`）。
 4. **优先级 + 稳定 ID 路由与最小字段边界**：产出唯一路由（`LiveOnly`、`Summary`、`Aggregate`、`Detail` 或 `Exclude`）及 `matched_rule_id`/`reason`。`Summary`/`Detail` 剥离 `full_text` 与 `sensitive_args` 并将 `diff_preview` 限制在 `<= 256 B`；`critical == true` 绝不自动放行全文、敏感参数或未标记原始包。`LiveOnly` 绝不落盘。
 5. **10 秒对齐整分钟窗聚合**：按非空桶汇总 `count`、`sum`、`min`、`max`、`first` 与 `last`，空窗不产出。

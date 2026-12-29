@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::io::ErrorKind;
 
 const SETTINGS: &str = "pulse-interval.json";
-const DEFAULT_SECONDS: u32 = 300;
+use crate::plugins::PULSE_HISTORY_DEFAULT_SECS as DEFAULT_SECONDS;
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]

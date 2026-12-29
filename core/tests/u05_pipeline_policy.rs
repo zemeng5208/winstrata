@@ -178,6 +178,59 @@ fn standard_10043_exact_accounting_empty_scope_fallback_and_zero_stat_pollution(
 }
 
 #[test]
+fn pulse_default_and_exact_redelivery_compare_borrowed_fields() {
+    let dir = TestDir::new("same-id");
+    let policy = official_default_version();
+    let pulse = policy.sources.iter().find(|s| s.source == "strata.pulse").unwrap();
+    assert_eq!(pulse.flush_interval_secs, 300);
+    let scope = CollectionScope {
+        roots: vec![dir.chosen()],
+        ..CollectionScope::default()
+    };
+    let mut fact = sample_fact("strata.startup", 19, "startup.changed", dir.chosen().join("item"));
+    fact.full_text = None;
+    fact.sensitive_args = None;
+    let mut changed_text = fact.clone();
+    changed_text.full_text = Some("sample-only-text".to_owned());
+    let mut changed_args = fact.clone();
+    changed_args.sensitive_args = Some("sample-only-args".to_owned());
+    let mut empty = fact.clone();
+    empty.full_text = Some(String::new());
+    let events = [fact.clone(), changed_text, changed_args, empty, fact];
+    let result = evaluate_pipeline_bounded(&policy, &scope, "custom", &events, 4).unwrap();
+    assert_eq!(result.result.accounting.duplicate_delivery, 1);
+    assert_eq!(result.result.accounting.key_conflicts, 3);
+    assert_eq!(result.summary_records.len(), 1);
+    let summaries = serde_json::to_string(&result.summary_records).unwrap();
+    assert!(!summaries.contains("sample-only"));
+}
+
+#[test]
+fn custom_json_limit_counts_escaped_utf8_exactly() {
+    let mut items: Vec<_> = (1..=16)
+        .map(|seq| {
+            let mut event = sample_fact("strata.trace", seq, "file.cache_write", PathBuf::new());
+            event.diff_preview = Some("中文 \\".to_owned());
+            event
+        })
+        .collect();
+    let limit = 12 * 1024;
+    let mut free = limit - serde_json::to_vec(&items).unwrap().len();
+    for event in &mut items {
+        let part = free.min(768);
+        event.diff_preview.as_mut().unwrap().push_str(&"a".repeat(part));
+        free -= part;
+    }
+    assert_eq!(serde_json::to_vec(&items).unwrap().len(), limit);
+    validate_preview_sample(&PreviewSample::Custom { items: items.clone() }).unwrap();
+    items[0].diff_preview.as_mut().unwrap().push('x');
+    assert_eq!(serde_json::to_vec(&items).unwrap().len(), limit + 1);
+    let error = validate_preview_sample(&PreviewSample::Custom { items }).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    assert!(error.to_string().contains("12 KiB"));
+}
+
+#[test]
 fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() {
     let dir = TestDir::new("dedup");
     let official = official_default_version();
@@ -187,7 +240,7 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     };
     let path = dir.chosen().join("cache").join("item.dat");
 
-    // 同键同指纹 -> duplicate_delivery；同键异指纹 -> key_conflicts 且不覆盖原记录
+    // 同键输入逐字段比对，冲突不得覆盖原记录。
     let first = sample_fact("strata.startup", 1, "startup.changed", path.clone());
     let dup = first.clone();
     let mut conflict = first.clone();
@@ -217,9 +270,27 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     let repeated: Vec<PreviewFactInput> = (1..=25)
         .map(|seq| sample_fact("strata.trace", seq, "file.cache_write", path.clone()))
         .collect();
+    // Keep all 25 full temporary paths in the direct pipeline test. The
+    // independent custom payload has a fixed byte limit on every host.
+    let full_size = evaluate_pipeline_bounded(&official, &scope, "custom", &repeated, 25).unwrap();
+    assert_eq!(full_size.result.accounting.aggregated_input, 25);
+    assert_eq!(full_size.result.accounting.duplicate_delivery, 0);
+    let raw: u64 = repeated.iter().map(|v| serde_json::to_vec(v).unwrap().len() as u64 + 1).sum();
+    assert_eq!(full_size.result.accounting.raw_bytes, raw);
+    assert_eq!(full_size.result.accounting.after_filter_bytes, raw);
+    let fixed = PathBuf::from(if cfg!(windows) { r"C:\u05" } else { "/u05" });
+    let short_scope = CollectionScope {
+        roots: vec![fixed.clone()],
+        ..CollectionScope::default()
+    };
+    let mut repeated = repeated;
+    for event in &mut repeated {
+        event.path = fixed.join("cache").join("a").to_string_lossy().into_owned();
+    }
+    assert!(serde_json::to_vec(&repeated).unwrap().len() <= 12 * 1024);
     let rep_eval = evaluate_pipeline(
         &official,
-        &scope,
+        &short_scope,
         &PreviewSample::Custom { items: repeated },
     )
     .unwrap();
