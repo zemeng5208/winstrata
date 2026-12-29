@@ -771,9 +771,6 @@
   .min-w-32 {
     min-width: calc(var(--spacing) * 32);
   }
-  .min-w-36 {
-    min-width: calc(var(--spacing) * 36);
-  }
   .min-w-44 {
     min-width: calc(var(--spacing) * 44);
   }
@@ -2960,11 +2957,6 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
-  .sm\:grid-cols-5 {
-    @media (width >= 40rem) {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-  }
   .sm\:flex-row {
     @media (width >= 40rem) {
       flex-direction: row;
@@ -3121,11 +3113,6 @@
       grid-template-columns: repeat(6, minmax(0, 1fr));
     }
   }
-  .lg\:grid-cols-7 {
-    @media (width >= 64rem) {
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-    }
-  }
   .lg\:space-x-4 {
     @media (width >= 64rem) {
       :where(& > :not(:last-child)) {
@@ -3140,9 +3127,24 @@
       display: inline-flex;
     }
   }
+  .xl\:grid-cols-2 {
+    @media (width >= 80rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .xl\:grid-cols-3 {
     @media (width >= 80rem) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .xl\:grid-cols-4 {
+    @media (width >= 80rem) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .xl\:grid-cols-5 {
+    @media (width >= 80rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
   .xl\:space-x-6 {
@@ -3154,9 +3156,56 @@
       }
     }
   }
+  .\32 xl\:not-sr-only {
+    @media (width >= 96rem) {
+      position: static;
+      width: auto;
+      height: auto;
+      padding: 0;
+      margin: 0;
+      overflow: visible;
+      clip-path: none;
+      white-space: normal;
+    }
+  }
+  .\32 xl\:hidden {
+    @media (width >= 96rem) {
+      display: none;
+    }
+  }
+  .\32 xl\:table {
+    @media (width >= 96rem) {
+      display: table;
+    }
+  }
+  .\32 xl\:table-cell {
+    @media (width >= 96rem) {
+      display: table-cell;
+    }
+  }
+  .\32 xl\:table-header-group {
+    @media (width >= 96rem) {
+      display: table-header-group;
+    }
+  }
+  .\32 xl\:table-row {
+    @media (width >= 96rem) {
+      display: table-row;
+    }
+  }
+  .\32 xl\:table-row-group {
+    @media (width >= 96rem) {
+      display: table-row-group;
+    }
+  }
   .\32 xl\:grid-cols-4 {
     @media (width >= 96rem) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .\32 xl\:grid-cols-5 {
+    @media (width >= 96rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
   .\@7xl\/content\:mx-auto {
