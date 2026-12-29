@@ -2125,7 +2125,7 @@ function SamplerControls({
   const pause = phase === 'running'
   return (
     <div className='flex min-w-0 flex-col gap-2 text-xs'>
-      <p className='text-muted-foreground'>{copy.samplerNote}</p>
+      <p className='text-muted-foreground'>{id === 'strata.process' ? copy.processSamplerNote : copy.samplerNote}</p>
       {active ? (
         <>
           <div className='flex flex-wrap items-center justify-between gap-2'>
