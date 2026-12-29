@@ -14,7 +14,7 @@ pub(super) struct View {
     touched: Instant,
 }
 
-type Capture = (String, String, u64, u64, u64, i64, i64);
+type Capture = (String, String, u64, u64, u64, bool, i64, i64);
 type Slice = (String, Option<(i64, i64, usize)>, bool, usize, usize);
 
 impl Pending {
@@ -27,7 +27,7 @@ impl Pending {
     pub(super) fn read(&mut self, op: &str) -> Option<String> {
         self.expire_read(Instant::now());
         if let Some(text) = op.strip_prefix("capture/") {
-            let (token, series, saved, uncertain, missed, start, end): Capture =
+            let (token, series, saved, uncertain, missed, blocked, start, end): Capture =
                 serde_json::from_str(text).ok()?;
             if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_hexdigit())
                 || series.is_empty() || series.len() > 128
@@ -37,7 +37,9 @@ impl Pending {
                 return None;
             }
             // 固定磁盘索引前后的水位必须一致。兼容文件重试不代表新的测量。
-            if (self.saved, self.uncertain.frames, self.missed.frames) != (saved, uncertain, missed) {
+            if (self.saved, self.uncertain.frames, self.missed.frames) != (saved, uncertain, missed)
+                || (self.failures > 0) != blocked
+            {
                 return Some("changed".into());
             }
             self.view = None;
@@ -120,9 +122,13 @@ mod tests {
             ordinal: 2, maxima: Default::default(), compatibility_only: false,
         });
         buf.points.insert("x", vec![point(30, 0), point(20, 2), point(10, high), point(20, 1)]);
-        let open = format!("capture/{}", serde_json::json!([TOKEN,"x",0,0,0,10,25]));
+        let open = format!("capture/{}", serde_json::json!([TOKEN,"x",0,0,0,false,10,25]));
         let slice = |key, edge: Option<(i64,i64,usize)>, reverse, limit| format!("slice/{}",
             serde_json::json!([key,edge,reverse,0,limit]));
+        buf.failures = 1;
+        assert_eq!(buf.read(&open).unwrap(), "changed");
+        assert!(buf.view.is_none());
+        buf.failures = 0;
         assert_eq!(buf.read(&open).unwrap(), "5");
         buf.points.clear();
         buf.retry = None;
@@ -144,7 +150,7 @@ mod tests {
         assert_eq!(buf.read(&format!("close/{TOKEN}")).unwrap(), "closed");
         assert!(buf.view.is_none());
         buf.points.insert("x", vec![point(high, low); SERIES_LIMIT]);
-        let capture = format!("capture/{}", serde_json::json!([TOKEN,"x",6,0,0,low,high]));
+        let capture = format!("capture/{}", serde_json::json!([TOKEN,"x",6,0,0,false,low,high]));
         assert_eq!(buf.read(&capture).unwrap(), SERIES_LIMIT.to_string());
         let text = buf.read(&slice(TOKEN,None,true,18)).unwrap();
         assert!(text.len() <= 1024);
