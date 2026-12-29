@@ -89,3 +89,14 @@ Linux 开发宿主的每个采集会话至多有一轮温度和电池扫描。�
 ## 091 · 磁盘预览配对
 
 [磁盘与存储预览](PLUGINS.md#disk-preview)直接复用同一 `live-v1` 解码，不修改 `strata.pulse`。响应同步携带 `pulseSequence`、`pulseSampledNs`、保存进度与八项读数分项（`measured`、`cached`、`unavailable`），与 Disk 快照和 Core 存储阶梯并列展示。缓存温度仍不计入 `measured`，尚无首帧时返回 `unavailable`，原采样节奏和历史写入保持不变。
+
+<a id="pulse-buffer"></a>
+
+## 098 · 待存 Pulse 历史与保存周期
+
+在未加密工作区中，[计划 098](../records/STATUS.md#pr-098) 由可信宿主在 `pulse-interval.json` 持久化 Pulse 保存周期（`version: 1`、`revision`、`seconds` 仅允许 `60 | 300 | 1800`，默认 `300` 秒 / 5 分钟）。采集器仅从可信宿主接收已校验的秒数，在达到周期期限或 `4 MiB` 内存上限前缓冲实测帧，并在到期、手动保存、切换周期、暂停、变更采集范围或正常退出时提交待存尾部。
+
+- **缓冲控制**：桌面会话通过 `pulse-buffer-status`、`pulse-buffer-save` 与 `pulse-buffer-interval` 操作缓冲（见 [PROTOCOLS.md](PROTOCOLS.md#pulse-buffer-protocol)）。切换周期会先提交旧周期的待存帧并核对 `revision`；并发修改返回 `revision_conflict` 且不覆盖较新配置，持久化失败时回退运行中的周期。
+- **待存与已提交历史合并**：`history-v1` 的 `pulse` 与 `pulse_page` 支持为运行中的未加密 `strata.pulse` 实例传入可选 `pending_pid`。Core 从采集器捕获有界待存尾快照（`buffer-v1/read/{capture,slice,close}`），按精确 `(unix_ns, value)` 顺序合并待存与已提交 Hybrid 点，返回 `tail: { count, gap, blocked }` 与逐点 `pending` 标记，并在 `close` 时释放尾视图。
+- **故障重试保留提交号（[ERR-245](../records/modules/core.md#err-245)）**：`PluginMetricWriter::commit_buffered` 在写锁内透传真实提交号（`commit: u64`），使 `Pending::submit` 即使在兼容元数据文件（`samples.tmp` / `peaks.json`）失败时也同步更新已确认帧数与 `commit`；后续元数据修复跳过空批且绝不重发已提交点。
+- **未应用选择保留**：`/telemetry` 的 `PulseBuffer` 以 `{ seconds, revision }` 记录未应用的周期选择。刷新状态与手动保存均保留未应用选择；仅在 `pulse-buffer-interval` 确认新周期生效（或返回 `revision_conflict`）时清空，若远端 `revision` 变化则标示 `staleChoice` 提示重新选择。

@@ -168,3 +168,12 @@ The sidebar uses existing icons for standby, live, paused and history states. Lo
 Continuing in the tray keeps the session alive. Confirmed exit clears the matching window's attachment flag and tray text. The next window waits for its own controller callback. Dashboard levels display the new reading directly and retain the shared themes and page motion.
 
 The Windows thread takes the controller reference while the parent is valid. It hides and closes the view before requesting session shutdown, so browser exit can overlap the last batch. Unexpected destruction still releases any remaining reference. [Temporary profile cleanup](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf) keeps its browser process and directory identity checks. A browser timeout retains the folder. See [verification](../records/STATUS.md#pr-097).
+
+<a id="pulse-buffer-ui"></a>
+
+## 098 · Pulse save interval and pending history UI
+
+In unencrypted workspaces, `/settings` adds a direct `Collection and saving` button linking to `/telemetry`, and `/telemetry` mounts `PulseBuffer` using the registered shadcn-admin `Card`, `Badge`, `Button`, `Alert`, and `Link` components across all three themes. Users can inspect pending frames/points/bytes, confirmed frames and commit number, switch between `1`, `5` (default), and `30` minute save intervals (`pulse-buffer-interval`), trigger `Save now` (`pulse-buffer-save`), or `Refresh status` (`pulse-buffer-status`).
+
+- **Preserving unapplied interval choices**: `PulseBuffer` stores the pending selection as `{ seconds, revision }`. Clicking `Refresh status` or `Save now` keeps an unapplied selection intact instead of resetting it to the active interval. Only a confirmed `pulse-buffer-interval` reply clears the choice; if another window updates the interval (`revision` changes), `staleChoice` locks out stale submission and prompts the user to choose again.
+- **Pending history browsing**: `/history` passes `pending_pid` on `history-v1` `pulse` and `pulse_page` requests when an authorized unencrypted `strata.pulse` instance is running, displaying `Pending in range` totals, per-row `Pending` / `Saved` badges, and gap/incomplete-save alerts linking back to `/telemetry`. See [PULSE.md](PULSE.md#pulse-buffer) and [STATUS.md](../records/STATUS.md#pr-098).

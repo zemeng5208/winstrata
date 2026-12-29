@@ -135,3 +135,13 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 ## 093 · `reload-plugin`
 
 已认证的桌面会话发送 `POST /command`，正文仅含 `{"command":"reload-plugin","plugin":"strata.pulse"}`。仅允许当前已选择、范围匹配、已启用且处于运行或暂停状态的非救援插件。全局暂停、锁定、缺少授权、额外字段与救援均拒绝。成功返回 HTTP 200 和 `{ok:true,plugin}`，刷新状态后核对实例。权限或状态拒绝为 403，运行时不可用为 503，其他无效请求为 400。失败后重新读取状态，不重复发起重载。
+
+<a id="pulse-buffer-protocol"></a>
+
+## 098 · Pulse 待存缓冲与历史命令
+
+仅在未加密、未锁定、已完成引导且 `strata.pulse` 已选启、在采集范围内并以 `pid` 运行的工作区中生效：
+
+- **`pulse-buffer-status` / `pulse-buffer-save`**：`POST /command` 仅接受精确两键正文 `{"command":"pulse-buffer-status"|"pulse-buffer-save","pid":<u32>}`。成功返回 HTTP 200 `{"ok":true,"pid":<u32>,"buffer":{"status":{...},"configured":60|300|1800,"revision":"<u64>"}}`。`status` 包含 `seconds`、`frames`、`points`、`bytes`（`<= 4 MiB`）、`since`、`confirmed`、`commit`、`issue`（`"none" | "blocked" | "metadata"`）与 `uncertain*` / `missed*` 计数。状态读取不触发保存，也不延长空闲锁定计时。
+- **`pulse-buffer-interval`**：`POST /command` 仅接受精确四键正文 `{"command":"pulse-buffer-interval","pid":<u32>,"seconds":60|300|1800,"revision":"<u64>"}`。先提交旧周期的待存帧，核对可信宿主 `pulse-interval.json`（`version: 1`，默认 `300` 秒）的 `revision` 并原子写入新版本；版本不匹配返回 `{"ok":false,"code":"revision_conflict"}`，旧周期未能提交返回 `{"ok":false,"code":"save_failed"}`。未授权、加密工作区、锁定、PID 不匹配或含额外字段的请求均返回 HTTP 403。
+- **`history-v1` `pending_pid`**：`action: "pulse"` 与 `action: "pulse_page"` 接受可选字段 `pending_pid: u32`。传入运行中且已授权的未加密实例 PID 时，Core 通过仅限可信宿主内部调用的 `pulse.observe` 子命令（`buffer-v1/{status,save,period/<seconds>}` 与 `buffer-v1/read/{capture,slice,close}`）捕获有界待存尾快照，与已提交 Hybrid 点合并分页，返回 `tail: {"count":<usize>,"gap":<bool>,"blocked":<bool>}` 与逐点 `"pending":<bool>`，并在 `action: "close"` 时一并释放待存尾视图。

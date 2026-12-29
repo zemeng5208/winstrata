@@ -135,3 +135,13 @@ The workspace pins serde 1.0.229 with derive and serde_json 1.0.154. Cargo locks
 ## 093 · `reload-plugin`
 
 Authenticated desktop sessions use `POST /command` with exactly `{"command":"reload-plugin","plugin":"strata.pulse"}`. The selected non-rescue plugin must be in scope, enabled and running or individually paused. Global pause, lock, missing grants, extra fields and Rescue block the request. HTTP 200 returns `{ok:true,plugin}`. Refresh state to confirm the instance. Access and state refusals return 403, unavailable runtimes 503 and other invalid requests 400. On failure read state again before retrying.
+
+<a id="pulse-buffer-protocol"></a>
+
+## 098 · Pulse buffer and pending history commands
+
+For unencrypted, unlocked workspaces with completed onboarding and `strata.pulse` opted in, in scope, and running at `pid`:
+
+- **`pulse-buffer-status` / `pulse-buffer-save`**: `POST /command` with exact 2-key body `{"command":"pulse-buffer-status"|"pulse-buffer-save","pid":<u32>}`. Returns HTTP 200 `{"ok":true,"pid":<u32>,"buffer":{"status":{...},"configured":60|300|1800,"revision":"<u64>"}}`. `status` reports `seconds`, `frames`, `points`, `bytes` (`<= 4 MiB`), `since`, `confirmed`, `commit`, `issue` (`"none" | "blocked" | "metadata"`), and `uncertain*` / `missed*` counters. Status reads do not flush pending data or extend idle lock.
+- **`pulse-buffer-interval`**: `POST /command` with exact 4-key body `{"command":"pulse-buffer-interval","pid":<u32>,"seconds":60|300|1800,"revision":"<u64>"}`. Flushes the previous period first, validates `revision` against host-owned `pulse-interval.json` (`version: 1`, default `300` s), writes the next revision atomically, and returns `{"ok":false,"code":"revision_conflict"}` on mismatch or `{"ok":false,"code":"save_failed"}` if the prior interval could not be committed. Unauthorized, encrypted, locked, wrong-PID, or extra-field requests return HTTP 403.
+- **`history-v1` `pending_pid`**: `action: "pulse"` and `action: "pulse_page"` accept optional `pending_pid: u32`. When supplied for the authorized running unencrypted instance, Core captures a bounded pending tail via internal host-only `pulse.observe` commands (`buffer-v1/{status,save,period/<seconds>}` and `buffer-v1/read/{capture,slice,close}`), merges pending and committed Hybrid points, includes `tail: {"count":<usize>,"gap":<bool>,"blocked":<bool>}` and per-point `"pending":<bool>`, and releases the tail snapshot on `action: "close"`.

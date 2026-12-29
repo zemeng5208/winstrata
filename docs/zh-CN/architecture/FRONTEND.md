@@ -174,3 +174,12 @@ GUI 与 Core、业务插件、存储、采集服务及内核驱动解耦。更�
 选择继续驻留时保留当前会话。只有明确退出才清空该窗口的挂载标记和托盘文字。下次打开以本次控制器回调为准。总览仪表直接显示新的实测比例，保留共享主题和页面动效。
 
 Windows 窗口线程在父窗口有效时取走本次控制器引用，先停绘并关闭，再请求停止后台会话，让浏览器退出和尾批提交同时进行。异常销毁仍释放剩余引用。[临时目录清理](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf)继续核对浏览器进程和本次目录身份。进程等待超时保留目录。见[复测](../records/STATUS.md#pr-097)。
+
+<a id="pulse-buffer-ui"></a>
+
+## 098 · Pulse 保存周期与待存历史界面
+
+在未加密工作区下，`/settings` 新增直达 `/telemetry` 的“采集与保存”按钮，`/telemetry` 挂载 `PulseBuffer` 卡片，在全部三套主题中复用已登记的 shadcn-admin `Card`、`Badge`、`Button`、`Alert` 与 `Link` 组件。用户可查看待存帧数/点数/字节数、已确认帧数与提交号，在 `1`、`5`（默认）与 `30` 分钟保存周期之间切换（`pulse-buffer-interval`），点击“立即保存”（`pulse-buffer-save`）或“刷新状态”（`pulse-buffer-status`）。
+
+- **保留未应用的周期选择**：`PulseBuffer` 将未应用的选择记录为 `{ seconds, revision }`。点击“刷新状态”或“立即保存”时保留当前未应用选择，不重置回运行中的周期。仅在 `pulse-buffer-interval` 确认新周期生效时清空选择；若其他窗口修改了周期导致 `revision` 变化，界面以 `staleChoice` 阻止陈旧提交并提示重新选择。
+- **待存历史浏览**：当已授权的未加密 `strata.pulse` 实例运行时，`/history` 在 `history-v1` 的 `pulse` 与 `pulse_page` 请求中附带 `pending_pid`，展示“范围内待保存”计数、逐行“待保存/已保存”徽章，以及指向 `/telemetry` 的缺口或未完成保存提示。见 [PULSE.md](PULSE.md#pulse-buffer) 与 [STATUS.md](../records/STATUS.md#pr-098)。

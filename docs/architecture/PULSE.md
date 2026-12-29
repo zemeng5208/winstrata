@@ -89,3 +89,14 @@ The original Linux host did not run Windows tests. The [061 Windows 11 checks](.
 ## 091 · Shared disk preview pairing
 
 [Disk preview](PLUGINS.md#disk-preview) reuses the same `live-v1` frame decoder without modifying `strata.pulse`. It carries `pulseSequence`, `pulseSampledNs`, storage progress and the eight-reading breakdown (`measured`, `cached`, `unavailable`) alongside the Disk snapshot and Core storage thresholds. Cached temperatures remain excluded from `measured`, missing initial frames return `unavailable`, and sampling cadence and history remain unchanged.
+
+<a id="pulse-buffer"></a>
+
+## 098 · Pending Pulse history and save interval
+
+In unencrypted workspaces, [Plan 098](../records/STATUS.md#pr-098) stores the Pulse save interval in host-owned `pulse-interval.json` (`version: 1`, `revision`, `seconds` in `60 | 300 | 1800`, defaulting to `300` s / 5 minutes). The collector receives only the validated period from the trusted host, buffers measured frames up to the active deadline or memory bound (`4 MiB`), and flushes on deadline, explicit save, interval change, pause, scope change, or clean stop.
+
+- **Buffer controls**: Desktop sessions use `pulse-buffer-status`, `pulse-buffer-save`, and `pulse-buffer-interval` ([PROTOCOLS.md](PROTOCOLS.md#pulse-buffer-protocol)). Changing the interval flushes pending frames from the previous period first and verifies `revision`; a concurrent change returns `revision_conflict` without overwriting newer settings, and a persistence failure rolls the live period back.
+- **Merged pending history**: `history-v1` `pulse` and `pulse_page` accept an optional `pending_pid` for the running unencrypted `strata.pulse` instance. Core captures a bounded tail snapshot from the collector (`buffer-v1/read/{capture,slice,close}`), merges pending and committed Hybrid points in exact `(unix_ns, value)` order, reports `tail: { count, gap, blocked }` plus per-point `pending`, and releases the tail view on `close`.
+- **Fault retry sequence preservation ([ERR-245](../records/modules/core.md#err-245))**: `PluginMetricWriter::commit_buffered` passes the actual committed sequence (`commit: u64`) inside the write lock so `Pending::submit` updates confirmed frames and `commit` together even when a compatibility metadata file (`samples.tmp` / `peaks.json`) fails; subsequent metadata repair skips empty batches and never replays committed points.
+- **Unapplied choice retention**: In `/telemetry`, `PulseBuffer` tracks an unapplied selection as `{ seconds, revision }`. Status refreshes and manual saves preserve the unapplied choice; only a confirmed `pulse-buffer-interval` update (or `revision_conflict`) clears it, while a changed server revision flags `staleChoice` until the user chooses again.

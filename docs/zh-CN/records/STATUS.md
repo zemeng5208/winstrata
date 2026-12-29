@@ -4,6 +4,26 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-098"></a>
+
+## 2026-12-29 · 098 · 待存 Pulse 历史与默认 5 分钟保存周期
+
+基于 `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd` 预整理（本地分支 `prep/098-pulse-pending-history`，待 PR #107 合并后变基至最新 `main`）。开工前已按 AG-65 主动复读[平台隔离规范](../standards/PLATFORM_ISOLATION.md)基线 `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd`。实现 U05 [待存 Pulse 历史与可信宿主保存周期](../architecture/PULSE.md#pulse-buffer)：`pulse-interval.json`（`version: 1`、`revision`、`seconds` 取 `60 | 300 | 1800`，默认 `300` 秒 / 5 分钟）、鉴权命令 `pulse-buffer-{status,save,interval}`、`history-v1` 可选 `pending_pid` 待存/已提交合并分页、[ERR-245](modules/core.md#err-245) 故障重试保留已提交序号，以及 `/telemetry` 在刷新状态与手动保存时保留未应用周期选择并从 `/settings` 提供直达 `/telemetry` 入口。
+
+### 已完成的隔离试验证据（候选前）
+
+以下运行在隔离试验分支上验证了本次提取的实现，不等同于正式合并候选 CI：
+
+- [1 小时 25 插件实测 `52435027740`](https://github.com/zemeng5208/winstrata/actions/runs/52435027740)：Windows Server 2022 **13/13 PASS**（两目录直接写折算 `35.154 MB/天`、归属两目录的虚拟磁盘完成写折算 `55.734 MB/天`、平均 `0.227` 核、`Cache_Data` `0 B`）。
+- [`ERR-245` 双端功能试验 `52434217287`](https://github.com/zemeng5208/winstrata/actions/runs/52434217287)（`8dae3fea`）：**Windows 111 项、Linux 115 项 PASS**，验证兼容文件受阻时保留真实 Hybrid 提交号并在修复阶段不重发实测点，同时拒绝自相矛盾的缓冲计数。
+- [WebView2 与 Chrome 界面试验 `52434407433`](https://github.com/zemeng5208/winstrata/actions/runs/52434407433)：**12 组语言/主题组合与 72 组布局检查 PASS**，核对页面实际提交号、故障与修复、已存端点唯一性及待存历史导航。
+- 未应用周期选择保留回归：[修复前 `52480170396`](https://github.com/zemeng5208/winstrata/actions/runs/52480170396) 双端 **FAIL**（`u05-098-choice-before` 复现刷新状态/保存清空未应用周期选择）；[修复后 `52481260901`](https://github.com/zemeng5208/winstrata/actions/runs/52481260901) Windows 与 Linux `module-view` **PASS**（`aa9ffcd3` 在刷新状态与手动保存时保留 `{ seconds, revision }`，并在版本变化时标示 `staleChoice`）。
+- 本地预整理检查（`prep/098-pulse-pending-history`）：`node packages/ui/build.mjs` 校验 `packages/ui/dist/{shell.css,shell.js,stamp.json}` 一致，`node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**，`node --test --test-isolation=none .github/scripts/merge-policy.test.mjs` **9/9 PASS**。
+
+### 待执行验证
+
+正式**合并候选 CI**（双端完整工作区测试、`isolation_gate.rs`、25 插件真实界面与 ETW 计量、变基后候选的双语与合并策略门禁）以及**合并后 `main` 复验**均处于**待执行**状态，须待 PR #107 合并并将本分支变基到最新 `main` 后执行。
+
 <a id="pr-097"></a>
 
 ## 2026-12-29 · 097 · 进程明细按需采集和总览刷新

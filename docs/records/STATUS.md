@@ -4,6 +4,26 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-098"></a>
+
+## 2026-12-29 · 098 · Pending Pulse history and 5-minute default save interval
+
+Prepared on `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd` (branch `prep/098-pulse-pending-history`, awaiting PR #107 merge and rebase onto updated `main`). Actively reread [platform isolation](../standards/PLATFORM_ISOLATION.md) at `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd`. Implements U05 [pending Pulse history and host-owned save intervals](../architecture/PULSE.md#pulse-buffer): `pulse-interval.json` (`version: 1`, `revision`, `seconds` in `60 | 300 | 1800`, default `300` s / 5 min), authenticated `pulse-buffer-{status,save,interval}` commands, `history-v1` optional `pending_pid` merged pending/committed history paging, [ERR-245](modules/core.md#err-245) commit-sequence preservation on metadata-retry faults, and unapplied interval-choice preservation across status refreshes and manual saves in `/telemetry` with a direct `/telemetry` link from `/settings`.
+
+### Completed isolated trial evidence (pre-candidate)
+
+These runs verified the extracted implementation on isolated branches prior to merge-candidate CI:
+
+- [One-hour 25-plugin trial `52435027740`](https://github.com/zemeng5208/winstrata/actions/runs/52435027740): **13/13 PASS** on Windows Server 2022 (`35.154 MB/day` projected direct writes to workspace and browser directories, `55.734 MB/day` projected VM disk completions attributed to both directories, `0.227` mean cores, `Cache_Data` `0 B`).
+- [`ERR-245` dual-platform functional trial `52434217287`](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) (`8dae3fea`): **111 Windows and 115 Linux checks PASS**, verifying that a compatibility-file write failure retains the actual Hybrid commit number through metadata repair without replaying points, and that contradictory buffer counters are rejected.
+- [WebView2 and Chrome GUI trial `52434407433`](https://github.com/zemeng5208/winstrata/actions/runs/52434407433): **12 language/theme combinations and 72 layout checks PASS**, verifying exact displayed commit numbers, failure/repair recovery, single saved endpoint, and pending-history navigation.
+- Unapplied interval-choice preservation regression: [before-fix `52480170396`](https://github.com/zemeng5208/winstrata/actions/runs/52480170396) **FAIL** on Windows and Linux (`u05-098-choice-before` confirmed status refresh/save cleared the unapplied interval selection); [after-fix `52481260901`](https://github.com/zemeng5208/winstrata/actions/runs/52481260901) **PASS** on Windows and Linux `module-view` (`aa9ffcd3` preserves `{ seconds, revision }` across status refreshes and manual saves and flags `staleChoice` on revision change).
+- Local preparation checks on `prep/098-pulse-pending-history`: `node packages/ui/build.mjs` verified `packages/ui/dist/{shell.css,shell.js,stamp.json}`, `node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**, and `node --test --test-isolation=none .github/scripts/merge-policy.test.mjs` **9/9 PASS**.
+
+### Pending verification
+
+Merge-candidate CI (full Windows and Linux workspace test suites, `isolation_gate.rs`, live 25-plugin GUI + ETW runs, bilingual/policy gates on the rebased candidate) and post-merge `main` re-verification remain **pending** until PR #107 merges, this branch rebases onto the updated `main`, and the official PR runs.
+
 <a id="pr-097"></a>
 
 ## 2026-12-29 · 097 · On-demand process detail and dashboard updates
