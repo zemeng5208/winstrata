@@ -297,12 +297,39 @@ try {
       }
       console.log('PASS MARKET',language,theme)
       await resize(1340)
+      await choose("strata.process")
+      const scanLabel = language === "zh-CN" ? "Windows 按需读取线程和模块详情" : "thread and module details are read when requested"
+      const scanCounter = 'Number(document.querySelector("#plugin-details output")?.innerText)'
+      const note = 'document.querySelector("#plugin-details")?.innerText.includes(' + JSON.stringify(scanLabel)+')'
+      await until(note+' && '+scanCounter+'>0', 'real process list and scan scope')
+      const scanBefore = await evaluate(scanCounter)
+      const processPid = report(await state(),"strata.process").pid
+      assert(processPid>0)
+      for(const width of [1340,1024,834,720,480,390]){
+        await resize(width)
+        await layout("process scan",language,theme,'document.querySelector("#plugin-details")')
+      }
+      await until(scanCounter+'>'+scanBefore, 'process scanner advancing')
+      await resize(1340)
+      await press(language==="zh-CN"?"暂停此插件":"Pause this plugin")
+      const resumeScan = language==="zh-CN"?"恢复此插件":"Resume this plugin"
+      await until('document.querySelector("#plugin-details")?.innerText.includes('+JSON.stringify(resumeScan)+')', 'process paused')
+      const pausedScan = await command('sampler-status',{plugin:"strata.process",pid:processPid})
+      assert.equal(pausedScan.phase,"paused")
+      assert.equal(report(await state(),"strata.pulse").phase,"running")
+      await press(resumeScan)
+      await until(scanCounter+'>'+Number(pausedScan.samples),'process resumed')
+      assert.equal(report(await state(),"strata.process").pid,processPid)
+      console.log("PASS PROCESS LIST",language,theme,6)
+      await resize(1340)
       await click('a[href="/"]')
       await until('document.querySelectorAll("main .ws-bento-card").length >= 4', 'dashboard tiles')
       await wait(2000)
       const stale=await evaluate('Array.from(document.getAnimations()).filter(a=>a.playState==="running" && a.effect?.getTiming?.()?.iterations===Infinity).map(a=>[a.animationName,a.effect.target?.className]).slice(0,12)')
       console.log('DASH_MOTION',language,theme,JSON.stringify(stale))
       assert.equal(stale.length,0)
+      const bars = await evaluate('Array.from(document.querySelectorAll("main.ws-main-bento .ws-anim-bar-fill, main.ws-main-bento .ws-thermo-fill")).map(el=>getComputedStyle(el).transitionDuration)')
+      assert(bars.length>0 && bars.every(t=>t==="0s"),"total bars and transitions "+JSON.stringify(bars))
       const sizes=[1340,1024,834,720,480,390]
       for (const w of sizes){
         await resize(w)
