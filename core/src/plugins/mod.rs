@@ -73,7 +73,7 @@ pub(crate) use activity::ActivitySessions;
 pub use security::SecurityReading;
 pub use language::LanguageRequirement;
 pub use pulse::{PulseArchiveStatus, PulseFrame, pulse_frame, pulse_readings};
-pub(crate) use pulse::SERIES as PULSE_SERIES;
+pub(crate) use pulse::{PendingPulse, SERIES as PULSE_SERIES};
 use language::{Toolchain, entry_name, language_runtime, shim_beside, supported_runtime};
 use process::{Live, native_command};
 
@@ -661,6 +661,20 @@ impl PluginHost {
         if scope != self.collection_scope && self.pulse_archive_status().is_some_and(|s| s.active) {
             self.set_pulse_archive(false)?;
         }
+        let resume_pulse = self.trust_storage.host_restricted
+            && self.trust_storage.seal.is_none()
+            && scope != self.collection_scope
+            && self.live.get(PULSE_PLUGIN).is_some_and(|live| !live.paused);
+        let resume_pulse = if resume_pulse {
+            if self.pause(PULSE_PLUGIN).is_ok() {
+                !scope.roots.is_empty()
+            } else {
+                let _ = self.finish_process(PULSE_PLUGIN, "stop", "ready");
+                false
+            }
+        } else {
+            false
+        };
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
             self.activity_readers.clear();
             self.forget_dependencies()?;
@@ -676,6 +690,9 @@ impl PluginHost {
         }
         self.trust_storage.host_restricted = true;
         self.collection_scope = scope;
+        if resume_pulse {
+            self.resume(PULSE_PLUGIN)?;
+        }
         Ok(())
     }
 
@@ -1456,6 +1473,14 @@ impl PluginHost {
         let permission = Permission::parse(permission).map_err(|_| {
             PluginError::new("undeclared_permission", "permission is not recognized")
         })?;
+        if self.trust_storage.host_restricted
+            && self.trust_storage.seal.is_none()
+            && self.live.contains_key(PULSE_PLUGIN)
+            && id == PULSE_PLUGIN
+            && self.granted(id, permission)
+        {
+            let _ = self.finish_process(id, "stop", "ready");
+        }
         if id == PULSE_PLUGIN && self.granted(id, permission)
             && self.pulse_archive_status().is_some_and(|s| s.active)
         {
@@ -2251,6 +2276,13 @@ impl PluginHost {
             let mut command = native_command(&program, manifest_path, state);
             if view_only {
                 command.arg("--activity-view");
+            }
+            if manifest.id.as_str() == PULSE_PLUGIN
+                && self.trust_storage.host_restricted
+                && self.trust_storage.seal.is_none()
+                && !crate::vault::exists(&self.trust_storage.user)?
+            {
+                command.arg("--history-period").arg(self.pulse_period()?.to_string());
             }
             if manifest.id.as_str() == SCRIPT_PLUGIN {
                 self.pass_script_toolchain(&mut command);
@@ -3613,7 +3645,9 @@ impl PluginHost {
         {
             return Err(PluginError::new("permission_denied", "host-only dependency transfer"));
         }
-        if provider == PULSE_PLUGIN && payload.starts_with("archive-v1/") {
+        if provider == PULSE_PLUGIN
+            && (payload.starts_with("archive-v1/") || payload.starts_with("buffer-v1/"))
+        {
             return Err(PluginError::new("permission_denied", "host-only Pulse transfer"));
         }
         if provider == health::PLUGIN && capability == "health.observe" {
