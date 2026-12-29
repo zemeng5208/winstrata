@@ -129,46 +129,18 @@ fn wide_literal(value: &str) -> Vec<u16> {
     value.encode_utf16().collect()
 }
 
-fn read_processes(owners: Option<&BTreeSet<u32>>) -> io::Result<Vec<ProcessRow>> {
+// 两种读取共用进程表的结束和错误判定。只读状态时不创建每进程的投影或打开进程句柄。
+fn walk_processes(mut visit: impl FnMut(&PROCESSENTRY32W)) -> io::Result<()> {
     let snap = toolhelp(TH32CS_SNAPPROCESS, 0)?;
     let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
     if unsafe { Process32FirstW(snap.as_raw_handle(), &mut entry) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let mut threads_by_pid = owners.is_none().then(read_threads).unwrap_or_default();
-    let mut processes = Vec::new();
     loop {
         let pid = entry.th32ProcessID;
         if pid != 0 {
-            let name = wide_slice(&entry.szExeFile);
-            let (threads, threads_truncated) =
-                limit_threads(threads_by_pid.remove(&pid).unwrap_or_default());
-            // 保留完整 PID 顺序，沿用进程上限和去重规则。只为连接所有者打开进程句柄。
-            let (image, start_unix_ns) = if owners.is_none_or(|ids| ids.contains(&pid)) {
-                query_process(pid)
-            } else {
-                (None, None)
-            };
-            let (modules, module_failed, modules_truncated) = if owners.is_none() {
-                read_modules(pid, image.as_deref())
-            } else {
-                (Vec::new(), false, false)
-            };
-            let limited =
-                image.is_none() || start_unix_ns.is_none() || module_failed || threads.is_empty();
-            processes.push(ProcessRow {
-                pid,
-                parent_pid: entry.th32ParentProcessID,
-                start_unix_ns,
-                name: process_name(&name, pid),
-                image,
-                threads,
-                modules,
-                modules_truncated,
-                threads_truncated,
-                limited,
-            });
+            visit(&entry);
         }
         if unsafe { Process32NextW(snap.as_raw_handle(), &mut entry) } == 0 {
             // 中途失败的枚举不构成一份完整的进程表，不能让调用方据此推断退出。
@@ -179,6 +151,60 @@ fn read_processes(owners: Option<&BTreeSet<u32>>) -> io::Result<Vec<ProcessRow>>
             break;
         }
     }
+    Ok(())
+}
+
+pub fn process_list_limited() -> io::Result<bool> {
+    let mut count = 0usize;
+    let mut limited = false;
+    walk_processes(|entry| {
+        count += 1;
+        limited |= entry.szExeFile[0] == 0 || !entry.szExeFile.contains(&0);
+    })?;
+    if count == 0 {
+        return Err(io::Error::new(ErrorKind::InvalidData, "empty process table"));
+    }
+    Ok(limited || count > super::MAX_PROCESSES)
+}
+
+fn read_processes(owners: Option<&BTreeSet<u32>>) -> io::Result<Vec<ProcessRow>> {
+    let mut threads_by_pid = None;
+    let mut processes = Vec::new();
+    walk_processes(|entry| {
+        let pid = entry.th32ProcessID;
+        let threads = if owners.is_none() {
+            threads_by_pid.get_or_insert_with(read_threads).remove(&pid).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let name = wide_slice(&entry.szExeFile);
+        let (threads, threads_truncated) = limit_threads(threads);
+        // 保留完整 PID 顺序，沿用进程上限和去重规则。只为连接所有者打开进程句柄。
+        let (image, start_unix_ns) = if owners.is_none_or(|ids| ids.contains(&pid)) {
+            query_process(pid)
+        } else {
+            (None, None)
+        };
+        let (modules, module_failed, modules_truncated) = if owners.is_none() {
+            read_modules(pid, image.as_deref())
+        } else {
+            (Vec::new(), false, false)
+        };
+        let limited =
+            image.is_none() || start_unix_ns.is_none() || module_failed || threads.is_empty();
+        processes.push(ProcessRow {
+            pid,
+            parent_pid: entry.th32ParentProcessID,
+            start_unix_ns,
+            name: process_name(&name, pid),
+            image,
+            threads,
+            modules,
+            modules_truncated,
+            threads_truncated,
+            limited,
+        });
+    })?;
     Ok(processes)
 }
 
