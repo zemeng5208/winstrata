@@ -162,22 +162,23 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
   const scoped = state.onboarding.scope.roots.length > 0
   const pid = pulse.running && selected && scoped && !state.protection?.locked ? plugin?.pid : null
   const [buffer, setBuffer] = useState<HistoryBuffer>()
-  const [choice, setChoice] = useState<SavePeriod>()
+  const [choice, setChoice] = useState<{ seconds: SavePeriod; revision: string }>()
   const [notice, setNotice] = useState<'saved' | 'changed' | 'refresh' | 'stale' | 'failed' | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const current = buffer?.status
-  const proposed = choice ?? current?.seconds ?? 300
+  const staleChoice = !!choice && !!buffer && choice.revision !== buffer.revision
+  const proposed = (!staleChoice && choice ? choice.seconds : current?.seconds) ?? 300
   const changed = !!buffer && (proposed !== buffer.configured || proposed !== current?.seconds)
   const t = (cn: string, en: string) => zh ? cn : en
   const duration = (seconds: SavePeriod) => seconds / 60 + t(' 分钟', ' min')
   const time = (ns: string) => eventTime(ns, zh ? 'zh-CN' : 'en')
   const issue = current && current.issue !== 'none'
   const gap = !!(current?.missedSince || current?.uncertainSince)
-  const warn = notice === 'stale' || notice === 'failed'
+  const warn = staleChoice || notice === 'stale' || notice === 'failed'
 
   async function read(action: 'status' | 'save' | 'interval') {
-    if (!pid || pending.current || document.hidden) return
+    if (!pid || pending.current || document.hidden || (action === 'interval' && staleChoice)) return
     const request = new AbortController()
     pending.current = request
     setBusy(true)
@@ -191,13 +192,16 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
     setBusy(false)
     if (!ok || !data?.ok || data.pid !== pid || !data.buffer?.status) {
       setBuffer(undefined)
-      setChoice(undefined)
+      if (data?.code === 'revision_conflict') setChoice(undefined)
       setNotice(data?.code === 'revision_conflict' ? 'stale' : 'failed')
       return
     }
     const next = data.buffer
     setBuffer(next)
-    setChoice(undefined)
+    // Status reads and manual saves do not apply the interval preview.
+    if (action === 'interval' && next.configured === proposed && next.status.seconds === proposed) {
+      setChoice(undefined)
+    }
     const complete = next.status.issue === 'none' && next.status.frames === 0
     if (action === 'interval') {
       setNotice(next.configured === proposed && next.status.seconds === proposed ? 'changed' : 'failed')
@@ -234,7 +238,7 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
     : current?.frames ? t('待保存', 'Pending') : current?.commit ? t('已保存', 'Saved')
       : t('等待实测', 'Waiting for samples')
   return (
-    <Card className={card.className} data-kind={card.kind} data-tray-hold={changed || busy}>
+    <Card className={card.className} data-kind={card.kind} data-tray-hold={!!choice || changed || busy}>
       <CardContent className='flex min-w-0 flex-col gap-3 text-sm'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
@@ -272,11 +276,16 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
                   {([60, 300, 1800] as const).map(seconds => (
                     <Button key={seconds} type='button' size='sm' disabled={busy} aria-pressed={seconds === proposed}
                       variant={seconds === proposed ? 'default' : 'outline'}
-                      onClick={() => { setChoice(seconds); setNotice(null) }}>
+                      onClick={() => {
+                        if (!buffer) return
+                        setChoice(seconds === current.seconds && seconds === buffer.configured
+                          ? undefined : { seconds, revision: buffer.revision })
+                        setNotice(null)
+                      }}>
                       {duration(seconds)}{seconds === 300 && t('（默认）', ' (default)')}
                     </Button>
                   ))}
-                  <Button type='button' variant='outline' size='sm' disabled={!changed || busy}
+                  <Button type='button' variant='outline' size='sm' disabled={!changed || busy || staleChoice}
                     onClick={() => void read('interval')}>{t('应用周期', 'Apply interval')}</Button>
                 </div>
                 <p className='text-xs text-muted-foreground'>
@@ -299,6 +308,7 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
               <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void read('status')}>{t('刷新状态', 'Refresh status')}</Button>
               <span role={warn ? 'alert' : 'status'} className={warn ? 'text-destructive' : 'text-muted-foreground'}>
                 {busy ? t('正在核对…', 'Checking…')
+                  : staleChoice ? t('保存周期已在其他窗口更新，请重新选择。', 'The saved interval changed. Choose again.')
                   : notice === 'stale' ? t('周期已被更改，请刷新后重新选择。', 'Interval changed. Refresh before choosing again.')
                     : notice === 'failed' ? t('未能确认结果。请刷新并检查存储位置。', 'Result unconfirmed. Refresh and check storage.')
                       : notice === 'saved' ? t('待存帧已提交', 'Pending frames committed')
