@@ -682,6 +682,8 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Repeated four-host check](https://github.com/zemeng5208/winstrata/actions/runs/51585805578) passed 28 four-reader groups. The first Process call took 186–309 ms with about 0.96–1.31 s more through Dependency receipt, overlapping configuration capture. The exact original failure stage remains unknown. The [enumeration defect](strata-services.md#err-179) did not reproduce at the default capacity. The original job rerun encountered [ERR-180](desktop.md#err-180) earlier in the workflow.
 - [After the SCM fix](https://github.com/zemeng5208/winstrata/actions/runs/51587935871), checked the cold four-reader graph and follow-up operations. [Additional repeated lookup](https://github.com/zemeng5208/winstrata/actions/runs/51588317448) on three Windows hosts covered an initial and six subsequent queries per host. All 21 groups passed. First transfer 1283–2007 ms and fourth initial page 1479–2469 ms. The original failure lacks timing data and its cause remains unknown. Keep client, workspace and permission combinations in [OI-067](../OPEN_ITEMS.md#oi-067). Keep all deadlines, assertions and candidate and main checks.
 - 2026-12-25 UTC · [088 candidate and main](../STATUS.md#post-088) · Cold start and four-reader queries passed on both systems. No stage data exists for the first failure. Attribution and client retest remain open.
+- 2026-12-29 12:45:59 UTC · [097 main](https://github.com/zemeng5208/winstrata/actions/runs/52522136970/job/162493969319) at 6ebe8078, Windows Server 2022. The initial dependency page passed consent and the empty state. The first four-reader graph returned 400 unavailable at module-view.mjs lines 269 and 288. No stage timing was recorded. Keep the three-second budget and two-second process wait. Repeat the failed job and measure fresh traces independently before the next merge.
+- [The original job](https://github.com/zemeng5208/winstrata/actions/runs/52522136970/job/162513215458) passed on the same main. [Four timing hosts](https://github.com/zemeng5208/winstrata/actions/runs/52524244087) ran eight four-reader rounds each. The first trace took 1,664–2,148 ms, later traces 496–860 ms. All 32 succeeded. This bounds observed latency without identifying the missing phase in the first failure. The 3 s and 2 s limits remain.
 
 <a id="err-183"></a>
 
@@ -828,3 +830,40 @@ Queue local contenders by the identity of the opened private lock file, with one
 - [Job 162194552791](https://github.com/zemeng5208/winstrata/actions/runs/52432280328/job/162194552791) · Source review of 7e8f08e1 after the Windows fault test. Block samples.tmp after two successful commits. The third point was on disk and confirmed frames reached three. The compatibility error discarded the returned sequence in Pending::submit. The UI could therefore show the second commit, even after a successful metadata retry. The prior test verified the count and reopened points only.
 - Pass the original commit number to the existing callback inside the write lock. Update the confirmed frame count and measurement commit together, skip empty repair batches and never resubmit points. Check the exact sequence on failure and retry on both targets and in the built-in GUI.
 - [8dae3fea](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) passed 111 Windows and 115 Linux checks. In a separate workspace the second commit advanced to the third at the moment the compatibility file failed. Its sequence stayed fixed through repair. All four original points survived reopening. Both readers also rejected contradictory counts and retried a capture across a changed failure state. [WebView2 and Chrome](https://github.com/zemeng5208/winstrata/actions/runs/52434407433) checked the exact displayed sequence in 12 language and theme combinations, including failure, repair, a single matching saved endpoint and pending history navigation. The 72 layout cases passed. Candidate and main remain due.
+
+<a id="err-251"></a>
+
+## ERR-251
+
+- [Register](../ERRORS.md#err-251) · 100 · U05 · 2026-12-29 12:41 UTC · [52522141928](https://github.com/zemeng5208/winstrata/actions/runs/52522141928)
+- [Job 162493985447](https://github.com/zemeng5208/winstrata/actions/runs/52522141928/job/162493985447) · On Ubuntu 24.04 and [Windows](https://github.com/zemeng5208/winstrata/actions/runs/52522141928/job/162493985710) the prepared 068c4255 failed in pipeline.rs with four E0499 diagnostics. The string closure holds a mutable borrow across direct calls. Its fingerprint also omits optional fields, which could miscount conflicting events as identical redeliveries.
+- Keep the existing bounded event key and compare references to the input with derived equality. No raw text enters reports. The Pulse source preview now shares the 300 s default. [Windows](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132087) compiled and passed the exact-field and 10,043-input checks. Full preflight remains open.
+- [Both hosted targets](https://github.com/zemeng5208/winstrata/actions/runs/52526935582) passed on 5d8cbd37 with warnings denied. Exact comparisons include optional fields and preserve original values only for the life of the input batch. No new persisted fingerprint.
+
+<a id="err-252"></a>
+
+## ERR-252
+
+- [Register](../ERRORS.md#err-252) · 101 · U05 · 2026-12-29 12:43 UTC · [52522182158](https://github.com/zemeng5208/winstrata/actions/runs/52522182158)
+- [Job 162494124754](https://github.com/zemeng5208/winstrata/actions/runs/52522182158/job/162494124754) · Windows Server 2022, 7216de04. Create two app directories and a hard-linked shared file inside the selected root. The next relation, detail or pin setup failed with permission_denied in u05_app_archive_pins.rs lines 213, 517 and 977. Ubuntu reached desktop integration.
+- The selected and canonical path representations may differ. Diagnose the exact failed authorization stage, preserve user, device, workspace and both endpoint checks and repeat real link, out-of-scope and revocation cases.
+- [Windows probe](https://github.com/zemeng5208/winstrata/actions/runs/52524958922/job/162503582372) identified a short-name mismatch at check 5 in all three cases. e6f4c6ee checks incoming paths against selected roots first and rechecks stored anchors against current canonical roots. Hard links, identity, pin and denial tests passed. [Legacy search](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921763) found [ERR-256](#err-256).
+- [Windows and Linux](https://github.com/zemeng5208/winstrata/actions/runs/52527833741) passed on b98d5377 including scoped reads, hard links, disallowed names, link escape on Linux, revocation and restart. Actual shared-library loading remains in [OI-069](../OPEN_ITEMS.md#oi-069).
+
+<a id="err-255"></a>
+
+## ERR-255
+
+- [Register](../ERRORS.md#err-255) · 100 · U05 · 2026-12-29 12:50 UTC · [52523658706](https://github.com/zemeng5208/winstrata/actions/runs/52523658706)
+- [Job 162499132087](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132087) · Windows Server 2022, d08ac5dd. The repeated cache-event test reached the 12 KiB limit at u05_pipeline_policy.rs line 253. Its JSON includes a full temporary path and explicit empty fields 25 times. The standard 10,043-event check passed.
+- Keep all 25 events and both count and byte limits. Check the payload at the actual wire boundary and preserve explicit rejection of over-budget input. Repeat on both systems.
+- Ubuntu [162499132363](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132363) also reproduced the limit. [Both targets](https://github.com/zemeng5208/winstrata/actions/runs/52526935582) passed with all 25 full paths through the bounded evaluator, 25 fixed-path inputs through the custom payload, and exact 12,288/12,289-byte acceptance/rejection including UTF-8 and escapes. A counting writer replaces the size estimate. It serializes to a byte count in memory. Stored formats and compression are unchanged.
+
+<a id="err-256"></a>
+
+## ERR-256
+
+- [Register](../ERRORS.md#err-256) · 101 · U05 · 2026-12-29 13:06 UTC · [52526531578](https://github.com/zemeng5208/winstrata/actions/runs/52526531578)
+- [Job 162508921763](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921763) · Windows Server 2022, e6f4c6ee. The archive list and pending merge passed. Searching PackagedTool returned no hits at u05_app_archive_pins.rs:890. SearchScope still checked the canonical anchor against the selected short path and lacked archive-specific object checks.
+- Share scope and owner checks across search, profiles, graph and archive. Test access before and after revocation, including linked objects. Retest both targets.
+- [Both targets](https://github.com/zemeng5208/winstrata/actions/runs/52527833741) passed on b98d5377. One scope implementation now checks stored objects. Queries fetch direct relation endpoints and owning application IDs on demand. Profile, graph and search passed while authorized. Removing the selected root denied both detail routes and removed the search hit.

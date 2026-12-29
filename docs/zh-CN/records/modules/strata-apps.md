@@ -56,3 +56,12 @@
 - 2026-12-26 07:44:00 UTC · [views_windows 160514186264](https://github.com/zemeng5208/winstrata/actions/runs/51916702782/job/160514186264)（同次 [views_linux 160514186478](https://github.com/zemeng5208/winstrata/actions/runs/51916702782/job/160514186478) 通过）· 并行 Windows 包测试再次在 `host.rs:752` 严格读取处返回 `unavailable`。普通模式首轮中，`ProcessTracker::observe` 仍对全机进程与模块集合做了两次深拷贝、`append_events` 每行重复校验并分配临时字符串、`tree_json` 仍构建整份 `serde_json::Value` DOM，且实时读者投递排在 `checkpoint.save` 之后。在严格保留原 2 秒等待、3 秒总期限、事件刷新、暂停检查点与逐字节格式前提下，消除 `core/src/process.rs` 重复克隆，改用 64 KiB `BufWriter` 流式写出事件、直接写出逐字节等价的 `tree.json`，并在事件刷新与计数发布后先唤醒等待本轮的实时读者，补充全字段转义逐字节等价单测 `tree_json_matches_serde_json_with_escaped_fields_and_relations`。
 - 2026-12-26 08:38:19 UTC · [51922376031](https://github.com/zemeng5208/winstrata/actions/runs/51922376031) 5/5 通过：`views_linux`（`160532455747`，297/297）、`views_windows`（`160532456149`，324/324）及三台 Windows 压测机（`160532456066`、`160532455983`、`160532456157`，各 4 轮并行 `shared_activity` + `strata-process`/`strata-apps` 与 24 项 `plugin_activation`，合计 324/324 通过）。待 PR #102 新候选与主线全量复验。
 - 2026-12-26 UTC · [候选与主线](../STATUS.md#post-092)各通过 102/102。首次实测超时。唤醒与检查点修复后通过，保留原失败机文件耗时未知。
+
+<a id="err-247"></a>
+
+## ERR-247
+
+- [全局登记](../ERRORS.md#err-247) · 097 · PR #107（`82a940f4`） · 2026-12-29 08:19:03 UTC · [52479035641 attempt 1 / job 162348747708](https://github.com/zemeng5208/winstrata/actions/runs/52479035641/job/162348747708)
+- `codex/u04-program-view-candidate`（`e914627c`）的 `module-privacy-windows (apps)` 于 `08:18:49.701Z` 通过自动锁定清屏，于 `08:18:54.344Z` 通过设置与服务页解锁恢复。至 `08:19:03.411Z`（解锁后 `9.067 s`，超过该夹具 `8 s` 空闲自动锁定），`EXITED` 报告 `[ ['strata.process', 'stopped', false], ['strata.dependency', 'stopped', false], ['strata.apps', 'faulted', false] ] 0`，在 `u01-gui.mjs:240:33` 触发 `AssertionError: Expected values to be strictly equal: null !== 5344`。
+- 首次失败虚拟机**未记录**第二次检查时刻的保险库锁定状态，故该机延迟原因仍标为**未知**。`9.067 s` 时刻的 `stopped,stopped,faulted` 指纹与下述 4 台宿主的 `8 s` 自动锁定行为一致。保持原有超时与隔离断言不变。
+- 同提交重跑 [52479035641 attempt 2 / job 162356366423](https://github.com/zemeng5208/winstrata/actions/runs/52479035641/job/162356366423)（`08:26:32Z–08:29:25Z`）通过（`9/9` 作业全绿）。4 宿主二次锁定对照 [52480884121](https://github.com/zemeng5208/winstrata/actions/runs/52480884121)（`codex/u04-097-apps-lock-timing` @ `f15966a5`，4/4 PASS）分别测得未锁隔离 `2,732 / 2,751 / 2,793 / 2,775 ms`（`running,running,faulted`）、重锁 `9,043 / 9,051 / 9,101 / 9,082 ms`（`stopped,stopped,faulted`）及二次解锁后隔离 `2,709 / 2,714 / 2,760 / 2,738 ms`。保留首次失败记录。

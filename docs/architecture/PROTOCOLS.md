@@ -135,3 +135,11 @@ The workspace pins serde 1.0.229 with derive and serde_json 1.0.154. Cargo locks
 ## 093 · `reload-plugin`
 
 Authenticated desktop sessions use `POST /command` with exactly `{"command":"reload-plugin","plugin":"strata.pulse"}`. The selected non-rescue plugin must be in scope, enabled and running or individually paused. Global pause, lock, missing grants, extra fields and Rescue block the request. HTTP 200 returns `{ok:true,plugin}`. Refresh state to confirm the instance. Access and state refusals return 403, unavailable runtimes 503 and other invalid requests 400. On failure read state again before retrying.
+
+<a id="pulse-buffer"></a>
+
+## 098 · Desktop performance history
+
+Authenticated `POST /command` requests for `pulse-buffer-status` and `pulse-buffer-save` accept only `command` and `pid`. The `pulse-buffer-interval` request also requires `seconds` (60, 300 or 1800) and a canonical decimal `revision` string. Require a running, authorized Pulse process and matching user, unencrypted workspace and scope. Report configuration, revision, active period, pending counts, confirmed frames, measured commit ID and exception counts. Status requests do not explicitly save or extend vault idle time. Refresh after a revision conflict. The bridge rejects bodies over 16 KiB with a complete HTTP 413 error. After closing the write side it drains at most 64 KiB already queued, without waiting for more input or executing a command.
+
+The `pulse` and `pulse_page` actions of `history-v1` accept the same optional `pending_pid`. Omitting it retains the saved-only response. Combined queries add a per-point `pending` flag and a `tail` with count in range, gap and blocked indicators. Timestamps, values and commit IDs remain decimal strings. The host rechecks permissions and process identity around requests. Internal `buffer-v1` uses the existing `pulse.observe` connection for counters, saving, intervals and snapshot slices. A desktop page contains at most 50 points. Each internal slice carries at most 18 points within 1,024 bytes. One extra point detects further pages. Query again after expiry or a change of process.

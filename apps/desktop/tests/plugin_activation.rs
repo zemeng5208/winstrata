@@ -1281,6 +1281,145 @@ fn net_counters_survive_desktop_pause_stop_and_window_exit() {
 }
 
 #[test]
+fn pulse_history_actions_check_pid_revision_scope_and_real_tail() {
+    if !in_isolated_layout("pulse_history_actions_check_pid_revision_scope_and_real_tail") {
+        return;
+    }
+    let root = Fixture::new();
+    root.select(&[]);
+    let bridge = root.bridge();
+    let id = "strata.pulse";
+    let current = || plugin(&bridge, id)["pid"].as_u64().unwrap();
+    let status = |pid| exchange(&bridge, json!({"command":"pulse-buffer-status","pid":pid}), 200);
+    let save = |pid| exchange(&bridge, json!({"command":"pulse-buffer-save","pid":pid}), 200);
+    let wait = |pid| {
+        let limit = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            let reply = status(pid);
+            assert_eq!(reply["ok"], true, "{reply}");
+            if reply["buffer"]["status"]["points"].as_u64().unwrap() > 0 {
+                return reply["buffer"].clone();
+            }
+            assert!(std::time::Instant::now() < limit, "{reply}");
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    };
+    let latest = || {
+        let page = exchange(&bridge, json!({"command":"history-v1","request":{
+            "action":"pulse","series":"memory.total.bytes","limit":1
+        }}), 200);
+        page["result"]["points"][0]["unix_ns"].as_str().unwrap().parse::<i64>().unwrap()
+    };
+    let denied = |request| { exchange(&bridge, request, 403); };
+    choose(&bridge, &[id]);
+    command(&bridge, "start-live");
+    let pid = current();
+    let first = wait(pid);
+    assert_eq!(first["status"]["seconds"], 300);
+    assert_eq!(first["revision"], "0");
+    assert_eq!(first["status"]["confirmed"], "0");
+    let oversized = exchange(&bridge, json!({
+        "command": "pulse-buffer-interval",
+        "pid": pid,
+        "seconds": 60,
+        "revision": "0".repeat(17 * 1024)
+    }), 413);
+    assert_eq!(oversized, json!({"error":"too_large"}));
+    let unchanged = status(pid);
+    assert_eq!(unchanged["buffer"]["revision"], "0");
+    assert_eq!(unchanged["buffer"]["status"]["seconds"], 300);
+    assert_eq!(unchanged["buffer"]["status"]["confirmed"], "0");
+    denied(json!({"command":"pulse-buffer-status","pid":pid,"extra":false}));
+    denied(json!({"command":"pulse-buffer-status","pid":pid,"seconds":null}));
+    denied(json!({"command":"pulse-buffer-save","pid":0}));
+    denied(json!({"command":"pulse-buffer-interval","pid":pid,"seconds":0,"revision":"0"}));
+    denied(json!({"command":"pulse-buffer-interval","pid":pid,"seconds":60}));
+    assert_eq!(status(pid)["buffer"]["status"]["since"], first["status"]["since"]);
+    let history = |request| exchange(&bridge, json!({"command":"history-v1","request":request}), 200);
+    let browse = |id: u64, limit: usize| history(json!({
+        "action":"pulse","pending_pid":id,"series":"memory.total.bytes","limit":limit
+    }));
+    assert_eq!(browse(pid+1, 5)["ok"], false);
+    let bound = std::time::Instant::now() + Duration::from_secs(8);
+    while wait(pid)["status"]["frames"].as_u64().unwrap() < 4 {
+        assert!(std::time::Instant::now() < bound);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let tail = browse(pid, 2);
+    assert_eq!(tail["ok"], true, "{tail}");
+    let page = &tail["result"];
+    let token = page["snapshot"].as_str().unwrap();
+    let move_to = |step: Value| history(json!({
+        "action":"pulse_page","pending_pid":pid,"snapshot":token,"step":step
+    }));
+    assert!(page["tail"]["count"].as_u64().unwrap() >= 4);
+    assert_eq!(page["tail"]["gap"], false);
+    assert_eq!(page["tail"]["blocked"], false);
+    assert!(page["points"].as_array().unwrap().iter().all(|p| p["pending"] == true));
+    assert_eq!(status(pid)["buffer"]["status"]["confirmed"], "0");
+    let unauth = history(json!({"action":"pulse_page","snapshot":token,"step":"last"}));
+    assert_eq!(unauth["ok"], false);
+    let retry_first = move_to(json!("first"));
+    assert_eq!(retry_first["ok"], true);
+    let first_pair = retry_first["result"]["points"].clone();
+    let saved = save(pid);
+    assert_eq!(saved["buffer"]["status"]["frames"], 0, "{saved}");
+    assert_eq!(saved["buffer"]["status"]["issue"], "none");
+    // 保存跨过分页边界后，原视图保持原状态。重新检索仅出现一次，且已提交。
+    let previous = move_to(json!({"previous":page["previous"]}));
+    assert_eq!(previous["ok"], true, "{previous}");
+    let again = move_to(json!({"next":previous["result"]["next"]}));
+    assert_eq!(again["result"]["points"], page["points"]);
+    assert_eq!(again["result"]["commit"], page["commit"]);
+    assert_eq!(move_to(json!("first"))["result"]["points"], first_pair);
+    assert_eq!(move_to(json!("last"))["result"]["points"], page["points"]);
+    let closed = history(json!({"action":"close","snapshot":token}));
+    assert_eq!(closed["result"]["closed"], true);
+    assert_eq!(move_to(json!("last"))["ok"], false);
+    let range = history(json!({"action":"pulse","series":"memory.total.bytes","pending_pid":pid,
+        "limit":5,"min_unix_ns":page["points"][0]["unix_ns"],"max_unix_ns":page["points"][1]["unix_ns"]
+    }));
+    let stored = range["result"]["points"].as_array().unwrap();
+    assert_eq!(stored.len(), 2, "{range}");
+    for (i, point) in stored.iter().enumerate() {
+        assert_eq!(point["pending"], false);
+        assert_eq!(point["unix_ns"], page["points"][i]["unix_ns"]);
+        assert_eq!(point["value"], page["points"][i]["value"]);
+    }
+    let committed = latest();
+    wait(pid);
+    let update = |seconds, revision: &str| exchange(&bridge, json!({
+        "command":"pulse-buffer-interval","pid":pid,"revision":revision,"seconds":seconds
+    }), 200);
+    let next = update(60, "0");
+    assert_eq!(next["buffer"]["status"]["seconds"], 60);
+    assert_eq!(next["buffer"]["revision"], "1");
+    assert!(latest() > committed);
+    let stale = update(300, "0");
+    assert_eq!(stale["ok"], false, "{stale}");
+    assert_eq!(stale["code"], "revision_conflict");
+    wait(pid);
+    exchange(&bridge, json!({"command":"reload-plugin","plugin":id}), 200);
+    let next_pid = current();
+    assert_ne!(next_pid, pid);
+    denied(json!({"command":"pulse-buffer-save","pid":pid}));
+    assert_eq!(wait(next_pid)["status"]["seconds"], 60);
+    let previous = latest();
+    exchange(&bridge, json!({"command":"set-scope","roots":[root.0.join("scope")],"interfaces":["Loopback"]}), 200);
+    assert_eq!(current(), next_pid);
+    assert!(latest() > previous);
+    assert_eq!(status(next_pid)["buffer"]["status"]["seconds"], 60);
+    denied(json!({"command":"pulse-buffer-status","pid":pid}));
+    let last = current();
+    wait(last);
+    choose(&bridge, &[]);
+    denied(json!({"command":"pulse-buffer-save","pid":last}));
+    let final_time = latest();
+    command(&bridge, "stop");
+    assert!(final_time > previous);
+}
+
+#[test]
 fn desktop_pause_and_stop_wait_for_pulse_history() {
     if !in_isolated_layout("desktop_pause_and_stop_wait_for_pulse_history") {
         return;

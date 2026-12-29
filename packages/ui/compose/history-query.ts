@@ -8,7 +8,8 @@ export type PulsePage = Edges & {
   snapshot: string
   commit: string
   series: string
-  points: { unix_ns: string; value: string }[]
+  tail?: { count: number; gap: boolean; blocked: boolean }
+  points: { unix_ns: string; value: string; pending?: boolean }[]
 }
 
 type Provenance = { source: string; confidence: string; evidence: string }

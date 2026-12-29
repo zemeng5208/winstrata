@@ -293,14 +293,40 @@ fn apply_monitor_command(
         }
     }
     // 先关闭原范围的队列，再写新授权。采集器失联时也不能阻止撤权。
+    let mut resume_pulse = false;
     if let Some(active) = monitor.as_mut()
-        && active.host.pulse_archive_status().is_some_and(|s| s.active)
+        && selected(&before, "strata.pulse")
         && session::changes_pulse_access(&before, command)?
-        && active.host.set_pulse_archive(false).is_err()
     {
-        let _ = active.host.stop("strata.pulse");
+        if core.protection()?.encrypted {
+            if active.host.pulse_archive_status().is_some_and(|s| s.active)
+                && active.host.set_pulse_archive(false).is_err()
+            {
+                let _ = active.host.stop("strata.pulse");
+            }
+        } else if active.host.report("strata.pulse").is_ok_and(|p| p.phase == "running") {
+            // 先交付旧范围的尾批。保留同一个授权实例，直到确定撤选或不再有可用范围。
+            if active.host.pause("strata.pulse").is_ok() {
+                resume_pulse = true;
+            } else {
+                // 写入失败不能妨碍撤权，也不允许旧队列跨越授权边界。
+                let _ = active.host.stop("strata.pulse");
+            }
+        }
     }
-    let follow = session::apply(core, command)?;
+    let follow = match session::apply(core, command) {
+        Ok(follow) => follow,
+        Err(error) => {
+            if resume_pulse && let Some(active) = monitor.as_mut()
+                && core.onboarding().is_ok_and(|record| {
+                    record.scope == before.scope && selected(&record, "strata.pulse")
+                })
+            {
+                let _ = active.host.resume("strata.pulse");
+            }
+            return Err(error);
+        }
+    };
     let record = core.onboarding()?;
     if !record.complete || core.protection()?.locked {
         return Ok(follow);
@@ -335,6 +361,9 @@ fn apply_monitor_command(
         .host
         .set_collection_scope(record.scope.clone())
         .map_err(io::Error::other)?;
+    if resume_pulse && live && selected(&record, "strata.pulse") && in_scope(&record, "strata.pulse") {
+        active.host.resume("strata.pulse").map_err(io::Error::other)?;
+    }
     for id in MONITORS {
         let was_selected = selected(&before, id);
         let wanted = selected(&record, id);
@@ -611,6 +640,42 @@ fn accept_loop(
     }
 }
 
+#[cfg(test)]
+#[test]
+fn oversized_command_returns_complete_413_with_unread_body() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    for _ in 0..8 {
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        client.write_all(&[b'x'; 17 * 1024]).unwrap();
+        reject_oversize(&server).unwrap();
+        drop(server);
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 413 "));
+        assert_eq!(body, r#"{"error":"too_large"}"#);
+    }
+}
+
+// Send the rejection first. Closing a socket with unread loopback data can
+// reset the peer before it sees the 413. Discard only data already queued,
+// with a fixed budget and no wait for a client that stopped sending.
+fn reject_oversize(mut stream: &TcpStream) -> io::Result<()> {
+    write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}")?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    stream.set_nonblocking(true)?;
+    let mut chunk = [0u8; 1024];
+    for _ in 0..64 {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    Ok(())
+}
+
 fn handle(
     stream: &TcpStream,
     shared: &Mutex<Shared>,
@@ -649,7 +714,7 @@ fn handle(
         }
         buffer.extend_from_slice(&chunk[..read]);
         if buffer.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
         if let Some(end) = buffer.windows(4).position(|mark| mark == b"\r\n\r\n") {
             header_end = end;
@@ -666,7 +731,7 @@ fn handle(
         return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
     };
     if length > 16 * 1024 {
-        return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+        return reject_oversize(stream);
     }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
@@ -676,7 +741,7 @@ fn handle(
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
     }
     body.truncate(length);
@@ -1647,7 +1712,9 @@ fn command_response(
             return write_status(stream, 200, "application/json", &bytes);
         }
         "history-v1" => {
-            let reply = crate::history::respond(guard.core.as_mut(), body);
+            let Shared { core, monitor, .. } = &mut *guard;
+            let host = monitor.as_mut().map(|m| m.host.as_mut());
+            let reply = crate::history::respond(core.as_mut(), host, body);
             drop(guard);
             let Some(reply) = reply else {
                 return denied(stream);
@@ -1881,6 +1948,57 @@ fn command_response(
             drop(guard);
             let bytes = serde_json::to_vec(&result).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
+        }
+        "pulse-buffer-status" | "pulse-buffer-save" | "pulse-buffer-interval" => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Request {
+                command: String,
+                pid: u32,
+                seconds: Option<u32>,
+                revision: Option<String>,
+            }
+            const PULSE: &str = "strata.pulse";
+            let Ok(request) = serde_json::from_slice::<Request>(body) else {
+                return denied(stream);
+            };
+            let change = name == "pulse-buffer-interval";
+            if request.command != name
+                || command.as_object().is_none_or(|args| args.len() != if change { 4 } else { 2 })
+                || !guard.core.as_mut().is_some_and(|core| {
+                    can_monitor(core)
+                        && core.protection().is_ok_and(|p| !p.encrypted && !p.locked)
+                        && core.onboarding().is_ok_and(|r| {
+                            r.complete && selected(&r, PULSE) && in_scope(&r, PULSE)
+                        })
+                })
+            {
+                return denied(stream);
+            }
+            let Some(host) = running_host(guard.monitor.as_mut().map(|m| m.host.as_mut()), PULSE) else {
+                return denied(stream);
+            };
+            if !host.report(PULSE).is_ok_and(|p| p.enabled && p.pid == Some(request.pid)) {
+                return denied(stream);
+            }
+            let response = match (change, request.seconds, request.revision.as_deref()) {
+                (true, Some(seconds @ (60 | 300 | 1800)), Some(revision)) => {
+                    host.set_pulse_history_interval(request.pid, revision, seconds)
+                }
+                (false, None, None) => host.pulse_history_buffer(request.pid, name == "pulse-buffer-save"),
+                _ => return denied(stream),
+            };
+            let result = match response {
+                Ok(buffer) => json!({"ok":true, "pid":request.pid, "buffer":buffer}),
+                Err(error) if error.code() == "permission_denied" => return denied(stream),
+                Err(error) => json!({"ok":false, "code":error.code()}),
+            };
+            guard.check_monitor();
+            if guard.monitor.is_none() {
+                return denied(stream);
+            }
+            drop(guard);
+            return write_status(stream, 200, "application/json", &serde_json::to_vec(&result)?);
         }
         "pulse-archive-v1" => {
             // 写入意向和只读轮询分开。使用当前实时会话的进程身份，旧页面不能操作新实例。

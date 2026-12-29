@@ -4,6 +4,70 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-098"></a>
+
+## 2026-12-29 · 098 · Batched performance history and pending reads
+
+Based on [097 main](#post-097) `6ebe8078dc108e0bb4ca90f669727f6e5200d5c0`. Reread [platform isolation](../standards/PLATFORM_ISOLATION.md) at `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd`. The [owner's interval choice](OWNER_CONFIRMATIONS.md) and [U05](../roadmap/UPGRADE.md#pipeline) use the existing metric writer, history snapshots, desktop commands and shared settings page. Source precision, lossless encoding, compression and encrypted authorization stay unchanged. No new dependency, resident thread or foreign delivery content.
+
+### Changes and checks
+
+- Select and apply one, five or thirty minutes in Settings. Five minutes is the default. Refresh and Save now preserve a pending choice. Unchanged configuration avoids a write. Open performance history from Settings to include labeled pending points. Cached temperature values never create measurements.
+- Unencrypted desktop Pulse starts the timer with the first frame and commits early at 8,192 points in one series or 3 MiB of point buffers. Pause, stop and interval changes flush first. Preflight failures retain the batch. Uncertain commits record gaps and cannot replay. A confirmed commit retries only failed auxiliary files. Workspace and scope checks remain in force. Power loss can lose the uncommitted tail. A blocked writer can extend that exposure. See [commit boundaries](../architecture/CORE-STORAGE.md#buffered-commit) and [protocol](../architecture/PROTOCOLS.md#pulse-buffer).
+- [Workspace preflight](https://github.com/zemeng5208/winstrata/actions/runs/52496055964) checked warnings, tests and isolation on both targets. [Failure and paging](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) passed 111 Windows and 115 Linux cases covering 10,043 generated paging fixtures, equal-time ordering and commit recovery. [ERR-245](modules/core.md#err-245) retains the initial evidence. The policy workload of 10,043 mixed events has separate acceptance.
+- [Built-in GUI](https://github.com/zemeng5208/winstrata/actions/runs/52525984982) ran on Windows WebView2 and Ubuntu Chromium in two languages, three themes and six widths. All 72 card layouts, 72 path wrapping cases, 24 preserved choices and 12 application and recovery sequences passed. See [ERR-248](modules/desktop.md#err-248) and [ERR-254](modules/desktop.md#err-254). Only the corresponding hosted UI assets were imported after manifest verification.
+- Commit `c38af7c` (same product diff as remote `e8057450`) integrates the [ERR-253](modules/desktop.md#err-253) `reject_oversize` fix and shared `Textarea` path wrapping: [dual-target preflight `52529813403`](https://github.com/zemeng5208/winstrata/actions/runs/52529813403) (`codex/u05-98-preflight-g` @ `6701eb12`), [shared-read timing `52530995143`](https://github.com/zemeng5208/winstrata/actions/runs/52530995143) (`codex/u05-098-shared-read-timing` @ `c19a4a02`), [path settings `52524703093`](https://github.com/zemeng5208/winstrata/actions/runs/52524703093) and [tray settings `52524742997`](https://github.com/zemeng5208/winstrata/actions/runs/52524742997) all passed. Formal PR 098 candidate CI and post-merge `main` verification remain pending.
+- Reviewed [OI-067](OPEN_ITEMS.md#oi-067), [OI-068](OPEN_ITEMS.md#oi-068) and [OI-069](OPEN_ITEMS.md#oi-069). Full-day client traces, live source coverage, real shared library loads and sudden power loss remain open. Tray and policy development stays separate from 098. For rollback, verify zero pending frames before switching to the 097 reader. Committed records keep their original format.
+
+### Five-minute interval measurement
+
+Development trial `59c8a05400d60aa39ddf98911dec35bdb1121960` ran on GitHub with 24 desktop plugins, idle Rescue in an isolated workspace and active polling in production WebView2. Units are decimal MB. At the full-hour rate including one startup and exit, direct writes and mapped VM disk completions for the two directories each project below 100 MB/day. The visible window used 0.227 cores, above the long-term experimental target of 0.05. Candidate and main require separate checks.
+
+[Windows Server 2022 run](https://github.com/zemeng5208/winstrata/actions/runs/52435027740) · 4 logical processors · 17174.36 MB RAM · 3600.031 s · 3601 samples
+
+| Process group | CPU s | Mean cores | Mean RSS MB | Mean private MB | Logical read MB | Logical write MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Host | 36.2344 | 0.0101 | 17.3078 | 8.5716 | 57.1815 | 11.3448 |
+| WebView2 | 610.7969 | 0.1697 | 194.331 | 133.0356 | 370.2523 | 370.6562 |
+| Plugins and runtime | 169.1562 | 0.047 | 102.3587 | 28.2548 | 11.905 | 35.0744 |
+| Total | 816.188 | 0.227 | 313.997 | 169.862 | 439.339 | 417.075 |
+
+| Phase | Direct MB, workspace / browser | Paging MB to the same directories, workspace / browser | Process writes elsewhere MB |
+|---|---:|---:|---:|
+| Start | 0.370847 / 0.991271 | 0.363911 / 0.831406 | 0.099551 |
+| Live | 0.889354 / 0.518694 | 0.138787 / 0.932117 | 0 |
+| Exit | 0.003232 / 0.029791 | 0.009011 / 0.029023 | 0.011306 |
+
+Workspace and browser directory growth during observation in MB was 0.884807 / 1.5007. System disk reads and writes were 35.782 / 150.102 MB. Logical counters include IPC. Paging can overlap application writes. Machine counters include other activity. These cannot be summed or converted into SSD wear.
+
+The single Kernel-File session measured 18 completed writes totaling 69,755 B to a 4,096 B control file. Unknown destinations and system writes are separate. The fixture checked process and profile cleanup at exit.
+
+Direct metric, journal, network statistics, peak and sample counter writes during observation were 0.881151 / 0.003264 / 0.003434 / 0.001452 / 0.000053 MB.
+
+Both control writes passed with zero ETW event loss. Disk completions attributed to the workspace and WebView2 directories during startup, observation and exit were 1.683456 / 2.248704 / 0.08192 MB. Metrics and journal during observation accounted for 0.970752 MB. All virtual disks completed 150.102 MB during observation, including 0.153088 MB without a file mapping. These bytes are left unattributed.
+
+| 24-hour estimate, decimal MB | Whole-window rate | First 120 s only once |
+|---|---:|---:|
+| Process writes to both directories | 35.188 | 23.963 |
+| VM disk completions for both directories | 55.734 | 34.128 |
+
+Both columns include one startup and one exit. The last column extends the rate after two minutes over the remaining time. The rows overlap and must not be added. Deletions are not subtracted. Caching, deferred writes and block granularity affect attribution. Neither SSD internal writes nor wear was measured.
+
+Workspace / browser directory during observation, repeated writes at the same path and offset 0.001137 / 0.273016 MB (including possible replacements). Removals visible to the one-second sampler 0.004547 / 0.023898 MB are a lower bound because transient files can disappear between checks. Sizes after exit 0.92132 / 0 MB.
+
+Network observations on disk before close 1661 and in memory 1802, reopened after exit 1802 with the joined marker. Status for the old process was rejected.
+
+Saved Pulse sequence before closing 17005, live sequence 17018, saved sequence after exit 17019, reopened total-memory series 17019 points, including the last observed timestamp and value.
+
+<a id="post-097"></a>
+
+## 2026-12-29 · 097 merge and main verification
+
+[#107](https://github.com/zemeng5208/winstrata/pull/107) · head `5b75801ccd7a63fe22912dec4f73bd6efbfa38bd` merged normally into `main` **`6ebe8078dc108e0bb4ca90f669727f6e5200d5c0`** at `2026-12-29T12:35:21Z`.
+
+- Post-merge `main` checks: [`WinStrata CI` `52521809191`](https://github.com/zemeng5208/winstrata/actions/runs/52521809191) and `WinStrata merge policy` ([`52521809213`](https://github.com/zemeng5208/winstrata/actions/runs/52521809213) / [`52521833799`](https://github.com/zemeng5208/winstrata/actions/runs/52521833799)) passed.
+- Post-merge isolated regressions on `main` passed, including [`codex/u04-096-gui-long` `52522004102`](https://github.com/zemeng5208/winstrata/actions/runs/52522004102) (`5903b7aa`, `12:36:35Z–13:41:30Z`; prior rerun [`52478990493`](https://github.com/zemeng5208/winstrata/actions/runs/52478990493) on `7746c8c0` also passed at `10:26:40Z`), [`codex/u04-097-exit-matrix` `52522208021`](https://github.com/zemeng5208/winstrata/actions/runs/52522208021) (`f4c9fd76`), [`codex/u04-097-recheck` `52526903015`](https://github.com/zemeng5208/winstrata/actions/runs/52526903015) (`3c1e2ca5`) and [`codex/u04-097-dependency-phases` `52524244087`](https://github.com/zemeng5208/winstrata/actions/runs/52524244087) (`6b36471a`).
+
 <a id="pr-097"></a>
 
 ## 2026-12-29 · 097 · On-demand process detail and dashboard updates

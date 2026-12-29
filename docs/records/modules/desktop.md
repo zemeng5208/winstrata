@@ -966,6 +966,8 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - [Register](../ERRORS.md#err-233) · 096 · #106 · 2026-12-28 06:01 UTC · [52234115024](https://github.com/zemeng5208/winstrata/actions/runs/52234115024)
 - [Job 161528384668](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161528384668) · On GitHub Windows Server 2022, the 300 s Release measurement of candidate `e1e21863` passed all 13 GUI and resource checks. The ETW file meter exited with code 5. Of 23,421 write requests, 21,252 completed, 2,165 took a fallback after the fast path declined, 2 otherwise failed and 2 had no matching completion. Event loss, buffer loss, malformed events and overflow were all zero. Both calibration writes matched 18 calls and 69,755 bytes per test. The affected files and reason for the missing completions are unknown.
 - Exclude this entire attempt from projections. Keep zero unmatched requests as the gate. Rerun only the failed job on the same commit and retain the first log. [Repeat 161535170612](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161535170612) passed the same 13 gates and strict pairing. Retain this limit on the next candidate and main.
+- 2026-12-29 09:16:20 UTC · 097 · PR #107 (`5b75801` / merge tree `82a940f4`) · [52478990493 attempt 1 / job 162348601990](https://github.com/zemeng5208/winstrata/actions/runs/52478990493/job/162348601990) (`codex/u04-096-gui-long` @ `7746c8c0`, `3,600.016 s` / `3,601` samples): all 13/13 product gates passed (`passed: true`, `failures: []`, graceful exit clean), and Debug `official_gui` passed `27/27` plus 24-plugin reload `1/1`. The ETW file meter exited with code `5` (`WS_EVENTS opens=5,561,022 writes=39,782 lost=0 buffers=0 malformed=0 requested=350,369,858 completed_ops=39,270 fast_io_declined=507 other_unsuccessful=3 unpaired=2 overflow=0 rc=0 consumer=0`), leaving `WS_DISKIO` missing (unknown). Exclude this entire attempt from 24-hour projections; first failure log retained and same-commit `--failed` rerun triggered.
+- [097 repeat](https://github.com/zemeng5208/winstrata/actions/runs/52478990493/job/162385619957) passed the same gates with 39,672 completions, 658 fast-I/O refusals and three other failures from 40,333 requests. No missing pairs, lost events or overflows. Its file meter measures direct writes only. The separate [660 s run](https://github.com/zemeng5208/winstrata/actions/runs/52479006321) adds disk completion counters.
 
 <a id="err-234"></a>
 
@@ -995,6 +997,8 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - The [unchanged job](https://github.com/zemeng5208/winstrata/actions/runs/52428817294/job/162184328859) observed attachment after 5.543 s, releases after 412 and 217 ms, 27 tests passed and 25-plugin polling completed. [Four other Windows hosts](https://github.com/zemeng5208/winstrata/actions/runs/52429349468) attached on all 24 attempts. First opens took 5.089–6.902 s. The next 20 took 252–555 ms. This did not reproduce the startup failure. Its cause remains unknown. The same run reproduced a separate shutdown failure in [ERR-237](#err-237).
 - 2026-12-29 · PR #107 exact candidate `fe160186` · [52440161563 Host 1 Iter 1](https://github.com/zemeng5208/winstrata/actions/runs/52440161563/job/162220978948): the cold-start attach waited `12.32 s` (exceeding `10 s` at `official_gui.rs:1029`; environment requested at `03:22:16.467`, controller request returned `0x0` at `03:22:17.296`, test panicked at `03:22:27.149`, late callback arrived at `03:22:28.787`). Because the panicked test thread had no `Drop` guard, its leaked zombie `msedgewebview2` process tree contaminated the next test in the same process (`official_gui.rs:1781`). Keep the `10 s` assertion intact; a test-thread RAII `Drop` guard was added to prevent cross-test contamination. The initial attach delay cause remains unknown.
 - 2026-12-29 · `19e4ebf6` · [Hour trial, initial job](https://github.com/zemeng5208/winstrata/actions/runs/52473872530/job/162331775601). The 10 s check failed at 07:36:27.195 UTC. The callback arrived 185 ms later. The guard then drained the browser in 703 ms and the next test passed. [Independent cold launch](https://github.com/zemeng5208/winstrata/actions/runs/52474536475/job/162333956697) missed the same deadline and exposed [ERR-246](#err-246). No prewarming, timeout adjustment or credit for failed attempts.
+- 2026-12-29 12:44 UTC · [Main 6ebe8078](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162494213311) missed the first 10 s attachment at official_gui.rs line 1030. The guard released the browser in 1.661 s. The next live GUI case passed. A separate interrupted shutdown on the same VM is tracked in [ERR-237](#err-237). Retain the original deadlines.
+- [Repeat on unchanged main](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162506165900) passed. Four hosts including that rerun took 4.329–6.854 s to attach cold. [Four additional hosts](https://github.com/zemeng5208/winstrata/actions/runs/52526903015) attached in 4.989–5.796 s. Keep the initial miss, ten-second gate and client checks in [OI-068](../OPEN_ITEMS.md#oi-068).
 
 <a id="err-237"></a>
 
@@ -1010,6 +1014,8 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - 2026-12-29 · Isolated 8-host 256-exit diagnostic [52442542138](https://github.com/zemeng5208/winstrata/actions/runs/52442542138) (Attempt 1 + Attempt 2 on `codex/pr097-err237-diag` `bf40cc26`, 8/8 PASS, `temporary_profile_*` 3/3 and probe self-check passed) observed `0/256 > 2.275 s`, `min=187 ms`, `p50=316 ms`, `p90=556 ms`, `p95=667 ms`, `p99=1,602 ms`, `max=2,037 ms`. H2 (stale `bridge` TCP workers) is ruled out (`bridge_workers=0` throughout 255/256 exits, including all four `1.60–2.04 s` tails), and STA message-pump starvation is ruled out (`msg_count=1..3`, `dispatched_count=0` in 251/256). The four `1.60–2.04 s` tails (`2,037 ms`, `1,912 ms`, `1,602 ms`, `1,597 ms`) reproduced the same two-phase `WV_TIMES` fingerprint (all 5 processes idle at 0 ms CPU for `>1 s`, child processes exiting together, main process exiting `0.1–1.23 s` later) and finished without `CoUninitialize()` or `drop(bridge)`, strongly supporting Edge/WebView2 two-phase shutdown tail (H3). Because `0/256` crossed `2.275 s`, H1 was not directly falsified past `2.275 s`.
 - 2026-12-29 · Owner AG-24 approval ([OWNER_CONFIRMATIONS.md](../OWNER_CONFIRMATIONS.md#section-4)): split the verified browser `PROCESS_SYNCHRONIZE` handle exit wait in `apps/desktop/src/host.rs` to a strictly bounded `10 s` cap while retaining `PROFILE_RETRIES_MS` (`2.275 s`) for directory deletion retries, `file_identity` ownership verification, and fail-closed retention with zero force-killing. Pending new candidate CI and 4-host retest before closure.
 - 2026-12-29 · [Four Windows hosts at `0b0730cf`](https://github.com/zemeng5208/winstrata/actions/runs/52447649720). All 128 exits passed. Median 271.066 ms, p95 663.493 ms, maximum 1,388.807 ms. The separate pre-attachment path remains under [ERR-246](#err-246).
+- 2026-12-29 12:47:54 UTC · [Main 6ebe8078](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162494213311) completed 16 rounds. Closing during attachment at 0 and 55 ms took 2,129 and 4,175 ms. At 120 ms the verified browser did not exit within the 10 s bound. The host kept the owned directory. Five processes remained at 12:47:54.237, two at 12:47:55.254. No original OS-cause evidence. Preserve the limit, identity and refusal to remove live data. Retest on new machines and investigate the late exit.
+- [Repeat including the affected job](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162506165900) and [four independent hosts](https://github.com/zemeng5208/winstrata/actions/runs/52526903015) passed 128 regular and 12 pre-attach closes per group. Longest pre-attach close took 1,377 and 1,913 ms respectively. No change to the 10 s verified-process budget, directory ownership checks or retention of live profiles. The initial browser delay remains unexplained.
 
 <a id="err-239"></a>
 
@@ -1073,3 +1079,79 @@ The Windows client checks used merge candidate `50c90af00775b928d98cb396fa262dd9
 - On [two unmodified hosts](https://github.com/zemeng5208/winstrata/actions/runs/52476922622), requesting close 55 ms after directory creation left a profile on both. [Original startup order](https://github.com/zemeng5208/winstrata/actions/runs/52476389548) and [earlier environment creation](https://github.com/zemeng5208/winstrata/actions/runs/52476870894) each ran on eight fresh Windows Server 2022 VMs. Both passed 48 ordinary exits and 64 timed closes. In each group 58 close requests preceded attachment and six followed it. The six cold attachments per group had medians of 4.862 and 5.416 s. The comparison does not establish a benefit from creating the environment earlier. The original order stays.
 - The retained implementation adds a unit case for a pending callback. A separate Windows test shares the cleanup guard, requests close at 0, 55 and 120 ms and checks the profile set each time. Pending merge-candidate and main verification.
 - [Permanent regression on two Windows hosts](https://github.com/zemeng5208/winstrata/actions/runs/52477785528) passed as the first window test and after the unchanged 27-case GUI run. Each host passed all four temporary-profile unit tests. The final test also emits the measured timing for each close request.
+
+<a id="err-248"></a>
+
+## ERR-248
+
+- [Register](../ERRORS.md#err-248) · 098 · U05 · 2026-12-29 08:21 UTC · [52480170396](https://github.com/zemeng5208/winstrata/actions/runs/52480170396)
+- [Job 162352493949](https://github.com/zemeng5208/winstrata/actions/runs/52480170396/job/162352493949) · Windows Server 2022 WebView2, 098 pilot. Open the interval card through Settings, select one minute without applying it and refresh. The pressed button returned to five minutes while the configured and active values both stayed at 300 s. The status handler discarded the draft unconditionally. The same handler runs when visibility returns.
+- Keep the selection in this page and bind it to the revision. Discard it on successful apply or an explicit change. Require a fresh selection if another session changes the revision. Verify refresh, manual save and application in both languages and three themes. Recheck real tray restore with 099. [Both systems](https://github.com/zemeng5208/winstrata/actions/runs/52481260901) passed 72 layouts, 24 checks that the choice survived a refresh or a manual save and 12 explicit applications. Keep native tray restoration for 099.
+
+<a id="err-249"></a>
+
+## ERR-249
+
+- [Register](../ERRORS.md#err-249) · 099 · U07 · 2026-12-29 07:42 UTC · [52436321868](https://github.com/zemeng5208/winstrata/actions/runs/52436321868)
+- [Job 162208184684](https://github.com/zemeng5208/winstrata/actions/runs/52436321868/job/162208184684) · Static review of the Windows trial `52d7b20c`. Restore while the original controller is still pending. The window became visible before its generation changed. A late callback could claim the restored window while the old directory was being retired. The linked original job tested an already attached page.
+- Invalidate the old request before changing visibility. Check the current parent, generation and exact profile before navigation and transfer. Keep pending profiles intact and wait for release before opening another instance. Verify during creation, while hidden and on rapid reopen. [Hosted trial](https://github.com/zemeng5208/winstrata/actions/runs/52483128891) passed on Windows and Linux. Retain candidate and main verification for 099.
+
+<a id="err-250"></a>
+
+## ERR-250
+
+- [Register](../ERRORS.md#err-250) · 099 · U07 · 2026-12-29 07:43 UTC · [52436321868](https://github.com/zemeng5208/winstrata/actions/runs/52436321868)
+- [Job 162208183926](https://github.com/zemeng5208/winstrata/actions/runs/52436321868/job/162208183926) · Ubuntu 24.04 pilot `52d7b20c` reported a read-only setting but the authenticated command still wrote a valid delay. The old bridge test expected success on both platforms.
+- Retain strict argument checks, reject writes where tray release is unavailable, and verify the stored settings and runtime delay are unchanged. Keep full Windows coverage and legacy preference loading. [Hosted trial](https://github.com/zemeng5208/winstrata/actions/runs/52483128891) passed on Windows and Linux. Retain candidate and main verification for 099.
+
+<a id="err-253"></a>
+
+## ERR-253
+
+- [Register](../ERRORS.md#err-253) · 101 · U05 · 2026-12-29 12:45 UTC · [52522182158](https://github.com/zemeng5208/winstrata/actions/runs/52522182158)
+- [Job 162494125306](https://github.com/zemeng5208/winstrata/actions/runs/52522182158/job/162494125306) · Ubuntu 24.04, 7216de04. The empty-workspace and lock workflow saw ConnectionReset at archive_gui.rs line 65. Static and end-to-end archive cases passed. The initial log lacks a step marker.
+- Trace oversized and unauthorized requests separately. Confirm complete error responses while keeping the 16 KiB body limit, deadlines and all authorization checks.
+- The [Ubuntu trace](https://github.com/zemeng5208/winstrata/actions/runs/52524958922/job/162503582808) reproduced a reset after a 17,486-byte POST. [Policy preview](https://github.com/zemeng5208/winstrata/actions/runs/52526250735) hit the same reset on both targets. The shared bridge sends 413 and closes its write side first, then drains at most 64 KiB already queued without blocking. The 16 KiB limit is unchanged. [Both policy targets](https://github.com/zemeng5208/winstrata/actions/runs/52526935582) passed eight socket checks per target and the real POST. [Archive Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921329) passed.
+- [Both archive targets](https://github.com/zemeng5208/winstrata/actions/runs/52527833741) passed the authenticated oversize case and complete 413 body checks, then exercised subsequent valid commands and lock transitions.
+- Plan 098 commit `c38af7c` (same product diff as remote `e8057450`) integrates this fix; [dual-target preflight `52529813403`](https://github.com/zemeng5208/winstrata/actions/runs/52529813403) (`6701eb12`) and [shared-read timing `52530995143`](https://github.com/zemeng5208/winstrata/actions/runs/52530995143) (`c19a4a02`) passed. PR 098 candidate CI and post-merge `main` retest remain pending.
+
+<a id="err-254"></a>
+
+## ERR-254
+
+- [Register](../ERRORS.md#err-254) · 098 · 099 · 2026-12-29 12:49 UTC · [52523004714](https://github.com/zemeng5208/winstrata/actions/runs/52523004714)
+- [Job 162496914987](https://github.com/zemeng5208/winstrata/actions/runs/52523004714/job/162496914987) · Ubuntu 24.04, Chrome, 981f0841, English black acrylic. Open Settings at 1,024 px after enabling the applicable test plugins. The location field measured 293 px for 311 px of content.
+- Reuse the shared Textarea with soft wrapping for one path. Reject hard line breaks and explain the correction. Recheck both languages and three themes through 390 px including long paths.
+- [098](https://github.com/zemeng5208/winstrata/actions/runs/52525984982) and [099](https://github.com/zemeng5208/winstrata/actions/runs/52525941016) each passed 72 storage layouts on Windows WebView2 and Ubuntu Chromium. Entering a long Unicode path kept the exact value. A newline blocked submission and showed a localized explanation. The guard recovered after the original value was restored.
+
+<a id="err-257"></a>
+
+## ERR-257
+
+- [Register](../ERRORS.md#err-257) · 100 · U05 · 2026-12-29 13:22 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [Job 162519085972](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085972) · Ubuntu Chromium, 954de8d9, English black acrylic. Standard verification passed. Version actions, source editors and rule results overflowed at 390–1,024 px. Six-column defaults and fixed-width inputs exceed the available space.
+- Reuse the same Table rows and localize field labels in responsive grids. Keep every action, check all tabs in both languages and themes on both targets.
+
+<a id="err-258"></a>
+
+## ERR-258
+
+- [Register](../ERRORS.md#err-258) · 101 · U05 · 2026-12-29 13:22 UTC · [52529567156](https://github.com/zemeng5208/winstrata/actions/runs/52529567156)
+- [Job 162519226857](https://github.com/zemeng5208/winstrata/actions/runs/52529567156/job/162519226857) · Ubuntu Chromium, cf619e00, English black acrylic. From and Through at width 1,024 received 165 px for 224 px content in a four-column row. The empty application, shared file and pin queries completed.
+- Let the existing grid use fewer columns at intermediate widths. Check all three pages down to 390 px and keep both date controls.
+
+<a id="err-259"></a>
+
+## ERR-259
+
+- [Register](../ERRORS.md#err-259) · 100 / 101 · U05 · 2026-12-29 13:24 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [Job 162519085480](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085480) · Windows WebView2, 954de8d9 and cf619e00. Both new GUI checks observed missing selected tab 1 after programmatic focus and click. Chromium reached subsequent pages. No mouse press was dispatched in the initial script.
+- Repeat via real pointer press and release on the measured tab bounds. Preserve the selected-state assertion, content checks and all layout cases.
+
+<a id="err-260"></a>
+
+## ERR-260
+
+- [Register](../ERRORS.md#err-260) · 100 · U05 · 2026-12-29 13:23 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [Job 162519085972](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085972) · Source review of 954de8d9, capture-policy-page.tsx lines 376–395. usePrivateView calls clearPrivateState on hide even when the shell holds an edited page in memory. It clears draft fields without a save. The layout job did not exercise this transition.
+- Protect edits in memory only, cancel private requests, invalidate results and reconfirm the unlocked workspace and revision before revealing fields. Test hide, restore and revocation without sending drafts to storage.

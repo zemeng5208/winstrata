@@ -2887,9 +2887,14 @@ export function SettingsPage() {
             {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
           </p>
         </div>
-        <Button size='sm' variant='outline' asChild>
-          <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
-        </Button>
+        <div className='flex min-w-0 flex-wrap gap-2'>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/telemetry'>{activeLang === 'zh-CN' ? '采集与保存' : 'Collection and saving'}</Link>
+          </Button>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
+          </Button>
+        </div>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
@@ -3113,18 +3118,27 @@ export function SettingsPage() {
             <div className='flex flex-col gap-2'>
               <label className='flex flex-col gap-1 text-sm'>
                 <span className='font-medium'>{copy.locationLabel}</span>
-                <Input
-                  className='ws-mono text-xs'
+                <Textarea
+                  className='ws-mono min-w-0 text-xs'
+                  rows={2}
+                  wrap='soft'
+                  spellCheck={false}
                   value={rootInput}
                   onChange={(e) => setRootInput(e.target.value)}
                   placeholder='D:\WinStrataData'
+                  aria-invalid={/[\r\n]/.test(rootInput)}
                 />
+                {/[\r\n]/.test(rootInput) ? (
+                  <span role='alert' className='text-xs text-destructive'>
+                    {isZh ? '请输入一个完整路径，路径中不能有换行。' : 'Enter one complete path without line breaks.'}
+                  </span>
+                ) : null}
               </label>
               <div className='flex flex-wrap gap-2'>
                 <Button
                   type='button'
                   size='sm'
-                  disabled={busy || !rootInput.trim()}
+                  disabled={busy || !rootInput.trim() || /[\r\n]/.test(rootInput)}
                   onClick={() => void run({ command: 'choose-location', root: rootInput.trim(), language: activeLang })}
                 >
                   {copy.useLocation}

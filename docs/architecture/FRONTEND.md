@@ -168,3 +168,9 @@ The sidebar uses existing icons for standby, live, paused and history states. Lo
 Continuing in the tray keeps the session alive. Confirmed exit clears the matching window's attachment flag and tray text. The next window waits for its own controller callback. Dashboard levels display the new reading directly and retain the shared themes and page motion.
 
 The Windows thread takes the controller reference while the parent is valid. It hides and closes the view before requesting session shutdown, so browser exit can overlap the last batch. Unexpected destruction still releases any remaining reference. [Temporary profile cleanup](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf) keeps its browser process and directory identity checks. A browser timeout retains the folder. See [verification](../records/STATUS.md#pr-097).
+
+<a id="pulse-saving"></a>
+
+## 098 · Saving and query controls
+
+Open the performance history card from Settings. Select a period and use Apply interval. Refresh status and Save now leave a preview unapplied. Choose again if the configuration revision changes. The card shows the last observed pending count, oldest time, confirmed frames, measured commit ID and any save issues. Encrypted workspaces keep their authorization controls. The card links to performance history. Authorized collection offers Include pending and Saved only, with text labels per point. Reuse [the shared components and themes](../records/GUI_SOURCES.md) without new visual assets.

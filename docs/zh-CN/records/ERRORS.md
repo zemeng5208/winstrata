@@ -224,6 +224,20 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-244 | Ubuntu 服务隐私验证在安装字体时中断 | [桌面](modules/desktop.md#err-244)<a id="err-244"></a> |
 | ERR-245 | 兼容文件更新失败后性能页可能显示上一批的提交号 | [core](modules/core.md#err-245)<a id="err-245"></a> |
 | ERR-246 | WebView2 创建途中退出时临时目录仍被占用 | [桌面](modules/desktop.md#err-246)<a id="err-246"></a> |
+| ERR-247 | Apps 隔离检查在超过 8 秒空闲自动锁定后未读到存活 PID | [StrataApps](modules/strata-apps.md#err-247)<a id="err-247"></a> |
+| ERR-248 | 刷新保存状态会清空尚未应用的周期选择 | [桌面](modules/desktop.md#err-248)<a id="err-248"></a> |
+| ERR-249 | 首次挂载中从托盘恢复可能接回旧控制器 | [桌面](modules/desktop.md#err-249)<a id="err-249"></a> |
+| ERR-250 | 不支持托盘释放的平台仍能写入释放设置 | [桌面](modules/desktop.md#err-250)<a id="err-250"></a> |
+| ERR-251 | 策略预览阻塞编译且未完整比较同编号事件 | [core](modules/core.md#err-251)<a id="err-251"></a> |
+| ERR-252 | Windows 拒绝刚刚记录的授权范围内档案 | [core](modules/core.md#err-252)<a id="err-252"></a> |
+| ERR-253 | Linux 归档拒绝请求时连接被重置 | [桌面](modules/desktop.md#err-253)<a id="err-253"></a> |
+| ERR-254 | 设置页工作区路径无法完整显示 | [桌面](modules/desktop.md#err-254)<a id="err-254"></a> |
+| ERR-255 | Windows 上 25 条预览事件超过字节上限 | [core](modules/core.md#err-255)<a id="err-255"></a> |
+| ERR-256 | Windows 旧检索入口漏掉已授权应用档案 | [core](modules/core.md#err-256)<a id="err-256"></a> |
+| ERR-257 | 策略设置窄窗口操作越界 | [桌面](modules/desktop.md#err-257)<a id="err-257"></a> |
+| ERR-258 | 应用档案的起止日期被裁切 | [桌面](modules/desktop.md#err-258)<a id="err-258"></a> |
+| ERR-259 | 托管标签页验证停在首屏 | [桌面](modules/desktop.md#err-259)<a id="err-259"></a> |
+| ERR-260 | 隐藏策略页会清除尚未保存的修改 | [桌面](modules/desktop.md#err-260)<a id="err-260"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

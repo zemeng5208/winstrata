@@ -98,3 +98,11 @@ All participating processes acquire the private per-user hybrid.lock for recover
 Key rotation processes retained records after confirmed segment removal. It uses the recovered committed lengths to identify the historical references that were explicitly removed. [ERR-045](../records/modules/core.md#err-045).
 
 New opens enforce the shared vault lock during journal replay. Existing writers may refresh a stale index under lock to preserve ongoing collection. That refresh cannot return protected records to readers or renew the idle timeout. [ERR-058](../records/modules/core.md#err-058).
+
+<a id="buffered-commit"></a>
+
+## 098 · Commit boundary for buffered metrics
+
+[Pulse](PULSE.md#pending-history) reuses the metric writer, workspace identity, lock, replay, generation checks and lossless encoding. A preflight failure retains the original batch for retry. When append begins the writer takes ownership. If the outcome is unknown, record a gap and prevent automatic and manual replay. If only peaks or the sample ordinal fail after commit, keep the actual commit ID and retry only the compatibility files. Releasing the cursor preserves the workspace identity check.
+
+[History queries](PROTOCOLS.md#pulse-buffer) read sampler counters before capturing the disk index and pending range. Retry capture at most once if saved, uncertain, missed or blocked state changes. Each sampler retains a frozen view of one series, at most 16,384 points, expiring after 300 idle seconds. Merge by time, value and source position. For equal time and value, committed entries come first and every measurement remains. Paging retains the captured labels until the next query.

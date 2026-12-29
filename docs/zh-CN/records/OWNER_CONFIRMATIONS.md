@@ -109,3 +109,5 @@
 12 月 12 日，所有者批准 [061 的顺序及内部 Windows AppContainer 启动器和 SCM 入口](STATUS.md#pr-061)，要求简化初始化和已授权插件的操作。经同意，本轮客户端测试临时在原地改名保留原有配置。恢复后原始三份文件的 SHA-256 均一致。仅用测试数据，未安装服务或驱动。新增权限、范围限制、救援与删除确认仍由宿主执行。清理策略和网络元数据持久化仍分别等待 [OI-024](OPEN_ITEMS.md#oi-024) 和 [OI-025](OPEN_ITEMS.md#oi-025) 的决定。
 
 2026-12-29，审阅 PR #107 候选 `fe160186` 结果（[52440161563](https://github.com/zemeng5208/winstrata/actions/runs/52440161563) 与 256 次退出诊断 [52442542138](https://github.com/zemeng5208/winstrata/actions/runs/52442542138)）后，所有者按 AG-24 批准方案 1：将 `apps/desktop/src/host.rs` 中已验证浏览器 `PROCESS_SYNCHRONIZE` 句柄的退出等待上限独立设为严格有界 `10 s`，同时保留 `PROFILE_RETRIES_MS`（`2.275 s`）目录删除重试、`file_identity` 归属核验与 fail-closed 保留目录（绝不强杀）；并为 `official_gui.rs` 窗口测试线程补 RAII `Drop` 守卫（绝不放宽 `10 s` 冷启动挂载断言或任何既有断言）。[该版 4 宿主复验](https://github.com/zemeng5208/winstrata/actions/runs/52447649720)通过。后续创建中退出问题和复验另记 [ERR-246](modules/desktop.md#err-246)，继续跟踪 [ERR-236](modules/desktop.md#err-236) 和 [ERR-237](modules/desktop.md#err-237)。
+
+**[098](STATUS.md#pr-098) · 性能历史周期。** 所有者在 25 插件各运行一小时的 1、5、30 分钟对照后选择 5 分钟，兼顾写入量和突然断电时未提交数据的风险。未加密桌面 Pulse 可另选 1 或 30 分钟。保留既有无损编码和压缩设置。

@@ -682,6 +682,8 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [四台对照复测](https://github.com/zemeng5208/winstrata/actions/runs/51585805578)的 28 组四人请求通过。首次 Process 返回用时 186–309 毫秒，进程帧就绪至依赖接收额外约 0.96–1.31 秒，与并行读取配置重叠，不能确定首个失败的具体阶段。[服务枚举缺陷](strata-services.md#err-179)在原默认容量下未复现。原作业复跑先遇到 [ERR-180](desktop.md#err-180)。
 - [服务修复后](https://github.com/zemeng5208/winstrata/actions/runs/51587935871)复验首个四人查询和随后操作。另在三台 Windows 上[追加重复查询](https://github.com/zemeng5208/winstrata/actions/runs/51588317448)，每台首查和六次复查，共 21 组。首组传送 1283–2007 ms，第四人首页 1479–2469 ms。各组都通过。原来失败的请求没有分段数据，保留未知原因。继续跟踪 [OI-067](../OPEN_ITEMS.md#oi-067) 的客户端、工作区与权限组合。保留原时限、原断言及完整候选和主线门禁。
 - 2026-12-25 UTC · [088 候选和主线](../STATUS.md#post-088) · 两端冷启动与四人查询通过。首次失败没有阶段数据，原因仍未知。保留客户端复验。
+- 2026-12-29 12:45:59 UTC · [097 主线](https://github.com/zemeng5208/winstrata/actions/runs/52522136970/job/162493969319) 6ebe8078，Windows Server 2022。授权和空结果通过，首次四读者依赖图在 module-view.mjs 第 269、288 行返回 400 unavailable。该次无分段时长。保留 3 秒总预算与 2 秒进程等待，下一次合并前原样复测并另取冷启动分段数据。
+- [原作业复跑](https://github.com/zemeng5208/winstrata/actions/runs/52522136970/job/162513215458)同一主线通过。[四台分段计时](https://github.com/zemeng5208/winstrata/actions/runs/52524244087)各跑八组四读者请求，首轮 trace 用时 1,664–2,148 毫秒，后续 496–860 毫秒，32 组通过。首个失败的具体环节仍未知，保留 3 秒与 2 秒时限。
 
 <a id="err-183"></a>
 
@@ -828,3 +830,40 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - [作业 162194552791](https://github.com/zemeng5208/winstrata/actions/runs/52432280328/job/162194552791) · 复查 7e8f08e1 在 Windows 上的故障测试及源码。前两次提交后阻挡 samples.tmp，第三个实测点已写入且确认帧数达到三。Pending::submit 在兼容文件返回错误时没拿到提交号，界面可能仍显示第二批，修复兼容文件后也不更新。原测试仅核对帧数和重开后的实测点。
 - 在原写锁内将实际提交号传入现有回调。确认帧数与非空实测提交号同时更新。空批修复不覆盖原编号，不重发实测点。两端及内置界面检查失败与重试的实际编号。
 - [8dae3fea](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) 通过 Windows 111 项、Linux 115 项。独立工作区兼容文件受阻时编号从第二批升至第三批，修复后编号保持不变。四个原始点重开后齐全。两端拒绝互相矛盾的计数，核对捕获期间写入受阻状态变化。[WebView2 和 Chrome](https://github.com/zemeng5208/winstrata/actions/runs/52434407433) 12 组语言、主题组合逐一核对页面实际提交号、故障与修复、已存端点只出现一次和待存历史导航。72 组布局通过。保留候选和主线复验任务。
+
+<a id="err-251"></a>
+
+## ERR-251
+
+- [全局登记](../ERRORS.md#err-251) · 100 · U05 · 2026-12-29 12:41 UTC · [52522141928](https://github.com/zemeng5208/winstrata/actions/runs/52522141928)
+- [作业 162493985447](https://github.com/zemeng5208/winstrata/actions/runs/52522141928/job/162493985447) · 准备版 068c4255 在 Ubuntu 24.04 和 [Windows](https://github.com/zemeng5208/winstrata/actions/runs/52522141928/job/162493985710) 用严格工作区检查构建时，pipeline.rs 有四处 E0499。字符串闭包长期借用同一可变写入函数。原指纹还遗漏可选字段，可能误将冲突当作重投。
+- 保留既有有界事件键，用派生相等比较直接核对输入引用，报告不写原文。Pulse 预览与桌面共用 300 秒默认值。[Windows](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132087) 已编译并通过完整字段冲突与 10,043 条输入检查，整组继续复验。
+- [双端复验](https://github.com/zemeng5208/winstrata/actions/runs/52526935582)在 5d8cbd37 通过，警告按错误处理。精确比较包含可选字段，原值只在输入批次内使用，无新增持久化指纹。
+
+<a id="err-252"></a>
+
+## ERR-252
+
+- [全局登记](../ERRORS.md#err-252) · 101 · U05 · 2026-12-29 12:43 UTC · [52522182158](https://github.com/zemeng5208/winstrata/actions/runs/52522182158)
+- [作业 162494124754](https://github.com/zemeng5208/winstrata/actions/runs/52522182158/job/162494124754) · Windows Server 2022，7216de04。在所选范围内创建两个程序目录和共享文件硬链接。记录后查询关系、详情和固定设置，在 u05_app_archive_pins.rs 第 213、517、977 行返回 permission_denied。Ubuntu 已运行至桌面集成。
+- 选中路径与规范路径的表示可能不同。定位拒绝环节，保留用户、设备、工作区、关系两端校验，复验真实硬链接、越界与撤权。
+- [Windows 定位](https://github.com/zemeng5208/winstrata/actions/runs/52524958922/job/162503582372)三例均在第 5 处校验出现所选短路径与规范路径不符。e6f4c6ee 对输入先核所选根，对已存档案锚点按当前规范根复核。硬链接、身份、固定和越界断言通过。[旧搜索入口](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921763)另见 [ERR-256](#err-256)。
+- [Windows、Linux](https://github.com/zemeng5208/winstrata/actions/runs/52527833741) 在 b98d5377 通过范围内读取、硬链接、相似路径、Linux 链接跳转、撤权和重开。真实共享库加载由 [OI-069](../OPEN_ITEMS.md#oi-069) 继续跟踪。
+
+<a id="err-255"></a>
+
+## ERR-255
+
+- [全局登记](../ERRORS.md#err-255) · 100 · U05 · 2026-12-29 12:50 UTC · [52523658706](https://github.com/zemeng5208/winstrata/actions/runs/52523658706)
+- [作业 162499132087](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132087) · Windows Server 2022，d08ac5dd。重复缓存事件用例在 u05_pipeline_policy.rs 第 253 行触发 12 KiB 限制。JSON 重复编码完整临时路径和空字段 25 次。标准 10,043 条验算通过。
+- 保留 25 条事件、条数和字节上限。按实际传输正文复核预算，保留超限明确拒绝，双端复测。
+- Ubuntu [162499132363](https://github.com/zemeng5208/winstrata/actions/runs/52523658706/job/162499132363) 同样复现。[双端](https://github.com/zemeng5208/winstrata/actions/runs/52526935582)保留 25 条完整路径的有界求值，另用固定路径走 25 条自定义预览。含中文和转义的 12,288 字节通过、12,289 字节拒绝。改为向内存计数器序列化，替代长度估算，存储格式与压缩不变。
+
+<a id="err-256"></a>
+
+## ERR-256
+
+- [全局登记](../ERRORS.md#err-256) · 101 · U05 · 2026-12-29 13:06 UTC · [52526531578](https://github.com/zemeng5208/winstrata/actions/runs/52526531578)
+- [作业 162508921763](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921763) · Windows Server 2022，e6f4c6ee。应用列表和待存合并通过，旧检索按 PackagedTool 查不到结果，见 u05_app_archive_pins.rs 第 890 行。SearchScope 仍用选定短路径校验已存规范路径，缺少档案特有的对象授权复核。
+- 搜索、画像、关系图和档案复用同一范围和归属检查。补测撤权前后和关系对象，并在双端复验。
+- [双端预检](https://github.com/zemeng5208/winstrata/actions/runs/52527833741)在 b98d5377 通过。共用档案范围检查，按需查询直接关系端点及所属应用。授权时搜索、画像和图均可用，移除原根目录后两个详情入口拒绝访问，搜索结果消失。

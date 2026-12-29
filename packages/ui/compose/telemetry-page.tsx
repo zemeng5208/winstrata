@@ -130,6 +130,199 @@ type Archive = {
   commit: string | null; firstUnsavedNs: string | null
 }
 
+type SavePeriod = 60 | 300 | 1800
+type HistoryBuffer = {
+  revision: string
+  configured: SavePeriod
+  status: {
+    seconds: SavePeriod
+    frames: number
+    points: number
+    bytes: number
+    since: string | null
+    confirmed: string
+    commit: string | null
+    issue: 'none' | 'blocked' | 'metadata'
+    uncertainSince: string | null
+    uncertainFrames: string
+    uncertainPoints: string
+    missedSince: string | null
+    missedFrames: string
+    missedPoints: string
+  }
+}
+
+type BufferReply = { ok: boolean; pid?: number; buffer?: HistoryBuffer; code?: string }
+
+function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; zh: boolean }) {
+  const state = useHost()
+  const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
+  const plugin = pulse.plugin
+  const selected = state.onboarding.optedIn.includes('strata.pulse')
+  const scoped = state.onboarding.scope.roots.length > 0
+  const pid = pulse.running && selected && scoped && !state.protection?.locked ? plugin?.pid : null
+  const [buffer, setBuffer] = useState<HistoryBuffer>()
+  const [choice, setChoice] = useState<{ seconds: SavePeriod; revision: string }>()
+  const [notice, setNotice] = useState<'saved' | 'changed' | 'refresh' | 'stale' | 'failed' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  const current = buffer?.status
+  const staleChoice = !!choice && !!buffer && choice.revision !== buffer.revision
+  const proposed = (!staleChoice && choice ? choice.seconds : current?.seconds) ?? 300
+  const changed = !!buffer && (proposed !== buffer.configured || proposed !== current?.seconds)
+  const t = (cn: string, en: string) => zh ? cn : en
+  const duration = (seconds: SavePeriod) => seconds / 60 + t(' 分钟', ' min')
+  const time = (ns: string) => eventTime(ns, zh ? 'zh-CN' : 'en')
+  const issue = current && current.issue !== 'none'
+  const gap = !!(current?.missedSince || current?.uncertainSince)
+  const warn = staleChoice || notice === 'stale' || notice === 'failed'
+
+  async function read(action: 'status' | 'save' | 'interval') {
+    if (!pid || pending.current || document.hidden || (action === 'interval' && staleChoice)) return
+    const request = new AbortController()
+    pending.current = request
+    setBusy(true)
+    setNotice(null)
+    const args = action === 'interval' ? { seconds: proposed, revision: buffer?.revision } : {}
+    const { ok, data } = await postCommand<BufferReply>({
+      command: 'pulse-buffer-' + action, pid, ...args,
+    }, request.signal)
+    if (request.signal.aborted) return
+    pending.current = null
+    setBusy(false)
+    if (!ok || !data?.ok || data.pid !== pid || !data.buffer?.status) {
+      setBuffer(undefined)
+      if (data?.code === 'revision_conflict') setChoice(undefined)
+      setNotice(data?.code === 'revision_conflict' ? 'stale' : 'failed')
+      return
+    }
+    const next = data.buffer
+    setBuffer(next)
+    // Status reads and manual saves do not apply the interval preview.
+    if (action === 'interval' && next.configured === proposed && next.status.seconds === proposed) {
+      setChoice(undefined)
+    }
+    const complete = next.status.issue === 'none' && next.status.frames === 0
+    if (action === 'interval') {
+      setNotice(next.configured === proposed && next.status.seconds === proposed ? 'changed' : 'failed')
+    } else if (action === 'save') {
+      setNotice(complete && !next.status.uncertainSince && !next.status.missedSince ? 'saved' : null)
+    } else {
+      setNotice('refresh')
+    }
+  }
+
+  useEffect(() => {
+    function cancel() {
+      pending.current?.abort()
+      pending.current = null
+    }
+    function visible() {
+      if (document.hidden) {
+        cancel()
+        setBuffer(undefined)
+        setBusy(false)
+      } else {
+        void read('status')
+      }
+    }
+    visible()
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      document.removeEventListener('visibilitychange', visible)
+      cancel()
+    }
+  }, [pid])
+
+  const badge = issue ? t('保存受阻', 'Save blocked') : gap ? t('有缺口', 'Gaps')
+    : current?.frames ? t('待保存', 'Pending') : current?.commit ? t('已保存', 'Saved')
+      : t('等待实测', 'Waiting for samples')
+  return (
+    <Card className={card.className} data-kind={card.kind}>
+      <CardContent className='flex min-w-0 flex-col gap-3 text-sm'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h2 className='font-semibold'>{t('性能历史保存', 'Performance history saving')}</h2>
+            {current && <Badge variant={issue || gap ? 'destructive' : 'secondary'}>{badge}</Badge>}
+          </div>
+          <Button type='button' variant='outline' size='sm' asChild>
+            <Link to='/history/pulse'>{t('查看性能历史', 'View performance history')}</Link>
+          </Button>
+        </div>
+        {!pid ? (
+          <p className='text-muted-foreground'>
+            {!scoped ? <Link className='underline' to='/settings'>{t('先设置监视范围', 'Set a monitoring scope first')}</Link>
+              : !selected || !plugin?.enabled ? <Link className='underline' to='/plugins'>{t('在插件市场启用性能采集', 'Enable Pulse in Plugins')}</Link>
+                : <Link className='underline' to='/service'>{t('开启实时监视后可设置保存周期', 'Start live monitoring to change the save interval')}</Link>}
+          </p>
+        ) : (
+          <>
+            {current && (
+              <>
+                <div className='grid min-w-0 gap-2 sm:grid-cols-2'>
+                  <div>
+                    <p className='text-xs text-muted-foreground'>{t('最近一次查询时待保存', 'Pending at last check')}</p>
+                    <p className='ws-num'>{current.frames} {t('帧', 'frames')} · {current.points} {t('个实测点', 'points')} · {formatBytes(current.bytes)}</p>
+                    {current.since && <p className='text-xs break-words'>{t('最早', 'Oldest')} {time(current.since)}</p>}
+                  </div>
+                  <div>
+                    <p className='text-xs text-muted-foreground'>{t('本次采集已确认保存', 'Confirmed in this session')}</p>
+                    <p className='ws-num'>{current.confirmed} {t('帧', 'frames')}{current.commit && <> · {t('提交', 'Commit')} {current.commit}</>}</p>
+                    <p className='text-xs'>{t('当前周期', 'Active interval')} {duration(current.seconds)}
+                      {buffer && buffer.configured !== current.seconds && <> · {t('重开后', 'On restart')} {duration(buffer.configured)}</>}</p>
+                  </div>
+                </div>
+                <div role='group' aria-label={t('保存周期', 'Save interval')} className='flex flex-wrap gap-2'>
+                  {([60, 300, 1800] as const).map(seconds => (
+                    <Button key={seconds} type='button' size='sm' disabled={busy} aria-pressed={seconds === proposed}
+                      variant={seconds === proposed ? 'default' : 'outline'}
+                      onClick={() => {
+                        if (!buffer) return
+                        setChoice(seconds === current.seconds && seconds === buffer.configured
+                          ? undefined : { seconds, revision: buffer.revision })
+                        setNotice(null)
+                      }}>
+                      {duration(seconds)}{seconds === 300 && t('（默认）', ' (default)')}
+                    </Button>
+                  ))}
+                  <Button type='button' variant='outline' size='sm' disabled={!changed || busy || staleChoice}
+                    onClick={() => void read('interval')}>{t('应用周期', 'Apply interval')}</Button>
+                </div>
+                <p className='text-xs text-muted-foreground'>
+                  {zh ? '保留实测时间和原始精度。最早一帧等待 ' + duration(proposed) + ' 后保存，缓冲先满会提前保存。突然断电可能丢失这段未提交的数据，写入故障时可能更久。切换周期先保存待存帧。'
+                    : 'Original times and precision are retained. Save ' + duration(proposed) + ' after the first frame, or sooner when full. A power loss can lose this interval or more if storage fails. Applying a different interval saves pending frames first.'}
+                </p>
+                {(issue || gap) && <Alert variant='destructive' role='alert'>
+                  <AlertDescription>
+                    {current.issue === 'metadata' && <p>{t('实测点已提交，峰值或计数未能更新。重试不会重复写入这些点。', 'Points are committed. A peak or count update failed. Retrying will not duplicate those points.')}</p>}
+                    {current.issue === 'blocked' && <p>{t('自动保存已暂停。请检查磁盘空间和权限，再点“立即保存”。', 'Automatic saving paused. Check disk space and permissions, then select Save now.')}</p>}
+                    {current.missedSince && <p>{t('未能排队', 'Could not queue')} {current.missedFrames} {t('帧', 'frames')} · {current.missedPoints} {t('点，始于', 'points since')} {time(current.missedSince)}</p>}
+                    {current.uncertainSince && <p>{t('提交结果未知，未重发', 'Unconfirmed and not replayed')} {current.uncertainFrames} {t('帧', 'frames')} · {current.uncertainPoints} {t('点，始于', 'points since')} {time(current.uncertainSince)}</p>}
+                    <Link to='/settings' className='underline'>{t('打开设置', 'Open settings')}</Link>
+                  </AlertDescription>
+                </Alert>}
+              </>
+            )}
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button type='button' size='sm' disabled={busy || !current} onClick={() => void read('save')}>{t('立即保存', 'Save now')}</Button>
+              <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void read('status')}>{t('刷新状态', 'Refresh status')}</Button>
+              <span role={warn ? 'alert' : 'status'} className={warn ? 'text-destructive' : 'text-muted-foreground'}>
+                {busy ? t('正在核对…', 'Checking…')
+                  : staleChoice ? t('保存周期已在其他窗口更新，请重新选择。', 'The saved interval changed. Choose again.')
+                  : notice === 'stale' ? t('周期已被更改，请刷新后重新选择。', 'Interval changed. Refresh before choosing again.')
+                    : notice === 'failed' ? t('未能确认结果。请刷新并检查存储位置。', 'Result unconfirmed. Refresh and check storage.')
+                      : notice === 'saved' ? t('待存帧已提交', 'Pending frames committed')
+                        : notice === 'changed' ? t('保存周期已更新', 'Interval updated')
+                          : notice === 'refresh' ? t('已更新状态', 'Status updated') : null}
+              </span>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function PulseArchive({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; zh: boolean }) {
   const state = useHost()
   const [saving, setSaving] = useState(false)
@@ -155,7 +348,10 @@ function PulseArchive({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>;
     pulse.query(pulseQuery)
   }
 
-  if (!state.protection?.encrypted) return <div className='flex flex-wrap gap-2'>{link}</div>
+  if (!state.protection?.encrypted) {
+    const identity = JSON.stringify([state.user, state.selectedRoot, state.protection, state.onboarding.scope, selected, pulse.running, pid])
+    return <PulseBuffer key={identity} pulse={pulse} zh={zh} />
+  }
   return (
     <Card className={card.className} data-kind={card.kind}>
       <CardContent className='flex flex-col gap-2'>
@@ -289,7 +485,9 @@ export function TelemetryPage() {
     : history === 'halted'
       ? (zh ? '加密保存已停止，部分读数可能未保存。检查存储位置和可用空间后，点击“本次开始保存”重试。' : 'Encrypted saving stopped. Some readings may be missing. Check the storage location and free space, then select Save for this session to retry.')
       : history === 'failed'
-        ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
+        ? state.protection?.encrypted
+          ? (zh ? '性能历史未完整保存。请检查存储位置和可用空间。下批会自动重试。' : 'Some performance history could not be saved. Check the storage location and free space. Pulse will try again with the next batch.')
+          : (zh ? '性能历史未完整保存。检查空间和权限后，在下方刷新状态并立即保存。' : 'Performance history is incomplete. Check space and permissions, then refresh the status and select Save now.')
         : history === 'gap'
           ? (zh ? '已恢复保存。本次采集中有部分历史缺失。' : 'Saving has resumed. Some history from this session is missing.')
           : history === 'unknown'

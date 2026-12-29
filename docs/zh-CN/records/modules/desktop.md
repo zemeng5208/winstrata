@@ -966,6 +966,8 @@
 - [全局登记](../ERRORS.md#err-233) · 096 · #106 · 2026-12-28 06:01 UTC · [52234115024](https://github.com/zemeng5208/winstrata/actions/runs/52234115024)
 - [作业 161528384668](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161528384668) · GitHub Windows Server 2022，候选 `e1e21863` 的 Release 300 秒测量通过 13 项界面及资源检查，ETW 文件计量器以 5 退出。23,421 次写请求中，21,252 次完成、2,165 次快速路径被拒、2 次其他失败、2 次未匹配。事件丢失、缓冲丢失、损坏和溢出均为零。两次校准均为 18 次、69,755 字节。缺失完成事件的原因及相关文件尚不明确。
 - 整次结果不参与外推。保持未匹配为零的条件，仅原提交失败任务复测并保留首次日志。 [原作业复测 161535170612](https://github.com/zemeng5208/winstrata/actions/runs/52234115024/job/161535170612)通过同样的 13 项检查和严格配对。新候选和主线继续保留门槛。
+- 2026-12-29 09:16:20 UTC · 097 · PR #107（`5b75801` / 合并树 `82a940f4`） · [52478990493 attempt 1 / job 162348601990](https://github.com/zemeng5208/winstrata/actions/runs/52478990493/job/162348601990)（`codex/u04-096-gui-long` @ `7746c8c0`，`3,600.016 s` / `3,601` 样本）：全部 13/13 产品门禁为 `true`（`passed: true`、`failures: []`、优雅退出零残留），Debug `official_gui` `27/27` 与 24 插件热重载 `1/1` 均通过。ETW 文件计量器返回退出码 `5`（`WS_EVENTS opens=5,561,022 writes=39,782 lost=0 buffers=0 malformed=0 requested=350,369,858 completed_ops=39,270 fast_io_declined=507 other_unsuccessful=3 unpaired=2 overflow=0 rc=0 consumer=0`），`WS_DISKIO` 虚拟磁盘完成写缺失（标为 unknown）。整轮从 24 小时外推中排除，保留首次失败日志，已触发同提交 `--failed` 原样重跑。
+- [097 原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52478990493/job/162385619957)通过原门禁。40,333 次请求中 39,672 次完成、658 次快速路径被拒、3 次其他失败，无缺配、事件丢失或溢出。该轮按文件统计直接写入，[另一次 660 秒测量](https://github.com/zemeng5208/winstrata/actions/runs/52479006321)另采集磁盘完成计数。
 
 <a id="err-234"></a>
 
@@ -995,6 +997,8 @@
 - [未改动的作业](https://github.com/zemeng5208/winstrata/actions/runs/52428817294/job/162184328859)在 5.543 秒挂载，412 和 217 毫秒释放，27 项全过并完成 25 插件轮询。[另四台 Windows 机器](https://github.com/zemeng5208/winstrata/actions/runs/52429349468)全部 24 次成功挂载。首次用时 5.089 至 6.902 秒，后续 20 次为 252 至 555 毫秒。未再复现冷启动超时，其原因仍未知。同轮另有 [ERR-237](#err-237) 退出失败。
 - 2026-12-29 · PR #107 精确候选 `fe160186` · [52440161563 Host 1 Iter 1](https://github.com/zemeng5208/winstrata/actions/runs/52440161563/job/162220978948)：冷启动挂载耗时 `12.32 s`（超过 `official_gui.rs:1029` 的 `10 s` 上限；`03:22:16.467` 发起环境创建、`03:22:17.296` 控制器请求返回 `0x0`、`03:22:27.149` 断言 panic、`03:22:28.787` 迟到回调到达）。因 panic 测试线程缺少 `Drop` 守卫，泄漏的僵尸 `msedgewebview2` 进程树连带污染同进程后续测试（`official_gui.rs:1781`）。保留 `10 s` 断言不变，已补测试线程 RAII `Drop` 守卫防跨用例污染；首次挂载延迟原因仍未知。
 - 2026-12-29 · `19e4ebf6` · [一小时首轮](https://github.com/zemeng5208/winstrata/actions/runs/52473872530/job/162331775601)在 07:36:27.195 UTC 未通过 10 秒断言。回调晚约 185 毫秒，守卫随后用 703 毫秒回收浏览器，下一项通过。[独立冷启动](https://github.com/zemeng5208/winstrata/actions/runs/52474536475/job/162333956697)再次超时，暴露 [ERR-246](#err-246)。没有预热、延长时限或将失败计入通过。
+- 2026-12-29 12:44 UTC · [主线 6ebe8078](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162494213311) 首次挂载未通过 official_gui.rs 第 1030 行的 10 秒断言。守卫用 1.661 秒回收浏览器，下一项实时窗口用例通过。同机另一次挂载中关闭见 [ERR-237](#err-237)。保留原时限。
+- [同一主线原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162506165900)通过。含该次复跑的四台首挂载为 4.329–6.854 秒。[另四台](https://github.com/zemeng5208/winstrata/actions/runs/52526903015)为 4.989–5.796 秒。保留首次失败、10 秒断言和 [OI-068](../OPEN_ITEMS.md#oi-068) 客户端验证。
 
 <a id="err-237"></a>
 
@@ -1010,6 +1014,8 @@
 - 2026-12-29 · 8 宿主 256 次退出隔离诊断 [52442542138](https://github.com/zemeng5208/winstrata/actions/runs/52442542138)（`codex/pr097-err237-diag` `bf40cc26` Attempt 1 + Attempt 2，8/8 PASS，`temporary_profile_*` 3/3 与探针自检均通过）观测到 `0/256 > 2.275 s`，`min=187 ms`、`p50=316 ms`、`p90=556 ms`、`p95=667 ms`、`p99=1,602 ms`、`max=2,037 ms`。实锤排除 H2（255/256 全程 `bridge_workers=0`，含全部 4 例 `1.60–2.04 s` 长尾）与 STA 消息泵饥饿（`msg_count=1..3`，251/256 `dispatched_count=0`）。4 例长尾（`2,037 ms`、`1,912 ms`、`1,602 ms`、`1,597 ms`）在未执行 `CoUninitialize()` / `drop(bridge)` 下复现相同的两阶段 `WV_TIMES` 指纹（全 5 进程 0 ms CPU 静止 `>1 s` → 子进程齐退 → 主进程延迟 `0.1–1.23 s` 自退），强支持 Edge/WebView2 两阶段关闭长尾（H3）。因本轮 `0/256` 越过 `2.275 s`，诚实注明尚未在 `>2.275 s` 区间直接证伪 H1。
 - 2026-12-29 · 所有者 AG-24 批准（[OWNER_CONFIRMATIONS.md](../OWNER_CONFIRMATIONS.md#section-4)）：将 `apps/desktop/src/host.rs` 中已验证浏览器 `PROCESS_SYNCHRONIZE` 句柄的退出等待上限独立设为严格有界 `10 s`，同时保留 `PROFILE_RETRIES_MS`（`2.275 s`）目录删除重试、`file_identity` 归属核验与 fail-closed 保留目录（绝不强杀）。待新候选 CI 与 4 宿主复验闭环。
 - 2026-12-29 · [`0b0730cf` 四台 Windows 宿主](https://github.com/zemeng5208/winstrata/actions/runs/52447649720)的 128 次退出全部通过。中位数 271.066 毫秒，P95 为 663.493 毫秒，最大 1,388.807 毫秒。挂载前的退出单独跟踪 [ERR-246](#err-246)。
+- 2026-12-29 12:47:54 UTC · [主线 6ebe8078](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162494213311) 运行 16 轮。挂载中分别在 0、55 毫秒请求关闭，耗时 2,129 和 4,175 毫秒。120 毫秒时请求关闭，已核实的浏览器未在 10 秒内退出，宿主保留所属目录。12:47:54.237 仍有五个进程，12:47:55.254 剩两个。系统层原因未知。保留时限、身份复核与在用目录保护，另机复测并调查延迟。
+- [含原失败作业的复跑组](https://github.com/zemeng5208/winstrata/actions/runs/52522208021/job/162506165900)与[独立四台](https://github.com/zemeng5208/winstrata/actions/runs/52526903015)各通过 128 次常规和 12 次挂载中退出。两组挂载中最长关闭分别为 1,377、1,913 毫秒。保留 10 秒进程确认、所属目录复核和在用目录保护，首次浏览器退出延迟的原因仍未知。
 
 <a id="err-239"></a>
 
@@ -1073,3 +1079,79 @@
 - 在 [两台原版宿主](https://github.com/zemeng5208/winstrata/actions/runs/52476922622)创建目录后 55 毫秒请求关闭，均复现退出后残留。[保留原启动顺序](https://github.com/zemeng5208/winstrata/actions/runs/52476389548)和[提前创建环境](https://github.com/zemeng5208/winstrata/actions/runs/52476870894)各用 8 台干净 Windows Server 2022 虚拟机。每组 48 次常规退出和 64 次定时关闭全部通过，后者均有 58 次在挂载前请求关闭，6 次在挂载后。两组各 6 次冷启动中位数为 4.862 和 5.416 秒，样本不足以证明提前创建有益，保留原顺序。
 - 保留原启动顺序的实现已补回调未归还时拒删的单测。单独的 Windows 窗口测试复用清理守卫，在 0、55、120 毫秒请求退出并逐次检查目录集合。仍待实际合并候选与主线验证。
 - [两台 Windows 宿主的独立回归](https://github.com/zemeng5208/winstrata/actions/runs/52477785528)分别先跑新窗口测试和在原有 27 项 GUI 测试后运行，均通过。两台机器的 4 项临时目录单测均通过。提交版测试另输出每次关闭的实测时间。
+
+<a id="err-248"></a>
+
+## ERR-248
+
+- [全局登记](../ERRORS.md#err-248) · 098 · U05 · 2026-12-29 08:21 UTC · [52480170396](https://github.com/zemeng5208/winstrata/actions/runs/52480170396)
+- [作业 162352493949](https://github.com/zemeng5208/winstrata/actions/runs/52480170396/job/162352493949) · Windows Server 2022 WebView2，098 试验版。从设置进入保存周期卡片，选 1 分钟后不应用，直接刷新。选中按钮回到 5 分钟，配置和生效值均保持 300 秒。状态处理函数每次都清除选择，窗口重新可见时也会调用。
+- 选择仅保留在本页并绑定配置修订。应用成功或手动取消时清除。其他窗口已改周期时要求重新选择。双语、三主题复验刷新、立即保存和应用。099 再验证真实托盘恢复。 [双端](https://github.com/zemeng5208/winstrata/actions/runs/52481260901)通过 72 组布局、24 次刷新或手动保存后保留预选项检查和 12 次明确应用。
+
+<a id="err-249"></a>
+
+## ERR-249
+
+- [全局登记](../ERRORS.md#err-249) · 099 · U07 · 2026-12-29 07:42 UTC · [52436321868](https://github.com/zemeng5208/winstrata/actions/runs/52436321868)
+- [作业 162208184684](https://github.com/zemeng5208/winstrata/actions/runs/52436321868/job/162208184684) · 静态复核 Windows 试验 `52d7b20c`。在首次创建控制器时隐藏并立刻恢复，窗口变为可见时旧请求仍有效。旧回调可能在原目录回收中接管恢复后的窗口。原作业覆盖的是已挂载页面。
+- 先作废旧请求再切换可见性。导航和移交前核对父窗口、代次及目录实例。等待旧回调与浏览器退出，避免提前删目录或启动重叠实例。验证创建途中隐藏、托盘停留与快速重开。 [托管试验](https://github.com/zemeng5208/winstrata/actions/runs/52483128891) 两端通过，保留 099 候选和主线复验。
+
+<a id="err-250"></a>
+
+## ERR-250
+
+- [全局登记](../ERRORS.md#err-250) · 099 · U07 · 2026-12-29 07:43 UTC · [52436321868](https://github.com/zemeng5208/winstrata/actions/runs/52436321868)
+- [作业 162208183926](https://github.com/zemeng5208/winstrata/actions/runs/52436321868/job/162208183926) · Ubuntu 24.04 试验 `52d7b20c` 的界面显示只读，认证命令仍能保存有效的延迟设置。原桥接测试在双端均要求写入成功。
+- 保留参数校验，不支持托盘释放的平台拒绝写入，检查已保存的设置与运行周期均未改变。保留 Windows 全部选项及旧配置读取验证。 [托管试验](https://github.com/zemeng5208/winstrata/actions/runs/52483128891) 两端通过，保留 099 候选和主线复验。
+
+<a id="err-253"></a>
+
+## ERR-253
+
+- [全局登记](../ERRORS.md#err-253) · 101 · U05 · 2026-12-29 12:45 UTC · [52522182158](https://github.com/zemeng5208/winstrata/actions/runs/52522182158)
+- [作业 162494125306](https://github.com/zemeng5208/winstrata/actions/runs/52522182158/job/162494125306) · Ubuntu 24.04，7216de04。空工作区和锁库验证在 archive_gui.rs 第 65 行读取回复时遇到 ConnectionReset。静态与端到端两项通过。初次日志缺少具体步骤。
+- 分开追踪超限与无授权请求，核对完整错误响应，保持 16 KiB 正文上限、原时限与全部授权检查。
+- [Ubuntu 跟踪](https://github.com/zemeng5208/winstrata/actions/runs/52524958922/job/162503582808)确认 17,486 字节请求触发连接重置。[策略预览](https://github.com/zemeng5208/winstrata/actions/runs/52526250735)双端同样复现。共享桥先返回 413 并结束发送，再非阻塞丢弃最多 64 KiB 已到达的数据，保留 16 KiB 上限。[策略双端](https://github.com/zemeng5208/winstrata/actions/runs/52526935582)的八次套接字检查和真实请求均通过。[归档 Ubuntu](https://github.com/zemeng5208/winstrata/actions/runs/52526531578/job/162508921329)通过。
+- [归档双端](https://github.com/zemeng5208/winstrata/actions/runs/52527833741)通过已认证超限请求和完整 413 正文检查，后续正常命令与锁定切换通过。
+- 计划 098 提交 `c38af7c`（与远端 `e8057450` 产品差异一致）已整合本修复；[双端预检 `52529813403`](https://github.com/zemeng5208/winstrata/actions/runs/52529813403)（`6701eb12`）与 [共享读取计时 `52530995143`](https://github.com/zemeng5208/winstrata/actions/runs/52530995143)（`c19a4a02`）通过。正式 PR 098 候选 CI 与合并后 `main` 复验仍待补。
+
+<a id="err-254"></a>
+
+## ERR-254
+
+- [全局登记](../ERRORS.md#err-254) · 098 · 099 · 2026-12-29 12:49 UTC · [52523004714](https://github.com/zemeng5208/winstrata/actions/runs/52523004714)
+- [作业 162496914987](https://github.com/zemeng5208/winstrata/actions/runs/52523004714/job/162496914987) · Ubuntu 24.04，Chrome，981f0841。启用测试插件后，从英文黑色亚克力界面进入设置，宽 1,024 像素时，路径输入框内宽 293 像素，内容宽 311 像素。
+- 复用公共 Textarea 对单一路径自动折行，拒绝实际换行并显示处理提示。双语三主题复测至 390 像素并验证长路径。
+- [098](https://github.com/zemeng5208/winstrata/actions/runs/52525984982) 和 [099](https://github.com/zemeng5208/winstrata/actions/runs/52525941016) 在 Windows WebView2 与 Ubuntu Chromium 各通过 72 组存储布局。长路径包含中文，软折行不改原值。输入换行显示本地化提示且禁止提交，恢复原值后提示消失。
+
+<a id="err-257"></a>
+
+## ERR-257
+
+- [全局登记](../ERRORS.md#err-257) · 100 · U05 · 2026-12-29 13:22 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [作业 162519085972](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085972) · Ubuntu Chromium，954de8d9，英文黑色亚克力。标准验算通过。版本操作、来源编辑或命中结果在 390–1,024 像素出现越界，默认六列表和固定宽度控件超过可用空间。
+- 沿用同一表格行，窄屏按现有网格折行并显示本地化字段名。全部操作保留，双端双语三主题复核所有标签页。
+
+<a id="err-258"></a>
+
+## ERR-258
+
+- [全局登记](../ERRORS.md#err-258) · 101 · U05 · 2026-12-29 13:22 UTC · [52529567156](https://github.com/zemeng5208/winstrata/actions/runs/52529567156)
+- [作业 162519226857](https://github.com/zemeng5208/winstrata/actions/runs/52529567156/job/162519226857) · Ubuntu Chromium，cf619e00，英文黑色亚克力。宽 1,024 像素时四列布局中起止日期可用 165 像素，内容需要 224 像素。档案、共享文件与固定保护空查询完成。
+- 中等宽度下减少现有网格列数，保留两个日期输入框，三页均复测至 390 像素。
+
+<a id="err-259"></a>
+
+## ERR-259
+
+- [全局登记](../ERRORS.md#err-259) · 100 / 101 · U05 · 2026-12-29 13:24 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [作业 162519085480](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085480) · Windows WebView2，954de8d9、cf619e00。两个新页面在脚本调用焦点和点击后均未读到第二个标签的选中状态，Chromium 能进入后续页面。首次脚本没有发送鼠标按下事件。
+- 按实际标签边界发送指针按下与松开。保留选中状态、内容和全部布局断言。
+
+<a id="err-260"></a>
+
+## ERR-260
+
+- [全局登记](../ERRORS.md#err-260) · 100 · U05 · 2026-12-29 13:23 UTC · [52529525950](https://github.com/zemeng5208/winstrata/actions/runs/52529525950)
+- [作业 162519085972](https://github.com/zemeng5208/winstrata/actions/runs/52529525950/job/162519085972) · 复核 954de8d9 的 capture-policy-page.tsx 第 376–395 行。外壳保留编辑页时，usePrivateView 仍在隐藏时调用 clearPrivateState 并清空草稿。布局作业没有覆盖该操作。
+- 只在内存中保护修改，取消私密请求并清理结果。恢复前复核解锁、工作区及修订。验证隐藏、恢复与撤权，不将草稿写盘。
