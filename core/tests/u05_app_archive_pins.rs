@@ -888,6 +888,20 @@ fn identity_anti_mismerge_sessions_segments_amendments_verbs_and_tail_merge() {
         })
         .unwrap();
     assert!(!legacy_hits.hits.is_empty());
+    let hit = &legacy_hits.hits[0].id;
+    assert!(core.object_profile(hit).unwrap().is_some());
+    assert!(core.relation_graph(hit, 2).is_ok());
+    core.set_collection_scope(CollectionScope {
+        roots: vec![dir.chosen_b()],
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(core.search_index(&SearchQuery {
+        text: "PackagedTool".into(),
+        ..Default::default()
+    }).unwrap().hits.is_empty());
+    assert_eq!(core.object_profile(hit).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(core.relation_graph(hit, 2).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
 }
 
 #[test]
