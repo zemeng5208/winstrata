@@ -1318,6 +1318,17 @@ fn pulse_history_actions_check_pid_revision_scope_and_real_tail() {
     assert_eq!(first["status"]["seconds"], 300);
     assert_eq!(first["revision"], "0");
     assert_eq!(first["status"]["confirmed"], "0");
+    let oversized = exchange(&bridge, json!({
+        "command": "pulse-buffer-interval",
+        "pid": pid,
+        "seconds": 60,
+        "revision": "0".repeat(17 * 1024)
+    }), 413);
+    assert_eq!(oversized, json!({"error":"too_large"}));
+    let unchanged = status(pid);
+    assert_eq!(unchanged["buffer"]["revision"], "0");
+    assert_eq!(unchanged["buffer"]["status"]["seconds"], 300);
+    assert_eq!(unchanged["buffer"]["status"]["confirmed"], "0");
     denied(json!({"command":"pulse-buffer-status","pid":pid,"extra":false}));
     denied(json!({"command":"pulse-buffer-status","pid":pid,"seconds":null}));
     denied(json!({"command":"pulse-buffer-save","pid":0}));
