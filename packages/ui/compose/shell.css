@@ -1084,6 +1084,10 @@ html[data-theme='black-acrylic'] .ws-anim-bar {
   opacity: 0;
   pointer-events: none;
 }
+.ws-main-bento .ws-anim-bar-fill,
+.ws-main-bento .ws-thermo-fill {
+  transition: none;
+}
 .ws-anim-bar-fill.ws-live::after {
   animation: ws-flow 1.1s linear;
 }
