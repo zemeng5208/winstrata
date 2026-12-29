@@ -298,6 +298,38 @@ try {
       console.log('PASS MARKET',language,theme)
       await resize(1340)
       const zh = language === 'zh-CN'
+      const show=async idx=>{
+        const el='document.querySelectorAll("main [role=tab]")['+idx+']'
+        await evaluate('(()=>{const t='+el+';t.scrollIntoView({block:"center"});t.focus();t.click()})()')
+        await until(el+'.getAttribute("aria-selected")==="true"','selected tab '+idx)
+      }
+      const layoutFailures=[]
+      const exercise=async stage=>{
+        for(const w of [1340,1024,834,720,480,390]){
+          await resize(w)
+          try { await layout(stage,language,theme,'document.querySelector("main [role=tabpanel][data-state=active]")') }
+          catch(error){console.error("U05 LAYOUT",stage,w,String(error).slice(0,1300));layoutFailures.push([w,stage])}
+        }
+        await resize(1340)
+      }
+      await click('a[href="/history"]')
+      await click('a[href="/history/apps"]')
+      await until('document.querySelector("main h1")?.innerText.trim()==='+JSON.stringify(zh?'按应用归档档案与共享文件':'Per-App Archives & Shared Files'),'open archives from history')
+      await until('document.querySelectorAll("main [role=tab]").length===3','3 archive tabs')
+      const emptyResult = async (title,text) => {
+        await press(title)
+        await until('document.querySelector("main").innerText.includes('+JSON.stringify(text)+')',text)
+      }
+      await emptyResult(zh?'读取档案':'Load archives',zh?'当前筛选条件下没有匹配的应用档案记录。':'No archived app records match the current filters.')
+      await exercise('Archives')
+      await show(1)
+      await emptyResult(zh?'查询共享文件':'Query shared files',zh?'当前筛选条件下没有匹配的共享文件或 DLL 记录。':'No shared files or DLL links match the current filters.')
+      await exercise('Shared files')
+      await show(2)
+      await emptyResult(zh?'读取固定保护':'Load pins',zh?'当前工作区暂无固定保护记录。':'No pin protection records exist yet.')
+      await exercise('Pinning')
+      console.log('PASS U05 ARCHIVE',language,theme)
+      assert.deepEqual(layoutFailures,[])
       const card = 'Array.from(document.querySelectorAll("main h2")).find(h=>h.innerText.trim()===' + JSON.stringify(zh ? "性能历史保存" : "Performance history saving") + ')?.closest("[data-slot=card]")'
       const savePid = report(await state(),'strata.pulse').pid
       const ctrl = async () => {
