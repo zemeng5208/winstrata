@@ -34,7 +34,7 @@ In [089](DEPENDENCY.md#program-details), a pending Apps view can share the next 
 
 ## Plan 101 (U05-C) · Per-app archives, multi-session folding and identity boundaries
 
-Per-app archive storage (`core/src/app_archive.rs`) extends the existing `Hybrid` `ObjectRecord` (`<= 256 KiB` JSON body), `Relation(from, kind, to)` and `Event` records without changing any `Hybrid` binary format (`WSJ1`/`WSS1`/`WSR1`/`WSD1`/`WSZ1`/`WSE1`), rebuilding user stores, or editing `core/src/index.rs` or `core/src/platform/*`.
+Per-app archive storage (`core/src/app_archive.rs`) extends the existing `Hybrid` `ObjectRecord` (`<= 256 KiB` JSON body), `Relation(from, kind, to)` and `Event` records without changing any `Hybrid` binary format (`WSJ1`/`WSS1`/`WSR1`/`WSD1`/`WSZ1`/`WSE1`), rebuilding user stores, or editing `core/src/platform/*`. Legacy index queries (`core/src/index.rs`) reuse `ArchiveScope` so search, profiles and graphs enforce identical canonical-anchor and revocation boundaries.
 
 ### Strict identity boundaries and anti-false-merge rules
 
@@ -60,7 +60,7 @@ Automatic merging is prohibited across all ambiguous boundaries:
 
 ### Five ObjectRecord authorization anchors (`SearchScope` fail-closed compatibility)
 
-All five U05-C `ObjectRecord` kinds freeze an explicit `"path"` authorization anchor in `body` so existing `SearchScope::allows` (`core/src/index.rs`) fails closed without code modification and never leaks out-of-scope records to legacy `index-search` or `history-v1` readers:
+All five U05-C `ObjectRecord` kinds freeze an explicit `"path"` authorization anchor in `body`, and `SearchScope::allows` (`core/src/index.rs`) reuses `ArchiveScope` (rechecking canonical anchors against current canonical roots and linked endpoints) so legacy `index-search`, `object-profile`, `relation-graph` and `history-v1` readers fail closed and never leak out-of-scope or revoked records:
 
 | ObjectRecord kind | Required authorization fields | Authorization enforcement |
 |---|---|---|

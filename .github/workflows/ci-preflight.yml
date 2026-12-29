@@ -24,8 +24,8 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD~1)" = "2f5945b26e7b701bc35ea82b48d753ae84c4b00c"
-          changed="$(git diff --name-only 2f5945b26e7b701bc35ea82b48d753ae84c4b00c HEAD)"
+          test "$(git rev-parse HEAD^2)" = "d972cd05a35d8a1df82fd373a5f1e8bf62e53579"
+          changed="$(git diff --name-only d972cd05a35d8a1df82fd373a5f1e8bf62e53579 HEAD)"
           test "$changed" = ".github/workflows/ci-preflight.yml"
       - name: Install the pinned toolchain
         shell: bash
@@ -68,8 +68,8 @@ jobs:
           git fetch --depth=2 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'HEAD mismatch' }
-          if ((git rev-parse HEAD~1) -ne '2f5945b26e7b701bc35ea82b48d753ae84c4b00c') { throw 'HEAD~1 mismatch' }
-          $changed = (git diff --name-only 2f5945b26e7b701bc35ea82b48d753ae84c4b00c HEAD) -join "`n"
+          if ((git rev-parse 'HEAD^2') -ne 'd972cd05a35d8a1df82fd373a5f1e8bf62e53579') { throw 'HEAD^2 mismatch' }
+          $changed = (git diff --name-only d972cd05a35d8a1df82fd373a5f1e8bf62e53579 HEAD) -join "`n"
           if ($changed -ne '.github/workflows/ci-preflight.yml') { throw "Unexpected diff: $changed" }
       - name: Resolve the approved Node.js release
         shell: pwsh

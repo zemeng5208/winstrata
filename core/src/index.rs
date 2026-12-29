@@ -4,9 +4,7 @@
 //! 显式暴露来源、置信度、证据与缺失来源状态（`REQ-18.01`、`REQ-26.02`）。
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fs;
 use std::io;
-use std::path::Path;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +12,8 @@ use serde_json::{Map, Value};
 use winstrata_protocols::{Attribution, Completeness, Event, Id, Record};
 
 use crate::hybrid::{EventFilter, IndexedEvent};
-use crate::{CollectionScope, Core, Hybrid, ObjectRecord, drive_path};
+use crate::app_archive::{ArchiveScope as SearchScope, object_label};
+use crate::{Core, Hybrid, ObjectRecord};
 
 mod history;
 pub(crate) use history::HistorySession;
@@ -131,109 +130,48 @@ pub struct RelationGraph {
     pub elapsed_us: u64,
 }
 
-#[derive(PartialEq, Eq)]
-struct SearchScope {
-    user: String,
-    selected: CollectionScope,
-    resolved: CollectionScope,
-}
-
+// Search, profiles and graph traversal must recheck the same device,
+// workspace, user, software and root boundaries as the archive itself.
 impl SearchScope {
     fn current(core: &mut Core) -> io::Result<Self> {
-        let selected = core.onboarding()?.scope;
-        selected.validate()?;
-        let mut resolved = selected.clone();
-        resolved.roots = selected
-            .roots
-            .iter()
-            .filter_map(|root| fs::canonicalize(root).ok().map(|p| drive_path(&p)))
-            .collect();
-        Ok(Self {
-            user: core.current_user().to_owned(),
-            selected,
-            resolved,
-        })
+        let (dir, config) = core.ready_dir()?;
+        Self::load(core, &dir, config.workspace_id().to_owned(), false).map_err(io::Error::other)
     }
 
-    fn allows(&self, obj: &ObjectRecord) -> bool {
-        let kind = obj.kind.as_str();
-        let text = |key| obj.body.get(key).and_then(Value::as_str);
-        if kind == "process" {
-            let name = text("name").unwrap_or("");
-            let image = text("image").or_else(|| text("path"));
-            if !self.selected.admits_process(name, image)
-                || !image.is_some_and(|s| self.allows_path(Path::new(s), false))
-            {
-                return false;
-            }
-        }
-        if matches!(kind, "application" | "software")
-            && !self.selected.software.is_empty()
-            && !self.selected.admits_software(&object_label(obj))
-        {
-            return false;
-        }
-        if matches!(kind, "registry" | "registry-key")
-            && !text("subkey")
-                .or_else(|| text("key"))
-                .is_some_and(|key| self.selected.admits_registry(key, Some(&self.user)))
-        {
-            return false;
-        }
-        if matches!(kind, "network" | "network-flow")
-            && obj.body.contains_key("interface")
-            && !text("interface").is_some_and(|name| self.selected.admits_interface(name))
-        {
-            return false;
-        }
-        let Some(value) = obj.body.get("path") else {
-            return true;
+    fn allows(&self, hybrid: &Hybrid, obj: &ObjectRecord) -> io::Result<bool> {
+        use crate::app_archive::{KIND_APP_SEGMENT, KIND_APP_SESSION, KIND_RELATION_FACT};
+        // Read only direct endpoints and their owning app. Never follow
+        // arbitrary edges or copy the archive into memory for a single hit.
+        let mut linked = BTreeMap::new();
+        let endpoints: &[&str] = match obj.kind.as_str() {
+            KIND_APP_SESSION | KIND_APP_SEGMENT => &["app_id"],
+            KIND_RELATION_FACT => &["from_id", "to_id"],
+            _ => &[],
         };
-        let Some(path) = value.as_str().map(Path::new) else {
-            return false;
-        };
-        self.allows_path(path, true)
-    }
-
-    fn allows_path(&self, path: &Path, check_extension: bool) -> bool {
-        // 空范围不会授予全部文件权限。进程映像使用原有进程范围规则，文件仍须检查扩展名。
-        let admits = |scope: &CollectionScope, path: &Path| {
-            if check_extension {
-                scope.admits_file(path)
-            } else {
-                scope.admits_directory(path)
-            }
-        };
-        if !admits(&self.selected, path) {
-            return false;
+        if !endpoints.is_empty() && !self.matches_boundary(obj) {
+            return Ok(false);
         }
-        match fs::canonicalize(path) {
-            Ok(canonical) => admits(&self.resolved, &drive_path(&canonical)),
-            // 已删除对象仍可查看历史。已存在的父目录不能经链接离开选择范围。
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                for parent in path.ancestors().skip(1) {
-                    match fs::canonicalize(parent) {
-                        Ok(dir) => return self.resolved.admits_directory(&drive_path(&dir)),
-                        Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                        Err(_) => return false,
-                    }
+        for key in endpoints {
+            let Some(raw) = obj.body.get(*key).and_then(Value::as_str) else {
+                return Ok(false);
+            };
+            let Ok(id) = Id::new(raw) else { return Ok(false) };
+            let Some(peer) = hybrid.get_object(&id)? else { return Ok(false) };
+            if matches!(peer.kind.as_str(), KIND_APP_SESSION | KIND_APP_SEGMENT) {
+                if !self.matches_boundary(&peer) {
+                    return Ok(false);
                 }
-                false
+                let Some(parent) = peer.body.get("app_id").and_then(Value::as_str) else {
+                    return Ok(false);
+                };
+                let Ok(owner) = Id::new(parent) else { return Ok(false) };
+                let Some(app) = hybrid.get_object(&owner)? else { return Ok(false) };
+                linked.insert(parent.to_owned(), app);
             }
-            Err(_) => false,
+            linked.insert(raw.to_owned(), peer);
         }
+        Ok(self.allows_object(obj, &linked))
     }
-}
-
-fn object_label(obj: &ObjectRecord) -> String {
-    for key in ["name", "display_name", "title", "path"] {
-        if let Some(s) = obj.body.get(key).and_then(Value::as_str)
-            && !s.is_empty()
-        {
-            return s.to_owned();
-        }
-    }
-    obj.id.as_str().to_owned()
 }
 
 fn object_provenance(obj: &ObjectRecord) -> Provenance {
@@ -468,7 +406,7 @@ impl SearchView<'_> {
                     .object(id)?
                     .ok_or_else(|| io::Error::other("missing indexed object"))?;
                 total_scanned += 1;
-                if !self.scope.allows(&obj) {
+                if !self.scope.allows(self.hybrid, &obj)? {
                     unauthorized_excluded += 1;
                     continue;
                 }
@@ -553,7 +491,7 @@ impl SearchView<'_> {
             let direction = if r.from == obj.id { "out" } else { "in" };
             let peer_id = if direction == "out" { &r.to } else { &r.from };
             if let Some(peer) = hybrid.get_object(peer_id)?
-                && !self.scope.allows(&peer)
+                && !self.scope.allows(self.hybrid, &peer)?
             {
                 continue;
             }
@@ -575,7 +513,7 @@ impl SearchView<'_> {
         let Some(obj) = hybrid.get_object(&obj_id)? else {
             return Ok(None);
         };
-        if !self.scope.allows(&obj) {
+        if !self.scope.allows(self.hybrid, &obj)? {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "object is outside authorized collection scope",
@@ -663,7 +601,7 @@ impl SearchView<'_> {
         let mut unauthorized_excluded = 0usize;
 
         if let Some(root_obj) = hybrid.get_object(&root)? {
-            if !self.scope.allows(&root_obj) {
+            if !self.scope.allows(self.hybrid, &root_obj)? {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
                     "root object is outside authorized collection scope",
@@ -693,7 +631,7 @@ impl SearchView<'_> {
                     ("in", rel.from.clone())
                 };
                 if let Some(peer_obj) = hybrid.get_object(&peer_id)? {
-                    if !self.scope.allows(&peer_obj) {
+                    if !self.scope.allows(self.hybrid, &peer_obj)? {
                         unauthorized_excluded += 1;
                         continue;
                     }

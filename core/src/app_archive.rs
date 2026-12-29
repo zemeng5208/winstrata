@@ -613,6 +613,7 @@ pub(crate) fn hybrid_exists(dir: &Anchor) -> bool {
         .exists()
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) struct ArchiveScope {
     pub(crate) device: Option<String>,
     pub(crate) user: String,
@@ -671,6 +672,17 @@ impl ArchiveScope {
 
     /// 先校验 `selected` 再访问文件系统规范化，绝不越权探测未授权路径。
     pub(crate) fn allows_path(&self, path: &Path, check_extension: bool) -> bool {
+        self.recheck_path(&self.selected, path, check_extension)
+    }
+
+    // Archive anchors are saved in canonical form after selected-path
+    // validation. Rebuild the allowed canonical roots on each scope load
+    // (including Windows short-name expansion), then re-resolve the file.
+    fn allows_archive_anchor(&self, path: &Path, check_extension: bool) -> bool {
+        self.recheck_path(&self.resolved, path, check_extension)
+    }
+
+    fn recheck_path(&self, roots: &CollectionScope, path: &Path, check_extension: bool) -> bool {
         let admits = |scope: &CollectionScope, candidate: &Path| {
             if check_extension {
                 scope.admits_file(candidate)
@@ -678,7 +690,7 @@ impl ArchiveScope {
                 scope.admits_directory(candidate)
             }
         };
-        if !admits(&self.selected, path) {
+        if !admits(roots, path) {
             return false;
         }
         match fs::canonicalize(path) {
@@ -760,18 +772,18 @@ impl ArchiveScope {
         let Some(install_root) = obj.body.get("install_root").and_then(Value::as_str) else {
             return false;
         };
-        if !self.allows_path(Path::new(install_root), false) {
+        if !self.allows_archive_anchor(Path::new(install_root), false) {
             return false;
         }
         if let Some(exe) = obj.body.get("exe_path").and_then(Value::as_str)
-            && !self.allows_path(Path::new(exe), false)
+            && !self.allows_archive_anchor(Path::new(exe), false)
         {
             return false;
         }
         let Some(anchor_path) = obj.body.get("path").and_then(Value::as_str) else {
             return false;
         };
-        self.allows_path(Path::new(anchor_path), false)
+        self.allows_archive_anchor(Path::new(anchor_path), false)
     }
 
     pub(crate) fn allows_shared_file(&self, obj: &ObjectRecord) -> bool {
@@ -781,7 +793,7 @@ impl ArchiveScope {
         let Some(path) = obj.body.get("path").and_then(Value::as_str) else {
             return false;
         };
-        self.allows_path(Path::new(path), true)
+        self.allows_archive_anchor(Path::new(path), true)
     }
 
     /// 供 `app_archive` 与 `pin_store` 共用的统一对象授权复核；含 `relation-fact` 双端复核与既有对象兼容规则。
@@ -800,7 +812,7 @@ impl ArchiveScope {
                 let Some(path) = obj.body.get("path").and_then(Value::as_str) else {
                     return false;
                 };
-                if !self.allows_path(Path::new(path), false) {
+                if !self.allows_archive_anchor(Path::new(path), false) {
                     return false;
                 }
                 let Some(app_id) = obj.body.get("app_id").and_then(Value::as_str) else {
@@ -818,7 +830,7 @@ impl ArchiveScope {
                 let Some(path) = obj.body.get("path").and_then(Value::as_str) else {
                     return false;
                 };
-                if !self.allows_path(Path::new(path), true) {
+                if !self.allows_archive_anchor(Path::new(path), true) {
                     return false;
                 }
                 let (Some(from_id), Some(to_id)) = (

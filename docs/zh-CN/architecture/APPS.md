@@ -34,7 +34,7 @@ Windows 复用只读属性句柄，拒绝重解析点。用 [FILE_STANDARD_INFO]
 
 ## Plan 101 (U05-C) · 按应用归档档案、多会话折叠与严格身份边界
 
-按应用归档档案（`core/src/app_archive.rs`）直接复用既有 `Hybrid` 的 `ObjectRecord`（JSON body `<= 256 KiB`）、`Relation(from, kind, to)` 与 `Event` 编码，**零变更 `Hybrid` 二进制格式**（`WSJ1`/`WSS1`/`WSR1`/`WSD1`/`WSZ1`/`WSE1` 逐字节不变），不重建用户库，也不修改 `core/src/index.rs` 或 `core/src/platform/*`。
+按应用归档档案（`core/src/app_archive.rs`）直接复用既有 `Hybrid` 的 `ObjectRecord`（JSON body `<= 256 KiB`）、`Relation(from, kind, to)` 与 `Event` 编码，**零变更 `Hybrid` 二进制格式**（`WSJ1`/`WSS1`/`WSR1`/`WSD1`/`WSZ1`/`WSE1` 逐字节不变），不重建用户库，也不修改 `core/src/platform/*`；既有索引查询（`core/src/index.rs`）复用了同一 `ArchiveScope` 规范锚点与撤权校验边界。
 
 ### 严格身份边界与防误合并规则
 
@@ -60,7 +60,7 @@ Windows 复用只读属性句柄，拒绝重解析点。用 [FILE_STANDARD_INFO]
 
 ### 5 类 ObjectRecord 的 `path` 授权锚点（旧读端 fail-closed 兼容）
 
-全部 5 类新增 `ObjectRecord.body` 均固化 `"path"` 授权锚点，确保不修改 `core/src/index.rs` 即可让既有 `SearchScope::allows` 天然 fail-closed，绝不向旧 `index-search`/`history-v1` 越界泄露：
+全部 5 类新增 `ObjectRecord.body` 均固化 `"path"` 授权锚点，且 `SearchScope::allows`（`core/src/index.rs`）复用 `ArchiveScope`（按当前规范根目录重验存储锚点与关联双端），确保既有 `index-search`、`object-profile`、`relation-graph` 与 `history-v1` 天然 fail-closed，绝不向旧读者越界或撤权后泄露：
 
 | ObjectRecord 类型 | 必需授权字段 | 授权复核规则 |
 |---|---|---|
