@@ -323,6 +323,56 @@ try {
       await until('document.querySelectorAll("main [role=tab]").length===4','4 policy tabs')
       await exercise('Versions')
       await show(1)
+      if(!linux){
+        const guardedHide = async (cause, assertion) => {
+          const beforeHide=await state()
+          const firstRoute=await evaluate('location.pathname')
+          const firstIndex=commands.length
+          assert.equal(beforeHide.trayRelease.webviewState,'attached')
+          assert.equal(beforeHide.trayRelease.delaySecs,'immediate')
+          await command('window-close-click')
+          await until('document.hidden && document.documentElement.dataset.windowHidden==="true"','hidden and suspended')
+          await wait(1800)
+          assert.equal((await state()).trayRelease.webviewState,'hidden_paused')
+          assert.equal(commands.slice(firstIndex).map(v=>JSON.parse(v)).some(c=>c.command==='tray-ready'),false)
+          assert(Number.isSafeInteger(app.pid)&&app.pid>0&&app.exitCode===null)
+          execFileSync('python',['-B','-c',"import ctypes as c, sys\nfrom ctypes import wintypes as w\nu=c.WinDLL(\"user32\",use_last_error=True)\ntarget=int(sys.argv[1])\nassert target>0\nenum=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)\nu.EnumWindows.argtypes=[enum,w.LPARAM]\nu.GetClassNameW.argtypes=[w.HWND,w.LPWSTR,c.c_int]\nu.GetWindowThreadProcessId.argtypes=[w.HWND,c.POINTER(w.DWORD)]\nu.IsWindowVisible.argtypes=[w.HWND]\nu.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]\nmatches=[]\ndef owned(h):\n    pid=w.DWORD()\n    name=c.create_unicode_buffer(96)\n    return u.GetWindowThreadProcessId(h,c.byref(pid)) and pid.value==target and u.GetClassNameW(h,name,96) and name.value==\"WinStrataOfficialGui\"\n@enum\ndef inspect(h,_):\n    if owned(h): matches.append(h)\n    return True\nassert u.EnumWindows(inspect,0) and len(matches)==1, len(matches)\nh=matches[0]\nassert not u.IsWindowVisible(h) and owned(h)\nassert u.PostMessageW(h,0x8001,0,(1<<16)|0x202)\n",String(app.pid)],{stdio:'inherit'})
+          await until('!document.hidden && !document.documentElement.dataset.windowHidden','restored')
+          await wait(350)
+          const afterRestore=await state()
+          assert.equal(afterRestore.trayRelease.webviewState,'attached')
+          assert.equal(afterRestore.trayRelease.releaseCount,beforeHide.trayRelease.releaseCount)
+          assert.equal(await evaluate('location.pathname'),firstRoute)
+          for(const id of targets) {
+            assert.equal(report(afterRestore,id).pid,report(beforeHide,id).pid,id)
+            assert(stable(afterRestore,id),id)
+          }
+          rescueOff(afterRestore)
+          await until(assertion,cause)
+          console.log('PASS TRAY HELD',language,theme,cause)
+        }
+        const opts={request:{action:'get'}}
+        await command('set-tray-release',{delaySecs:'immediate'})
+        await command('set-close',{close:'tray'})
+        const original=await command('policy-v1',opts)
+        const field='document.querySelector("#policy-draft-name")'
+        await until(field+' && !'+field+'.disabled','editable draft')
+        const defaultName=await evaluate(field+'.value')
+        const name='Local-only draft 草稿 '+theme
+        const editName=async value=>{
+          await evaluate('(()=>{const t='+field+'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(t,'+JSON.stringify(value)+'); t.dispatchEvent(new Event("input",{bubbles:true}))})()')
+          await until(field+'.value==='+JSON.stringify(value),'draft value')
+        }
+        await editName(name)
+        await until('!!'+field+'.closest("[data-tray-hold=true]")','draft holds UI')
+        const initialIndex=commands.length
+        await guardedHide('policy',field+'?.value==='+JSON.stringify(name))
+        const after=await command('policy-v1',opts)
+        assert.deepEqual(after,original,'hide must not persist a policy or advance its revision')
+        assert(!commands.slice(initialIndex).some(s=>s.includes(name)))
+        await editName(defaultName)
+        await command('set-tray-release',{delaySecs:300})
+      }
       await exercise('Editor')
       await show(2)
       await press(zh?'运行标准 10,043 验算':'Run Standard 10,043 Verification')

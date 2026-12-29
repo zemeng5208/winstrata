@@ -50,7 +50,7 @@ import {
 } from '../vendor/shadcn-admin/src/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../vendor/shadcn-admin/src/components/ui/tabs'
 import { Textarea } from '../vendor/shadcn-admin/src/components/ui/textarea'
-import { downloadExport, formatBytes, normalizeDashboard, normalizeUiStyle, postCommand } from './api'
+import { downloadExport, fetchHostState, formatBytes, normalizeDashboard, normalizeUiStyle, postCommand } from './api'
 import {
   buildActivateRequest,
   buildExportPortableRequest,
@@ -245,6 +245,18 @@ function formatUnixSecs(secs: number, locale: string, zh: boolean): string {
   })
 }
 
+function policyViewKey(state: ReturnType<typeof useHost>) {
+  return JSON.stringify([
+    state.user,
+    state.selectedRoot,
+    state.storage,
+    state.onboarding?.scope,
+    state.protection?.locked,
+    state.protection?.encrypted,
+    state.protection?.autoLockSecs,
+  ])
+}
+
 export function CapturePolicyPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
@@ -252,14 +264,7 @@ export function CapturePolicyPage() {
   const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
   const locked = state.protection?.locked === true
   const ready = state.storage === 'ready' && state.protection?.locked === false
-  const identity = JSON.stringify([
-    state.user,
-    state.selectedRoot,
-    state.storage,
-    state.protection?.locked,
-    state.protection?.encrypted,
-    state.protection?.autoLockSecs,
-  ])
+  const identity = policyViewKey(state)
 
   return (
     <section className='flex flex-col gap-4 min-w-0'>
@@ -389,10 +394,33 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
     setError(null)
     setRestoreDialogOpen(false)
     setImportDialogOpen(false)
+    setNewRuleId('custom-rule-1')
+    setNewRulePattern('')
+    setNewRulePriority('100')
+    setNewSourceId('strata.trace')
+    setNewSourceWindow('10')
+    setNewSourceFlush('300')
     setClearedOnHide(true)
   }, [cancelPending])
 
-  usePrivateView(clearPrivateState, cancelPending)
+  const [suspended, setSuspended] = useState(false)
+  const visibility = useRef(0)
+  const viewKey = policyViewKey(state)
+  const suspendView = useCallback(() => {
+    visibility.current++
+    cancelPending()
+    setBusy(false)
+    setSuspended(true)
+    setPreview(null)
+    setExportResult(null)
+    setImportPreview(null)
+    setError(null)
+    setNotice(null)
+    setRestoreDialogOpen(false)
+    setImportDialogOpen(false)
+  }, [cancelPending])
+
+  usePrivateView(suspendView, cancelPending)
 
   // 监测保险库自动锁定，防止结果在外部锁定后停留界面。
   const refreshMs = normalizeDashboard(state.dashboard).refreshMs
@@ -403,7 +431,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
     (refreshMs === 0 || refreshMs > 1000)
 
   useEffect(() => {
-    if (!watchAutoLock) return
+    if (!watchAutoLock || suspended) return
     let stopped = false
     let timer: number
     async function pollLock() {
@@ -416,7 +444,7 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [watchAutoLock, refreshHost])
+  }, [watchAutoLock, refreshHost, suspended])
 
   const sendPolicy = useCallback(
     async <T,>(
@@ -464,8 +492,10 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
         setUnsupportedDisk(false)
         return parsed.result
       } finally {
-        if (pending.current === task) pending.current = null
-        setBusy(false)
+        if (pending.current === task) {
+          pending.current = null
+          setBusy(false)
+        }
       }
     },
     [clearPrivateState, refreshHost, zh],
@@ -495,8 +525,45 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
   )
 
   useEffect(() => {
-    void loadStore(true)
-  }, [loadStore])
+    if (!suspended && !store && !clearedOnHide) void loadStore(true)
+  }, [loadStore, store, suspended, clearedOnHide])
+
+  const resume = useCallback(async () => {
+    if (document.hidden || pending.current) return
+    const epoch = ++visibility.current
+    const valid = () => visibility.current === epoch && !document.hidden
+    const current = await fetchHostState().catch(() => null)
+    if (!valid() || !current || current.run === 'not_observed') return
+    if (current.storage !== 'ready' || current.protection?.locked !== false ||
+        policyViewKey(current) !== viewKey) {
+      clearPrivateState()
+      void refreshHost()
+      return
+    }
+    const request = buildGetRequest()
+    if (!request.ok) return
+    const next = await sendPolicy(request.body, parseStoreReply)
+    if (!valid() || !next) return
+    // Retain the previous base revision on a conflict. A save still has to
+    // pass the original optimistic check. A hidden preview is never reused.
+    if (store && next.revision !== store.revision) {
+      setConflictRevision(next.revision)
+    } else {
+      syncStore(next, !store)
+    }
+    setSuspended(false)
+  }, [clearPrivateState, refreshHost, sendPolicy, store, syncStore, viewKey])
+
+  useEffect(() => {
+    if (!suspended) return
+    const restore = () => { if (!document.hidden) void resume() }
+    document.addEventListener('visibilitychange', restore)
+    restore()
+    return () => {
+      visibility.current++
+      document.removeEventListener('visibilitychange', restore)
+    }
+  }, [resume, suspended])
 
   const activeVersion: PolicyVersion | null = useMemo(() => {
     if (!store) return null
@@ -776,8 +843,29 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
 
   const is10043Verified = preview ? verifyStandard10043(preview) : false
 
+  const modified = useMemo(() => {
+    if (!draft) return false
+    const original = store?.versions.find(v => v.id === draftSourceId)
+    return !original || JSON.stringify(draft) !== JSON.stringify(draftFromVersion(original))
+  }, [draft, draftSourceId, store])
+  const hold = modified || !!customJson || !!importJson || !!newRulePattern
+  if (suspended) {
+    return (
+      <Alert data-tray-hold={hold || undefined} aria-busy={busy}>
+        <ShieldAlert className='size-4' />
+        <AlertTitle>{zh ? '策略内容已隐藏' : 'Policy content hidden'}</AlertTitle>
+        <AlertDescription>
+          {zh ? '核对工作区和解锁状态后可继续编辑，试算和导入预览需要重新运行。' : 'Check the workspace and unlock status to resume editing. Run previews again before importing.'}
+          <Button type='button' variant='outline' size='sm' disabled={busy} onClick={() => void resume()}>
+            <RefreshCw />{zh ? '重新检查' : 'Check again'}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
+  }
+
   return (
-    <div className='flex flex-col gap-4 min-w-0'>
+    <div className='flex flex-col gap-4 min-w-0' data-tray-hold={hold || undefined}>
       {/* Status Summary Bar */}
       <Card className={card.className} data-kind={card.kind}>
         <CardHeader>
@@ -837,8 +925,8 @@ function CapturePolicyWorkspace({ zh }: { zh: boolean }) {
             <div className='flex flex-wrap items-center justify-between gap-2 w-full'>
               <span>
                 {zh
-                  ? '页面隐藏或切换后已自动清除草稿、试算与导入预览内容。'
-                  : 'Unsaved drafts, previews, and import diffs were cleared when the view was hidden.'}
+                  ? '工作区或访问权限发生变化，已清除原工作区的私密内容。'
+                  : 'The workspace or its access changed. The previous private view was cleared.'}
               </span>
               <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => void loadStore(true)}>
                 <RefreshCw className='size-3.5' />
