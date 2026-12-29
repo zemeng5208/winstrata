@@ -165,3 +165,40 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 - **锁态清空与错误码映射**：当触发显式 `vault-lock`、`choose-location`、存储非 `Ready`，或在 `Shared::check_monitor()`、`GET /state`、`set-ui-resume` 中检测到空闲超时触发的**自动锁库**（`!core.protection().is_ok_and(|p| !p.locked)`）时，宿主立即清空 `ui_resume = None` 并在 `GET /state` 返回 `"uiResume": null`。锁定期间、存储未就绪、未认证或缺少/携带多余键调用 `set-ui-resume` 返回 **HTTP 403** `{"error":"forbidden"}`；非法路由、非布尔 `sidebarCollapsed` 或非法 `pluginFilter` 返回 **HTTP 400** `{"error":"invalid_record"}`。
 
 原生插件消息帧、外部 SDK 与 Core 存储格式均无变更。详见[前端托盘释放与重开恢复规范](FRONTEND.md#tray-release)。
+
+<a id="archive-v1"></a>
+
+## Plan 101 (U05-C) · 认证桌面命令 `archive-v1`
+
+认证端点 `POST /command` 接收 `{"command":"archive-v1","request":{...}}`（`apps/desktop/src/archive.rs`，`#[serde(deny_unknown_fields)]`），支撑[按应用归档档案](APPS.md#app-archive)、[共享 DLL 正反查](DEPENDENCY.md#app-archive)与[固定保护预览](STORAGE.md#pin-protection)。不暴露任何假数据注入动作，不改动外部 SDK、插件帧上限或 `Hybrid` 二进制格式。
+
+### HTTP 边界与错误码
+
+- 缺少会话 Cookie → HTTP `403`。
+- 请求体超过 `16 KiB` → HTTP `413`。
+- 畸形 JSON、未知字段或未知 `action` → HTTP `400 {"error":"invalid_record"}`。
+- 其余合法请求 → HTTP `200`：成功 `{"ok":true,"result":{...}}`，拒绝 `{"ok":false,"code":"unavailable"|"locked"|"permission_denied"|"invalid_input"|"not_found"|"revision_conflict"|"stale_preview"|"unsupported_version"|"resource_limit"|"busy", ...}`（`revision_conflict` 必带 `"current_revision": u64`）。
+- 空工作区（`StorageState != Ready`）一律返回 `unavailable`，零 `pins.json` 与零 `plugins/` 创建；保险库锁定时（`protection().locked == true`）全部 9 个动作返回 `locked`；遇到 `pins.json` 未知 `schema_version != 1` 时全部动作统一返回 `unsupported_version` 且零覆写。
+
+### 冻结数值编码口径
+
+- **规范有符号 `i64` 十进制字符串**（允许负值与 `"0"`，强校验 `ns.to_string() == raw`，拒绝前导零、空格与 `+`）：全部 `*_ns` 时间戳（`min_unix_ns`、`max_unix_ns`、`first_seen_ns`、`last_seen_ns`、`started_unix_ns`、`ended_unix_ns`、`deleted_at_ns`、`expires_at_ns`、`created_at_ns`、`released_at_ns`、`precision_ns`）。
+- **规范无符号 `u64` 十进制字符串**（强校验 `v.to_string() == raw`）：`commit`、`sequence`。
+- **十六进制字符串**：`volume_serial`（16-hex）、`file_id_128`（32-hex）、`preview_hash`（16-hex）。
+- **非负安全整数 `number`（`0..=Number.MAX_SAFE_INTEGER`）**：全部字节数（`primary_bytes`、`read_bytes`、`write_bytes`、`exclusive_bytes`、`shared_referenced_bytes`、`logical_bytes`、`actual_bytes`、`global_shared_logical_bytes`、`global_shared_actual_bytes`、`saved_bytes`、`pending_bytes`、`estimated_bytes`）与计数/深度/修订/时长/代次字段（`revision`、`current_revision`、`monotonic_duration_ms`、`lifecycle_gen`、`app_count`、`depth` 等）。全局共享占用按 `(volume_serial, file_id_128, lifecycle_gen)` 去重只计 1 次；前端 `archive-query.ts` 严格校验 `Number.isSafeInteger(v) && v >= 0`。
+
+### 9 个 `archive-v1` 动作契约
+
+| 动作 `action` | 请求字段与上限 | 关键响应字段 |
+|---|---|---|
+| `apps_list` | `text?`（`<= 128 B`）、`confidence?`、`status?`（`saved` \| `pending` \| `gap`）、`min_unix_ns?`、`max_unix_ns?`、`cursor?`（`<= 256 B`）、`limit`（`1..=50`） | `commit`、`pending_included`、`pending_count`、`global_shared_file_count`、`global_shared_logical_bytes`、`global_shared_actual_bytes`、`unauthorized_excluded`、`next_cursor`、`apps[]`（身份、`identity_confidence`、会话/分段/动作/读写计数、`exclusive_bytes`、`shared_file_count`、`shared_referenced_bytes`、`first_seen_ns`/`last_seen_ns`、`status`、`pinned` 与结构化 `summary_facts`） |
+| `app_detail` | `app_id`（`<= 256 B`）、`sessions_cursor?`、`sessions_limit`（`1..=50`）、`facts_limit`（`1..=50`） | `commit`、`pending_included`、`profile`（含 `versions[]`、`active_pin_ids`、身份与占用）、`sessions_next_cursor`、`sessions[]`（`boot_id`、`pid`、`started_unix_ns`、`ended_unix_ns`、`monotonic_duration_ms`、`sealed`、父子会话、`segments[]` 含 `is_amendment`/`amendment_of`/`overflow_ref_count`）、`key_facts[]`、`files[]`（逐文件 `verb`、`direction`、`file_state`、`relation_state`、`shared`、`shared_app_count`） |
+| `shared_files` | `text?`（`<= 128 B`）、`shared_only: bool`、`include_deleted: bool`、`cursor?`、`limit`（`1..=50`） | `commit`、`pending_included`、`global_shared_file_count`、`global_shared_logical_bytes`、`global_shared_actual_bytes`、`unauthorized_excluded`、`next_cursor`、`files[]`（`file_obj_id`、`path`、`path_aliases`、`volume_serial`、`file_id_128`、`lifecycle_gen`、`logical_bytes`、`actual_bytes`、`file_state`、`deleted_at_ns`、`runtime_hint`、`app_count`、`shared`、`active_ref_count`、`stale_ref_count`、`status`、`pinned`） |
+| `file_relations` | `file_obj_id`（`<= 256 B`）、`direction?`（`both` \| `in` \| `out`）、`verb?`、`include_stale: bool`、`cursor?`、`limit`（`1..=50`） | `commit`、`pending_included`、`file`（单一共享对象元信息与 `pinned`）、`next_cursor`、`relations[]`（`rel_fact_id`、`app_id`、`app_name`、`verb`、`direction`、`source`、`first_seen_ns`、`last_seen_ns`、`action_count`、`state: active\|stale_deleted`、`confidence`、`evidence`、`status`） |
+| `pin_list` | `{action:"pin_list"}` | `schema_version: 1`、`revision`、`persisted`、`active_count`、`expired_count`、`released_count`、`pins[]`（`PinRecord`） |
+| `pin_preview` | `root_id`（`<= 256 B`）、`depth`（`0..=3`）、`relation_kinds`（`<= 8`，每项 `<= 32 B`）、`min_unix_ns?`、`max_unix_ns?`、`expires_at_ns?` | 纯只读：`preview_hash`（16-hex）、`root_id`、`root_kind`、`root_label`、`depth`、`matched_*`、`total_records`、`saved_bytes`、`pending_bytes`、`estimated_bytes`、`already_pinned_overlap`、`truncated`、`unauthorized_excluded`、`cannot_recover_dropped: true`、`does_not_grant_delete_or_capture: true`、`sample_items[]` |
+| `pin_create` | `expected_revision`、`preview_hash`（16-hex）、`root_id`、`depth`、`relation_kinds`、`min_unix_ns?`、`max_unix_ns?`、`expires_at_ns?`、`note?`（`<= 120 B`） | `created_pin_id`、`store`（`PinStoreView`）；强制校验 `preview_hash`（`stale_preview`）、`expected_revision`（`revision_conflict`）、`MAX_PINS = 32` 与 `<= 60 KiB` 写前预检（`resource_limit`） |
+| `pin_release` | `expected_revision`、`pin_id`（`<= 64 B`） | `released_pin_id`、`deleted_history_records: 0`、`store`（`PinStoreView`） |
+| `pin_inspect` | `record_id`（`<= 256 B`） | `record_id`、`pinned`、`active_pin_ids[]`、`nearest_expiry_ns` |
+
+与 U05-B 集成后，`Core::archive_*` 直接向 `ArchiveTailView` 喂入 `pending_tail_for_hybrid(&hybrid, None)`（零修改 `write_buffer.rs`），实时呈现 `pending_included` 与逐条 `saved`/`pending`/`gap` 状态。

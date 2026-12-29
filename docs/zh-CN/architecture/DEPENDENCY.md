@@ -77,3 +77,17 @@ Windows 共享路径通过[内部准备请求](PROTOCOLS.md)并行读取服务�
 - `startupPid` 非空时，宿主经 `startup-v1/<chunk>` 投递共享 `StartupSample`。Windows 与 Linux 均严格按引号或非空白边界解析可执行路径（绝不猜测含空格的无引号路径），生成 `kind: "startup" | "task"` 关联行。
 - `Graph::page(offset)` · 保留原有 640 B 单行与 680 B 分页打包上限。三种序号、时间、来源与覆盖状态均取最长表示时，包含 640 B 行的满页仍在 1,024 B 帧内。
 - 宿主 `invoke_payload` 拦截公开 `services-v1/` 与 `startup-v1/` 调用（返回 `permission_denied`）。`services_generation` 与 `startup_generation` 独立于纯进程 `graph_generation`，Services 或 Startup 暂停、撤权或退出仅失效绑定对应可选源的依赖图，不破坏纯 Process+Dependency 查询。详见[协议](PROTOCOLS.md#shared-persistence)。
+
+<a id="app-archive"></a>
+
+## Plan 101 (U05-C) · 共享 DLL 单对象版本、双向带元关系与全局单次计费
+
+当多个应用加载或引用同一 DLL 或共享文件时，U05-C（`core/src/app_archive.rs`）在零修改 `Hybrid::Relation` 与平台层的前提下，持久化单一对象版本与带方向、来源、时间的双向关系：
+
+- **单一共享文件对象版本**：同一物理文件 `(volume_serial, file_id_128, lifecycle_gen)`（仅对已通过 `SearchScope` 校验的授权路径打开只读句柄并调用既有 `core::file_identity(&file)` 读取）无论被 2 个还是 N 个应用引用，均只存一份 `shared-file` `ObjectRecord`（`id = "file:<vol_hex>:<file_id_hex>:<lifecycle_gen>"`）。记录规范 `path`、`path_aliases`（硬链接/路径迁移记录，上限 16）、`volume_serial`（16-hex）、`file_id_128`（32-hex）、`lifecycle_gen: u32`、`logical_bytes: u64`、`actual_bytes: Option<u64>`、`file_state`（`present` | `deleted` | `unknown`）、`deleted_at_ns: Option<i64>`、`runtime_hint`、`source`、`confidence` 与 `evidence`。
+- **防 `file_id` 复用误合并**：旧文件标记 `deleted` 后，若同路径重建或同卷同 `file_id` 再次出现新生命周期证据，递增 `lifecycle_gen` 生成新对象版本，绝不与已删历史版本误并。
+- **双向带元关系**：每个应用到文件的关联写入拓扑边 `Hybrid::Relation { from: app_id, kind: verb, to: file_obj_id }`（`verb` 明确区分 `creates_file`、`uses_shared_file`、`modifies_file`、`deletes_file`，同端点不同动作绝不混淆），并配对 `relation-fact` `ObjectRecord`（`id = "relfact:<fnv1a_16hex>"`，通过 `rel_evidence`/`rel_target` 关联）精确保存 `from_id`、`to_id`、`verb`、按查询视角自动投影的 `direction`（`out` | `in`）、`source`、`first_seen_ns`、`last_seen_ns`、`action_count: u64`、`state`（`active` | `stale_deleted`）、`confidence`、`evidence` 及目标 `"path"` 锚点。所有查询均强制执行双端授权复核 `allows(from_obj) && allows(to_obj)`。
+- **正反双向可查**：正查应用（`app_detail`）可见其创建、使用、修改、删除的全部文件及 `shared`、`shared_app_count`、`exclusive_bytes` 与 `shared_referenced_bytes`；反查共享 DLL（`shared_files` / `file_relations`）可列出所有关联应用（AppA、AppB…）及各自的来源、起止时间、次数与生效/失效状态。
+- **全局占用只计一次**：跨应用汇总（`global_shared_logical_bytes`、`global_shared_actual_bytes`）严格按 `(volume_serial, file_id_128, lifecycle_gen)` 去重，被多应用共用的 DLL 全局**仅计 1 次**（所有字节数落在 `0..=Number.MAX_SAFE_INTEGER`）；单应用分列 `exclusive_bytes` 与 `shared_referenced_bytes`（明确标注共享引用全局仅计一次）。
+- **已删失效历史引用保留**：共享文件删除时将 `shared-file.file_state` 更新为 `"deleted"` 并记录 `deleted_at_ns`，同时将关联 `relation-fact.state` 更新为 `"stale_deleted"`，不删历史对象与边，正反查询均保留可追溯的失效历史引用。
+- **官方只读入口**：程序依赖页（`packages/ui/compose/dependency-reading.tsx`）仅追加 1 个只读 `<Link to="/history/apps">` 直达[按应用归档档案与共享文件页](FRONTEND.md#app-archive)，不新增自动命令，不含 `enable`/`grant` 字面量。

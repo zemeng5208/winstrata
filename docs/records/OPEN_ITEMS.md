@@ -115,6 +115,8 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 **U07 · [Plan 099](STATUS.md#pr-099) (U07-A) & U07-B (deferred).** U07 is split into two minimal increments. **Plan 099 (U07-A)** ([tray release design](../architecture/FRONTEND.md#tray-release), [wire contracts](../architecture/PROTOCOLS.md#tray-release)) implements immediate tray hide suspension (`put_IsVisible(0)` + `html[data-window-hidden='true']`), two-phase hidden-page confirmation (`tray-hide` / `tray-ready`, `canReleaseHiddenPage()`, `data-tray-hold={!!choice || changed || busy}`, conservative `edited` retention until route change), six-step configurable non-blocking WebView2 release (`'immediate'`, `60`, `300` default, `900`, `1800`, `0` keep-in-memory, hot delay updates while hidden, `restore_from_tray` generation bump against stale attach callbacks, `!cfg!(windows)` gate on `set-tray-release`, PR 088 `file_identity`/non-reparse-point profile cleanup without interrupting background collection) and authenticated reopen restoring allowlisted static routes (clearing in-memory `uiResume` on both manual and automatic idle vault lock). Isolated hosted trials passed on `52479726900`, `52482887615` and `52483128891`, while the following Plan 099 acceptance items remain **open and pending final merge-candidate CI, client runs and post-merge `main` verification** (handoff owner: repository owner `zemeng5208`; verification environment: GitHub-hosted `windows-2022`, `ubuntu-24.04`, and Windows 10/11 x64 clients): (1) full `WinStrata CI` (`Linux workspace checks`, `Windows workspace checks`, `isolation_gate`, `merge-policy`) and dual-OS `packages/ui/dist/*` SHA-256 parity on the rebased merge candidate after Plan 098 merges, (2) Windows 10/11 x64 client verification of tray hide → delayed/immediate release → uninterrupted background collection → authenticated reopen and automatic idle-lock `uiResume` clearing, and (3) post-merge `main` re-verification. **U07-B (deferred)** keeps on-demand plugin sleep/wake without losing the first triggering event, per-plugin bounded exponential-backoff fault isolation with official safe fallback (`recovery/<id>`), and per-plugin CPU/memory/I/O/queue/recovery budgets under global hard ceilings (linking [OI-047](#oi-047), [OI-051](#oi-051) and [OI-067](#oi-067)) open until Plan 099 lands; unmeasured process consolidation, `strata.rescue`, [OI-024](#oi-024) and [OI-025](#oi-025) remain untouched.
 
+**Plan 101 (U05-C) · [Per-app archives](../architecture/APPS.md#app-archive), [shared DLL bidirectional links](../architecture/DEPENDENCY.md#app-archive) and [pin protection preview](../architecture/STORAGE.md#pin-protection).** Strictly honors [OI-024](#oi-024) (zero 24 h lossy compaction and zero automatic expiration deletion; `pin_release` and pin expiry leave `deleted_history_records: 0`) and [OI-025](#oi-025) (untagged connection metadata policy unchanged, 0 bytes untagged raw packets on disk, pin grants no delete or capture permission and cannot recover dropped data). Post-rebase merge-candidate Windows Server 2022 and Ubuntu 24.04 CI (including `core/tests/u05_app_archive_pins.rs` real two-app shared DLL + hard-link forward/reverse lookup and single global byte accounting, `apps/desktop/tests/archive_gui.rs`, `cargo dev check-isolation`, and byte-identical `packages/ui/dist/*` SHA-256 parity), real Windows 10/11 desktop `/history/apps` and `/history` `<PinPreviewDialog />` three-theme/bilingual/narrow-width/1 s auto-lock checks, and all-25-plugin regression remain **pending**. Close Plan 101 only after merge-candidate CI, real client evidence and owner review are recorded.
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -454,7 +456,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-024
 
 - Related requirement: [AS-003](STATUS.md) and the capacity row in [open decisions](../roadmap/PLAN.md#section-19)
-- Source PR: plans 000 and 012. Retention days can be stored. Cleanup is plan 030.
+- Source PR: plans 000 and 012. Retention days can be stored. Cleanup is plan 030. Plan 101 (U05-C [pin protection](../architecture/STORAGE.md#pin-protection)) performs zero 24 h lossy compaction and zero automatic expiration deletion (`pin_release` and expiry yield `deleted_history_records: 0`), leaving `core/src/storage_policy.rs` unchanged.
 - Current state: pending decision
 - Reason it is incomplete: units, saved-log accounting, the default cleanup selection, and expiration authorization are not confirmed
 - Responsible PR: 030
@@ -468,7 +470,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-025
 
 - Related requirement: [AS-003](STATUS.md) and [REQ-10.02](../roadmap/REQUIREMENTS.md)
-- Source PR: plan 011 and plan 031 do not persist untagged connection metadata. Untagged raw packets remain memory-only.
+- Source PR: plan 011 and plan 031 do not persist untagged connection metadata. Untagged raw packets remain memory-only. Plan 101 (U05-C [pin protection](../architecture/STORAGE.md#pin-protection)) leaves this boundary unchanged: pins never authorize packet capture and never recover dropped or `live_only` data.
 - Current state: pending decision
 - Reason it is incomplete: whether to persist lightweight untagged connection metadata is undecided. Plan 031 stores only aggregate counts and policy settings in `stats.json` and writes zero untagged IP/domain/process/topology/discovery records to disk.
 - Responsible PR: the owner decides before any later PR persists untagged connection metadata
@@ -744,7 +746,7 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 - Related requirement: [E2E-09](../roadmap/ACCEPTANCE.md#e2e-09)
 - Source PR: plan 012
 - Current state: not done
-- Reason it is incomplete: 076 verifies desktop search on controlled inputs. The real client scenario must still trace an application across sources, timeline, relations, exports and side-effect-free playback
+- Reason it is incomplete: 076 verifies desktop search on controlled inputs. The real client scenario must still trace an application across sources, timeline, relations, exports and side-effect-free playback. Plan 101 (U05-C [per-app archives](../architecture/APPS.md#app-archive), [shared DLL bidirectional links](../architecture/DEPENDENCY.md#app-archive) and [`/history/apps`](../architecture/FRONTEND.md#app-archive)) still requires post-rebase merge-candidate CI, real two-app shared DLL verification and real Windows client acceptance.
 - Responsible PR: 041, 076 and U11 client acceptance
 - Handoff owner: repository owner zemeng5208
 - Verification environment: Windows with a real application across sources

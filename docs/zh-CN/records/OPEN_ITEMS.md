@@ -115,6 +115,8 @@
 
 **U07 · [计划 099](STATUS.md#pr-099)（U07-A）与 U07-B（顺延）。** U07 拆分为两项最小可验证增量。**计划 099（U07-A）**（[托盘释放设计](../architecture/FRONTEND.md#tray-release)、[协议契约](../architecture/PROTOCOLS.md#tray-release)）实现托盘隐藏即停绘（`put_IsVisible(0)` + `html[data-window-hidden='true']`）、两阶段隐藏页就绪确认（`tray-hide` / `tray-ready`、`canReleaseHiddenPage()`、`data-tray-hold={!!choice || changed || busy}`、`edited` 保守保留至路由切换）、六档可配置非阻塞 WebView2 释放（`'immediate'`、`60`、`300` 默认、`900`、`1800`、`0` 保留内存，支持隐藏期热更新、`restore_from_tray` 代际递增拦截过期回调、`set-tray-release` 非 Windows `!cfg!(windows)` 门控、沿用 PR 088 `file_identity` 与非重解析点目录清理且后台采集零中断）以及重开先鉴权再恢复白名单静态路由（手动与自动空闲锁库均立即清空纯内存 `uiResume`）。隔离托管试验已在 `52479726900`、`52482887615` 与 `52483128891` 通过，但以下计划 099 验收项仍**待计划 098 合并变基后的合并候选 CI、客户端实测与合并后主干复验**（交接负责人：仓库所有者 `zemeng5208`；验证环境：GitHub 托管 `windows-2022`、`ubuntu-24.04` 及 Windows 10/11 x64 客户端）：（1）在合并候选上完成完整 `WinStrata CI`（`Linux workspace checks`、`Windows workspace checks`、`isolation_gate`、`merge-policy`）及双端 `packages/ui/dist/*` SHA-256 一致性核验；（2）在 Windows 10/11 x64 客户端实测托盘隐藏→延迟/立即释放→后台采集不中断→重开先鉴权恢复与自动空闲锁库清空 `uiResume`；（3）合并后主干 `main` 复验。**U07-B（顺延）** 涵盖按需插件休眠与唤醒首条事件零丢失、每插件有限次指数退避故障隔离与官方安全回退（`recovery/<id>`），以及受全局硬上限约束的每插件 CPU/内存/I/O/队列/恢复策略预算（关联 [OI-047](#oi-047)、[OI-051](#oi-051) 与 [OI-067](#oi-067)），留待计划 099 落地后独立冻结并按[验收矩阵](../roadmap/UPGRADE.md#delivery)实施验收；本阶段不做未经实测的进程合并，亦不触碰 `strata.rescue`、[OI-024](#oi-024) 或 [OI-025](#oi-025)。
 
+**计划 101（U05-C）· [按应用归档档案](../architecture/APPS.md#app-archive)、[共享 DLL 双向关系](../architecture/DEPENDENCY.md#app-archive)与[固定保护预览](../architecture/STORAGE.md#pin-protection)。** 严守 [OI-024](#oi-024)（零 24 小时有损精简、零自动过期删除；`pin_release` 与到期仅更新状态、`deleted_history_records: 0`）与 [OI-025](#oi-025)（未标记连接元数据持久化策略不变、未标记原始包始终 0 字节落盘；Pin 不构成删除或抓包授权且不恢复已丢弃数据）。变基后的双端（Windows Server 2022 + Ubuntu 24.04）合并候选 CI（含 `core/tests/u05_app_archive_pins.rs` 真实多应用共用同一 DLL 与硬链接正反查及全局单次占用核算、`apps/desktop/tests/archive_gui.rs`、`cargo dev check-isolation` 及 `packages/ui/dist/*` SHA-256 逐字节一致）、真实 Windows 10/11 桌面 `/history/apps` 与 `/history` `<PinPreviewDialog />` 三主题×双语×窄宽×1 秒自动锁清空检查以及全 25 插件回归均**待完成**。须待合并候选 CI、真实客户端实测与所有者审核全部落账后方可关闭计划 101。
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -454,7 +456,7 @@
 ## OI-024
 
 - 关联需求: [AS-003](STATUS.md) 和 [未决事项](../roadmap/PLAN.md#section-19) 中的容量一行
-- 来源 PR: 计划 000 和 012。保留天数可以存储。清理属于计划 030。
+- 来源 PR: 计划 000 和 012。保留天数可以存储。清理属于计划 030。计划 101（U05-C [固定保护](../architecture/STORAGE.md#pin-protection)）不执行任何 24 小时有损精简或自动过期删除（`pin_release` 与到期均保持 `deleted_history_records: 0`），且不改动 `core/src/storage_policy.rs`。
 - 当前状态: 待决定
 - 未完成原因: 单位、已保存日志的记账、默认清理选择和过期授权尚未确认
 - 负责 PR: 030
@@ -468,7 +470,7 @@
 ## OI-025
 
 - 关联需求: [AS-003](STATUS.md) 和 [REQ-10.02](../roadmap/REQUIREMENTS.md)
-- 来源 PR: 计划 011 与计划 031 均不持久化未标记连接元数据。未标记的原始报文仍只在内存中。
+- 来源 PR: 计划 011 与计划 031 均不持久化未标记连接元数据。未标记的原始报文仍只在内存中。计划 101（U05-C [固定保护](../architecture/STORAGE.md#pin-protection)）严守此边界：Pin 不授予抓包授权，也不恢复已丢弃或 `live_only` 数据。
 - 当前状态: 待决定
 - 未完成原因: 是否持久化轻量未标记连接元数据尚未决定。计划 031 在 `stats.json` 中仅保存聚合计数与策略配置，未标记的 IP、域名、进程、拓扑与发现记录零落盘。
 - 负责 PR: 所有者在任何后续 PR 持久化此类数据之前决定
@@ -744,7 +746,7 @@
 - 关联需求: [E2E-09](../roadmap/ACCEPTANCE.md#e2e-09)
 - 来源 PR: 计划 012
 - 当前状态: 未完成
-- 未完成原因: 076 已用受控数据验证桌面检索。仍需在真实客户端跨来源核对应用、时间线、关系、导出和无副作用回放
+- 未完成原因: 076 已用受控数据验证桌面检索。仍需在真实客户端跨来源核对应用、时间线、关系、导出和无副作用回放；计划 101（U05-C [按应用归档档案](../architecture/APPS.md#app-archive)、[共享 DLL 双向关系](../architecture/DEPENDENCY.md#app-archive)与 [`/history/apps`](../architecture/FRONTEND.md#app-archive)）的变基后合并候选 CI、真实多应用共用 DLL 验证与真实 Windows 客户端验收仍待完成。
 - 负责 PR: 041、076 及 U11 客户端验收
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 带跨来源真实应用的 Windows

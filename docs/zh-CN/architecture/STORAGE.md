@@ -47,3 +47,21 @@ Core 把阶梯保存在 `<user>/storage-alerts.json`，与 `core.json` 并列。
 [磁盘与存储预览](PLUGINS.md#disk-preview)读取 Core 在已授权用户锚点上的纯只读 `storage_policy::preview`（仅调用 `prepare(user)`：`load`、`measure` 与 `read_policy`）。绝不写入 `storage-alerts.json`，绝不消费或删除 `decline.json`，绝不触发清理，且严格省略 `proposal_id`、提案路径、日志文件名和 `os_err`。
 
 093 已将 `strata.storage` 纳入 `MONITORS` 与 `monitor_candidate`，手动启用和重载独立于预览。`/storage` 页面挂载共享预览严格按需由按钮触发（挂载零自动请求、不含 `enable` 或 `grant` 调用，未选择存储位置前不创建 `plugins/` 目录）。删除确认与告警阶梯继续完全留在 Core。
+
+<a id="pin-protection"></a>
+
+## Plan 101 (U05-C) · 固定保护预览与 `pins.json` 持久化边界
+
+固定保护（`core/src/pin_store.rs`）支持用户先预览、再确认锁定授权范围内仍存在的记录与有界关联切片，为后续分级整理提供保护锚点，同时不修改 `core/src/storage_policy.rs`、1 GB / 2 GB 提醒阶梯、托盘提示或两阶段删除确认。
+
+- **私有控制文件介质**：固定保护持久化于用户私有工作区控制文件 `pins.json`，直接复用 `core/src/files.rs` 的 `read_json` / `write_json`（Windows 显式属主 + 受保护 DACL + 重解析点校验；Linux `0o600` + `O_NOFOLLOW` + 单硬链接；文件硬上限 `MAX_JSON_BYTES = 64 KiB`）。
+- **空工作区与老用户零落盘保证**：`StorageState != Ready` 时全部 `archive-v1` 动作返回 `unavailable`，**零 `pins.json`、零 `plugins/` 创建**；已就绪工作区尚无 `pins.json` 时，只读调用（`pin_list`、`pin_preview`、`pin_inspect` 及 `pinned` 状态标注）返回 `revision: 0, persisted: false, pins: []`，零写盘。
+- **64 KiB 硬预算与 `unsupported_version` 全覆盖**：
+  - `schema_version: 1`；一旦 `pins.json` 出现 `schema_version != 1`，**全部读写动作**（`pin_list`、`pin_preview`、`pin_create`、`pin_release`、`pin_inspect` 以及 `apps_list`/`app_detail`/`shared_files`/`file_relations` 读取 `pinned` 状态）一律返回 `unsupported_version` 且**零覆写**。
+  - 收紧单 Pin 与总量硬预算：`MAX_PINS = 32`、单 Pin 深度 `0..=3`、`relation_kinds <= 8`（每项 `<= 32 B`）、`root_label <= 96 B`、`note <= 120 B`（无控制字符）、有界直接锚点清单 `pinned_object_ids <= 32`（每项 `<= 128 B`）与 `pinned_event_keys <= 16`（每项 `<= 96 B`）；超出直接锚点上限时置 `anchor_list_truncated: true`，由规范选择器（`root_id`、`depth`、`relation_kinds`、`min_unix_ns`、`max_unix_ns`）与 `preview_hash` 表达完整范围（单 Pin 最坏 `<= 1.6 KiB`，32 条最坏 `<= 52 KiB < 64 KiB`）。
+  - 写前预检余量：`pin_create` 编码后超过 **`60 * 1024` 字节**（预留 4 KiB 余量保障 `pin_release` 永不因满容失败）即返回确定性错误码 **`resource_limit`**，零半写、零破坏既有 `pins.json`。
+- **两步预览确认与乐观锁**：
+  1. `pin_preview` 纯只读、零落盘：在当前 `SearchScope` 内（对 `relation-fact` 强制双端授权复核）遍历 `Hybrid` 与同代 U05-B `PendingTailSnapshot`，返回受影响对象/关系/事件/分段数、`saved_bytes`、`pending_bytes`、`estimated_bytes`、`already_pinned_overlap`、`truncated`、`unauthorized_excluded`、确定性 16-hex `preview_hash`，以及显式标记 `cannot_recover_dropped: true` 与 `does_not_grant_delete_or_capture: true`。
+  2. `pin_create` 强制校验 `preview_hash`（漂移返 `stale_preview`）与 `expected_revision: u64`（冲突返 `revision_conflict` 并带 `current_revision`），仅锁定当前仍存在且在授权范围内的证据与必要引用。
+  3. `pin_release`（校验 `expected_revision`）与到期仅将保护状态更新为 `released` / `expired` 以保留审计记录，**`deleted_history_records: 0`**；同时提供只读 `Core::active_pinned_ids(now_ns)` 供 U06 未来分级整理跳过受保护项。
+- **锁库拒绝与未决项红线**：`protection().locked == true` 时所有读、预览、写动作一律返回 `locked`。严守并保持 [OI-024](../records/OPEN_ITEMS.md#oi-024)（零 24 小时有损精简、零自动过期删除）与 [OI-025](../records/OPEN_ITEMS.md#oi-025)（未标记原始包零落盘，固定保护不授予删除或抓包权限）开放。

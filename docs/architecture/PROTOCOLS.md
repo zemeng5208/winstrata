@@ -165,3 +165,40 @@ Authenticated `POST /command` (requiring a valid session cookie and preserving t
 - **Lock-state clearing and error mapping**: Explicit `vault-lock`, `choose-location`, non-`Ready` storage, or an automatic idle vault lock observed in `Shared::check_monitor()`, `GET /state` or `set-ui-resume` (`!core.protection().is_ok_and(|p| !p.locked)`) immediately clears `ui_resume = None` so `GET /state` returns `"uiResume": null`. Calling `set-ui-resume` while locked, while storage is not `Ready`, unauthenticated, or with missing/extra keys returns **HTTP 403** `{"error":"forbidden"}`; invalid route, non-boolean `sidebarCollapsed` or invalid `pluginFilter` values return **HTTP 400** `{"error":"invalid_record"}`.
 
 Native plugin wire frames, the external SDK and Core storage formats are unchanged. See [Frontend tray release behavior](FRONTEND.md#tray-release).
+
+<a id="archive-v1"></a>
+
+## Plan 101 (U05-C) · Authenticated `archive-v1` desktop command
+
+Authenticated `POST /command` accepts `{"command":"archive-v1","request":{...}}` (`apps/desktop/src/archive.rs`, `#[serde(deny_unknown_fields)]`) for [per-app archives](APPS.md#app-archive), [shared DLL bidirectional lookups](DEPENDENCY.md#app-archive) and [pin protection](STORAGE.md#pin-protection). No fake data injection action is exposed, and no external SDK, plugin frame limit or `Hybrid` binary format changes.
+
+### HTTP boundary and error codes
+
+- Missing session cookie → HTTP `403`.
+- Request payload `> 16 KiB` → HTTP `413`.
+- Malformed JSON, unknown fields or unknown `action` → HTTP `400 {"error":"invalid_record"}`.
+- Valid requests → HTTP `200`: success `{"ok":true,"result":{...}}`; rejection `{"ok":false,"code":"unavailable"|"locked"|"permission_denied"|"invalid_input"|"not_found"|"revision_conflict"|"stale_preview"|"unsupported_version"|"resource_limit"|"busy", ...}` (`revision_conflict` always includes `"current_revision": u64`).
+- Empty workspace (`StorageState != Ready`) returns `unavailable` with zero `pins.json` and zero `plugins/` creation; locked vault (`protection().locked == true`) rejects all 9 actions with `locked`; unknown `pins.json` `schema_version != 1` returns `unsupported_version` with zero overwrite across all actions.
+
+### Frozen scalar encoding
+
+- **Canonical signed `i64` decimal string** (permits negative values and `"0"`, strictly requires `ns.to_string() == raw`, rejecting leading zeroes, whitespace and `+`): all `*_ns` timestamps (`min_unix_ns`, `max_unix_ns`, `first_seen_ns`, `last_seen_ns`, `started_unix_ns`, `ended_unix_ns`, `deleted_at_ns`, `expires_at_ns`, `created_at_ns`, `released_at_ns`, `precision_ns`).
+- **Canonical unsigned `u64` decimal string** (`v.to_string() == raw`): `commit`, `sequence`.
+- **Hexadecimal string**: `volume_serial` (16-hex), `file_id_128` (32-hex), `preview_hash` (16-hex).
+- **Non-negative safe integer `number` (`0..=Number.MAX_SAFE_INTEGER`)**: all byte sizes (`primary_bytes`, `read_bytes`, `write_bytes`, `exclusive_bytes`, `shared_referenced_bytes`, `logical_bytes`, `actual_bytes`, `global_shared_logical_bytes`, `global_shared_actual_bytes`, `saved_bytes`, `pending_bytes`, `estimated_bytes`) and counts, depths, revisions, durations and generations (`revision`, `current_revision`, `monotonic_duration_ms`, `lifecycle_gen`, `app_count`, `depth`, etc.). Global shared bytes deduplicate once per `(volume_serial, file_id_128, lifecycle_gen)`; frontend `archive-query.ts` validates `Number.isSafeInteger(v) && v >= 0`.
+
+### Nine `archive-v1` actions
+
+| Action | Request fields & bounds | Key response fields |
+|---|---|---|
+| `apps_list` | `text?` (`<= 128 B`), `confidence?`, `status?` (`saved` \| `pending` \| `gap`), `min_unix_ns?`, `max_unix_ns?`, `cursor?` (`<= 256 B`), `limit` (`1..=50`) | `commit`, `pending_included`, `pending_count`, `global_shared_file_count`, `global_shared_logical_bytes`, `global_shared_actual_bytes`, `unauthorized_excluded`, `next_cursor`, `apps[]` (identity, `identity_confidence`, session/segment/action/byte totals, `exclusive_bytes`, `shared_file_count`, `shared_referenced_bytes`, `first_seen_ns`/`last_seen_ns`, `status`, `pinned`, structured `summary_facts`) |
+| `app_detail` | `app_id` (`<= 256 B`), `sessions_cursor?`, `sessions_limit` (`1..=50`), `facts_limit` (`1..=50`) | `commit`, `pending_included`, `profile` (`versions[]`, `active_pin_ids`, identity & bytes), `sessions_next_cursor`, `sessions[]` (`boot_id`, `pid`, `started_unix_ns`, `ended_unix_ns`, `monotonic_duration_ms`, `sealed`, parent/child IDs, `segments[]` with `is_amendment`/`amendment_of`/`overflow_ref_count`), `key_facts[]`, `files[]` (per-file `verb`, `direction`, `file_state`, `relation_state`, `shared`, `shared_app_count`) |
+| `shared_files` | `text?` (`<= 128 B`), `shared_only: bool`, `include_deleted: bool`, `cursor?`, `limit` (`1..=50`) | `commit`, `pending_included`, `global_shared_file_count`, `global_shared_logical_bytes`, `global_shared_actual_bytes`, `unauthorized_excluded`, `next_cursor`, `files[]` (`file_obj_id`, `path`, `path_aliases`, `volume_serial`, `file_id_128`, `lifecycle_gen`, `logical_bytes`, `actual_bytes`, `file_state`, `deleted_at_ns`, `runtime_hint`, `app_count`, `shared`, `active_ref_count`, `stale_ref_count`, `status`, `pinned`) |
+| `file_relations` | `file_obj_id` (`<= 256 B`), `direction?` (`both` \| `in` \| `out`), `verb?`, `include_stale: bool`, `cursor?`, `limit` (`1..=50`) | `commit`, `pending_included`, `file` (single shared object metadata + `pinned`), `next_cursor`, `relations[]` (`rel_fact_id`, `app_id`, `app_name`, `verb`, `direction`, `source`, `first_seen_ns`, `last_seen_ns`, `action_count`, `state: active\|stale_deleted`, `confidence`, `evidence`, `status`) |
+| `pin_list` | `{action:"pin_list"}` | `schema_version: 1`, `revision`, `persisted`, `active_count`, `expired_count`, `released_count`, `pins[]` (`PinRecord`) |
+| `pin_preview` | `root_id` (`<= 256 B`), `depth` (`0..=3`), `relation_kinds` (`<= 8`, each `<= 32 B`), `min_unix_ns?`, `max_unix_ns?`, `expires_at_ns?` | Read-only: `preview_hash` (16-hex), `root_id`, `root_kind`, `root_label`, `depth`, `matched_*`, `total_records`, `saved_bytes`, `pending_bytes`, `estimated_bytes`, `already_pinned_overlap`, `truncated`, `unauthorized_excluded`, `cannot_recover_dropped: true`, `does_not_grant_delete_or_capture: true`, `sample_items[]` |
+| `pin_create` | `expected_revision`, `preview_hash` (16-hex), `root_id`, `depth`, `relation_kinds`, `min_unix_ns?`, `max_unix_ns?`, `expires_at_ns?`, `note?` (`<= 120 B`) | `created_pin_id`, `store` (`PinStoreView`); enforces `preview_hash` (`stale_preview`), `expected_revision` (`revision_conflict`), `MAX_PINS = 32` and `<= 60 KiB` pre-write check (`resource_limit`) |
+| `pin_release` | `expected_revision`, `pin_id` (`<= 64 B`) | `released_pin_id`, `deleted_history_records: 0`, `store` (`PinStoreView`) |
+| `pin_inspect` | `record_id` (`<= 256 B`) | `record_id`, `pinned`, `active_pin_ids[]`, `nearest_expiry_ns` |
+
+When integrated with U05-B, `Core::archive_*` feeds `pending_tail_for_hybrid(&hybrid, None)` into `ArchiveTailView` without duplicating `write_buffer.rs`, exposing live `pending_included` and per-item `saved`/`pending`/`gap` states.

@@ -97,3 +97,14 @@ StrataFilter 提供 GUI 及 Python/TS/JS 策略编辑，通过 StrataScript 运�
 可选加密数据库、抓包、快照、日志及备份；独立密码、自动锁定、轮换、密码修改、密钥保护和加密迁移。计划 013 用操作系统的 AES-256-GCM 和 PBKDF2-HMAC-SHA256 封装混合载荷和保险库。可迁移的保险库不使用 DPAPI。界面锁定显示仍属于计划 042。存储锁定会挡住读取，提交可以继续。插件通过授权数据接口、不直接持有核心密钥。不承诺抵御已获取内核权限的攻击者。加密密钥、口令和恢复信息留在本机。不自创密码算法。
 
 支持完整与增量备份、恢复、按插件或时间范围导出、完整性检查、跨电脑迁移和带设备标识的历史合并。计划 013 写单文件完整包或增量包，核对每个文件的 CRC，恢复时不要求目标设备标识与包内记录相同。计划 031 通过 `Core::export_pcapng` 与 `net.export` 提供风险标记 PCAPNG 导出。插件导出、按时间范围导出和明文导出仍属于计划 038 和 042。JSON/JSONL、CSV、HTML、PCAP/PCAPNG、SQLite 备份及专用 `.wstrata` 包仍是候选。导入验证格式、权限、版本、来源及恶意内容；防止路径越界、数据损坏及失效引用；加密内容不得未经确认以明文导出。所有操作本地进行。
+
+<a id="app-archive"></a>
+
+## Plan 101 (U05-C) · 按应用归档、共享文件去重与固定保护数据边界
+
+- **零变更 `Hybrid` 二进制格式**：[按应用归档档案](APPS.md#app-archive)与[共享 DLL 双向关系](DEPENDENCY.md#app-archive)直接复用既有 `Hybrid` 的 5 类结构化 `ObjectRecord`（`app-archive`、`app-session`、`app-segment`、`shared-file`、`relation-fact`）与标准 `Relation` 边（`WSJ1`/`WSS1`/`WSR1`/`WSD1`/`WSZ1`/`WSE1` 逐字节不变，不重建用户库）。全部记录均固化 `"path"` 授权锚点，保证旧 `index-search` 与 `history-v1` 读端在 `SearchScope` 下天然 fail-closed 兼容。
+- **同代未提交尾部实时合并**：归档查询在同一代次内合并 `Hybrid` 已提交段与 U05-B `PendingTailSnapshot`（`ArchiveTailView`），按对象 `id` 与 `(device, provider, epoch, sequence)` 严格去重，并显式标注 `saved`/`pending`/`gap` 状态及 `observed`/`inferred`/`unknown` 归因置信度。
+- **共享文件全局单次计费与失效引用保留**：共享文件按 `(volume_serial, file_id_128, lifecycle_gen)` 全局去重仅计一次占用；文件删除后保留 `file_state = "deleted"` 与 `relation-fact.state = "stale_deleted"`，不抹除历史正反引用。
+- **严守 [`OI-024`](../records/OPEN_ITEMS.md#oi-024) 与 [`OI-025`](../records/OPEN_ITEMS.md#oi-025) 红线**：
+  - **`OI-024` 保持开放**：U05-C **绝不执行 24 小时有损精简或自动过期删除**；[固定保护](STORAGE.md#pin-protection)到期或主动解除仅更新保护状态（`deleted_history_records: 0`）；不改动 `core/src/storage_policy.rs`、1 GB / 2 GB 提醒阶梯、托盘提示与两阶段确认删除，固定保护亦不构成删除授权。
+  - **`OI-025` 保持开放**：未标记连接元数据持久化策略保持待决，未标记原始包始终 0 字节落盘；固定保护不构成抓包授权，也不恢复先前已拒绝、已丢弃或 `live_only` 数据。

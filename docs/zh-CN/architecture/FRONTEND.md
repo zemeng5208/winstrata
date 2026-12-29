@@ -188,3 +188,16 @@ Windows 窗口线程在父窗口有效时取走本次控制器引用，先停绘
 **重开先鉴权再恢复与手动/自动锁库清空。** 从托盘恢复重建 WebView2 时，宿主以全新独立 nonce 创建新 `WebViewProfile`，仅复用进程内存中的认证 `url`（`GET /?token=...`，严禁写入 stderr/日志、窗口标题、托盘提示、`WM_PAINT` 回退文本或 `gui.json`）换取新会话 Cookie。新页面首帧先请求 `GET /state` 核验认证、权限、存储 `Ready`、已完成引导与未锁定状态，全部通过且 `uiResume.route` 命中静态白名单 `OFFICIAL_ROUTES`（`entry.tsx` 的 19 条官方静态路由，拒绝查询串、动态路径、搜索词或凭据）时，才一次性恢复路由、`sidebarCollapsed` 与 `pluginFilter`。`uiResume` 严格留在进程内存（永不落盘）；显式 `vault-lock`、`choose-location`、存储非 `Ready`，或在 `check_monitor`、`GET /state`、`set-ui-resume` 中检测到空闲超时触发的**自动锁库**时，宿主立即清空 `ui_resume = None` 并返回 `uiResume: null`（锁态写入返回 HTTP 403）。
 
 **共享 UI 入口（AG-64）。** `shell.tsx` 导出 `TrayReleaseControl`（挂载于 `/settings`，并在 `telemetry-page.tsx` 的 `/self-usage` 附「前往设置」链接），复用已登记的 `shadcn-admin 2.2.1` Card、Badge、Button 与 Alert、`cardSurface`、三套主题与中英双语，严守 `style-src 'self'`，零内联 `style=` 且零 `enable`/`grant` 字面量。控件展示六档延迟按钮（立即释放 / 1 分钟 / 5 分钟 / 15 分钟 / 30 分钟 / 保留在内存中）、实时 WebView2 状态（`attached`、`hidden_paused`、`releasing`、`released`、`unavailable` 或 `unsupported`）、本次会话释放次数、上次释放时间、编辑页保守保留提示与后台采集不中断说明（非 Windows 呈只读不支持提示，且后端 `set-tray-release` 同步以 `!cfg!(windows)` 门控拒绝）。契约详见[协议说明](PROTOCOLS.md#tray-release)与[GUI 来源登记](../records/GUI_SOURCES.md)。
+
+<a id="app-archive"></a>
+
+### Plan 101 (U05-C) · 按应用归档档案、共享文件与固定保护预览
+
+`/history/apps`（`packages/ui/compose/archive-page.tsx`，于 `entry.tsx` 注册）可从命令菜单（`shell.tsx` `Ctrl+K`）、历史检索页顶部切换入口（`/history`，`history-page.tsx`）以及程序依赖页只读直达链接（`/activity/dependencies`，`dependency-reading.tsx`）进入。
+
+- **`/history/apps` 三个内置视图**：
+  1. **应用档案**：基于结构化 `summary_facts` 由 `archive-query.ts` 渲染中英文 1–2 行折叠摘要，显式标注 `saved`/`pending`/`gap` 与 `observed`/`inferred`/`unknown` 徽章，可展开会话（`boot_id`、`pid`、`started_unix_ns`）、UTC 左闭右开时间窗分段（含迟到修正段提示）与关键事实，并分列 `exclusive_bytes` 与 `shared_referenced_bytes`（标明共享引用全局仅计一次）。
+  2. **共享文件与 DLL**：呈现全局单次占用统计（`global_shared_logical_bytes`、`global_shared_actual_bytes`）、双向关系反查（`file_relations`）以及已删除/失效历史引用标识（`deleted`、`stale_deleted`）。
+  3. **固定保护**：列出 `active`/`expired`/`released` 保护记录（`pin_list`），提供显式解除确认（`pin_release`，返回 `deleted_history_records: 0`，严守 [OI-024](../records/OPEN_ITEMS.md#oi-024)）。
+- **共享 `<PinPreviewDialog />`**（`packages/ui/compose/pin-preview-dialog.tsx`）：同源挂载于 `/history/apps` 与 `/history` 对象详情区。第一步仅调用只读 `pin_preview`（零落盘），展示受影响对象/关系/事件/分段数、`saved_bytes`、`pending_bytes`、`estimated_bytes`、重叠数、`truncated`、`unauthorized_excluded`，并明确提示两项边界：“不恢复已丢弃或 `live_only` 数据”与“不授予删除或抓包权限”（[OI-025](../records/OPEN_ITEMS.md#oi-025)）；第二步经用户显式确认后才携带 `preview_hash` 与 `expected_revision` 提交 `pin_create`，并完整映射 `stale_preview`、`revision_conflict`、`resource_limit`、`unsupported_version`、`locked` 与 `unavailable` 恢复提示。
+- **AG-64、CSP 与隐私锁定门禁**：仅复用已登记的 `shadcn-admin 2.2.1` 原语（`Card`、`Tabs`、`Table`、`Select`、`Badge`、`Button`、`Input`、`Label`、`Alert`、`Dialog`、`Checkbox`、`Separator`）、`cardSurface`、`usePrivateView`、`copyFor`、三套主题与中英双语。严守 `style-src 'self'` 零内联 `style=`，且 `archive-page.tsx`、`pin-preview-dialog.tsx`、`archive-query.ts`、`dependency-reading.tsx` 零 `"enable"`/`'enable'`/`"grant"`/`'grant'` 字面量。`shell.tsx` 在 `refreshMs === 0` 时仍对 `/history/apps` 执行 1 秒可见 `checkLock` 轮询，页面隐藏、切页或锁库即刻清空敏感状态；空工作区零落盘、零副作用。
