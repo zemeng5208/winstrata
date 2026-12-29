@@ -1,7 +1,7 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u05-098-choice]
+    branches: [codex/u05-100-gui-validation]
 permissions: {}
 jobs:
   module-view-linux:

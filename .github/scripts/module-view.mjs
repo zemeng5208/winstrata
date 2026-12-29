@@ -298,6 +298,35 @@ try {
       console.log('PASS MARKET',language,theme)
       await resize(1340)
       const zh = language === 'zh-CN'
+      const show=async idx=>{
+        const el='document.querySelectorAll("main [role=tab]")['+idx+']'
+        await evaluate('(()=>{const t='+el+';t.scrollIntoView({block:"center"});t.focus();t.click()})()')
+        await until(el+'.getAttribute("aria-selected")==="true"','selected tab '+idx)
+      }
+      const layoutFailures=[]
+      const exercise=async stage=>{
+        for(const w of [1340,1024,834,720,480,390]){
+          await resize(w)
+          try { await layout(stage,language,theme,'document.querySelector("main [role=tabpanel][data-state=active]")') }
+          catch(error){console.error("U05 LAYOUT",stage,w,String(error).slice(0,1300));layoutFailures.push([w,stage])}
+        }
+        await resize(1340)
+      }
+      await click('a[href="/settings"]')
+      await click('a[href="/settings/capture-policy"]')
+      await until('document.querySelector("main h1")?.innerText.trim()==='+JSON.stringify(zh?'采集与保存策略':'Capture & Save Policy'),'open policy from settings')
+      await until('document.querySelectorAll("main [role=tab]").length===4','4 policy tabs')
+      await exercise('Versions')
+      await show(1)
+      await exercise('Editor')
+      await show(2)
+      await press(zh?'运行标准 10,043 验算':'Run Standard 10,043 Verification')
+      await until('document.querySelector("main").innerText.includes('+JSON.stringify(zh?'10,043 精确验算通过':'10,043 Exact Check Passed')+')','verified policy count')
+      await exercise('Dry run')
+      await show(3)
+      await exercise('Portable')
+      console.log('PASS U05 POLICY',language,theme)
+      assert.deepEqual(layoutFailures,[])
       const card = 'Array.from(document.querySelectorAll("main h2")).find(h=>h.innerText.trim()===' + JSON.stringify(zh ? "性能历史保存" : "Performance history saving") + ')?.closest("[data-slot=card]")'
       const savePid = report(await state(),'strata.pulse').pid
       const ctrl = async () => {
