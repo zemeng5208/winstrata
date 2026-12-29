@@ -178,6 +178,34 @@ fn standard_10043_exact_accounting_empty_scope_fallback_and_zero_stat_pollution(
 }
 
 #[test]
+fn pulse_default_and_exact_redelivery_compare_borrowed_fields() {
+    let dir = TestDir::new("same-id");
+    let policy = official_default_version();
+    let pulse = policy.sources.iter().find(|s| s.source == "strata.pulse").unwrap();
+    assert_eq!(pulse.flush_interval_secs, 300);
+    let scope = CollectionScope {
+        roots: vec![dir.chosen()],
+        ..CollectionScope::default()
+    };
+    let mut fact = sample_fact("strata.startup", 19, "startup.changed", dir.chosen().join("item"));
+    fact.full_text = None;
+    fact.sensitive_args = None;
+    let mut changed_text = fact.clone();
+    changed_text.full_text = Some("sample-only-text".to_owned());
+    let mut changed_args = fact.clone();
+    changed_args.sensitive_args = Some("sample-only-args".to_owned());
+    let mut empty = fact.clone();
+    empty.full_text = Some(String::new());
+    let events = [fact.clone(), changed_text, changed_args, empty, fact];
+    let result = evaluate_pipeline_bounded(&policy, &scope, "custom", &events, 4).unwrap();
+    assert_eq!(result.result.accounting.duplicate_delivery, 1);
+    assert_eq!(result.result.accounting.key_conflicts, 3);
+    assert_eq!(result.summary_records.len(), 1);
+    let summaries = serde_json::to_string(&result.summary_records).unwrap();
+    assert!(!summaries.contains("sample-only"));
+}
+
+#[test]
 fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() {
     let dir = TestDir::new("dedup");
     let official = official_default_version();
@@ -187,7 +215,7 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     };
     let path = dir.chosen().join("cache").join("item.dat");
 
-    // 同键同指纹 -> duplicate_delivery；同键异指纹 -> key_conflicts 且不覆盖原记录
+    // 同键输入逐字段比对，冲突不得覆盖原记录。
     let first = sample_fact("strata.startup", 1, "startup.changed", path.clone());
     let dup = first.clone();
     let mut conflict = first.clone();

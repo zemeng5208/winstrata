@@ -4,7 +4,7 @@
 //! 1. 前置保护：`CollectionScope` + `protect`（拦截 `actor_self` 与未标记 `raw_packet`，
 //!    显式放行外部进程对 WinStrata 路径的修改；任何规则或 `critical` 均不可复活前置拒绝项）；
 //! 2. 有界精确去重：按 `(device, provider, epoch, sequence)` 建键（上限 `MAX_DEDUP_ENTRIES = 65_536`），
-//!    确定性规范 FNV-1a 指纹比对——同指纹记 `duplicate_delivery`，异指纹记 `key_conflicts` 并拒绝覆盖；
+//!    借用同一批输入逐字段核对，不复制或持久化原文。同键同内容只计一次，冲突拒绝覆盖。
 //! 3. 8 字段索引匹配：`Exclude` 优先，同字段 `Include` 取或，不同字段 `Include` 取且；
 //!    路径边界复用 `crate::scope::under_root`，防止 `C:\Cache` 误命中 `C:\Cache2`；
 //! 4. 优先级 + 稳定 ID 路由：单事实唯一持久化路径，记录 `matched_rule_id` 与 `reason`；
@@ -208,11 +208,11 @@ pub struct PipelineEvaluation {
     pub aggregate_buckets: Vec<AggregateBucket>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct EventKey {
-    device: String,
-    provider: String,
-    epoch: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct EventKey<'a> {
+    device: &'a str,
+    provider: &'a str,
+    epoch: &'a str,
     sequence: u64,
 }
 
@@ -343,7 +343,7 @@ pub fn evaluate_pipeline_bounded(
     items: &[PreviewFactInput],
     max_dedup_entries: usize,
 ) -> io::Result<PipelineEvaluation> {
-    let max_dedup = max_dedup_entries.max(1);
+    let max_dedup = max_dedup_entries.clamp(1, MAX_DEDUP_ENTRIES);
     let index = RuleIndex::build(&policy.rules);
     let source_map: HashMap<String, &crate::capture_policy::SourcePolicy> = policy
         .sources
@@ -353,8 +353,8 @@ pub fn evaluate_pipeline_bounded(
 
     let mut accounting = PipelineAccounting::default();
     let mut realtime_visible = 0u64;
-    let mut dedup_map: HashMap<EventKey, u64> = HashMap::new();
-    let mut dedup_order: VecDeque<EventKey> = VecDeque::new();
+    let mut dedup_map: HashMap<EventKey<'_>, &PreviewFactInput> = HashMap::new();
+    let mut dedup_order: VecDeque<EventKey<'_>> = VecDeque::new();
     let mut conflict_keys: Vec<String> = Vec::new();
     let mut hits: BTreeMap<HitKey, u64> = BTreeMap::new();
     let mut summary_records: Vec<PersistedSummaryRecord> = Vec::new();
@@ -372,16 +372,15 @@ pub fn evaluate_pipeline_bounded(
             continue;
         }
 
-        // 步骤 2：按 (device, provider, epoch, sequence) 有界去重与确定性指纹冲突检测
+        // 步骤 2：按 (device, provider, epoch, sequence) 有界精确去重与内容冲突检测
         let key = EventKey {
-            device: fact.device.clone(),
-            provider: fact.provider.clone(),
-            epoch: fact.epoch.clone(),
+            device: &fact.device,
+            provider: &fact.provider,
+            epoch: &fact.epoch,
             sequence: fact.sequence,
         };
-        let fp = canonical_fingerprint(fact);
         if let Some(&existing) = dedup_map.get(&key) {
-            if existing == fp {
+            if existing == fact {
                 accounting.duplicate_delivery = accounting.duplicate_delivery.saturating_add(1);
             } else {
                 accounting.key_conflicts = accounting.key_conflicts.saturating_add(1);
@@ -401,8 +400,8 @@ pub fn evaluate_pipeline_bounded(
             accounting.dedup_evicted = accounting.dedup_evicted.saturating_add(1);
             accounting.dedup_bounded = true;
         }
-        dedup_order.push_back(key.clone());
-        dedup_map.insert(key, fp);
+        dedup_order.push_back(key);
+        dedup_map.insert(key, fact);
 
         // 步骤 3：8 字段索引匹配（Exclude 优先；同字段 Include 取或；不同字段 Include 取且）
         if let Some(excluded_rule) = index.excludes.iter().copied().find(|r| rule_matches(fact, r)) {
@@ -687,48 +686,6 @@ fn bump_hit(
     *hits.entry(key).or_insert(0) += 1;
 }
 
-/// 确定性规范编码 FNV-1a 64-bit 指纹（固定字段顺序，绝不依赖 HashMap 随机序）。
-fn canonical_fingerprint(fact: &PreviewFactInput) -> u64 {
-    const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-
-    let mut hash = OFFSET_BASIS;
-    let mut feed = |bytes: &[u8]| {
-        for &byte in bytes {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(PRIME);
-        }
-    };
-    let mut feed_str = |text: &str| {
-        feed(&(text.len() as u64).to_le_bytes());
-        feed(text.as_bytes());
-        feed(&[0xff]);
-    };
-
-    feed(&fact.timestamp_ns.to_le_bytes());
-    feed_str(&fact.event);
-    feed_str(&fact.path);
-    feed_str(&fact.process);
-    feed_str(&fact.app);
-    feed_str(&fact.protocol);
-    feed_str(&fact.ip);
-    feed_str(&fact.port);
-    feed_str(&fact.iface);
-    feed_str(&fact.result);
-    feed(&fact.bytes.to_le_bytes());
-    feed(&fact.value.to_le_bytes());
-    feed(&[
-        u8::from(fact.actor_self),
-        u8::from(fact.raw_packet),
-        u8::from(fact.risk_tagged),
-        u8::from(fact.critical),
-    ]);
-    feed_str(fact.diff_preview.as_deref().unwrap_or(""));
-    feed_str(fact.attribution.as_deref().unwrap_or(""));
-    feed_str(fact.completeness.as_deref().unwrap_or(""));
-    hash
-}
-
 fn encoded_fact_bytes(fact: &PreviewFactInput) -> u64 {
     // 确定性估算单条原始事实 JSON 字节长度，避免 10,043 批重复堆分配。
     let mut len = 180u64;
@@ -845,7 +802,7 @@ fn make_fact(
 }
 
 /// 内存确定性生成器：
-/// - `standard_10043`：10,000 次缓存写 + 2 次同 ID 同指纹重投 + 40 次命中排除写 + 1 条 `startup.changed` = 10,043；
+/// - `standard_10043`：10,000 次缓存写 + 2 次同 ID 同内容重投 + 40 次命中排除写 + 1 条 `startup.changed` = 10,043；
 /// - `small_mix`：12 条涵盖自身抑制、未标记原包丢弃、外部修改 WinStrata 路径放行、重投、排除、合并与摘要的混合样本。
 fn build_preset(preset: PreviewPreset, scope: &CollectionScope) -> (CollectionScope, Vec<PreviewFactInput>) {
     let (effective_scope, root, ext) = preset_scope_and_root(scope);
@@ -868,7 +825,7 @@ fn build_preset(preset: PreviewPreset, scope: &CollectionScope) -> (CollectionSc
                 fact.value = 12_800;
                 items.push(fact);
             }
-            // 2 次同 ID 同指纹重投
+            // 2 次同 ID 同内容重投
             items.push(items[0].clone());
             items.push(items[1].clone());
             // 40 次命中排除写
@@ -964,7 +921,7 @@ fn build_preset(preset: PreviewPreset, scope: &CollectionScope) -> (CollectionSc
                 cache.value = (seq as i64) * 100;
                 items.push(cache);
             }
-            // 8. 1 次同 ID 同指纹重投
+            // 8. 1 次同 ID 同内容重投
             items.push(items[3].clone());
             // 9..10. 2 次排除写
             for seq in 6..=7u64 {
