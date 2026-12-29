@@ -640,6 +640,42 @@ fn accept_loop(
     }
 }
 
+#[cfg(test)]
+#[test]
+fn oversized_command_returns_complete_413_with_unread_body() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    for _ in 0..8 {
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        client.write_all(&[b'x'; 17 * 1024]).unwrap();
+        reject_oversize(&server).unwrap();
+        drop(server);
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 413 "));
+        assert_eq!(body, r#"{"error":"too_large"}"#);
+    }
+}
+
+// Send the rejection first. Closing a socket with unread loopback data can
+// reset the peer before it sees the 413. Discard only data already queued,
+// with a fixed budget and no wait for a client that stopped sending.
+fn reject_oversize(mut stream: &TcpStream) -> io::Result<()> {
+    write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}")?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    stream.set_nonblocking(true)?;
+    let mut chunk = [0u8; 1024];
+    for _ in 0..64 {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    Ok(())
+}
+
 fn handle(
     stream: &TcpStream,
     shared: &Mutex<Shared>,
@@ -678,7 +714,7 @@ fn handle(
         }
         buffer.extend_from_slice(&chunk[..read]);
         if buffer.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
         if let Some(end) = buffer.windows(4).position(|mark| mark == b"\r\n\r\n") {
             header_end = end;
@@ -695,7 +731,7 @@ fn handle(
         return write_status(stream, 400, "application/json", b"{\"error\":\"invalid_record\"}");
     };
     if length > 16 * 1024 {
-        return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+        return reject_oversize(stream);
     }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < length {
@@ -705,7 +741,7 @@ fn handle(
         }
         body.extend_from_slice(&chunk[..read]);
         if body.len() > 16 * 1024 {
-            return write_status(stream, 413, "application/json", b"{\"error\":\"too_large\"}");
+            return reject_oversize(stream);
         }
     }
     body.truncate(length);
