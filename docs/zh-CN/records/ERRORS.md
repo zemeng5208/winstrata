@@ -124,7 +124,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-144 | 宿主关闭时跳过采样检查点，候选和合并后双端复验通过 | [核心](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | 首轮退出修复未编译，双端编译和宿主重开复测通过 | [核心](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | 并发采集器测试的临时目录重名，双端各四轮通过 | [核心](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | 088、090 主线和 091 候选首次挂载超时，同期限复跑通过，客户端待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 088、090、091 冷启动超时复测通过，095 首次挂接超时，客户端仍待验 | [桌面](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | Windows 已挂载后未在 10 秒内读取首个官方状态，候选和主线复验通过，客户端冷启动待验 | [桌面](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget 并发测试目录冲突，Budget 与 Script 已修复复测 | [核心](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows 在宿主退出测试期限内未见 Startup 达到三次采样，候选和合并后双端复验通过 | [启动项](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -195,7 +195,24 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-215 | 附加双语核对错误要求两种语言使用相同缩写 · 已修正复测 | [桌面](modules/desktop.md#err-215)<a id="err-215"></a> |
 | ERR-216 | 独立托盘试验快速重开遗留旧 WebView2 目录 · U07-A 跟踪 | [桌面](modules/desktop.md#err-216)<a id="err-216"></a> |
 | ERR-217 | 总览导航探针误用地址栏核对内存路由 · 已复测 | [桌面](modules/desktop.md#err-217)<a id="err-217"></a> |
-| ERR-218 | 一小时运行中主进程 15 秒逻辑读取超过 5 MiB · 开放 | [桌面](modules/desktop.md#err-218)<a id="err-218"></a> |
+| ERR-218 | 一小时运行中主进程 15 秒逻辑读取超过 5 MiB · 候选与主线复验通过 | [桌面](modules/desktop.md#err-218)<a id="err-218"></a> |
+| ERR-219 | 网络统计读取失败时可能被默认值覆盖 · 开放 | [StrataNet](modules/strata-net.md#err-219)<a id="err-219"></a> |
+| ERR-220 | 首次拓扑请求可将未验证字段写入统计配置 · 开放 | [StrataNet](modules/strata-net.md#err-220)<a id="err-220"></a> |
+| ERR-221 | Windows 安全页隐私流程未取得配对结果 · 开放 | [桌面](modules/desktop.md#err-221)<a id="err-221"></a> |
+| ERR-222 | 磁盘诊断混计分页写，按打开实例无法关联磁盘事件 | [桌面](modules/desktop.md#err-222)<a id="err-222"></a> |
+| ERR-223 | 网络请求可覆盖选定网卡，改动范围后可能复用旧快照 | [strata-net](modules/strata-net.md#err-223)<a id="err-223"></a> |
+| ERR-224 | 网络攒批试验在正常退出时可能丢失末批累计值 | [strata-net](modules/strata-net.md#err-224)<a id="err-224"></a> |
+| ERR-225 | 可选的目录变化诊断有一次文件观测未完成 | [桌面](modules/desktop.md#err-225)<a id="err-225"></a> |
+| ERR-226 | 网卡操作栏在 834 像素窗口超出内容区 | [桌面](modules/desktop.md#err-226)<a id="err-226"></a> |
+| ERR-227 | 窄屏下网络响应详情宽于容器 | [桌面](modules/desktop.md#err-227)<a id="err-227"></a> |
+| ERR-228 | 关窗诊断在会话终止后才读取网络计数 | [桌面](modules/desktop.md#err-228)<a id="err-228"></a> |
+| ERR-229 | Pulse 新增批量回读用例误判同刻顺序 | [core](modules/core.md#err-229)<a id="err-229"></a> |
+| ERR-230 | 冷扫描分段计时误用了文件名作为模块名 | [strata-startup](modules/strata-startup.md#err-230)<a id="err-230"></a> |
+| ERR-231 | 两个网络进程可能争写同一累计文件 | [strata-net](modules/strata-net.md#err-231)<a id="err-231"></a> |
+| ERR-232 | 顺序清单已加入 096，固定总数仍只覆盖 000～095 | [桌面](modules/desktop.md#err-232)<a id="err-232"></a> |
+| ERR-233 | Windows 文件计量有两次写请求缺少完成事件 | [桌面](modules/desktop.md#err-233)<a id="err-233"></a> |
+| ERR-234 | Windows 跨消费者首次读取服务及启动项失败 | [桌面](modules/desktop.md#err-234)<a id="err-234"></a> |
+| ERR-235 | 切换页面可能重复挂载，导致网络采样发出两次 | [桌面](modules/desktop.md#err-235)<a id="err-235"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

@@ -124,7 +124,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-144 | Host shutdown skipped final sample checkpoints, candidate and merged main passed on both targets | [Core](modules/core.md#err-144)<a id="err-144"></a> |
 | ERR-145 | First shutdown fix failed to compile, builds and host reopen now pass on both targets | [Core](modules/core.md#err-145)<a id="err-145"></a> |
 | ERR-146 | Concurrent sampler tests collided in a temporary directory, four rounds passed per target | [Core](modules/core.md#err-146)<a id="err-146"></a> |
-| ERR-147 | First attachment timed out on 088 and 090 main and the 091 candidate. Reruns passed at the same deadline. Client coverage remains open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
+| ERR-147 | 088, 090 and 091 passed on retest. First attachment timed out on 095. Client checks remain open | [Desktop](modules/desktop.md#err-147)<a id="err-147"></a> |
 | ERR-148 | First authenticated state missed its 10 s deadline after Windows attachment, candidate and main passed, client cold start open | [Desktop](modules/desktop.md#err-148)<a id="err-148"></a> |
 | ERR-149 | Windows Budget tests collided at directory creation. Budget and Script fixed and retested | [Core](modules/core.md#err-149)<a id="err-149"></a> |
 | ERR-150 | Windows Startup did not reach three samples before the host shutdown test deadline. candidate and merged main passed on both targets | [Startup](modules/strata-startup.md#err-150)<a id="err-150"></a> |
@@ -195,7 +195,24 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-215 | Additional bilingual audit expected identical acronyms · corrected and retested | [Desktop](modules/desktop.md#err-215)<a id="err-215"></a> |
 | ERR-216 | Fast tray reopen retained the previous WebView2 profile in an isolated trial · follow-up in U07-A | [Desktop](modules/desktop.md#err-216)<a id="err-216"></a> |
 | ERR-217 | Dashboard navigation probe checked the address bar for a memory route · retested | [Desktop](modules/desktop.md#err-217)<a id="err-217"></a> |
-| ERR-218 | Host reads exceed 5 MiB in 15 seconds during a one-hour run · open | [Desktop](modules/desktop.md#err-218)<a id="err-218"></a> |
+| ERR-218 | Host reads exceed 5 MiB in 15 seconds during a one-hour run · candidate and main retested | [Desktop](modules/desktop.md#err-218)<a id="err-218"></a> |
+| ERR-219 | Unreadable aggregate counters could be replaced with defaults · open | [StrataNet](modules/strata-net.md#err-219)<a id="err-219"></a> |
+| ERR-220 | First topology request could supply unverified fields to the saved policy · open | [StrataNet](modules/strata-net.md#err-220)<a id="err-220"></a> |
+| ERR-221 | Windows Security privacy flow received no paired result · open | [Desktop](modules/desktop.md#err-221)<a id="err-221"></a> |
+| ERR-222 | Disk diagnostic counts paging copies in the direct control and misses the file key | [Desktop](modules/desktop.md#err-222)<a id="err-222"></a> |
+| ERR-223 | Network requests could override the selected interfaces or retain an older scope | [strata-net](modules/strata-net.md#err-223)<a id="err-223"></a> |
+| ERR-224 | The first network batching pilot could drop the last counts on desktop exit | [strata-net](modules/strata-net.md#err-224)<a id="err-224"></a> |
+| ERR-225 | An observation of a workspace file failed in the optional churn sampler | [Desktop](modules/desktop.md#err-225)<a id="err-225"></a> |
+| ERR-226 | Network actions extend past the content column at 834 px | [Desktop](modules/desktop.md#err-226)<a id="err-226"></a> |
+| ERR-227 | Network response details overflow a narrow screen | [Desktop](modules/desktop.md#err-227)<a id="err-227"></a> |
+| ERR-228 | The exit probe queried the network plugin after its session had already stopped | [Desktop](modules/desktop.md#err-228)<a id="err-228"></a> |
+| ERR-229 | The new Pulse bulk round trip expected insertion order for ties | [core](modules/core.md#err-229)<a id="err-229"></a> |
+| ERR-230 | Cold-scan measurement referenced the source file name instead of its module | [strata-startup](modules/strata-startup.md#err-230)<a id="err-230"></a> |
+| ERR-231 | Two Net runtimes could race while publishing the same counters | [strata-net](modules/strata-net.md#err-231)<a id="err-231"></a> |
+| ERR-232 | Plan 096 was added to the expected order but the fixed count still covered only 000–095 | [Desktop](modules/desktop.md#err-232)<a id="err-232"></a> |
+| ERR-233 | Two Windows write requests lack completion events | [Desktop](modules/desktop.md#err-233)<a id="err-233"></a> |
+| ERR-234 | The first cross-consumer Services and Startup request failed on Windows | [Desktop](modules/desktop.md#err-234)<a id="err-234"></a> |
+| ERR-235 | Navigation could mount a new page twice, requesting two network samples | [Desktop](modules/desktop.md#err-235)<a id="err-235"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

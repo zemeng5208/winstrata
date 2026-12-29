@@ -22,7 +22,7 @@
     },
     {
       "path": "compose/data-viz.tsx",
-      "sha256": "bef4ede5f9068559d5b6cabefae6b2d4a33b7453727e2a2f62290d76a471f023"
+      "sha256": "9f283d6074a2a8f9f7abcdac02da6d1734caa0fc6cc8c4c630c8fb1c3af39d30"
     },
     {
       "path": "compose/dependency-query.ts",
@@ -70,7 +70,7 @@
     },
     {
       "path": "compose/network-page.tsx",
-      "sha256": "3325869ab6c4f311e03895b6947bcc8da5679bfb3eaaab34995bd0b6d37c4eb2"
+      "sha256": "412aa9267cb850c5d8db3ada3e2fb7a080b6b2dc35e0eed1f344d64bd582120f"
     },
     {
       "path": "compose/persistence-query.ts",
@@ -106,7 +106,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "21be26510f239277d84cc760293606f0a641d395314e8e411556c7c4e87ddbd5"
+      "sha256": "ff9c2dc3ba3ebd3f607f2d75bfeab6f4f278d8f827fd240efcede87ac8875ed2"
     },
     {
       "path": "compose/slots.tsx",
