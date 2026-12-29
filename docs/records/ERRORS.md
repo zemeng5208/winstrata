@@ -223,6 +223,7 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-243 | The next official window inherited the previous attachment flag | [Desktop](modules/desktop.md#err-243)<a id="err-243"></a> |
 | ERR-244 | Ubuntu services privacy verification was interrupted during font setup | [Desktop](modules/desktop.md#err-244)<a id="err-244"></a> |
 | ERR-245 | Pulse reported an older commit after a compatibility file failure | [core](modules/core.md#err-245)<a id="err-245"></a> |
+| ERR-246 | Closing during WebView2 startup left an owned profile in use | [Desktop](modules/desktop.md#err-246)<a id="err-246"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |
