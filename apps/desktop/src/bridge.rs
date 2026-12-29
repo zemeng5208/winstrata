@@ -39,8 +39,8 @@ pub const WEBVIEW_STATE_RELEASED: u8 = 4;
 pub const WEBVIEW_STATE_UNSUPPORTED: u8 = 5;
 
 /// 官方静态路由白名单（与 `packages/ui/compose/entry.tsx` 保持同步；
-/// 后续与 U05-A/U05-C 汇合时同步增补 `/settings/capture-policy` 与 `/history/apps`）。
-pub const OFFICIAL_ROUTES: [&str; 19] = [
+/// 后续与 U05-C 汇合时同步增补 `/history/apps`）。
+pub const OFFICIAL_ROUTES: [&str; 20] = [
     "/",
     "/analytics",
     "/history",
@@ -56,6 +56,7 @@ pub const OFFICIAL_ROUTES: [&str; 19] = [
     "/service",
     "/self-usage",
     "/settings",
+    "/settings/capture-policy",
     "/scripts",
     "/filters",
     "/tags",
@@ -2026,6 +2027,21 @@ fn command_response(
             let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "policy-v1" => {
+            let locator = guard.locator.clone();
+            let reply = crate::policy::respond(&mut guard.core, &locator, body);
+            drop(guard);
+            let Some(reply) = reply else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
+            return write_status(stream, 200, "application/json", &bytes);
+        }
         "index-search" => {
             let query_text = command
                 .get("query")
@@ -3186,7 +3202,7 @@ fn pulse_preserves_cached_observation_time_only_for_temperatures() {
 
 #[test]
 fn official_routes_whitelist_is_static_and_sanitized() {
-    assert_eq!(OFFICIAL_ROUTES.len(), 19);
+    assert_eq!(OFFICIAL_ROUTES.len(), 20);
     for route in OFFICIAL_ROUTES {
         assert!(route.starts_with('/'), "{route}");
         assert!(!route.contains('?') && !route.contains('#') && !route.contains(' '), "{route}");
