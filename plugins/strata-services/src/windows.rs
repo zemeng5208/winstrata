@@ -48,6 +48,9 @@ impl Drop for Service {
 }
 
 pub(super) fn capture() -> io::Result<ServiceSnapshot> {
+    static N:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+    let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed)+1;
+    let now=std::time::Instant::now();
     // 受限令牌读不到机器身份时，仍要打开服务控制管理器。
     // 身份拒绝不能盖住管理器的拒绝访问，否则权限缺口不会被记下来。
     let (device, boot, identity_denied) = match machine_identity() {
@@ -88,14 +91,23 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
         return Ok(snapshot);
     }
     let manager = Manager(handle);
+    if n<=5 {eprintln!("WS_SCAN manager {n} {}",now.elapsed().as_micros());}
     match read_kind(manager.0, SERVICE_WIN32, FIRST_PAGE) {
-        Ok(rows) => push_all(&mut snapshot, manager.0, Kind::Service, rows),
+        Ok(rows) => {
+                if n<=5 {eprintln!("WS_SCAN enumsvc {n} {}",now.elapsed().as_micros());}
+                push_all(&mut snapshot, manager.0, Kind::Service, rows);
+                if n<=5 {eprintln!("WS_SCAN configsvc {n} {}",now.elapsed().as_micros());}
+            }
         Err(EnumError::Buffer) => snapshot.source_failure = Some("scm:buffer".to_owned()),
         Err(EnumError::Code(code)) => snapshot.source_failure = Some(format!("scm:{code}")),
     }
     if snapshot.source_failure.is_none() {
         match read_kind(manager.0, SERVICE_DRIVER, FIRST_PAGE) {
-            Ok(rows) => push_all(&mut snapshot, manager.0, Kind::Driver, rows),
+            Ok(rows) => {
+                if n<=5 {eprintln!("WS_SCAN enumdrv {n} {}",now.elapsed().as_micros());}
+                push_all(&mut snapshot, manager.0, Kind::Driver, rows);
+                if n<=5 {eprintln!("WS_SCAN configdrv {n} {}",now.elapsed().as_micros());}
+            }
             Err(EnumError::Buffer) => snapshot.source_failure = Some("scm:buffer".to_owned()),
             Err(EnumError::Code(code)) => snapshot.source_failure = Some(format!("scm:{code}")),
         }
@@ -106,6 +118,7 @@ pub(super) fn capture() -> io::Result<ServiceSnapshot> {
         snapshot.source_failure = Some("identity:5".to_owned());
     }
     snapshot.sampled_unix_ns = super::unix_now()?;
+    if n<=5 {eprintln!("WS_SCAN services {n} {}", now.elapsed().as_micros());}
     Ok(snapshot)
 }
 

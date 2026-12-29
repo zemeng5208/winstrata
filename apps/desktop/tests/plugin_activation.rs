@@ -120,6 +120,10 @@ fn in_isolated_layout(test: &str) -> bool {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&result.stdout);
+    for line in String::from_utf8_lossy(&result.stderr).lines()
+        .filter(|l| l.starts_with("WS_PAIR ") || l.starts_with("WS_SCAN ")).take(80) {
+        eprintln!("WS_DIAG {test} {line}");
+    }
     if String::from_utf8_lossy(&result.stderr).lines().any(|line| {
         line == "returned path admitted, expanded path admitted=false"
     }) {
