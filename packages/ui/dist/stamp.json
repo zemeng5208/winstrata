@@ -106,7 +106,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "641963fd8f5919a2bc1f21f12e2bc8b6000bafb5dc6bc4a6458607d73a852c78"
+      "sha256": "34675695fa54437b3c03f6d5ad8e79571baddf4e3b0f55ea0fb91ab7f34ba857"
     },
     {
       "path": "compose/slots.tsx",
