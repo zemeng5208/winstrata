@@ -89,3 +89,13 @@ The original Linux host did not run Windows tests. The [061 Windows 11 checks](.
 ## 091 · Shared disk preview pairing
 
 [Disk preview](PLUGINS.md#disk-preview) reuses the same `live-v1` frame decoder without modifying `strata.pulse`. It carries `pulseSequence`, `pulseSampledNs`, storage progress and the eight-reading breakdown (`measured`, `cached`, `unavailable`) alongside the Disk snapshot and Core storage thresholds. Cached temperatures remain excluded from `measured`, missing initial frames return `unavailable`, and sampling cadence and history remain unchanged.
+
+<a id="pending-history"></a>
+
+## 098 · Save intervals and pending readings
+
+[Settings and Telemetry](FRONTEND.md#pulse-saving) use the running Pulse instance. For an unencrypted workspace the restricted desktop host reads `pulse-interval.json` for the current user. An absent file selects 300 seconds. The choices are 60, 300 and 1,800 seconds. Saving the same setting leaves the file untouched. A launch without an interval retains the short batches from 072. Encrypted workspaces keep separate per-session authorization from 077 and do not supply readings to this queue.
+
+The first frame starts a monotonic timer. Submit when the interval expires, a series reaches 8,192 points or allocated point buffers reach 3 MiB, whichever comes first. The high-water check includes a retryable batch and runs at frame boundaries, so the last frame can cross it. Query snapshots, container indexes and temporary compression memory are separate. Only measured readings with a value enter history. Keep original timestamps, integer precision and the existing [Hybrid commit](CORE-STORAGE.md#buffered-commit). Update the peak file only when a maximum changes.
+
+Save pending frames before pause, normal stop or an interval change. A scope change first tries to save under the old scope. Failure cannot delay revocation or move the queue into a new scope. An interruption can lose uncommitted readings. On a write failure stop automatic retries and show the oldest pending time. Once full, count frames and points that cannot enter the queue. Count uncertain batches separately. The failure handling from 074 applies to the old compatibility path.

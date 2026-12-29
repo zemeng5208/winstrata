@@ -224,6 +224,20 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-244 | Ubuntu services privacy verification was interrupted during font setup | [Desktop](modules/desktop.md#err-244)<a id="err-244"></a> |
 | ERR-245 | Pulse reported an older commit after a compatibility file failure | [core](modules/core.md#err-245)<a id="err-245"></a> |
 | ERR-246 | Closing during WebView2 startup left an owned profile in use | [Desktop](modules/desktop.md#err-246)<a id="err-246"></a> |
+| ERR-247 | Apps isolation check missed the surviving PID past the 8 s idle auto-lock | [StrataApps](modules/strata-apps.md#err-247)<a id="err-247"></a> |
+| ERR-248 | A status read cleared the interval preview | [Desktop](modules/desktop.md#err-248)<a id="err-248"></a> |
+| ERR-249 | A pending controller could attach during tray restore | [Desktop](modules/desktop.md#err-249)<a id="err-249"></a> |
+| ERR-250 | An unsupported host accepted the tray release setting | [Desktop](modules/desktop.md#err-250)<a id="err-250"></a> |
+| ERR-251 | Policy preview blocked the build and did not compare complete events | [core](modules/core.md#err-251)<a id="err-251"></a> |
+| ERR-252 | Windows denied authorized archive objects after recording | [core](modules/core.md#err-252)<a id="err-252"></a> |
+| ERR-253 | Linux archive rejection lost its HTTP response | [Desktop](modules/desktop.md#err-253)<a id="err-253"></a> |
+| ERR-254 | The workspace path did not fit in Settings | [Desktop](modules/desktop.md#err-254)<a id="err-254"></a> |
+| ERR-255 | Twenty-five preview events exceeded the byte budget on Windows | [core](modules/core.md#err-255)<a id="err-255"></a> |
+| ERR-256 | Existing search omits an authorized archive on Windows | [core](modules/core.md#err-256)<a id="err-256"></a> |
+| ERR-257 | Policy controls overflow narrow settings views | [Desktop](modules/desktop.md#err-257)<a id="err-257"></a> |
+| ERR-258 | Application archive date inputs are clipped | [Desktop](modules/desktop.md#err-258)<a id="err-258"></a> |
+| ERR-259 | Hosted tab probe stops after the initial page | [Desktop](modules/desktop.md#err-259)<a id="err-259"></a> |
+| ERR-260 | Policy view clears an edited draft when hidden | [Desktop](modules/desktop.md#err-260)<a id="err-260"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

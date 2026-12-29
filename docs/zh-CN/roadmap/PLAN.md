@@ -149,6 +149,7 @@ Phase 4 验收：生态真实可用、外部 Agent 接口而非内置模型、�
 | <a id="pr-095"></a>095 | U04 · 减少 Windows 插件与总览开销 | 094 | 原生插件保留管道和作业隔离，移除逐进程控制台。复用[启动项](../architecture/STARTUP.md#startup-cache)解析结果，按字段读取快捷方式。核对[实时状态与存储条](../architecture/FRONTEND.md#idle-dashboard)、三主题、释放、采样一致性和[全量实测](../records/STATUS.md#pr-095)。 [模式标记](../architecture/CORE-STORAGE.md#marker-refresh)复用历史提交校验，复测一小时读取上限。 |
 | <a id="pr-096"></a>096 | U04 · 网络进程归因和累计计数 | 095 | 按[授权网卡](../architecture/NET.md#net-counters)取连接所有者。沿用 U05 已规划的普通提交期限试验累计量。覆盖状态、立即保存、停用与重开、零未标记明细写入和[全插件计量](../records/STATUS.md#pr-096)。 |
 | <a id="pr-097"></a>097 | U04 · 进程明细按需采集和总览刷新 | 096 | 桌面查看模式保留[实际进程表检查](../architecture/PROCESS.md#demand)。有请求时再取线程和模块。直接显示总览仪表的新值，核对采样、暂停、恢复、页面布局及[全插件占用](../records/STATUS.md#pr-097)。 复核 Windows 托盘、退出清理和下一窗口的真实挂载状态。 |
+| <a id="pr-098"></a>098 | U05 · 性能历史分批保存与待存查询 | 097 | [设置与历史](../architecture/PULSE.md#pending-history)共用真实采样。保存周期默认 5 分钟。核对显式保存、故障、权限变化、分页、重开和[全插件测量](../records/STATUS.md#pr-098)。 |
 
 Phase 5 不作为推迟早期问题或测试的容器。前序确认问题必须先修复、重验并阻断下一合并；048/049 仅收敛真实整体验收发现的新增问题或经批准的优化，不预留降低质量的借口。若无相应变更，按审批流程调整 PR 计划。正式安装版/便携版不在本阶段交付。
 
