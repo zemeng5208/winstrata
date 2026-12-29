@@ -18,12 +18,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - run: bash .github/scripts/install-ci-toolchain.sh
@@ -54,12 +54,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - shell: pwsh
@@ -89,12 +89,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -113,7 +113,24 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           if ! fc-list :lang=zh family | grep -q .; then
             mkdir -p "$XDG_DATA_HOME/fonts"
-            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            (
+              set -euo pipefail
+              cd "$RUNNER_TEMP"
+              meta=$(apt-cache --no-all-versions show fonts-noto-cjk)
+              file=$(printf '%s\n' "$meta" | awk '/^Filename: /{print $2}')
+              sha=$(printf '%s\n' "$meta" | awk '/^SHA256: /{print $2}')
+              [[ "$file" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+-]+_all.deb$ ]]
+              [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+              for host in azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com; do
+                if curl -q --proto '=https' -fsS --connect-timeout 10 --max-time 60 "https://$host/ubuntu/$file" -o font.part && printf '%s  font.part\n' "$sha" | sha256sum -c -; then
+                  echo "Ubuntu package $file $sha"
+                  mv font.part fonts-noto-cjk.deb
+                  break
+                fi
+              done
+              printf '%s  fonts-noto-cjk.deb\n' "$sha" | sha256sum -c -
+              dpkg-deb -x fonts-noto-cjk.deb noto
+            )
             cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
             fc-cache "$XDG_DATA_HOME/fonts"
           fi
@@ -138,12 +155,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -187,12 +204,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -211,7 +228,24 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           if ! fc-list :lang=zh family | grep -q .; then
             mkdir -p "$XDG_DATA_HOME/fonts"
-            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            (
+              set -euo pipefail
+              cd "$RUNNER_TEMP"
+              meta=$(apt-cache --no-all-versions show fonts-noto-cjk)
+              file=$(printf '%s\n' "$meta" | awk '/^Filename: /{print $2}')
+              sha=$(printf '%s\n' "$meta" | awk '/^SHA256: /{print $2}')
+              [[ "$file" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+-]+_all.deb$ ]]
+              [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+              for host in azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com; do
+                if curl -q --proto '=https' -fsS --connect-timeout 10 --max-time 60 "https://$host/ubuntu/$file" -o font.part && printf '%s  font.part\n' "$sha" | sha256sum -c -; then
+                  echo "Ubuntu package $file $sha"
+                  mv font.part fonts-noto-cjk.deb
+                  break
+                fi
+              done
+              printf '%s  fonts-noto-cjk.deb\n' "$sha" | sha256sum -c -
+              dpkg-deb -x fonts-noto-cjk.deb noto
+            )
             cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
             fc-cache "$XDG_DATA_HOME/fonts"
           fi
@@ -242,12 +276,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -293,12 +327,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-first.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -343,12 +377,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-first.mjs .github/scripts/net_seed.rs "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare an isolated workspace for the signed-in test user
@@ -367,7 +401,24 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/font-test"
           if ! fc-list :lang=zh family | grep -q .; then
             mkdir -p "$XDG_DATA_HOME/fonts"
-            (cd "$RUNNER_TEMP" && apt-get download fonts-noto-cjk && dpkg-deb -x fonts-noto-cjk*.deb noto)
+            (
+              set -euo pipefail
+              cd "$RUNNER_TEMP"
+              meta=$(apt-cache --no-all-versions show fonts-noto-cjk)
+              file=$(printf '%s\n' "$meta" | awk '/^Filename: /{print $2}')
+              sha=$(printf '%s\n' "$meta" | awk '/^SHA256: /{print $2}')
+              [[ "$file" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+-]+_all.deb$ ]]
+              [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+              for host in azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com; do
+                if curl -q --proto '=https' -fsS --connect-timeout 10 --max-time 60 "https://$host/ubuntu/$file" -o font.part && printf '%s  font.part\n' "$sha" | sha256sum -c -; then
+                  echo "Ubuntu package $file $sha"
+                  mv font.part fonts-noto-cjk.deb
+                  break
+                fi
+              done
+              printf '%s  fonts-noto-cjk.deb\n' "$sha" | sha256sum -c -
+              dpkg-deb -x fonts-noto-cjk.deb noto
+            )
             cp "$RUNNER_TEMP"/noto/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$XDG_DATA_HOME/fonts/"
             fc-cache "$XDG_DATA_HOME/fonts"
           fi
@@ -392,12 +443,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-083"
           cp .github/scripts/pulse-view.mjs .github/scripts/view-seed.rs .github/scripts/pulse-lock.mjs .github/scripts/net_seed.rs .github/scripts/activity-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-083/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
-          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
-          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
-          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
-          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
-          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          git checkout --quiet --detach 19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856
+          test "$(git rev-parse HEAD)" = "19e4ebf6c4f212ad4fa5c6bc3d46d6f1a56f2856"
+          test "$(git rev-parse HEAD^1)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
+          test "$(git rev-parse HEAD^2)" = "0b0730cf7738b730f7b46fe0a87331cd1c7cb41e"
+          test "$(git rev-parse HEAD^{tree})" = "bce1012a99c8ee655770e8faeb5ee7f12d31d072"
           git show -s --format='%H %T %P'
           test -z "$(git status --porcelain)"
       - name: Prepare isolated probes
