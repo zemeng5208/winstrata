@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           git show -s --format='%H %T %P'
-          test "$(git rev-parse HEAD:apps/desktop/src/host.rs)" = "e107a6ae06f925b9e2d26065bd4d9a73f41ccc15"
+          test "$(git rev-parse HEAD:apps/desktop/src/host.rs)" = "c15dfbeadc53e51be9338cb1c0f9cea050811cbc"
           test "$(git rev-parse HEAD:apps/desktop/tests/official_gui.rs)" = "fb35986d6b722df12acea6d723c823e70c665b0c"
       - shell: pwsh
         run: .\.github\scripts\install-windows-node.ps1
@@ -65,7 +65,7 @@ jobs:
           pwsh -NonInteractive -NoProfile -File "$RUNNER_TEMP/ws-times.ps1" &
           tracker=$!
           failed=0
-          for n in 1 2 3 4 5 6 7 8; do
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
             echo "OFFICIAL_START $n"
             opts=()
             if [ "$n" -gt 1 ]; then

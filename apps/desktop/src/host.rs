@@ -1429,11 +1429,20 @@ unsafe fn release_controller(controller: *mut c_void) {
     type Close = unsafe extern "system" fn(*mut c_void) -> i32;
     type Release = unsafe extern "system" fn(*mut c_void) -> u32;
     let vtbl = unsafe { *(controller as *const *const usize) };
+    type PutVisible = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+    // SAFETY: 与挂载时相同的 ICoreWebView2Controller，先停止显示，
+    // 再发出 Close 并配对释放本窗口的引用。隐藏失败也必须继续关闭。
+    let put_visible: PutVisible = unsafe { std::mem::transmute(*vtbl.add(4)) };
     let close: Close = unsafe { std::mem::transmute(*vtbl.add(24)) };
     let release: Release = unsafe { std::mem::transmute(*vtbl.add(2)) };
-    unsafe {
-        close(controller);
+    let (hidden, closed) = unsafe {
+        let hidden = put_visible(controller, 0);
+        let closed = close(controller);
         release(controller);
+        (hidden, closed)
+    };
+    if hidden < 0 || closed < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 shutdown returned ({hidden:#x}, {closed:#x})");
     }
 }
 
