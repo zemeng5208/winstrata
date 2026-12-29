@@ -679,6 +679,7 @@ impl ArchiveScope {
             }
         };
         if !admits(&self.selected, path) {
+            eprintln!("ARCHIVE_PATH selected=false resolved={} alias={} extension={}", admits(&self.resolved,path),self.selected.roots!=self.resolved.roots,check_extension);
             return false;
         }
         match fs::canonicalize(path) {
@@ -749,27 +750,27 @@ impl ArchiveScope {
 
     pub(crate) fn allows_app_archive(&self, obj: &ObjectRecord) -> bool {
         if obj.kind.as_str() != KIND_APP_ARCHIVE || !self.matches_boundary(obj) {
-            return false;
+            eprintln!("ARCHIVE_GATE step=1"); return false;
         }
         let Some(name) = obj.body.get("name").and_then(Value::as_str) else {
-            return false;
+            eprintln!("ARCHIVE_GATE step=2"); return false;
         };
         if !self.selected.software.is_empty() && !self.selected.admits_software(name) {
-            return false;
+            eprintln!("ARCHIVE_GATE step=3"); return false;
         }
         let Some(install_root) = obj.body.get("install_root").and_then(Value::as_str) else {
-            return false;
+            eprintln!("ARCHIVE_GATE step=4"); return false;
         };
         if !self.allows_path(Path::new(install_root), false) {
-            return false;
+            eprintln!("ARCHIVE_GATE step=5"); return false;
         }
         if let Some(exe) = obj.body.get("exe_path").and_then(Value::as_str)
             && !self.allows_path(Path::new(exe), false)
         {
-            return false;
+            eprintln!("ARCHIVE_GATE step=6"); return false;
         }
         let Some(anchor_path) = obj.body.get("path").and_then(Value::as_str) else {
-            return false;
+            eprintln!("ARCHIVE_GATE step=7"); return false;
         };
         self.allows_path(Path::new(anchor_path), false)
     }

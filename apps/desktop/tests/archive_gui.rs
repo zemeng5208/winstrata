@@ -49,6 +49,7 @@ fn cookie_value(page: &str) -> String {
 
 fn http(bridge: &Bridge, method: &str, path: &str, body: Option<&str>, cookie: bool) -> String {
     let body = body.unwrap_or("");
+    eprintln!("ARCHIVE_TEST request {method} cookie={cookie} bytes={}",body.len());
     let cookie_header = if cookie {
         let page = first_page(bridge);
         format!("Cookie: winstrata_gui={}\r\n", cookie_value(&page))
@@ -100,7 +101,9 @@ fn archive_v1_http_security_empty_workspace_and_vault_lock() {
         }
     })
     .to_string();
+    eprintln!("ARCHIVE_TEST sending oversized, bytes={}",huge.len());
     let too_large = post(&huge, true);
+    eprintln!("ARCHIVE_TEST received rejection");
     assert!(too_large.starts_with("HTTP/1.1 413"), "{too_large}");
 
     // 400：未知顶层字段、未知请求字段、未知 action、非规范纳秒串。
