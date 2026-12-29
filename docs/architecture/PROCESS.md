@@ -95,3 +95,13 @@ A pending check can advance the existing worker's next scan when idle. Starts st
 Optional loaded files in [087](SECURITY_PLUGIN.md#live-security) use the same `module_sample()`. The Process `security` projection selects authorized images, process identities and in-scope module paths. Missing start times, restricted, oversized or truncated observations mark the result partial. The host rechecks paths. The security view starts no second enumerator. Settings alone make no Process request and leave sampling and history unchanged.
 
 [089](DEPENDENCY.md#program-details) shares one next Process frame between two pending views of the same authorized scope. Preserve its sequence, time and precision. The request count includes both groups. The host transfers the validated buffer once to the other group. Later requests need a fresh observation. No new sampler, module query, historical record or repeat delivery as a new measurement.
+
+<a id="demand"></a>
+
+## 097 · Detail on demand
+
+Start live monitoring in Service and open Process in Plugins. The count includes successful list scans. Pausing stops this sampler and resuming keeps the same process. Apps, Dependencies and Security retain their authorized detail paths. Dashboard meters show each new level directly at the original update cadence.
+
+On Windows, only desktop view cycles without a waiting reader skip the per-process image, thread and module work. `process_list_limited` and full sampling use one implementation of the process walk. Enumeration failure or a table without nonzero PIDs does not advance progress. Missing or truncated names and over-capacity lists indicate limited coverage. List checks produce only status, with no detail, history or exit inference.
+
+The queue retains one waiting slot. A request arriving during a list check wakes the next cycle and waits for a fresh full snapshot. Keep the original timeout, pause priority and authorization checks. Background `ProcessTracker` keeps full sampling. Reverting the desktop path requires no storage or wire conversion.

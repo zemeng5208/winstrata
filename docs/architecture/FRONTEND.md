@@ -160,3 +160,11 @@ While visible, the page refreshes only host state every second. Lock checks rema
 ## 095 · Dashboard activity and storage thresholds
 
 The sidebar uses existing icons for standby, live, paused and history states. Loaders indicate navigation or active setup. The UI makes no zero-loss claim without a counter. Overview retains its shared cards and finite motion. Animations pause on hidden pages. Without volume data, the two capture and log bars use actual usage divided by the armed threshold, clamped to 0–100%. An unavailable denominator leaves the bar empty. Storage and Disk still open from the card.
+
+<a id="controller-exit"></a>
+
+## 097 · Exit and reattachment
+
+Continuing in the tray keeps the session alive. Confirmed exit clears the matching window's attachment flag and tray text. The next window waits for its own controller callback. Dashboard levels display the new reading directly and retain the shared themes and page motion.
+
+The Windows thread takes the controller reference while the parent is valid. It hides and closes the view before requesting session shutdown, so browser exit can overlap the last batch. Unexpected destruction still releases any remaining reference. [Temporary profile cleanup](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#wait-for-browser-processes-to-exit-before-deleting-the-udf) keeps its browser process and directory identity checks. A browser timeout retains the folder. See [verification](../records/STATUS.md#pr-097).
