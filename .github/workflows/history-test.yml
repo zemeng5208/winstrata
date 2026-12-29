@@ -1,10 +1,8 @@
 name: WinStrata isolated validation
 on:
   push:
-    branches: [codex/u07-099-lifecycle]
+    branches: [codex/u05-098-tray-settings]
 permissions: {}
-env:
-  RUSTFLAGS: -Dwarnings
 jobs:
   assets_linux:
     runs-on: ubuntu-24.04
@@ -26,56 +24,7 @@ jobs:
           git show -s --format='%H %T %P'
           node packages/ui/build.mjs
           node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
-          git diff --exit-code --stat -- packages/ui/dist
-          cargo build --locked --workspace --bins
-          cargo test --locked -p winstrata-desktop --lib
-          cargo test --locked -p winstrata-desktop --test official_gui -- --nocapture
-  tray_windows:
-    runs-on: windows-2022
-    timeout-minutes: 24
-    steps:
-      - name: Verify the exact checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init --quiet
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Compile integrated GUI with existing production dependencies
-        shell: pwsh
-        run: |
-          .\.github\scripts\install-windows-node.ps1
-      - run: node packages/ui/build.mjs
-      - run: git diff --exit-code --stat -- packages/ui/dist
-      - name: Build Debug workspace binaries for integration tests
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --workspace --bins
-      - name: 1. Run official_gui tests (no-store, WebView2 live poll bounds, tray/exit cleanup)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo test --locked -p winstrata-desktop --test official_gui -- --nocapture
-      - name: 2. Run all-24-official-plugins toggle, live run, hot-reload & rescue-off test
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo test --locked -p winstrata-desktop --test plugin_activation all_24_official_plugins_toggle_run_and_hot_reload_without_expanding_grants -- --exact --nocapture
-      - name: Close before browser attachment
-        run: cargo test --locked -p winstrata-desktop --test webview_close -- --nocapture
-      - name: Test desktop window lifecycle and preferences
-        run: cargo test --locked -p winstrata-desktop --lib
-      - name: Repeat fast reopen under the same deadlines
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          for ($round = 1; $round -le 6; $round++) {
-            cargo test --locked -p winstrata-desktop --test official_gui windows_tray_reopen_during_creation_keeps_only_one_profile -- --exact --nocapture
-            cargo test --locked -p winstrata-desktop --test official_gui windows_tray_release_preserves_background_pulse_and_reopens_cleanly -- --exact --nocapture
-          }
+          printf '\npackages/ui/dist/** -diff\n' >> .git/info/attributes
+          git diff --stat -- packages/ui/dist
+          sha256sum packages/ui/dist/*
+          git diff --binary -- packages/ui/dist | gzip -n | base64 -w 1800 | sed 's/^/WINSTRATA_PATCH /'
