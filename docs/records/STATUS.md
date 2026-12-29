@@ -4,6 +4,183 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-097"></a>
+
+## 2026-12-29 · 097 · On-demand process detail and dashboard updates
+
+Based on [096 main](#post-096) `84555c12720269fa0267dc9dfc3c158d5ef70679`. Reread [platform isolation](../standards/PLATFORM_ISOLATION.md) at `19b96529f92437f06fe8040e36c77dd18f86756c`. Reuse the single [U04](../roadmap/UPGRADE.md#collection) sampler and existing separate paths for desktop viewing and continuous tracking. Sampling intervals, background event coverage, history precision, logging and compression are unchanged.
+
+### Evidence and change
+
+[Profiling all 25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/52233485962) measured 137.376 elapsed seconds across 500 full Windows process scans. Module work took 126.625 s including 94.253 s for module snapshots. The timings overlap. Desktop viewing discarded those results without a reader. Each cycle still walks the process table. A waiting reader gets full detail. A late request waits for the next full scan. Background tracking, network attribution and Linux collection retain their semantics.
+
+[Cross-platform trial](https://github.com/zemeng5208/winstrata/actions/runs/52236005254) passed 118 Windows and 100 Linux cases. Windows checks included no idle detail scans, real image, start time, threads and modules on demand, progress stopping while paused, a fresh sequence after resume and no view files on exit. [GUI trial](https://github.com/zemeng5208/winstrata/actions/runs/52279870134) opened Process from Plugins, paused and resumed the same PID, and checked dashboard meters and links to storage and telemetry. WebView2 and Chrome covered 72 combinations of language, theme and width. Only the frequently updated dashboard meter dimensions lose interpolation. Values, refresh frequency and theme resources stay intact.
+
+### All-plugin comparisons
+
+All runs used GitHub Windows Server 2022, 4 logical processors, 17,174.36 MB RAM, production WebView2 with active polling, 24 desktop plugins and idle Rescue in an isolated workspace. No rescue action ran. Decimal MB. Process and browser costs are included in totals. The first pair investigates Process cost. The second pair changes only dashboard transitions. Separate machines and system activity limit causal attribution.
+
+| Trial | Seconds | Cores, all / Process / browser | Mean RSS / private MB | Logical R / W MB | Direct MB in both directories | Growth, workspace / browser MB | VM disks R / W MB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Earlier baseline](https://github.com/zemeng5208/winstrata/actions/runs/52233351922) | 300.015 | 0.912 / 0.29618 / 0.56659 | 431.017 / 198.45 | 125.886 / 123.456 | 0.75334 | 0.234543 / 1.500699 | 11.291 / 37.891 |
+| [Process trial](https://github.com/zemeng5208/winstrata/actions/runs/52235760175) | 300 | 0.39 / 0.00167 / 0.35521 | 431.627 / 185.549 | 95.614 / 93.178 | 0.76236 | 0.236239 / 1.5007 | 10.694 / 39.591 |
+| [With meter transition](https://github.com/zemeng5208/winstrata/actions/runs/52278323481) | 300 | 0.493 / 0.00151 / 0.44818 | 417.452 / 172.967 | 96.266 / 94.944 | 0.75793 | 0.235087 / 1.5007 | 4.293 / 33.929 |
+| [Direct update](https://github.com/zemeng5208/winstrata/actions/runs/52278298538) | 300 | 0.237 / 0.00104 / 0.19943 | 407.782 / 168.784 | 47.806 / 45.377 | 0.74952 | 0.236228 / 1.496091 | 11.009 / 35.527 |
+
+### Combined trial using the 096 performance history interval
+
+[Windows Server 2022 run](https://github.com/zemeng5208/winstrata/actions/runs/52282147752) · 4 logical processors · 17174.36 MB RAM · 660.016 s · 661 samples
+
+| Process group | CPU s | Mean cores | Mean RSS MB | Mean private MB | Logical read MB | Logical write MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Host | 5.8438 | 0.0089 | 18.7737 | 8.4505 | 10.584 | 2.0724 |
+| WebView2 | 112.9688 | 0.1712 | 234.3782 | 132.4579 | 77.0041 | 77.408 |
+| Plugins and runtime | 21.2031 | 0.0321 | 102.2407 | 28.3151 | 3.1855 | 6.7624 |
+| Total | 140.016 | 0.212 | 355.393 | 169.223 | 90.774 | 86.243 |
+
+| Phase | Direct MB, workspace / browser | Paging MB to the same directories, workspace / browser | Process writes elsewhere MB |
+|---|---:|---:|---:|
+| Start | 0.373836 / 0.991273 | 0.335943 / 0.943395 | 0.099553 |
+| Live | 0.523426 / 0.518699 | 2.326666 / 0.878517 | 0 |
+| Exit | 0.002596 / 0.029792 | 0.006114 / 0.049504 | 0.011306 |
+
+Workspace and browser directory growth during observation in MB was 0.519205 / 1.5007. System disk reads and writes were 14.356 / 65.88 MB. Logical counters include IPC. Paging can overlap application writes. Machine counters include other activity. These cannot be summed or converted into SSD wear.
+
+The single Kernel-File session measured 18 completed writes totaling 69,755 B to a 4,096 B control file. Unknown destinations and system writes are separate. The fixture checked process and profile cleanup at exit.
+
+Direct metric, journal, network statistics, peak and sample counter writes during observation were 0.412017 / 0.107168 / 0.000619 / 0.002178 / 0.001444 MB.
+
+Both control writes passed with zero ETW event loss. Disk completions attributed to the workspace and WebView2 directories during startup, observation and exit were 1.55648 / 5.005312 / 0.08192 MB. Metrics and journal during observation accounted for 3.747840 MB. All virtual disks completed 65.88 MB during observation, including 1.318912 MB without a file mapping. These bytes are left unattributed.
+
+| 24-hour estimate, decimal MB | Whole-window rate | First 120 s only once |
+|---|---:|---:|
+| Process writes to both directories | 137.818 | 70.185 |
+| VM disk completions for both directories | 656.863 | 515.205 |
+
+Both columns include one startup and one exit. The last column extends the rate after two minutes over the remaining time. The rows overlap and must not be added. Deletions are not subtracted. Caching, deferred writes and block granularity affect attribution. Neither SSD internal writes nor wear was measured.
+
+Workspace / browser directory during observation, repeated writes at the same path and offset 0.003255 / 0.273016 MB (including possible replacements). Removals visible to the one-second sampler 0.004221 / 0.023903 MB are a lower bound because transient files can disappear between checks. Sizes after exit 0.558077 / 0 MB.
+
+Network observations on disk before close 302 and in memory 332, reopened after exit 332 with the joined marker. Status for the old process was rejected.
+
+Both full-window file and attributed VM disk projections remain above target. WebView2 accounted for about 0.171 of 0.212 cores. Keep [OI-067](OPEN_ITEMS.md#oi-067) open for all eight shared sources and [OI-068](OPEN_ITEMS.md#oi-068) for Windows clients, a full day and device measurements. See [ERR-236](modules/desktop.md#err-236) for the controller timeout.
+
+### Windows exit and reopening
+
+[Original order](https://github.com/zemeng5208/winstrata/actions/runs/52429349468) missed two of 48 browser exits. [Earlier controller release](https://github.com/zemeng5208/winstrata/actions/runs/52432054500) exposed a stale window snapshot across threads. [After reset](https://github.com/zemeng5208/winstrata/actions/runs/52432956572) all 64 exits cleared the snapshot but one browser still ran past the deadline. See [ERR-237](modules/desktop.md#err-237) and [ERR-243](modules/desktop.md#err-243). Both confirmed exit paths now detach the window, hide and close the view and release its controller before stopping the session. Cleanup keeps the same deadline and ownership checks. Hiding to the tray still keeps the session running.
+
+Two further rounds on eight GitHub Windows Server 2022 runners covered [96](https://github.com/zemeng5208/winstrata/actions/runs/52433782995) and [128](https://github.com/zemeng5208/winstrata/actions/runs/52434471844) real exits. All 112 tray restore exits and 112 live polling exits released the browser and cleaned their profiles. Browser handle waits had a median of 326 ms, P95 of 797 ms and a maximum of 1,885 ms. The first round on each machine kept all 27 tests. Every round checked that attachment and tray text were cleared. Timings exclude the synthetic live handle test which intentionally retains the directory. The original internal browser delay remains unexplained.
+
+### Separate performance history pilot outside the 097 product changes
+
+The owner selected 5 minutes by default with 1 and 30 minutes available. The [one-hour trial](https://github.com/zemeng5208/winstrata/actions/runs/52231860911) reopened 17,083 total-memory points matching the exit frame count and last measurement. With one start and exit, the two directories project to 35.4 MB/day of direct writes and 61.6 MB/day of VM disk completions. A sudden interruption can lose roughly the last five uncommitted minutes on healthy storage. Keep [ERR-238](modules/core.md#err-238), [ERR-240](modules/desktop.md#err-240) and [ERR-242](modules/desktop.md#err-242).
+
+<a id="post-096"></a>
+
+## 2026-12-29 · 096 merge and main verification
+
+[#106](https://github.com/zemeng5208/winstrata/pull/106) · base `c03f73e36be91db7e99b15503f9b78e3645b4504` · head `227854f61c3330315b5ce0419678bcfc18914df7`. Under the owner’s AG-24 authorization for this upgrade, self-review and [exact commit confirmation](https://github.com/zemeng5208/winstrata/pull/106#issuecomment-8170991025) preceded the normal merge at 01:53:33 UTC. [Merge policy](https://github.com/zemeng5208/winstrata/actions/runs/52428635239) and all protection checks passed. The resulting main `84555c12720269fa0267dc9dfc3c158d5ef70679` has the same two parents and tree `6fb8e8323978a52bc8d182d563a77780682a4350` as the candidate.
+
+See [ERR-236](modules/desktop.md#err-236), [237](modules/desktop.md#err-237), [239](modules/desktop.md#err-239) and [241](modules/desktop.md#err-241) for initial failures and retests. The extra [one-hour trace](https://github.com/zemeng5208/winstrata/actions/runs/52282706013) completed 3,601 observations. Handles for all 22 external plugins still represented live processes at the final check. Each run is accounted separately.
+
+### Merge candidate · 114/114
+
+`ec42c0e99952b1dd04bd0e940d3235f54e235d0d` · Tree `6fb8e8323978a52bc8d182d563a77780682a4350`
+
+[Workspace](https://github.com/zemeng5208/winstrata/actions/runs/52278831947) · [Artifacts and history](https://github.com/zemeng5208/winstrata/actions/runs/52279095956) · [Windows GUI](https://github.com/zemeng5208/winstrata/actions/runs/52279102297) · [Readers](https://github.com/zemeng5208/winstrata/actions/runs/52279055913) · [Pulse](https://github.com/zemeng5208/winstrata/actions/runs/52279128352) · [Dependencies](https://github.com/zemeng5208/winstrata/actions/runs/52279086939) · [Security](https://github.com/zemeng5208/winstrata/actions/runs/52279054066) · [Apps](https://github.com/zemeng5208/winstrata/actions/runs/52279015336) · [Resources](https://github.com/zemeng5208/winstrata/actions/runs/52279070853) · [Disk](https://github.com/zemeng5208/winstrata/actions/runs/52279025719) · [Services and Startup](https://github.com/zemeng5208/winstrata/actions/runs/52279030424) · [Net](https://github.com/zemeng5208/winstrata/actions/runs/52279138796) · [Window](https://github.com/zemeng5208/winstrata/actions/runs/52278985013) · [25 plugins](https://github.com/zemeng5208/winstrata/actions/runs/52279001542) · [Market](https://github.com/zemeng5208/winstrata/actions/runs/52278937472)
+
+Windows 493 · Ubuntu 452 · [Bilingual review](https://github.com/zemeng5208/winstrata/actions/runs/52279003446) verified 47 changed files, 97 plan IDs, 40 linked error records and 222 added links. All 9 policy tests passed.
+
+Three hosted runners each completed six tray restores and one live polling test. 21 browser exits confirmed release in 223–965 ms, median 403 ms.
+
+Both window checks and the file run below passed all 13 gates. Production WebView2 polled with 24 desktop monitors and an isolated idle Rescue host. The fixture verified 22 external PIDs and three in-process collectors. Rescue remained disabled in the product.
+
+[Windows Server 2022 run](https://github.com/zemeng5208/winstrata/actions/runs/52278979054) · 4 logical processors · 17174.36 MB RAM · 300.015 s · 301 samples
+
+| Process group | CPU s | Mean cores | Mean RSS MB | Mean private MB | Logical read MB | Logical write MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Host | 4.3594 | 0.0145 | 21.0238 | 8.3795 | 4.7895 | 0.9379 |
+| WebView2 | 181.4062 | 0.6047 | 303.5458 | 154.1736 | 91.7394 | 92.1433 |
+| Plugins and runtime | 130.5938 | 0.4353 | 103.5827 | 29.8441 | 2.0506 | 3.0588 |
+| Total | 316.359 | 1.054 | 428.152 | 192.397 | 98.579 | 96.14 |
+
+| Phase | Direct MB, workspace / browser | Paging MB to the same directories, workspace / browser | Process writes elsewhere MB |
+|---|---:|---:|---:|
+| Start | 0.373826 / 0.991269 | 0.363104 / 1.084233 | 0.099552 |
+| Live | 0.235531 / 0.518694 | 1.020303 / 0.661781 | 0 |
+| Exit | 0.00273 / 0.029791 | 0.008778 / 0.049503 | 0.011306 |
+
+Workspace and browser directory growth during observation in MB was 0.229599 / 1.500699. System disk reads and writes were 10.842 / 28.602 MB. Logical counters include IPC. Paging can overlap application writes. Machine counters include other activity. These cannot be summed or converted into SSD wear.
+
+The single Kernel-File session measured 18 completed writes totaling 69,755 B to a 4,096 B control file. Unknown destinations and system writes are separate. The fixture checked process and profile cleanup at exit.
+
+Direct metric, journal, network statistics, peak and sample counter writes during observation were 0.182525 / 0.047056 / 0.000308 / 0.005082 / 0.00056 MB.
+
+[Network page](https://github.com/zemeng5208/winstrata/actions/runs/52279001974) in WebView2 and Chromium, English and Simplified Chinese, all three themes and six widths. The 72 layout checks and 12 save-failure and recovery checks passed.
+
+### One-hour retest and daily estimates
+
+114 hosted jobs passed, including 106 regressions, [two dashboard jobs](https://github.com/zemeng5208/winstrata/actions/runs/52279002852) (72 combinations of platform, language, theme and width), bilingual review and two Net jobs, three 25-plugin live GUI measurements. Maximum host read in any measured 15 s window was 258372 B against the unchanged 5,242,880 B limit.
+
+[Windows Server 2022 run](https://github.com/zemeng5208/winstrata/actions/runs/52278938969) · 4 logical processors · 17174.36 MB RAM · 3600 s · 3601 samples
+
+| Process group | CPU s | Mean cores | Mean RSS MB | Mean private MB | Logical read MB | Logical write MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Host | 34.0156 | 0.0094 | 17.2232 | 8.7721 | 57.8968 | 11.311 |
+| WebView2 | 2140.8438 | 0.5947 | 206.7912 | 170.1341 | 1450.2607 | 1450.6746 |
+| Plugins and runtime | 1235.7812 | 0.3433 | 104.4817 | 30.5123 | 14.0956 | 36.9914 |
+| Total | 3410.641 | 0.947 | 328.496 | 209.419 | 1522.253 | 1498.977 |
+
+| Phase | Direct MB, workspace / browser | Paging MB to the same directories, workspace / browser | Process writes elsewhere MB |
+|---|---:|---:|---:|
+| Start | 0.374183 / 0.991777 | 0.341382 / 0.896855 | 0.099545 |
+| Live | 2.820449 / 0.518185 | 12.427443 / 1.029554 | 0 |
+| Exit | 0.002668 / 0.029792 | 0.010921 / 0.049504 | 0.013584 |
+
+Workspace and browser directory growth during observation in MB was 2.803847 / 1.500699. System disk reads and writes were 386.643 / 383.928 MB. Logical counters include IPC. Paging can overlap application writes. Machine counters include other activity. These cannot be summed or converted into SSD wear.
+
+The single Kernel-File session measured 18 completed writes totaling 69,755 B to a 4,096 B control file. Unknown destinations and system writes are separate. The fixture checked process and profile cleanup at exit.
+
+Direct metric, journal, network statistics, peak and sample counter writes during observation were 2.228241 / 0.575578 / 0.003435 / 0.003994 / 0.009201 MB.
+
+With one startup and exit and the full 3600 s observation rate, direct writes to the two directories project to 81.526 MB/day, or 81.639 MB/day including other process paths. Counting the first two minutes just once gives 69.514 MB/day for the two directories. Estimates do not subtract overwrites or deletions.
+
+### Two scheduled saves, shutdown and reopen
+
+[Windows Server 2022 run](https://github.com/zemeng5208/winstrata/actions/runs/52279005120) · 4 logical processors · 17174.36 MB RAM · 660.016 s · 661 samples
+
+| Process group | CPU s | Mean cores | Mean RSS MB | Mean private MB | Logical read MB | Logical write MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Host | 9.4688 | 0.0143 | 18.7126 | 8.5816 | 10.5774 | 2.0662 |
+| WebView2 | 391.3906 | 0.593 | 249.6015 | 160.862 | 242.5468 | 242.9607 |
+| Plugins and runtime | 281.2969 | 0.4262 | 104.0536 | 29.7399 | 2.0667 | 6.7575 |
+| Total | 682.156 | 1.034 | 372.368 | 199.184 | 255.191 | 251.784 |
+
+| Phase | Direct MB, workspace / browser | Paging MB to the same directories, workspace / browser | Process writes elsewhere MB |
+|---|---:|---:|---:|
+| Start | 0.374234 / 0.991265 | 0.363156 / 0.938064 | 0.099548 |
+| Live | 0.515087 / 0.518699 | 2.258196 / 0.588058 | 0 |
+| Exit | 0.002531 / 0.029792 | 0.010366 / 0.049504 | 0.011306 |
+
+Workspace and browser directory growth during observation in MB was 0.509818 / 1.500698. System disk reads and writes were 7.431 / 47.192 MB. Logical counters include IPC. Paging can overlap application writes. Machine counters include other activity. These cannot be summed or converted into SSD wear.
+
+The single Kernel-File session measured 18 completed writes totaling 69,755 B to a 4,096 B control file. Unknown destinations and system writes are separate. The fixture checked process and profile cleanup at exit.
+
+Direct metric, journal, network statistics, peak and sample counter writes during observation were 0.40535 / 0.104448 / 0.000618 / 0.003267 / 0.001404 MB.
+
+Both control writes passed with zero ETW event loss. Disk completions attributed to the workspace and WebView2 directories during startup, observation and exit were 1.691648 / 4.763648 / 0.08192 MB. Metrics and journal during observation accounted for 3.653632 MB. All virtual disks completed 47.192 MB during observation, including 0.131072 MB without a file mapping. These bytes are left unattributed.
+
+| 24-hour estimate, decimal MB | Whole-window rate | First 120 s only once |
+|---|---:|---:|
+| Process writes to both directories | 136.726 | 68.97 |
+| VM disk completions for both directories | 625.363 | 502.742 |
+
+Both columns include one startup and one exit. The last column extends the rate after two minutes over the remaining time. The rows overlap and must not be added. Deletions are not subtracted. Caching, deferred writes and block granularity affect attribution. Neither SSD internal writes nor wear was measured.
+
+Workspace / browser directory during observation, repeated writes at the same path and offset 0.004304 / 0.273016 MB (including possible replacements). Removals visible to the one-second sampler 0.005269 / 0.023905 MB are a lower bound because transient files can disappear between checks. Sizes after exit 0.548668 / 0 MB.
+
+Network observations on disk before close 302 and in memory 332, reopened after exit 332 with the joined marker. Status for the old process was rejected.
+
 <a id="pr-096"></a>
 
 ## 2026-12-28 · 096 · Network observation, counters and cold reads
