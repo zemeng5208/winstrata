@@ -811,3 +811,20 @@ a638a21 的 [Windows Server 2022](https://github.com/zemeng5208/winstrata/action
 - GitHub 隔离分支 Windows 和 Linux 作业 161406789263、161406789732 各回读全部 10,043 个点。用例数值由 102 回绕至 0 时，十对同刻点的二十个位置有差异。新增断言按插入顺序比对，Hybrid 实际按时间和值排序。
 - 仅按查询键对预期数据排序。保留返回次序逐点比较，并核对总数和 201 个稀疏温度点。双平台复测中，读取器、既有断言和时限均未更改。
 - [隔离分支复测](https://github.com/zemeng5208/winstrata/actions/runs/52196792818)通过 Windows 20 项和 Linux 24 项，逐点核对 10,043 个读数、201 个温度点及两次提交。长时实测和候选验收单独进行。
+
+<a id="err-238"></a>
+
+## ERR-238
+
+- [全局登记](../ERRORS.md#err-238) · 098 · U05 · 2026-12-28 11:06 UTC · [52281285885](https://github.com/zemeng5208/winstrata/actions/runs/52281285885)
+- [作业 161681945043](https://github.com/zemeng5208/winstrata/actions/runs/52281285885/job/161681945043) · Ubuntu 对 0af362e0 做完整工作区构建时，-Dwarnings 在 plugins/strata-pulse/src/session.rs 第 14 行报错。提取历史写入逻辑后仅测试引用 ErrorKind。先前单包检查中已出现警告。启用流程未能运行。
+- 测试改用 io::ErrorKind，只删除未使用的导入。维持原警告门槛，复验两个平台。 [整合复测](https://github.com/zemeng5208/winstrata/actions/runs/52282899721)通过 Windows 75 项和 Linux 81 项。覆盖实际工作区构建、原有进程身份和旧范围尾批可读性。
+
+<a id="err-245"></a>
+
+## ERR-245
+
+- [全局登记](../ERRORS.md#err-245) · 098 · U05 · 2026-12-29 02:33 UTC · [52432280328](https://github.com/zemeng5208/winstrata/actions/runs/52432280328)
+- [作业 162194552791](https://github.com/zemeng5208/winstrata/actions/runs/52432280328/job/162194552791) · 复查 7e8f08e1 在 Windows 上的故障测试及源码。前两次提交后阻挡 samples.tmp，第三个实测点已写入且确认帧数达到三。Pending::submit 在兼容文件返回错误时没拿到提交号，界面可能仍显示第二批，修复兼容文件后也不更新。原测试仅核对帧数和重开后的实测点。
+- 在原写锁内将实际提交号传入现有回调。确认帧数与非空实测提交号同时更新。空批修复不覆盖原编号，不重发实测点。两端及内置界面检查失败与重试的实际编号。
+- [8dae3fea](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) 通过 Windows 111 项、Linux 115 项。独立工作区兼容文件受阻时编号从第二批升至第三批，修复后编号保持不变。四个原始点重开后齐全。两端拒绝互相矛盾的计数，核对捕获期间写入受阻状态变化。[WebView2 和 Chrome](https://github.com/zemeng5208/winstrata/actions/runs/52434407433) 12 组语言、主题组合逐一核对页面实际提交号、故障与修复、已存端点只出现一次和待存历史导航。72 组布局通过。保留候选和主线复验任务。
