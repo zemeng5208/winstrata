@@ -71,6 +71,15 @@ STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是�
 
 两轮另八台 GitHub Windows Server 2022 机器完成 [96](https://github.com/zemeng5208/winstrata/actions/runs/52433782995) 和 [128](https://github.com/zemeng5208/winstrata/actions/runs/52434471844) 次真实退出。托盘恢复后退出、实时轮询后退出各 112 次，224 次均释放浏览器并清理本次临时目录。浏览器句柄等待中位 326 毫秒，P95 为 797 毫秒，最长 1,885 毫秒。每台首轮保留全部 27 项窗口测试，每轮均检查清空挂载状态与托盘提示。时间统计排除专门验证进程仍活跃时必须保留目录的模拟句柄测试。初次慢退出在浏览器内部的具体原因仍未知。
 
+### 精确候选 `fe160186` 与 2026-12-29 所有者决定
+
+PR #107 草稿候选 `fe16018617e9480a855cdef4353ea23e8289bcf4` 已完成以下运行：
+- [`WinStrata CI` `52439350440`](https://github.com/zemeng5208/winstrata/actions/runs/52439350440)：3/3 PASS（Linux 452 / Windows 494 测试，含 `isolation_gate.rs`）。
+- [660 秒 25 插件与 ETW `52440161346`](https://github.com/zemeng5208/winstrata/actions/runs/52440161346)：13/13 PASS（`winstrata-strata-process.exe` `1.1406 s` / `0.043%` 整机 / `0 B` 读写，`Cache_Data` `0 B`，`EBWebView` `3.39 MiB`，ETW `lost=0`，优雅退出零残留）。
+- [72 组合双端 GUI `52440162283`](https://github.com/zemeng5208/winstrata/actions/runs/52440162283)：PASS（Windows 24 + Linux 21 模块，`DASH_MOTION []`，无 `ERR-244`）。
+- [4 宿主退出/托盘 `52440161563`](https://github.com/zemeng5208/winstrata/actions/runs/52440161563)：2/4 宿主失败，复现 [ERR-236](modules/desktop.md#err-236)（Host 1 Iter 1 冷启动 `12.32 s` + 僵尸窗口污染第 1781 行）与 2 例 [ERR-237](modules/desktop.md#err-237)（Host 1 Iter 2 约 `4.6 s`、Host 3 Iter 13 约 `6.2 s`）。
+- [8 宿主 256 次退出隔离诊断 `52442542138`](https://github.com/zemeng5208/winstrata/actions/runs/52442542138)：8/8 PASS，`0/256 > 2.275 s`（`p50=316 ms`、`p95=667 ms`、`p99=1,602 ms`、`max=2,037 ms`），排除 H2（`bridge_workers=0`）与消息泵饥饿，强支持 Edge 两阶段关闭长尾（H3）。2026-12-29 所有者批准将已验证浏览器句柄退出等待上限独立设为严格有界 `10 s`（保留 `2.275 s` 目录重试、`file_identity` 校验与 fail-closed），并补 `official_gui.rs` 测试线程 `Drop` 守卫（[OWNER_CONFIRMATIONS.md](OWNER_CONFIRMATIONS.md#section-4)）。新候选 CI 与 4 宿主复验仍待完成。
+
 ### 后续性能历史试验，未纳入 097 产品
 
 按所有者选择，默认周期为 5 分钟，另有 1 和 30 分钟。5 分钟组在 [1 小时实测](https://github.com/zemeng5208/winstrata/actions/runs/52231860911)中，退出重开后总内存序列 17,083 点与退出帧数相同，末条匹配。两目录直接写按一次启停折算 35.4 MB/天，虚拟磁盘完成写 61.6 MB/天。异常中断可能丢失健康写端最近约 5 分钟的未提交部分。保留 [ERR-238](modules/core.md#err-238)、[ERR-240](modules/desktop.md#err-240) 和 [ERR-242](modules/desktop.md#err-242)。
