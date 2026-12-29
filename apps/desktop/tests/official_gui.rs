@@ -965,12 +965,85 @@ fn tray_tip_shows_pending_storage_categories_and_keeps_files() {
 static WINDOW_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(windows)]
+struct WindowThreadGuard {
+    thread: Option<std::thread::JoinHandle<()>>,
+    address: std::net::SocketAddr,
+    token: String,
+}
+
+#[cfg(windows)]
+impl WindowThreadGuard {
+    fn spawn(bridge: &Bridge) -> Self {
+        let address = bridge.address();
+        let token = bridge.token().to_owned();
+        let url = format!("http://{address}/?token={token}");
+        let window_token = token.clone();
+        let action = bridge.action();
+        let thread = std::thread::spawn(move || {
+            winstrata_desktop::run_window(&url, &window_token, action);
+        });
+        Self {
+            thread: Some(thread),
+            address,
+            token,
+        }
+    }
+
+    fn is_finished(&self) -> bool {
+        self.thread
+            .as_ref()
+            .is_none_or(std::thread::JoinHandle::is_finished)
+    }
+
+    fn join(mut self) -> std::thread::Result<()> {
+        match self.thread.take() {
+            Some(thread) => thread.join(),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for WindowThreadGuard {
+    fn drop(&mut self) {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        if !thread.is_finished() {
+            // 仅在提前 panic 展开时自动请求退出并回收窗口与 WebView2 进程树，绝不二次 panic。
+            for body in [
+                r#"{"command":"set-close","close":"exit"}"#,
+                r#"{"command":"window-close-click"}"#,
+            ] {
+                if let Ok(mut stream) =
+                    TcpStream::connect_timeout(&self.address, std::time::Duration::from_secs(2))
+                {
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(2)));
+                    let request = format!(
+                        "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCookie: winstrata_gui={}\r\nConnection: close\r\n\r\n{body}",
+                        body.len(),
+                        self.token
+                    );
+                    if stream.write_all(request.as_bytes()).is_ok() {
+                        let mut sink = [0u8; 256];
+                        let _ = stream.read(&mut sink);
+                    }
+                }
+            }
+            let _ = winstrata_desktop::close_current_window();
+        }
+        let _ = thread.join();
+    }
+}
+
+#[cfg(windows)]
 #[test]
 fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     use winstrata_desktop::{
         close_current_window, current_window_visible, last_window_snapshot, loader_present,
-        resize_current_window, restore_current_window, run_window,
+        resize_current_window, restore_current_window,
     };
 
     assert!(loader_present(), "WebView2Loader.dll was not discovered");
@@ -1011,12 +1084,7 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     let existing = profiles();
     let log = storage.join(&user).join("logs/desktop-startup.log");
     assert!(!log.exists());
-    let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
-    let token = bridge.token().to_owned();
-    let action = bridge.action();
-    let thread = std::thread::spawn(move || {
-        run_window(&url, &token, action);
-    });
+    let thread = WindowThreadGuard::spawn(&bridge);
 
     let started = std::time::Instant::now();
     let deadline = started + std::time::Duration::from_secs(10);
@@ -1641,7 +1709,6 @@ fn reload_plugin_rejects_rescue_and_malformed_requests() {
 fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     use winstrata_desktop::{
         close_current_window, current_window_visible, last_window_snapshot, loader_present,
-        run_window,
     };
 
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1751,12 +1818,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     };
     let existing = profiles();
     let log = storage.join(&user).join("logs/desktop-startup.log");
-    let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
-    let token = bridge.token().to_owned();
-    let action = bridge.action();
-    let thread = std::thread::spawn(move || {
-        run_window(&url, &token, action);
-    });
+    let thread = WindowThreadGuard::spawn(&bridge);
 
     let started = std::time::Instant::now();
     let deadline = started + std::time::Duration::from_secs(10);
