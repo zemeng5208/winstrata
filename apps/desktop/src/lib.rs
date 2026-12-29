@@ -15,17 +15,23 @@ mod startup;
 #[cfg(windows)]
 mod host;
 
-pub use bridge::Bridge;
+pub use bridge::{
+    Bridge, OFFICIAL_ROUTES, TrayLifecycle, WEBVIEW_STATE_ATTACHED, WEBVIEW_STATE_HIDDEN_PAUSED,
+    WEBVIEW_STATE_RELEASED, WEBVIEW_STATE_RELEASING, WEBVIEW_STATE_UNAVAILABLE,
+    WEBVIEW_STATE_UNSUPPORTED,
+};
 pub use observe::{Observation, PluginView, observe_at, observe_service};
 pub use prefs::{
-    ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, format_tray_tip,
-    preference_directory, system_locale, uninstall_official_gui, OFFICIAL_GUI,
+    ALLOWED_TRAY_RELEASE_SECS, ClosePreference, DEFAULT_TRAY_RELEASE_SECS, DashboardLayout,
+    Language, OFFICIAL_GUI, Preferences, Theme, UiStyle, format_tray_tip, preference_directory,
+    system_locale, uninstall_official_gui, validate_tray_release_secs,
 };
 
 #[cfg(windows)]
 pub use host::{
-    close_current_window, current_window_visible, last_window_snapshot, loader_present,
-    resize_current_window, restore_current_window, run_window, run_window_with_appearance,
+    close_current_window, current_tray_webview_state, current_window_visible,
+    last_window_snapshot, loader_present, resize_current_window, restore_current_window,
+    run_window, run_window_with_appearance, run_window_with_lifecycle,
 };
 
 pub fn asset_directory() -> std::path::PathBuf {

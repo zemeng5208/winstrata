@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "e3b9e8bd7445a0505fbfff6f2039efeca0aa0e7a44f7d9015cb126b79c9c107c"
+      "sha256": "fb96d1944fcc1362feec93e6ba6be7f872e04dec3efad4d7c3a8f3564b5c61b1"
     },
     {
       "path": "compose/bento-widgets.tsx",
@@ -18,7 +18,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "c8ad2f135245d0fbf0140bdf86d0875a4a53a7abca097e96938a7fbe830503f0"
+      "sha256": "a8ef580a17fa3c0f47bc1104c751869dfe0fe7890869f428797e35e0bebf104c"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -54,11 +54,11 @@
     },
     {
       "path": "compose/history-page.tsx",
-      "sha256": "d991a6c57c05d9c748c693456e20228f59ff7377583c4f17b75823944b5dca4d"
+      "sha256": "a50192f09ada7a14e13a7e7fbabddbeeff89bba9bf5f27024d616d7e21c2ebba"
     },
     {
       "path": "compose/history-query.ts",
-      "sha256": "e44cc1278f047e19609a72e0b432dc721ce52bad23c2ff5a57d95980ee825fda"
+      "sha256": "91f8aefad0483b5293d6ca2e6c49d4f09a6e37c59879b4a3d695e72f442a7c6d"
     },
     {
       "path": "compose/ink-switch.js",
@@ -102,11 +102,11 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "d8c1a1c91349b311c8db0a38065872d0ea0fc24ed0a58a71320e3579970b5fda"
+      "sha256": "980a02f96bb8163760bdcb1779d0c63e2eceb7a662f6aedfec8981347e2ab7e1"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "44b5b4526399ce2681dca252322b123db80a350e244c9827c99da89ed18ece49"
+      "sha256": "641963fd8f5919a2bc1f21f12e2bc8b6000bafb5dc6bc4a6458607d73a852c78"
     },
     {
       "path": "compose/slots.tsx",
@@ -122,11 +122,11 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "11a2a4246d6938958c829f732ccfde76496f250b85ee5bde056ef60015d999cd"
+      "sha256": "eeac96d819974c71866253ce8ea1e7331e66b6cfe78412b882da48d7f39ade1d"
     },
     {
       "path": "compose/types.ts",
-      "sha256": "b94a29d60d9be3e51d4a9bfcb90014899f786b6cf21c67b91f8d513c91efcc8a"
+      "sha256": "986c8e59252b5ffecb2f51e140d52bbe9b52e5ee2d8b1e88b01408dc913a3994"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",

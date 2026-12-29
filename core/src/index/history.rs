@@ -8,7 +8,8 @@ use winstrata_protocols::{Event, Id};
 
 use super::{ObjectProfile, RelationGraph, SearchQuery, SearchResult, SearchScope, SearchView};
 use crate::hybrid::{EventFilter, HistoryIndex, history_expired};
-use crate::{Core, crypto, vault};
+use crate::plugins::PendingPulse;
+use crate::{Core, PluginHost, crypto, vault};
 
 const IDLE: Duration = Duration::from_secs(300);
 
@@ -18,6 +19,7 @@ pub(crate) struct HistorySession {
     scope: SearchScope,
     query: SearchQuery,
     series: Option<String>,
+    pending: Option<PendingPulse>,
     index: HistoryIndex,
     last_read: Instant,
 }
@@ -91,6 +93,11 @@ pub struct PulseHistoryPage {
     pub previous: Option<String>,
     pub next: Option<String>,
     pub points: Vec<crate::Point>,
+    /// 与 points 逐项对应。仅表明打开快照时的状态。
+    pub pending: Vec<bool>,
+    pub pending_count: Option<usize>,
+    pub gap: bool,
+    pub blocked: bool,
 }
 
 impl Core {
@@ -116,6 +123,7 @@ impl Core {
             scope,
             query,
             series,
+            pending: None,
             index,
             last_read: Instant::now(),
         }));
@@ -130,6 +138,17 @@ impl Core {
         max_unix_ns: Option<i64>,
         limit: usize,
     ) -> io::Result<PulseHistoryPage> {
+        let token = self.begin_pulse(name, min_unix_ns, max_unix_ns, limit)?;
+        self.pulse_history_page(&token, HistoryStep::Last)
+    }
+
+    fn begin_pulse(
+        &mut self,
+        name: &str,
+        min_unix_ns: Option<i64>,
+        max_unix_ns: Option<i64>,
+        limit: usize,
+    ) -> io::Result<String> {
         self.history = None;
         if !crate::plugins::PULSE_SERIES.contains(&name) || !(1..=4096).contains(&limit) {
             return Err(io::Error::new(
@@ -143,8 +162,72 @@ impl Core {
             limit,
             ..SearchQuery::default()
         };
-        let token = self.begin_history(query, Some(format!("pulse.{name}")))?;
-        self.pulse_history_page(&token, HistoryStep::Last)
+        self.begin_history(query, Some(format!("pulse.{name}")))
+    }
+
+    fn pulse_reader(&mut self, host: &mut PluginHost, pid: u32) -> io::Result<()> {
+        if self.seal.is_some() || self.paused || self.run != crate::RunState::Live {
+            return Err(history_expired());
+        }
+        let (user, config) = self.active(0)?;
+        host.check_pulse_reader(pid, &user, config.workspace_id())
+    }
+
+    /// 在同一个已授权的采集进程中冻结一条序列。水位移动则重取一次，绝不混合两代。
+    pub fn open_monitored_pulse_history(
+        &mut self,
+        host: &mut PluginHost,
+        pid: u32,
+        name: &str,
+        min_unix_ns: Option<i64>,
+        max_unix_ns: Option<i64>,
+        limit: usize,
+    ) -> io::Result<PulseHistoryPage> {
+        self.history = None;
+        if !(1..=50).contains(&limit) || !crate::plugins::PULSE_SERIES.contains(&name) {
+            return Err(history_expired());
+        }
+        for attempt in 0..2 {
+            self.pulse_reader(host, pid)?;
+            let mark = host.pulse_mark(pid)?;
+            let token = self.begin_pulse(name, min_unix_ns, max_unix_ns, limit)?;
+            let state = self.history.as_mut().ok_or_else(history_expired)?;
+            match host.capture_pulse_tail(pid, &token, name, mark, state.query.range()?) {
+                Ok(tail) => state.pending = Some(tail),
+                Err(e) => {
+                    self.history = None;
+                    if attempt == 0 && e.kind() == ErrorKind::WouldBlock {
+                        continue;
+                    }
+                    return Err(e);
+                }
+            }
+            return self.monitored_pulse_history_page(host, pid, &token, HistoryStep::Last);
+        }
+        Err(history_expired())
+    }
+
+    pub fn monitored_pulse_history_page(
+        &mut self,
+        host: &mut PluginHost,
+        pid: u32,
+        snapshot: &str,
+        step: HistoryStep,
+    ) -> io::Result<PulseHistoryPage> {
+        self.pulse_reader(host, pid)?;
+        let page = self.read_pulse_page(snapshot, step, Some((host, pid)))?;
+        self.pulse_reader(host, pid)?;
+        Ok(page)
+    }
+
+    pub fn release_pulse_view(&mut self, host: &mut PluginHost, snapshot: &str) -> bool {
+        let source = self.history.as_ref().filter(|s| s.token == snapshot).and_then(|s| s.pending);
+        if let Some(source) = source
+            && self.pulse_reader(host, source.pid).is_ok()
+        {
+            host.close_pulse_tail(source.pid, snapshot);
+        }
+        self.close_history(snapshot)
     }
 
     pub fn pulse_history_page(
@@ -152,6 +235,19 @@ impl Core {
         snapshot: &str,
         step: HistoryStep,
     ) -> io::Result<PulseHistoryPage> {
+        self.read_pulse_page(snapshot, step, None)
+    }
+
+    fn read_pulse_page(
+        &mut self,
+        snapshot: &str,
+        step: HistoryStep,
+        monitor: Option<(&mut PluginHost, u32)>,
+    ) -> io::Result<PulseHistoryPage> {
+        let pending = self.history.as_ref().filter(|s| s.token == snapshot).and_then(|s| s.pending);
+        if pending.map(|s| s.pid) != monitor.as_ref().map(|p| p.1) {
+            return Err(history_expired());
+        }
         self.read_snapshot(snapshot, |view, query, series| {
             let series = series.ok_or_else(history_expired)?;
             let (value, backwards) = step.edge();
@@ -159,9 +255,16 @@ impl Core {
                 .map(serde_json::from_str)
                 .transpose()
                 .map_err(|_| history_expired())?;
-            let (items, more) =
-                view.hybrid
-                    .metric_window(series, query.range()?, query.limit, edge, backwards)?;
+            let tail = match (pending, monitor) {
+                (Some(source), Some((host, _))) => {
+                    host.pulse_tail_page(source, snapshot, edge, backwards, query.limit)?
+                }
+                (None, None) => Vec::new(),
+                _ => return Err(history_expired()),
+            };
+            let (items, more) = view.hybrid.metric_window(
+                series, query.range()?, query.limit, edge, backwards, tail,
+            )?;
             let (previous, next) = step.links(
                 items.first().map(serde_json::to_string).transpose()?,
                 items.last().map(serde_json::to_string).transpose()?,
@@ -173,6 +276,10 @@ impl Core {
                 series: series.to_owned(),
                 previous,
                 next,
+                pending: items.iter().map(|p| p.is_pending()).collect(),
+                pending_count: pending.map(|s| s.count),
+                gap: pending.is_some_and(|s| s.gap),
+                blocked: pending.is_some_and(|s| s.blocked),
                 points: items.into_iter().map(|p| p.point()).collect(),
             })
         })
