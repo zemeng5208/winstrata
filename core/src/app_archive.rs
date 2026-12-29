@@ -613,6 +613,7 @@ pub(crate) fn hybrid_exists(dir: &Anchor) -> bool {
         .exists()
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) struct ArchiveScope {
     pub(crate) device: Option<String>,
     pub(crate) user: String,

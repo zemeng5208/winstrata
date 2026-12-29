@@ -833,6 +833,25 @@ fn accept_loop(
     }
 }
 
+#[cfg(test)]
+#[test]
+fn oversized_command_returns_complete_413_with_unread_body() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    for _ in 0..8 {
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        client.write_all(&[b'x'; 17 * 1024]).unwrap();
+        reject_oversize(&server).unwrap();
+        drop(server);
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 413 "));
+        assert_eq!(body, r#"{"error":"too_large"}"#);
+    }
+}
+
 // Send the rejection first. Closing a socket with unread loopback data can
 // reset the peer before it sees the 413. Discard only data already queued,
 // with a fixed budget and no wait for a client that stopped sending.
