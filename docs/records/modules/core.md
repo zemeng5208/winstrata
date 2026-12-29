@@ -811,3 +811,20 @@ Queue local contenders by the identity of the opened private lock file, with one
 - The isolated Windows and Linux jobs 161406789263 and 161406789732 each returned all 10,043 points. Twenty positions differed across ten equal-time pairs when the test input wrapped from 102 to zero. The new assertion assumed insertion order, but Hybrid orders by time and value.
 - Sort only the fixture by the documented query keys. Compare every returned point in its original order, check the full count and the 201 sparse temperature points, and repeat on both platforms. No changes to the reader, existing assertions or time limits.
 - [Windows 20 and Linux 24 checks](https://github.com/zemeng5208/winstrata/actions/runs/52196792818) passed on the isolated branch with all 10,043 points, 201 temperature readings and two commits verified. The long live run and candidate checks remain separate.
+
+<a id="err-238"></a>
+
+## ERR-238
+
+- [Register](../ERRORS.md#err-238) · 098 · U05 · 2026-12-28 11:06 UTC · [52281285885](https://github.com/zemeng5208/winstrata/actions/runs/52281285885)
+- [Job 161681945043](https://github.com/zemeng5208/winstrata/actions/runs/52281285885/job/161681945043) · On Ubuntu, the full workspace build of 0af362e0 with -Dwarnings failed at plugins/strata-pulse/src/session.rs line 14. Extracting the history helper left ErrorKind referenced only in a test. A narrower package run had logged the warning. The activation tests could not run.
+- Qualify the test reference as io::ErrorKind and remove only the unused import. Rerun both platforms with the original warnings policy. [Integrated retest](https://github.com/zemeng5208/winstrata/actions/runs/52282899721) passed 75 Windows and 81 Linux cases including the workspace build, original PID assertion and visibility of the prior scope's tail.
+
+<a id="err-245"></a>
+
+## ERR-245
+
+- [Register](../ERRORS.md#err-245) · 098 · U05 · 2026-12-29 02:33 UTC · [52432280328](https://github.com/zemeng5208/winstrata/actions/runs/52432280328)
+- [Job 162194552791](https://github.com/zemeng5208/winstrata/actions/runs/52432280328/job/162194552791) · Source review of 7e8f08e1 after the Windows fault test. Block samples.tmp after two successful commits. The third point was on disk and confirmed frames reached three. The compatibility error discarded the returned sequence in Pending::submit. The UI could therefore show the second commit, even after a successful metadata retry. The prior test verified the count and reopened points only.
+- Pass the original commit number to the existing callback inside the write lock. Update the confirmed frame count and measurement commit together, skip empty repair batches and never resubmit points. Check the exact sequence on failure and retry on both targets and in the built-in GUI.
+- [8dae3fea](https://github.com/zemeng5208/winstrata/actions/runs/52434217287) passed 111 Windows and 115 Linux checks. In a separate workspace the second commit advanced to the third at the moment the compatibility file failed. Its sequence stayed fixed through repair. All four original points survived reopening. Both readers also rejected contradictory counts and retried a capture across a changed failure state. [WebView2 and Chrome](https://github.com/zemeng5208/winstrata/actions/runs/52434407433) checked the exact displayed sequence in 12 language and theme combinations, including failure, repair, a single matching saved endpoint and pending history navigation. The 72 layout cases passed. Candidate and main remain due.
