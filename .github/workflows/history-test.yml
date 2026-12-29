@@ -18,9 +18,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-089"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-089/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          test "$(git rev-parse HEAD)" = "ec42c0e99952b1dd04bd0e940d3235f54e235d0d"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
           test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
           test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
           test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
@@ -67,9 +67,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-089"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-089/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          test "$(git rev-parse HEAD)" = "ec42c0e99952b1dd04bd0e940d3235f54e235d0d"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
           test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
           test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
           test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
@@ -116,9 +116,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-089"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-089/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          test "$(git rev-parse HEAD)" = "ec42c0e99952b1dd04bd0e940d3235f54e235d0d"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
           test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
           test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
           test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
@@ -171,9 +171,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-089"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-089/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          test "$(git rev-parse HEAD)" = "ec42c0e99952b1dd04bd0e940d3235f54e235d0d"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
           test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
           test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
           test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
@@ -214,9 +214,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/win-089"
           cp .github/scripts/module-view.mjs .github/scripts/view-seed.rs .github/scripts/module-privacy.mjs .github/scripts/net_seed.rs .github/scripts/reader-control.rs .github/scripts/activity-sample.py "$RUNNER_TEMP/win-089/"
-          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          git checkout --quiet --detach ec42c0e99952b1dd04bd0e940d3235f54e235d0d
-          test "$(git rev-parse HEAD)" = "ec42c0e99952b1dd04bd0e940d3235f54e235d0d"
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD)" = "84555c12720269fa0267dc9dfc3c158d5ef70679"
           test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
           test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
           test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
