@@ -2,6 +2,7 @@
 //! 写入端不持有文件锁，不从采集器接受路径、序列前缀、密钥或事件。
 
 mod buffer;
+pub(crate) use buffer::PendingPulse;
 mod live;
 pub use live::{PulseFrame, pulse_frame, pulse_readings};
 

@@ -73,7 +73,7 @@ pub(crate) use activity::ActivitySessions;
 pub use security::SecurityReading;
 pub use language::LanguageRequirement;
 pub use pulse::{PulseArchiveStatus, PulseFrame, pulse_frame, pulse_readings};
-pub(crate) use pulse::SERIES as PULSE_SERIES;
+pub(crate) use pulse::{PendingPulse, SERIES as PULSE_SERIES};
 use language::{Toolchain, entry_name, language_runtime, shim_beside, supported_runtime};
 use process::{Live, native_command};
 

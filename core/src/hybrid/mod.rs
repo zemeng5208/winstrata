@@ -19,7 +19,7 @@ mod writer;
 
 pub(crate) use metric_refresh::MetricJournal;
 pub use metric_writer::PluginMetricWriter;
-pub(crate) use query::{EventFilter, HistoryIndex, IndexedEvent, expired as history_expired};
+pub(crate) use query::{EventFilter, HistoryIndex, IndexedEvent, MetricPosition, expired as history_expired};
 pub(crate) use writer::writer_lock;
 
 use std::collections::{BTreeMap, BTreeSet};

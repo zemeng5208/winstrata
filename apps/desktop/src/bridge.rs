@@ -1676,7 +1676,9 @@ fn command_response(
             return write_status(stream, 200, "application/json", &bytes);
         }
         "history-v1" => {
-            let reply = crate::history::respond(guard.core.as_mut(), body);
+            let Shared { core, monitor, .. } = &mut *guard;
+            let host = monitor.as_mut().map(|m| m.host.as_mut());
+            let reply = crate::history::respond(core.as_mut(), host, body);
             drop(guard);
             let Some(reply) = reply else {
                 return denied(stream);

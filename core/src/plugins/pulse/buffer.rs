@@ -174,6 +174,126 @@ impl PluginHost {
     }
 }
 
+// 对同一工作区、授权和进程取一条待存序列。这里不创建新写者，不唤醒已停用的插件。
+pub(crate) struct Mark {
+    saved: u64,
+    uncertain: u64,
+    missed: u64,
+    blocked: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PendingPulse {
+    pub(crate) pid: u32,
+    pub(crate) count: usize,
+    pub(crate) gap: bool,
+    pub(crate) blocked: bool,
+}
+
+fn unavailable() -> std::io::Error {
+    std::io::Error::new(ErrorKind::InvalidInput, "Pulse view changed")
+}
+
+impl PluginHost {
+    pub(crate) fn check_pulse_reader(
+        &mut self,
+        pid: u32,
+        user: &crate::platform::Anchor,
+        workspace: &str,
+    ) -> std::io::Result<()> {
+        if self.trust_storage.user.directory_key()? != user.directory_key()?
+            || self.trust_storage.workspace != workspace
+            || self.check_history_access(pid).is_err()
+        {
+            return Err(std::io::Error::new(ErrorKind::PermissionDenied, "Pulse view is no longer authorized"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn pulse_mark(&mut self, pid: u32) -> std::io::Result<Mark> {
+        let status = self.read_buffer(pid, "status").map_err(|_| unavailable())?;
+        Ok(Mark {
+            saved: status.confirmed.parse().map_err(|_| unavailable())?,
+            uncertain: status.uncertain_frames.parse().map_err(|_| unavailable())?,
+            missed: status.missed_frames.parse().map_err(|_| unavailable())?,
+            blocked: status.issue != "none",
+        })
+    }
+
+    fn read_tail(&mut self, pid: u32, op: &str) -> std::io::Result<String> {
+        self.check_history_access(pid).map_err(|_| unavailable())?;
+        let text = self.invoke_raw(PULSE_PLUGIN, "pulse.observe", &format!("buffer-v1/read/{op}"))
+            .map_err(|_| unavailable())?;
+        self.check_history_access(pid).map_err(|_| unavailable())?;
+        Ok(text)
+    }
+
+    pub(crate) fn capture_pulse_tail(
+        &mut self,
+        pid: u32,
+        token: &str,
+        series: &str,
+        mark: Mark,
+        range: (i64, i64),
+    ) -> std::io::Result<PendingPulse> {
+        let request = (token, series, mark.saved, mark.uncertain, mark.missed, range.0, range.1);
+        let text = self.read_tail(pid, &format!("capture/{}", serde_json::to_string(&request)?))?;
+        if text == "changed" {
+            return Err(std::io::Error::new(ErrorKind::WouldBlock, "Pulse commit moved during capture"));
+        }
+        let count = text.parse::<usize>().map_err(|_| unavailable())?;
+        if count > 2 * 8192 {
+            return Err(unavailable());
+        }
+        Ok(PendingPulse {
+            pid, count, gap: mark.uncertain != 0 || mark.missed != 0, blocked: mark.blocked,
+        })
+    }
+
+    pub(crate) fn close_pulse_tail(&mut self, pid: u32, token: &str) {
+        let _ = self.read_tail(pid, &format!("close/{token}"));
+    }
+
+    pub(crate) fn pulse_tail_page(
+        &mut self,
+        source: PendingPulse,
+        token: &str,
+        edge: Option<crate::hybrid::MetricPosition>,
+        backwards: bool,
+        limit: usize,
+    ) -> std::io::Result<Vec<crate::hybrid::MetricPosition>> {
+        use crate::hybrid::MetricPosition;
+        if !(1..=50).contains(&limit) {
+            return Err(unavailable());
+        }
+        let mut result: Vec<MetricPosition> = Vec::with_capacity(limit + 1);
+        // 即使该序列没有待存点，也要让原采样进程确认视图仍存在。
+        loop {
+            let take = (limit + 1 - result.len()).min(18);
+            let request = (token, edge.map(MetricPosition::tail_edge), backwards, result.len(), take);
+            let reply = self.read_tail(source.pid, &format!("slice/{}", serde_json::to_string(&request)?))?;
+            let points: Vec<(i64, i64, usize)> = serde_json::from_str(&reply).map_err(|_| unavailable())?;
+            let got = points.len();
+            if got > take || result.len() + got > source.count {
+                return Err(unavailable());
+            }
+            for (unix_ns, value, id) in points {
+                let item = MetricPosition::pending(crate::Point { unix_ns, value }, id);
+                let previous = result.last().copied().or(edge);
+                if id == 0 || id > source.count || previous.is_some_and(|p| {
+                    if backwards { item >= p } else { item <= p }
+                }) {
+                    return Err(unavailable());
+                }
+                result.push(item);
+            }
+            if got < take || result.len() > limit || result.len() == source.count {
+                return Ok(result);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
