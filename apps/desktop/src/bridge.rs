@@ -682,7 +682,9 @@ fn appearance_flags(prefs: &Preferences) -> u8 {
     flags
 }
 
+static TRIAL_REQUESTS: AtomicU64 = AtomicU64::new(0);
 impl Bridge {
+    pub fn observed_live_requests() -> u64 { TRIAL_REQUESTS.load(Ordering::Acquire) }
     pub fn start(
         directory: PathBuf,
         assets: PathBuf,
@@ -995,7 +997,9 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
     drop(guard);
     let mut bytes = Vec::with_capacity(8192);
     serde_json::to_writer(&mut bytes, &body).map_err(io::Error::other)?;
-    write_status(stream, 200, "application/json", &bytes)
+    let result = write_status(stream, 200, "application/json", &bytes);
+    if result.is_ok(){ TRIAL_REQUESTS.fetch_add(1,Ordering::Release); }
+    result
 }
 
 fn close_request(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> {
