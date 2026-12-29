@@ -1131,6 +1131,7 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     assert!(set_exit.contains("200"), "{set_exit}");
     assert!(close_current_window());
     thread.join().unwrap();
+    assert_eq!(last_window_snapshot(), (false, "WinStrata".to_owned()));
     assert!(!added[0].try_exists().unwrap(), "WebView2 profile still present after exit");
     drop(bridge);
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 1);
@@ -1834,6 +1835,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     );
     assert!(close_current_window());
     thread.join().unwrap();
+    assert_eq!(last_window_snapshot(), (false, "WinStrata".to_owned()));
     let profile_cleaned = !added[0].try_exists().unwrap();
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
