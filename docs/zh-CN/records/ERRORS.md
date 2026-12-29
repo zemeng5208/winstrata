@@ -223,6 +223,7 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-243 | 新窗口沿用了上一个窗口的挂载标记 | [桌面](modules/desktop.md#err-243)<a id="err-243"></a> |
 | ERR-244 | Ubuntu 服务隐私验证在安装字体时中断 | [桌面](modules/desktop.md#err-244)<a id="err-244"></a> |
 | ERR-245 | 兼容文件更新失败后性能页可能显示上一批的提交号 | [core](modules/core.md#err-245)<a id="err-245"></a> |
+| ERR-246 | WebView2 创建途中退出时临时目录仍被占用 | [桌面](modules/desktop.md#err-246)<a id="err-246"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |
