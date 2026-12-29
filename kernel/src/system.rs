@@ -18,6 +18,10 @@ mod host;
 #[cfg(not(any(target_os = "linux", windows)))]
 compile_error!("process sampling supports Windows and the Linux development host");
 
+/// 桌面没有进程明细读者时，只核对本次进程表的可用性和上限。
+#[cfg(windows)]
+pub use host::process_list_limited;
+
 pub const MAX_PROCESSES: usize = 4_096;
 pub const MAX_THREADS: usize = 1_024;
 pub const MAX_MODULES: usize = 64;

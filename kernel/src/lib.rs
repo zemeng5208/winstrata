@@ -22,6 +22,8 @@ pub use net::{
     MAX_CAPTURE_WAIT, MAX_ENDPOINTS, MAX_FRAME_BYTES, Observer, PacketBody, Snapshot, Transport,
 };
 pub use system::{ModuleRow, ProcessRow, ServiceRow, SystemSnapshot, capture};
+#[cfg(windows)]
+pub use system::process_list_limited;
 
 #[cfg(all(test, windows))]
 mod scm;
