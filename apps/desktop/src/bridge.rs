@@ -3,7 +3,7 @@ use winstrata_core::{EventBus, LanguageRequirement, Limits, Onboarding, PulseFra
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -15,7 +15,10 @@ use winstrata_service::Endpoint;
 use crate::observe;
 use crate::processes::ProcessSampler;
 use crate::startup::Startup;
-use crate::prefs::{ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, system_locale};
+use crate::prefs::{
+    ClosePreference, DashboardLayout, Language, Preferences, Theme, UiStyle, system_locale,
+    TRAY_IMMEDIATE, validate_tray_release_secs,
+};
 use crate::session::{self, FollowUp};
 
 const ACTION_HIDE: u8 = 1;
@@ -27,6 +30,169 @@ const ACTION_SYNC_APPEARANCE: u8 = 6;
 
 pub const APPEARANCE_DARK: u8 = 1;
 pub const APPEARANCE_DESKTOP_BACKDROP: u8 = 2;
+
+pub const WEBVIEW_STATE_UNAVAILABLE: u8 = 0;
+pub const WEBVIEW_STATE_ATTACHED: u8 = 1;
+pub const WEBVIEW_STATE_HIDDEN_PAUSED: u8 = 2;
+pub const WEBVIEW_STATE_RELEASING: u8 = 3;
+pub const WEBVIEW_STATE_RELEASED: u8 = 4;
+pub const WEBVIEW_STATE_UNSUPPORTED: u8 = 5;
+
+/// 官方静态路由白名单（与 `packages/ui/compose/entry.tsx` 保持同步；
+/// 后续与 U05-A/U05-C 汇合时同步增补 `/settings/capture-policy` 与 `/history/apps`）。
+pub const OFFICIAL_ROUTES: [&str; 19] = [
+    "/",
+    "/analytics",
+    "/history",
+    "/history/pulse",
+    "/plugins",
+    "/activity",
+    "/activity/shared",
+    "/activity/dependencies",
+    "/activity/security",
+    "/telemetry",
+    "/network",
+    "/disks",
+    "/service",
+    "/self-usage",
+    "/settings",
+    "/scripts",
+    "/filters",
+    "/tags",
+    "/storage",
+];
+
+// 许可仅对应一次真实的托盘隐藏。不保留任何表单值、路径、令牌或授权资料。
+#[derive(Default)]
+struct HiddenPage {
+    generation: u64,
+    hidden: bool,
+    ready: bool,
+}
+
+pub struct TrayLifecycle {
+    page: Mutex<HiddenPage>,
+    delay_secs: AtomicU32,
+    delay_dirty: AtomicBool,
+    webview_state: AtomicU8,
+    release_count: AtomicU64,
+    last_released_unix_ms: AtomicU64,
+}
+
+impl TrayLifecycle {
+    pub fn new(delay_secs: u32) -> Self {
+        let initial_state = if cfg!(windows) {
+            WEBVIEW_STATE_UNAVAILABLE
+        } else {
+            WEBVIEW_STATE_UNSUPPORTED
+        };
+        Self {
+            page: Mutex::default(),
+            delay_secs: AtomicU32::new(delay_secs),
+            delay_dirty: AtomicBool::new(false),
+            webview_state: AtomicU8::new(initial_state),
+            release_count: AtomicU64::new(0),
+            last_released_unix_ms: AtomicU64::new(0),
+        }
+    }
+
+    pub fn delay_secs(&self) -> u32 {
+        self.delay_secs.load(Ordering::Acquire)
+    }
+
+    pub fn set_delay_secs(&self, seconds: u32) {
+        self.delay_secs.store(seconds, Ordering::Release);
+        self.delay_dirty.store(true, Ordering::Release);
+    }
+
+    #[doc(hidden)]
+    pub fn take_delay_dirty(&self) -> bool {
+        self.delay_dirty.swap(false, Ordering::AcqRel)
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn mark_hidden(&self, hidden: bool) {
+        if let Ok(mut page) = self.page.lock() {
+            page.generation = page.generation.wrapping_add(1);
+            page.hidden = hidden;
+            page.ready = false;
+        }
+    }
+
+    fn current_hide(&self) -> Option<u64> {
+        let page = self.page.lock().ok()?;
+        (page.hidden && !page.ready).then_some(page.generation)
+    }
+
+    fn confirm_hidden(&self, generation: u64) -> bool {
+        let Ok(mut page) = self.page.lock() else { return false };
+        if !page.hidden || page.ready || page.generation != generation {
+            return false;
+        }
+        page.ready = true;
+        self.delay_dirty.store(true, Ordering::Release);
+        true
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn release_delay(&self) -> Option<std::time::Duration> {
+        let page = self.page.lock().ok()?;
+        if !page.hidden || !page.ready {
+            return None;
+        }
+        match self.delay_secs() {
+            0 => None,
+            TRAY_IMMEDIATE => Some(std::time::Duration::ZERO),
+            secs => Some(std::time::Duration::from_secs(secs.into())),
+        }
+    }
+
+    pub fn webview_state(&self) -> u8 {
+        self.webview_state.load(Ordering::Acquire)
+    }
+
+    #[doc(hidden)]
+    pub fn set_webview_state(&self, state: u8) {
+        self.webview_state.store(state, Ordering::Release);
+    }
+
+    #[doc(hidden)]
+    pub fn record_release(&self, unix_ms: u64) {
+        self.release_count.fetch_add(1, Ordering::AcqRel);
+        self.last_released_unix_ms.store(unix_ms, Ordering::Release);
+    }
+
+    pub fn release_count(&self) -> u64 {
+        self.release_count.load(Ordering::Acquire)
+    }
+
+    pub fn last_released_unix_ms(&self) -> Option<u64> {
+        let value = self.last_released_unix_ms.load(Ordering::Acquire);
+        (value > 0).then_some(value)
+    }
+
+    pub fn webview_state_name(&self) -> &'static str {
+        if !cfg!(windows) {
+            return "unsupported";
+        }
+        match self.webview_state() {
+            WEBVIEW_STATE_ATTACHED => "attached",
+            WEBVIEW_STATE_HIDDEN_PAUSED => "hidden_paused",
+            WEBVIEW_STATE_RELEASING => "releasing",
+            WEBVIEW_STATE_RELEASED => "released",
+            WEBVIEW_STATE_UNSUPPORTED => "unsupported",
+            _ => "unavailable",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiResume {
+    route: &'static str,
+    sidebar_collapsed: bool,
+    plugin_filter: &'static str,
+}
 
 // 会话凭据在桥接生命周期内固定。认证和登记无需等待插件采样，也不延长宿主生命。
 struct BridgeSession {
@@ -47,10 +213,27 @@ struct Shared {
     startup: Startup,
     processes: ProcessSampler,
     usage: crate::self_usage::Sampler,
+    tray: Arc<TrayLifecycle>,
+    ui_resume: Option<UiResume>,
 }
 
 impl Shared {
+    fn clear_ui_resume_if_unavailable(&mut self) -> bool {
+        let unavailable = match self.core.as_mut() {
+            Some(core) => {
+                !matches!(core.storage_state(), StorageState::Ready)
+                    || !core.protection().is_ok_and(|p| !p.locked)
+            }
+            None => true,
+        };
+        if unavailable {
+            self.ui_resume = None;
+        }
+        unavailable
+    }
+
     fn check_monitor(&mut self) {
+        self.clear_ui_resume_if_unavailable();
         if self.monitor.is_some() && !self.core.as_mut().is_some_and(can_monitor) {
             self.monitor = None;
         }
@@ -473,6 +656,7 @@ pub struct Bridge {
     stop: Arc<AtomicBool>,
     action: Arc<AtomicU8>,
     appearance: Arc<AtomicU8>,
+    tray: Arc<TrayLifecycle>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -516,6 +700,7 @@ impl Bridge {
             "not_configured"
         };
         let appearance = Arc::new(AtomicU8::new(appearance_flags(&preferences)));
+        let tray = Arc::new(TrayLifecycle::new(preferences.effective_tray_release_secs()));
         let session = Arc::new(BridgeSession { token: token.clone(), activity: Mutex::default() });
         let shared = Arc::new(Mutex::new(Shared {
             directory,
@@ -530,6 +715,8 @@ impl Bridge {
             startup,
             processes: ProcessSampler::new(),
             usage: crate::self_usage::Sampler::default(),
+            tray: Arc::clone(&tray),
+            ui_resume: None,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let action = Arc::new(AtomicU8::new(0));
@@ -545,6 +732,7 @@ impl Bridge {
             stop,
             action,
             appearance,
+            tray,
             thread: Some(thread),
         })
     }
@@ -567,6 +755,10 @@ impl Bridge {
 
     pub fn appearance(&self) -> Arc<AtomicU8> {
         Arc::clone(&self.appearance)
+    }
+
+    pub fn tray_lifecycle(&self) -> Arc<TrayLifecycle> {
+        Arc::clone(&self.tray)
     }
 
     pub fn request_close(&self) {
@@ -751,6 +943,7 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
     let Shared { core, locator, drivers, endpoint, monitor, .. } = &mut *guard;
     let mut body = session::view(core, locator, endpoint.as_ref(), drivers, &mut server, monitor.as_ref().map(|m| m.host.as_ref()));
     guard.record_startup(server);
+    guard.clear_ui_resume_if_unavailable();
     if let Some(object) = body.fields.as_object_mut() {
         let supported = body
             .plugins
@@ -772,6 +965,7 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
                 _ => None,
             });
         let effective_language = guard.preferences.language.or(onboarding_language);
+        let last_released = guard.tray.last_released_unix_ms().map(|ms| ms.to_string());
         object.insert("theme".into(), json!(guard.preferences.theme));
         object.insert("language".into(), json!(effective_language));
         object.insert("systemLocale".into(), json!(system_locale()));
@@ -781,6 +975,22 @@ fn state_response(stream: &TcpStream, shared: &Mutex<Shared>) -> io::Result<()> 
         object.insert("uiStyle".into(), json!(guard.preferences.ui_style));
         object.insert("nativeChrome".into(), json!(cfg!(windows)));
         object.insert("compression".into(), json!(winstrata_core::compression_stats()));
+        object.insert(
+            "trayRelease".into(),
+            json!({
+                "delaySecs": if guard.preferences.tray_release_immediate {
+                    json!("immediate")
+                } else {
+                    json!(guard.tray.delay_secs())
+                },
+                "configured": guard.preferences.tray_release_immediate || guard.preferences.tray_release_secs.is_some(),
+                "supported": cfg!(windows),
+                "webviewState": guard.tray.webview_state_name(),
+                "releaseCount": guard.tray.release_count(),
+                "lastReleasedUnixMs": last_released,
+            }),
+        );
+        object.insert("uiResume".into(), json!(guard.ui_resume));
     }
     drop(guard);
     let mut bytes = Vec::with_capacity(8192);
@@ -1383,8 +1593,137 @@ fn command_response(
                 guard.close_pending = false;
             }
         }
+        "tray-hide" | "tray-ready" => {
+            let Some(args) = command.as_object() else { return denied(stream) };
+            if guard.close_pending || !cfg!(windows) {
+                return denied(stream);
+            }
+            if name == "tray-hide" && args.len() == 1
+                && let Some(epoch) = guard.tray.current_hide()
+            {
+                let bytes = serde_json::to_vec(&json!({"epoch":epoch.to_string()}))
+                    .map_err(io::Error::other)?;
+                return write_status(stream, 200, "application/json", &bytes);
+            }
+            if name == "tray-ready" && args.len() == 2
+                && let Some(key) = args.get("epoch").and_then(Value::as_str)
+                && let Ok(epoch) = key.parse::<u64>()
+                && epoch.to_string() == key && guard.tray.confirm_hidden(epoch)
+            {
+                return write_status(stream, 200, "application/json", br#"{"ok":true}"#);
+            }
+            return denied(stream);
+        }
+        "set-tray-release" => {
+            let Some(args) = command.as_object() else {
+                return denied(stream);
+            };
+            if args.len() != 2 || !args.contains_key("delaySecs") {
+                return denied(stream);
+            }
+            let immediate = args.get("delaySecs").and_then(Value::as_str) == Some("immediate");
+            let delay = args.get("delaySecs").and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok())
+                .filter(|seconds| validate_tray_release_secs(*seconds).is_ok());
+            if !immediate && delay.is_none() {
+                return write_status(stream, 400, "application/json", br#"{"error":"invalid_record"}"#);
+            }
+            if !cfg!(windows) {
+                return denied(stream);
+            }
+            let previous = (guard.preferences.tray_release_secs, guard.preferences.tray_release_immediate);
+            if previous != (delay, immediate) {
+                guard.preferences.tray_release_secs = delay;
+                guard.preferences.tray_release_immediate = immediate;
+                if let Err(error) = guard.preferences.save(&guard.directory) {
+                    guard.preferences.tray_release_secs = previous.0;
+                    guard.preferences.tray_release_immediate = previous.1;
+                    return error_status(stream, &error);
+                }
+                guard.tray.set_delay_secs(delay.unwrap_or(TRAY_IMMEDIATE));
+            }
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
+        "set-ui-resume" => {
+            let Some(args) = command.as_object() else {
+                return denied(stream);
+            };
+            let keys_ok = match args.len() {
+                3 => args.contains_key("route") && args.contains_key("sidebarCollapsed"),
+                4 => {
+                    args.contains_key("route")
+                        && args.contains_key("sidebarCollapsed")
+                        && args.contains_key("pluginFilter")
+                }
+                _ => false,
+            };
+            if !keys_ok {
+                return denied(stream);
+            }
+            if guard.core.is_none()
+                && guard.locator.join("WinStrata").join("location.json").is_file()
+            {
+                let locator = guard.locator.clone();
+                let _ = session::ensure(&mut guard.core, &locator);
+            }
+            if guard.clear_ui_resume_if_unavailable() {
+                return denied(stream);
+            }
+            let Some(route_raw) = args.get("route").and_then(Value::as_str) else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let Some(&route) = OFFICIAL_ROUTES
+                .iter()
+                .find(|&&candidate| candidate == route_raw)
+            else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let Some(sidebar_collapsed) = args.get("sidebarCollapsed").and_then(Value::as_bool)
+            else {
+                return write_status(
+                    stream,
+                    400,
+                    "application/json",
+                    b"{\"error\":\"invalid_record\"}",
+                );
+            };
+            let plugin_filter = match args.get("pluginFilter") {
+                None => "all",
+                Some(value) => match value.as_str() {
+                    Some("all") => "all",
+                    Some("implemented") => "implemented",
+                    Some("planned") => "planned",
+                    Some("opted_in") => "opted_in",
+                    _ => {
+                        return write_status(
+                            stream,
+                            400,
+                            "application/json",
+                            b"{\"error\":\"invalid_record\"}",
+                        );
+                    }
+                },
+            };
+            guard.ui_resume = Some(UiResume {
+                route,
+                sidebar_collapsed,
+                plugin_filter,
+            });
+            return write_status(stream, 200, "application/json", b"{\"ok\":true}");
+        }
         "choose-location" => {
             guard.monitor = None;
+            guard.ui_resume = None;
             let chosen_language = if command.get("skipLanguage").and_then(Value::as_bool) == Some(true)
             {
                 None
@@ -1535,6 +1874,7 @@ fn command_response(
         }
         "vault-lock" => {
             guard.monitor = None;
+            guard.ui_resume = None;
             guard.usage = Default::default();
             let locator = guard.locator.clone();
             let core = match session::ensure(&mut guard.core, &locator) {
@@ -2842,4 +3182,59 @@ fn pulse_preserves_cached_observation_time_only_for_temperatures() {
     ] {
         assert!(pulse_readings(malformed).is_none());
     }
+}
+
+#[test]
+fn official_routes_whitelist_is_static_and_sanitized() {
+    assert_eq!(OFFICIAL_ROUTES.len(), 19);
+    for route in OFFICIAL_ROUTES {
+        assert!(route.starts_with('/'), "{route}");
+        assert!(!route.contains('?') && !route.contains('#') && !route.contains(' '), "{route}");
+    }
+}
+
+#[test]
+fn tray_release_requires_a_fresh_confirmation_and_keeps_off_distinct() {
+    let tray = TrayLifecycle::new(TRAY_IMMEDIATE);
+    assert!(tray.current_hide().is_none());
+    assert!(!tray.confirm_hidden(0));
+    tray.mark_hidden(true);
+    let first = tray.current_hide().unwrap();
+    assert_eq!(tray.release_delay(), None);
+    tray.mark_hidden(false);
+    assert!(!tray.confirm_hidden(first));
+    tray.mark_hidden(true);
+    assert!(!tray.confirm_hidden(first));
+    assert!(tray.confirm_hidden(tray.current_hide().unwrap()));
+    assert_eq!(tray.release_delay(), Some(std::time::Duration::ZERO));
+    assert!(!tray.confirm_hidden(first));
+    tray.set_delay_secs(0);
+    assert_eq!(tray.release_delay(), None);
+    tray.set_delay_secs(300);
+    assert_eq!(tray.release_delay(), Some(std::time::Duration::from_secs(300)));
+    tray.mark_hidden(false);
+    assert_eq!(tray.release_delay(), None);
+}
+
+#[test]
+fn tray_lifecycle_tracks_delay_dirty_state_and_release_counters() {
+    let lifecycle = TrayLifecycle::new(300);
+    assert_eq!(lifecycle.delay_secs(), 300);
+    assert!(!lifecycle.take_delay_dirty());
+    assert_eq!(lifecycle.release_count(), 0);
+    assert_eq!(lifecycle.last_released_unix_ms(), None);
+    if cfg!(windows) {
+        assert_eq!(lifecycle.webview_state(), WEBVIEW_STATE_UNAVAILABLE);
+        assert_eq!(lifecycle.webview_state_name(), "unavailable");
+    } else {
+        assert_eq!(lifecycle.webview_state(), WEBVIEW_STATE_UNSUPPORTED);
+        assert_eq!(lifecycle.webview_state_name(), "unsupported");
+    }
+    lifecycle.set_delay_secs(60);
+    assert_eq!(lifecycle.delay_secs(), 60);
+    assert!(lifecycle.take_delay_dirty());
+    assert!(!lifecycle.take_delay_dirty());
+    lifecycle.record_release(1_798_275_000_123);
+    assert_eq!(lifecycle.release_count(), 1);
+    assert_eq!(lifecycle.last_released_unix_ms(), Some(1_798_275_000_123));
 }

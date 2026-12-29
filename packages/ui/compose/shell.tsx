@@ -104,11 +104,16 @@ import {
   DEFAULT_DASHBOARD,
   DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_UI_STYLE,
+  TRAY_RELEASE_DELAYS,
+  canReleaseHiddenPage,
+  canResumeUiState,
   downloadExport,
   emptyState,
   fetchHostState,
   formatBytes,
+  formatUnixMs,
   implemented,
+  isOfficialRoute,
   isSampler,
   pluginChecked,
   pluginScopeMissing,
@@ -118,25 +123,45 @@ import {
   normalizeDashboard,
   normalizeUiStyle,
   postCommand,
+  resolveAuthorizedUiResume,
   retentionDays,
   runningPhase,
+  setTrayRelease,
+  setUiResume,
   wholeNumber,
 } from './api'
 import { OverviewBentoCockpit } from './bento-widgets'
 import type { CpuTrend } from './pulse-series'
-import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
+import { copyFor, resolveLanguage, trayReleaseCopyFor, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
 import { HoverCardFrame, MotionEntrance, SmartLoader, SmartSwitch } from './slots'
-import type { DashboardLayout, HostState, PluginInfo, ScopeState, ThemeName, UiStyle } from './types'
+import type {
+  DashboardLayout,
+  HostState,
+  PluginFilterValue,
+  PluginInfo,
+  ScopeState,
+  ThemeName,
+  TrayReleaseDelay,
+  UiStyle,
+} from './types'
 
 export type { ThemeName } from './types'
 
 type PulseView = { trend?: CpuTrend }
 
-const HostContext = createContext<{ state: HostState; refresh: () => Promise<void>; pulseView: PulseView }>({
+const HostContext = createContext<{
+  state: HostState
+  refresh: () => Promise<void>
+  pulseView: PulseView
+  pluginFilter: PluginFilterValue
+  setPluginFilter: (next: PluginFilterValue) => void
+}>({
   state: emptyState,
   pulseView: {},
   refresh: async () => undefined,
+  pluginFilter: 'all',
+  setPluginFilter: () => undefined,
 })
 
 export function useHost() {
@@ -585,7 +610,14 @@ export function Shell() {
   const [state, setState] = useState<HostState>(emptyState)
   const [commandOpen, setCommandOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [pluginFilter, setPluginFilter] = useState<PluginFilterValue>('all')
+  const [pageHidden, setPageHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
+  const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const pathnameRef = useRef(pathname)
+  pathnameRef.current = pathname
   const resolvedPathname = useRouterState({ select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname })
   // Key the entrance to the route currently rendered by Outlet. Navigation starts
   // before that change and the resolved location can settle a render later.
@@ -610,6 +642,11 @@ export function Shell() {
   const request = useRef(0)
   const applied = useRef(0)
   const previous = useRef<string | null>(null)
+  const hydratedRef = useRef(false)
+  const resumeAppliedRef = useRef(false)
+  const wasResumeEligibleRef = useRef(false)
+  const pendingResumeRouteRef = useRef<string | null>(null)
+  const lastReportedResumeRef = useRef<string | null>(null)
   const refresh = useCallback(async () => {
     const id = ++request.current
     const next = await fetchHostState().catch(() => null)
@@ -617,11 +654,112 @@ export function Shell() {
     if (id < applied.current) return
     applied.current = id
     setUnavailable(!next || next.run === 'not_observed')
+    if (next && next.run !== 'not_observed') {
+      if (!canResumeUiState(next)) {
+        if (wasResumeEligibleRef.current) {
+          setSidebarCollapsed(false)
+          setPluginFilter('all')
+        }
+        wasResumeEligibleRef.current = false
+        resumeAppliedRef.current = true
+        hydratedRef.current = true
+        pendingResumeRouteRef.current = null
+        lastReportedResumeRef.current = null
+      } else {
+        wasResumeEligibleRef.current = true
+        if (!resumeAppliedRef.current) {
+          resumeAppliedRef.current = true
+          const authorized = resolveAuthorizedUiResume(next)
+          if (authorized) {
+            const nextFilter = authorized.pluginFilter ?? 'all'
+            setSidebarCollapsed(authorized.sidebarCollapsed)
+            setPluginFilter(nextFilter)
+            lastReportedResumeRef.current = JSON.stringify({
+              route: authorized.route,
+              sidebarCollapsed: authorized.sidebarCollapsed,
+              pluginFilter: nextFilter,
+            })
+            if (authorized.route !== pathnameRef.current) {
+              pendingResumeRouteRef.current = authorized.route
+              void navigateRef.current({ to: authorized.route, replace: true })
+            }
+          } else {
+            pendingResumeRouteRef.current = null
+            lastReportedResumeRef.current = null
+            setSidebarCollapsed(false)
+            setPluginFilter('all')
+          }
+          hydratedRef.current = true
+        }
+      }
+    }
     // 常见的空闲响应完全相同。仅缓存较小的比较值，避免重复渲染或常驻大段历史。
     const snapshot = next ? JSON.stringify(next) : null
     if (next && snapshot !== previous.current) setState(next)
     previous.current = snapshot && snapshot.length <= 65536 ? snapshot : null
   }, [])
+  // Never copy field values to the host. Keep the current page if it has been edited,
+  // a decision is in flight, or the host cannot confirm the same hide operation.
+  useEffect(() => {
+    const embedded = !!(window as Window & { chrome?: { webview?: unknown } }).chrome?.webview
+    let edited = false
+    let generation = 0
+    const hold = () => { edited = true }
+    const select = (event: Event) => {
+      const target = event.target
+      if (target instanceof Element && target.closest('[role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [contenteditable="true"]')) hold()
+    }
+    const confirmHidden = async (hide: number) => {
+      if (edited || !canReleaseHiddenPage()) return
+      const result = await postCommand<{ epoch?: string }>({ command: 'tray-hide' })
+      const epoch = result.data?.epoch
+      if (!result.ok || typeof epoch !== 'string' || generation !== hide ||
+        !document.hidden || edited || !canReleaseHiddenPage()) return
+      await postCommand({ command: 'tray-ready', epoch })
+    }
+    const syncVisibility = () => {
+      const hidden = document.hidden
+      if (hidden) document.documentElement.dataset.windowHidden = 'true'
+      else delete document.documentElement.dataset.windowHidden
+      setPageHidden(hidden)
+      generation++
+      if (hidden && embedded) void confirmHidden(generation)
+    }
+    const fields = ['input', 'change', 'compositionstart', 'paste']
+    for (const event of fields) document.addEventListener(event, hold, true)
+    document.addEventListener('click', select, true)
+    document.addEventListener('visibilitychange', syncVisibility)
+    syncVisibility()
+    return () => {
+      generation++
+      delete document.documentElement.dataset.windowHidden
+      for (const event of fields) document.removeEventListener(event, hold, true)
+      document.removeEventListener('click', select, true)
+      document.removeEventListener('visibilitychange', syncVisibility)
+    }
+  }, [pathname])
+
+  const resumeEligible = !unavailable && canResumeUiState(state)
+
+  useEffect(() => {
+    if (!hydratedRef.current || !resumeEligible || pageHidden) return
+    if (pendingResumeRouteRef.current !== null) {
+      if (pathname === pendingResumeRouteRef.current) {
+        pendingResumeRouteRef.current = null
+      }
+      return
+    }
+    if (!isOfficialRoute(pathname)) return
+    const payload = { route: pathname, sidebarCollapsed, pluginFilter }
+    const serialized = JSON.stringify(payload)
+    if (serialized === lastReportedResumeRef.current) return
+    const timer = window.setTimeout(() => {
+      if (document.hidden) return
+      lastReportedResumeRef.current = serialized
+      void setUiResume(payload)
+    }, 150)
+    return () => window.clearTimeout(timer)
+  }, [pathname, sidebarCollapsed, pluginFilter, resumeEligible, pageHidden])
 
   useEffect(() => {
     let stopped = false
@@ -662,8 +800,10 @@ export function Shell() {
     root.style.setProperty('--ws-blur-px', String(uiStyle.blurPx))
     root.style.setProperty('--ws-opacity', String(uiStyle.opacityPct / 100))
     root.lang = activeLang
+    if (pageHidden) return
     let mounted: { destroy: () => void }[] = []
     const raf = window.requestAnimationFrame(() => {
+      if (document.hidden) return
       if (activeTheme !== 'liquid-glass' && uiStyle.controls !== '8B') return
       const selector =
         activeTheme === 'liquid-glass'
@@ -696,23 +836,7 @@ export function Shell() {
         }
       }
     }
-  }, [activeTheme, activeLang, dark, pathname, state.nativeChrome, uiStyle])
-
-  useEffect(() => {
-    const syncVisibility = () => {
-      if (document.hidden) {
-        document.documentElement.dataset.windowHidden = 'true'
-      } else {
-        delete document.documentElement.dataset.windowHidden
-      }
-    }
-    syncVisibility()
-    document.addEventListener('visibilitychange', syncVisibility)
-    return () => {
-      document.removeEventListener('visibilitychange', syncVisibility)
-      delete document.documentElement.dataset.windowHidden
-    }
-  }, [])
+  }, [activeTheme, activeLang, dark, pageHidden, pathname, state.nativeChrome, uiStyle])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -854,7 +978,7 @@ export function Shell() {
   const isBentoHome = renderedPathname === '/' && state.onboarding.complete
 
   return (
-    <HostContext.Provider value={{ state, refresh, pulseView }}>
+    <HostContext.Provider value={{ state, refresh, pulseView, pluginFilter, setPluginFilter }}>
       <div aria-hidden='true' className='ws-backdrop' />
       <div className={`ws-app${sidebarCollapsed ? ' collapsed' : ''}`}>
         <OfficialSidebar
@@ -1768,7 +1892,7 @@ export function OverviewPage() {
       </div>
 
       {editing ? (
-        <Card className={card.className} data-kind={card.kind}>
+        <Card className={card.className} data-kind={card.kind} data-tray-hold='true'>
           <CardHeader>
             <CardTitle>{copy.dashboardCustomize}</CardTitle>
             <CardDescription>{copy.dashboardEmpty}</CardDescription>
@@ -2167,10 +2291,20 @@ export function PluginsPage() {
       feedback.current?.scrollIntoView({ block: 'nearest' })
     }
   }, [busy, notice, reloadStatus, reloadingId])
+  const { pluginFilter, setPluginFilter } = useContext(HostContext)
   const uiStyle = normalizeUiStyle(state.uiStyle)
   const card = cardSurface(state.theme, uiStyle)
   const [search, setSearch] = useState('')
-  const [tab, setTab] = useState('all')
+  const tab = pluginFilter === 'opted_in' ? 'opted' : pluginFilter
+  const setTab = (value: string) => {
+    const next: PluginFilterValue =
+      value === 'opted'
+        ? 'opted_in'
+        : value === 'implemented' || value === 'planned'
+          ? value
+          : 'all'
+    setPluginFilter(next)
+  }
   const [selectedId, setSelectedId] = useState<string>('')
 
   const batch = useMemo(
@@ -2737,6 +2871,108 @@ export function ServicePage() {
   )
 }
 
+export function TrayReleaseControl({ showSettingsLink = false }: { showSettingsLink?: boolean }) {
+  const state = useHost()
+  const refresh = useRefreshState()
+  const copy = copyFor(state.language, state.systemLocale)
+  const activeLang = resolveLanguage(state.language, state.systemLocale)
+  const trayCopy = trayReleaseCopyFor(state.language, state.systemLocale)
+  const uiStyle = normalizeUiStyle(state.uiStyle)
+  const card = cardSurface(state.theme, uiStyle)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const tray = state.trayRelease ?? null
+  const supported = tray?.supported === true
+  const activeDelay: TrayReleaseDelay = tray?.delaySecs ?? 300
+  const webviewState = tray?.webviewState ?? 'unavailable'
+  const releaseCount = tray?.releaseCount ?? 0
+  const lastReleased = formatUnixMs(tray?.lastReleasedUnixMs, activeLang)
+
+  const selectDelay = async (delaySecs: TrayReleaseDelay) => {
+    if (busy || !supported) return
+    setBusy(true)
+    try {
+      const result = await setTrayRelease(delaySecs)
+      setNotice(commandMessage(result.error, copy))
+      await refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className={card.className} data-kind={card.kind}>
+      <CardHeader>
+        <CardTitle>{trayCopy.title}</CardTitle>
+        <CardDescription>{trayCopy.description}</CardDescription>
+        <CardAction>
+          <div className='flex flex-wrap items-center gap-1.5'>
+            <Badge
+              variant={
+                webviewState === 'attached'
+                  ? 'default'
+                  : webviewState === 'released'
+                    ? 'secondary'
+                    : 'outline'
+              }
+            >
+              {trayCopy.states[webviewState]}
+            </Badge>
+            {tray && !tray.configured ? <Badge variant='outline'>{trayCopy.defaultBadge}</Badge> : null}
+            {showSettingsLink ? (
+              <Button type='button' size='sm' variant='outline' asChild>
+                <Link to='/settings'>{trayCopy.openSettings}</Link>
+              </Button>
+            ) : null}
+          </div>
+        </CardAction>
+      </CardHeader>
+      <CardContent className='flex flex-col gap-3'>
+        <div className='flex flex-col gap-1.5'>
+          <span className='text-xs font-medium text-muted-foreground'>{trayCopy.delayLabel}</span>
+          <div className='flex flex-wrap gap-2' role='group' aria-label={trayCopy.delayLabel}>
+            {TRAY_RELEASE_DELAYS.map((secs) => (
+              <Button
+                key={secs}
+                type='button'
+                size='sm'
+                variant={activeDelay === secs ? 'default' : 'outline'}
+                aria-pressed={activeDelay === secs}
+                disabled={busy || !supported}
+                onClick={() => void selectDelay(secs)}
+              >
+                {trayCopy.delays[secs]}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className='grid grid-cols-1 gap-2 text-xs sm:grid-cols-3'>
+          <div className='rounded-lg border border-border/60 p-2.5'>
+            <div className='text-muted-foreground'>{trayCopy.stateLabel}</div>
+            <div className='font-semibold mt-0.5'>{trayCopy.states[webviewState]}</div>
+          </div>
+          <div className='rounded-lg border border-border/60 p-2.5'>
+            <div className='text-muted-foreground'>{trayCopy.releaseCountLabel}</div>
+            <div className='ws-num font-semibold mt-0.5'>{releaseCount}</div>
+          </div>
+          <div className='rounded-lg border border-border/60 p-2.5'>
+            <div className='text-muted-foreground'>{trayCopy.lastReleasedLabel}</div>
+            <div className='ws-num font-semibold mt-0.5'>{lastReleased ?? trayCopy.neverReleased}</div>
+          </div>
+        </div>
+        <p className='text-xs text-muted-foreground'>{trayCopy.backgroundNotice}</p>
+        {tray && !tray.supported ? (
+          <Alert>
+            <AlertDescription>{trayCopy.unsupportedNotice}</AlertDescription>
+          </Alert>
+        ) : null}
+        {notice ? <p role='alert' className='text-sm text-destructive'>{notice}</p> : null}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function SettingsPage() {
   const state = useHost()
   const copy = copyFor(state.language, state.systemLocale)
@@ -3012,6 +3248,8 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <TrayReleaseControl />
 
       {/* Necessary System Behavior, Startup, Refresh, Retention & MCP Settings */}
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>

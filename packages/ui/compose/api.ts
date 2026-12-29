@@ -1,4 +1,17 @@
-import type { DashboardLayout, HostState, OnboardingState, PluginInfo, ScopeState, UiStyle } from './types'
+import type {
+  DashboardLayout,
+  HostState,
+  Language,
+  OnboardingState,
+  PluginFilterValue,
+  PluginInfo,
+  ScopeState,
+  TrayReleaseDelay,
+  TrayReleaseState,
+  TrayWebViewState,
+  UiResumeState,
+  UiStyle,
+} from './types'
 
 export const DEFAULT_UI_STYLE: UiStyle = {
   titlebar: '1C',
@@ -94,6 +107,8 @@ export const emptyState: HostState = {
   systemLocale: null,
   close: null,
   closePending: false,
+  trayRelease: null,
+  uiResume: null,
   dashboard: null,
   uiStyle: null,
   nativeChrome: false,
@@ -123,6 +138,8 @@ export async function fetchHostState(): Promise<HostState | null> {
   return {
     ...emptyState,
     ...next,
+    trayRelease: parseTrayReleaseState(next.trayRelease),
+    uiResume: parseUiResumeState(next.uiResume),
     onboarding: {
       ...emptyOnboarding,
       ...next.onboarding,
@@ -134,7 +151,30 @@ export async function fetchHostState(): Promise<HostState | null> {
   }
 }
 
+let pendingDecisions = 0
+
+export function canReleaseHiddenPage() {
+  return pendingDecisions === 0 &&
+    !document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-tray-hold="true"], [aria-busy="true"]')
+}
+
 export async function postCommand<T = Record<string, unknown>>(
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; error: string | null; data: T }> {
+  const track = typeof body.command === 'string' && ![
+    'tray-hide', 'tray-ready', 'set-close', 'window-close-click', 'set-ui-resume',
+    'pulse-live', 'pulse-buffer-status', 'sampler-status', 'self-usage',
+  ].includes(body.command)
+  if (track) pendingDecisions++
+  try {
+    return await submitCommand<T>(body, signal)
+  } finally {
+    if (track) pendingDecisions--
+  }
+}
+
+async function submitCommand<T>(
   body: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; error: string | null; data: T }> {
@@ -280,4 +320,188 @@ export function toCsv(headers: string[], rows: (string | number | boolean | null
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   return [headers.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join('\n')
+}
+
+export const TRAY_RELEASE_DELAYS = ['immediate', 60, 300, 900, 1800, 0] as const
+
+export const TRAY_WEBVIEW_STATES = [
+  'attached',
+  'hidden_paused',
+  'releasing',
+  'released',
+  'unavailable',
+  'unsupported',
+] as const
+
+export const PLUGIN_FILTER_VALUES = ['all', 'implemented', 'planned', 'opted_in'] as const
+
+export const OFFICIAL_ROUTES = [
+  '/',
+  '/analytics',
+  '/history',
+  '/history/pulse',
+  '/plugins',
+  '/activity',
+  '/activity/shared',
+  '/activity/dependencies',
+  '/activity/security',
+  '/telemetry',
+  '/network',
+  '/disks',
+  '/service',
+  '/self-usage',
+  '/settings',
+  '/scripts',
+  '/filters',
+  '/tags',
+  '/storage',
+] as const
+
+const U64_MAX = 18446744073709551615n
+const TRAY_RELEASE_KEYS = new Set([
+  'delaySecs',
+  'configured',
+  'supported',
+  'webviewState',
+  'releaseCount',
+  'lastReleasedUnixMs',
+])
+const UI_RESUME_KEYS = new Set(['route', 'sidebarCollapsed', 'pluginFilter'])
+
+function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+}
+
+export function isTrayReleaseDelay(value: unknown): value is TrayReleaseDelay {
+  return TRAY_RELEASE_DELAYS.some((delay) => delay === value)
+}
+
+export function isTrayWebViewState(value: unknown): value is TrayWebViewState {
+  return typeof value === 'string' && (TRAY_WEBVIEW_STATES as readonly string[]).includes(value)
+}
+
+export function isPluginFilterValue(value: unknown): value is PluginFilterValue {
+  return typeof value === 'string' && (PLUGIN_FILTER_VALUES as readonly string[]).includes(value)
+}
+
+export function isOfficialRoute(value: unknown): value is (typeof OFFICIAL_ROUTES)[number] {
+  return typeof value === 'string' && (OFFICIAL_ROUTES as readonly string[]).includes(value)
+}
+
+export function parseDecimalU64(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !/^(?:0|[1-9]\d{0,19})$/.test(raw)) return null
+  return BigInt(raw) <= U64_MAX ? raw : null
+}
+
+export function parseTrayReleaseState(raw: unknown): TrayReleaseState | null {
+  if (!isPlainRecord(raw)) return null
+  const keys = Object.keys(raw)
+  if (keys.length !== TRAY_RELEASE_KEYS.size || !keys.every((key) => TRAY_RELEASE_KEYS.has(key))) {
+    return null
+  }
+  const { delaySecs, configured, supported, webviewState, releaseCount, lastReleasedUnixMs } = raw
+  if (!isTrayReleaseDelay(delaySecs)) return null
+  if (typeof configured !== 'boolean' || typeof supported !== 'boolean') return null
+  if (!isTrayWebViewState(webviewState)) return null
+  if (supported !== (webviewState !== 'unsupported')) return null
+  if (typeof releaseCount !== 'number' || !Number.isSafeInteger(releaseCount) || releaseCount < 0) {
+    return null
+  }
+  let parsedLastReleased: string | null = null
+  if (lastReleasedUnixMs !== null) {
+    parsedLastReleased = parseDecimalU64(lastReleasedUnixMs)
+    if (parsedLastReleased === null) return null
+  }
+  return {
+    delaySecs,
+    configured,
+    supported,
+    webviewState,
+    releaseCount,
+    lastReleasedUnixMs: parsedLastReleased,
+  }
+}
+
+export function parseUiResumeState(raw: unknown): UiResumeState | null {
+  if (!isPlainRecord(raw)) return null
+  const keys = Object.keys(raw)
+  if (keys.length < 2 || keys.length > 3 || !keys.every((key) => UI_RESUME_KEYS.has(key))) {
+    return null
+  }
+  const { route, sidebarCollapsed, pluginFilter } = raw
+  if (!isOfficialRoute(route) || typeof sidebarCollapsed !== 'boolean') return null
+  if ('pluginFilter' in raw && pluginFilter !== undefined) {
+    if (!isPluginFilterValue(pluginFilter)) return null
+    return { route, sidebarCollapsed, pluginFilter }
+  }
+  return { route, sidebarCollapsed }
+}
+
+export function trayReleaseRequest(delaySecs: unknown): { command: 'set-tray-release'; delaySecs: TrayReleaseDelay } | null {
+  if (!isTrayReleaseDelay(delaySecs)) return null
+  return { command: 'set-tray-release', delaySecs }
+}
+
+export async function setTrayRelease(delaySecs: TrayReleaseDelay, signal?: AbortSignal) {
+  const payload = trayReleaseRequest(delaySecs)
+  if (!payload) return { ok: false, error: 'invalid_record', data: {} as Record<string, unknown> }
+  return postCommand(payload, signal)
+}
+
+export function uiResumeRequest(
+  payload: unknown,
+):
+  | {
+      command: 'set-ui-resume'
+      route: string
+      sidebarCollapsed: boolean
+      pluginFilter?: PluginFilterValue
+    }
+  | null {
+  const valid = parseUiResumeState(payload)
+  if (!valid) return null
+  if (valid.pluginFilter !== undefined) {
+    return {
+      command: 'set-ui-resume',
+      route: valid.route,
+      sidebarCollapsed: valid.sidebarCollapsed,
+      pluginFilter: valid.pluginFilter,
+    }
+  }
+  return {
+    command: 'set-ui-resume',
+    route: valid.route,
+    sidebarCollapsed: valid.sidebarCollapsed,
+  }
+}
+
+export async function setUiResume(payload: UiResumeState, signal?: AbortSignal) {
+  const body = uiResumeRequest(payload)
+  if (!body) return { ok: false, error: 'invalid_record', data: {} as Record<string, unknown> }
+  return postCommand(body, signal)
+}
+
+export function canResumeUiState(state: HostState): boolean {
+  return (
+    state.run !== 'not_observed' &&
+    state.storage === 'ready' &&
+    state.onboarding.complete === true &&
+    state.protection !== null &&
+    state.protection.locked === false
+  )
+}
+
+export function resolveAuthorizedUiResume(state: HostState): UiResumeState | null {
+  if (!canResumeUiState(state)) return null
+  return parseUiResumeState(state.uiResume)
+}
+
+export function formatUnixMs(unixMs: string | null | undefined, lang: Language): string | null {
+  const valid = parseDecimalU64(unixMs)
+  if (valid === null) return null
+  const ms = Number(valid)
+  if (!Number.isSafeInteger(ms)) return valid
+  const date = new Date(ms)
+  if (Number.isNaN(date.getTime())) return valid
+  return date.toLocaleString(lang === 'zh-CN' ? 'zh-CN' : 'en-GB', { hour12: false })
 }

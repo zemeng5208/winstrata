@@ -5,6 +5,21 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub const OFFICIAL_GUI: &str = "winstrata.gui";
+pub const DEFAULT_TRAY_RELEASE_SECS: u32 = 300;
+// 仅用于宿主的原子调度值。文件和桥接均以明确模式区分立即释放与关闭定时器。
+pub(crate) const TRAY_IMMEDIATE: u32 = u32::MAX;
+pub const ALLOWED_TRAY_RELEASE_SECS: [u32; 5] = [0, 60, 300, 900, 1800];
+
+pub fn validate_tray_release_secs(seconds: u32) -> io::Result<()> {
+    if ALLOWED_TRAY_RELEASE_SECS.contains(&seconds) {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid tray release delay",
+        ))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -195,6 +210,10 @@ struct Stored {
     dashboard: Option<DashboardLayout>,
     #[serde(default)]
     ui_style: Option<UiStyle>,
+    #[serde(default)]
+    tray_release_secs: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    tray_release_immediate: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +223,8 @@ pub struct Preferences {
     pub close: Option<ClosePreference>,
     pub dashboard: Option<DashboardLayout>,
     pub ui_style: Option<UiStyle>,
+    pub tray_release_secs: Option<u32>,
+    pub tray_release_immediate: bool,
 }
 
 impl Default for Preferences {
@@ -214,11 +235,21 @@ impl Default for Preferences {
             close: None,
             dashboard: None,
             ui_style: None,
+            tray_release_secs: None,
+            tray_release_immediate: false,
         }
     }
 }
 
 impl Preferences {
+    pub fn effective_tray_release_secs(&self) -> u32 {
+        if self.tray_release_immediate {
+            TRAY_IMMEDIATE
+        } else {
+            self.tray_release_secs.unwrap_or(DEFAULT_TRAY_RELEASE_SECS)
+        }
+    }
+
     pub fn load(directory: &Path) -> io::Result<Self> {
         let path = directory.join("gui.json");
         if !path.exists() {
@@ -243,12 +274,20 @@ impl Preferences {
         if let Some(ui_style) = &stored.ui_style {
             ui_style.validate()?;
         }
+        if stored.tray_release_immediate && stored.tray_release_secs.is_some() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "ambiguous tray release mode"));
+        }
+        if let Some(delay) = stored.tray_release_secs {
+            validate_tray_release_secs(delay)?;
+        }
         Ok(Self {
             theme: stored.theme,
             language: stored.language,
             close: stored.close,
             dashboard: stored.dashboard,
             ui_style: stored.ui_style,
+            tray_release_secs: stored.tray_release_secs,
+            tray_release_immediate: stored.tray_release_immediate,
         })
     }
 
@@ -265,6 +304,12 @@ impl Preferences {
         if let Some(ui_style) = &self.ui_style {
             ui_style.validate()?;
         }
+        if self.tray_release_immediate && self.tray_release_secs.is_some() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "ambiguous tray release mode"));
+        }
+        if let Some(delay) = self.tray_release_secs {
+            validate_tray_release_secs(delay)?;
+        }
         let stored = Stored {
             version: 1,
             theme: self.theme,
@@ -272,6 +317,8 @@ impl Preferences {
             close: self.close,
             dashboard: self.dashboard.clone(),
             ui_style: self.ui_style.clone(),
+            tray_release_secs: self.tray_release_secs,
+            tray_release_immediate: self.tray_release_immediate,
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| io::Error::other(error.to_string()))?;
@@ -402,4 +449,99 @@ pub fn system_locale() -> Option<String> {
 /// 官方默认界面保持安装。调用它不会删除文件。
 pub fn uninstall_official_gui() -> Result<(), &'static str> {
     Err("builtin_retained")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "winstrata-prefs-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn tray_release_secs_whitelist_round_trips_and_defaults_to_300() {
+        let dir = temp_dir("tray-whitelist");
+        let default_prefs = Preferences::default();
+        assert_eq!(default_prefs.tray_release_secs, None);
+        assert_eq!(default_prefs.effective_tray_release_secs(), 300);
+
+        for seconds in ALLOWED_TRAY_RELEASE_SECS {
+            let mut prefs = Preferences::default();
+            prefs.tray_release_secs = Some(seconds);
+            prefs.save(&dir).unwrap();
+            let loaded = Preferences::load(&dir).unwrap();
+            assert_eq!(loaded.tray_release_secs, Some(seconds));
+            assert_eq!(loaded.effective_tray_release_secs(), seconds);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_gui_json_without_tray_release_secs_loads_with_default_300() {
+        let dir = temp_dir("tray-legacy");
+        let legacy = br#"{"version":1,"theme":"white-acrylic","language":"en","close":"tray"}"#;
+        fs::write(dir.join("gui.json"), legacy).unwrap();
+        let loaded = Preferences::load(&dir).unwrap();
+        assert_eq!(loaded.theme, Some(Theme::WhiteAcrylic));
+        assert_eq!(loaded.language, Some(Language::En));
+        assert_eq!(loaded.close, Some(ClosePreference::Tray));
+        assert_eq!(loaded.tray_release_secs, None);
+        assert_eq!(loaded.effective_tray_release_secs(), 300);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tray_release_secs_rejects_invalid_values_on_load_and_save() {
+        let dir = temp_dir("tray-invalid");
+        let collision = Preferences {
+            tray_release_secs: Some(300),
+            tray_release_immediate: true,
+            ..Preferences::default()
+        };
+        assert_eq!(collision.save(&dir).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        fs::write(
+            dir.join("gui.json"),
+            br#"{"version":1,"theme":null,"language":null,"close":null,"tray_release_secs":300,"tray_release_immediate":true}"#,
+        )
+        .unwrap();
+        assert_eq!(Preferences::load(&dir).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        for bad in [1, 30, 120, 600, 3600, u32::MAX] {
+            let err = validate_tray_release_secs(bad).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+            let mut prefs = Preferences::default();
+            prefs.tray_release_secs = Some(bad);
+            assert_eq!(prefs.save(&dir).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        }
+        fs::write(
+            dir.join("gui.json"),
+            br#"{"version":1,"theme":null,"language":null,"close":null,"tray_release_secs":120}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Preferences::load(&dir).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+
+        fs::write(
+            dir.join("gui.json"),
+            br#"{"version":1,"theme":null,"language":null,"close":null,"tray_release_secs":-1}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Preferences::load(&dir).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

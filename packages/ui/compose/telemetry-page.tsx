@@ -24,7 +24,7 @@ import { SparkAreaSvg, StructuredDataView } from './data-viz'
 import { appendCpu, firstFrameDelay, type LiveSample, pulseMetrics } from './pulse-series'
 import { eventTime } from './history-query'
 import { ResourceReading } from './resource-reading'
-import { cardSurface, useHost, usePulseView } from './shell'
+import { cardSurface, TrayReleaseControl, useHost, usePulseView } from './shell'
 import type { PluginQueryResult } from './types'
 
 type Query = { command: string; capability?: string }
@@ -238,7 +238,7 @@ function PulseBuffer({ pulse, zh }: { pulse: ReturnType<typeof usePluginQuery>; 
     : current?.frames ? t('待保存', 'Pending') : current?.commit ? t('已保存', 'Saved')
       : t('等待实测', 'Waiting for samples')
   return (
-    <Card className={card.className} data-kind={card.kind}>
+    <Card className={card.className} data-kind={card.kind} data-tray-hold={!!choice || changed || busy}>
       <CardContent className='flex min-w-0 flex-col gap-3 text-sm'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
@@ -919,6 +919,7 @@ export function SelfUsagePage() {
           {!locked && <Button size='sm' onClick={refresh} disabled={busy}>{copy.refresh}</Button>}
         </div>
       </div>
+      <TrayReleaseControl showSettingsLink />
       {locked ? (
         <Alert><AlertDescription><Link to='/settings' className='underline'>{copy.unlockFirst}</Link></AlertDescription></Alert>
       ) : failed ? (

@@ -30,11 +30,12 @@ fn run() -> io::Result<()> {
     println!("{url}");
     #[cfg(windows)]
     {
-        winstrata_desktop::run_window_with_appearance(
+        winstrata_desktop::run_window_with_lifecycle(
             &url,
             bridge.token(),
             bridge.action(),
             Some(bridge.appearance()),
+            Some(bridge.tray_lifecycle()),
         );
     }
     #[cfg(not(windows))]
