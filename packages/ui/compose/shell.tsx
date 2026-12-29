@@ -719,7 +719,8 @@ export function Shell() {
     }
     const syncVisibility = () => {
       const hidden = document.hidden
-      document.documentElement.dataset.hidden = hidden ? 'true' : 'false'
+      if (hidden) document.documentElement.dataset.windowHidden = 'true'
+      else delete document.documentElement.dataset.windowHidden
       setPageHidden(hidden)
       generation++
       if (hidden && embedded) void confirmHidden(generation)
@@ -731,6 +732,7 @@ export function Shell() {
     syncVisibility()
     return () => {
       generation++
+      delete document.documentElement.dataset.windowHidden
       for (const event of fields) document.removeEventListener(event, hold, true)
       document.removeEventListener('click', select, true)
       document.removeEventListener('visibilitychange', syncVisibility)
@@ -835,22 +837,6 @@ export function Shell() {
       }
     }
   }, [activeTheme, activeLang, dark, pageHidden, pathname, state.nativeChrome, uiStyle])
-
-  useEffect(() => {
-    const syncVisibility = () => {
-      if (document.hidden) {
-        document.documentElement.dataset.windowHidden = 'true'
-      } else {
-        delete document.documentElement.dataset.windowHidden
-      }
-    }
-    syncVisibility()
-    document.addEventListener('visibilitychange', syncVisibility)
-    return () => {
-      document.removeEventListener('visibilitychange', syncVisibility)
-      delete document.documentElement.dataset.windowHidden
-    }
-  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

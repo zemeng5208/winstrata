@@ -1216,9 +1216,9 @@ export type TrayReleaseCopy = {
 
 const trayReleaseEn: TrayReleaseCopy = {
   title: 'Auto-release UI memory when hidden to tray',
-  description: 'Hiding pauses rendering. By default the window releases memory after 5 minutes. Edits and pending confirmations keep the page in memory.',
+  description: 'Hiding pauses rendering. The window releases memory after 5 minutes by default. Edited pages stay open until you leave them. Finish any pending confirmations first.',
   backgroundNotice: 'Background monitoring and collection continue uninterrupted while the window is hidden or released.',
-  unsupportedNotice: 'Tray WebView2 auto-release is only supported on Windows hosts; this platform stays read-only.',
+  unsupportedNotice: 'Automatic release is available on Windows only. This setting is read-only here.',
   delayLabel: 'Release delay',
   defaultBadge: 'Default: 5 min',
   stateLabel: 'WebView2 status',
@@ -1246,9 +1246,9 @@ const trayReleaseEn: TrayReleaseCopy = {
 
 const trayReleaseZh: TrayReleaseCopy = {
   title: '隐藏到托盘后自动释放界面内存',
-  description: '收进托盘就停止绘制，默认 5 分钟后释放界面内存。页面有编辑内容或待确认操作时会保留。',
+  description: '收进托盘就停止绘制，默认 5 分钟后释放界面内存。有待确认操作时会保留页面。编辑过的页面会保留到你切换页面，请先保存。',
   backgroundNotice: '后台监控采集不受窗口释放影响，重新打开托盘窗口时会先校验锁定与权限状态再恢复页面。',
-  unsupportedNotice: '托盘自动释放 WebView2 仅在 Windows 宿主上可用，当前平台保持只读不支持状态。',
+  unsupportedNotice: '自动释放界面内存仅适用于 Windows，在此平台上只能查看设置。',
   delayLabel: '自动释放延迟',
   defaultBadge: '默认 5 分钟',
   stateLabel: '当前 WebView2 状态',
