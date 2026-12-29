@@ -27,6 +27,8 @@ struct Shared {
     samples: AtomicU64,
     events: AtomicU64,
     progress: Option<sampler_control::Progress>,
+    #[cfg(all(windows, test))]
+    detail_scans: AtomicU64,
 }
 
 pub struct Session {
@@ -43,6 +45,8 @@ impl Session {
             samples: AtomicU64::new(0),
             events: AtomicU64::new(0),
             progress: view_only.then(sampler_control::Progress::default),
+            #[cfg(all(windows, test))]
+            detail_scans: AtomicU64::new(0),
         });
         let (control, commands) = sampler_control::channel();
         let worker = Arc::clone(&shared);
@@ -53,6 +57,21 @@ impl Session {
                 if let Some(progress) = &worker.progress {
                     let mut sequence = 0;
                     progress.observe(commands, SAMPLE_INTERVAL, || {
+                        // 只在桌面查看模式下按需取明细。过程中的新请求等待下一次完整采样。
+                        #[cfg(windows)]
+                        let (snapshot, waiting) = match worker.readers.take(None) {
+                            Some(reply) => {
+                                #[cfg(test)]
+                                worker.detail_scans.fetch_add(1, Ordering::Relaxed);
+                                (capture()?, Some(reply))
+                            }
+                            None => {
+                                let partial = winstrata_kernel::process_list_limited()?;
+                                sequence += 1;
+                                return Ok(partial);
+                            }
+                        };
+                        #[cfg(not(windows))]
                         let (snapshot, waiting) = worker.readers.sample(capture, |s| s.sampled_unix_ns)?;
                         sequence += 1;
                         let partial = snapshot.processes_truncated
@@ -384,6 +403,47 @@ mod tests {
     use super::*;
     use std::time::SystemTime;
     use winstrata_kernel::{ProcessRow, SystemSnapshot};
+
+    #[cfg(windows)]
+    #[test]
+    fn idle_view_reads_the_table_and_only_delivers_full_requested_scans() {
+        let nonce = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+        let state = std::env::temp_dir().join(format!("ws-process-view-{}-{nonce}", std::process::id()));
+        fs::create_dir(&state).unwrap();
+        let session = Session::start(&state, true).unwrap();
+        let samples = || {
+            let status = session.status();
+            status.strip_prefix("samples=").unwrap().split_whitespace().next().unwrap()
+                .parse::<u64>().unwrap()
+        };
+        let start = Instant::now();
+        while samples() < 2 {
+            assert!(start.elapsed() < Duration::from_secs(2), "{}", session.status());
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(session.shared.detail_scans.load(Ordering::Relaxed), 0);
+        let verify = |(sequence, snapshot): (u64, SystemSnapshot), before| {
+            assert!(sequence > before && snapshot.sampled_unix_ns > 0);
+            let row = snapshot.processes.iter().find(|p| p.pid == std::process::id()).unwrap();
+            assert!(row.start_unix_ns.is_some() && row.image.is_some());
+            assert!(!row.threads.is_empty() && !row.modules.is_empty());
+            sequence
+        };
+        let before = samples();
+        let first = verify(session.next_sample().unwrap(), before);
+        assert!(session.control.set_paused(true));
+        let paused = samples();
+        thread::sleep(SAMPLE_INTERVAL + Duration::from_millis(50));
+        assert_eq!(samples(), paused);
+        assert_eq!(session.shared.detail_scans.load(Ordering::Relaxed), 1);
+        assert!(session.control.set_paused(false));
+        let second = verify(session.module_sample().unwrap(), paused);
+        assert!(second > first);
+        assert_eq!(session.shared.detail_scans.load(Ordering::Relaxed), 2);
+        session.release().unwrap();
+        assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
+        fs::remove_dir(state).unwrap();
+    }
 
     #[test]
     fn only_module_readers_can_join_a_scan_completed_after_registration() {
