@@ -191,7 +191,7 @@ try {
     const reportObj = await evaluate(`(()=>{
       const main=document.querySelector("main");
       const mRect=main.getBoundingClientRect();
-      const sel="section,div.glass,dl,dd,dt,button,p,pre,input,summary,table,th,td";
+      const sel="section,div.glass,dl,dd,dt,button,p,pre,input,summary,table,th,td,textarea";
       const overflow=Array.from(main.querySelectorAll(sel))
         .filter(e=>!(e.matches("table,th,td") && e.closest("[data-slot=table-container]")))
         .filter(e=>e.getBoundingClientRect().width && (
@@ -298,6 +298,30 @@ try {
       console.log('PASS MARKET',language,theme)
       await resize(1340)
       const zh = language === 'zh-CN'
+      await click('a[href="/settings"]')
+      const rootField = 'document.querySelector("main textarea.ws-mono[wrap=soft]")'
+      await until('!!('+rootField+')','shared workspace path field')
+      const pathValue = await evaluate(rootField+'.value')
+      const pathSave = rootField+'.closest("label").nextElementSibling.querySelector("button")'
+      const editPath = async val=>{
+        await evaluate('(()=>{const t='+rootField+';Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(val)+');t.dispatchEvent(new Event("input",{bubbles:true}))})()')
+        await until(rootField+'.value==='+JSON.stringify(val),'path round-trip')
+      }
+      const longRoot = (linux?'/tmp/':'D:/')+'test-runner-folder-'.repeat(9)+'完整路径'
+      await editPath(longRoot)
+      await until('!'+pathSave+'.disabled','single path')
+      for(const w of [1340,1024,834,720,480,390]){
+        await resize(w)
+        await layout('Storage path',language,theme,rootField+'.closest("[data-slot=card]")')
+        assert.equal(await evaluate(rootField+'.value'),longRoot)
+        assert(await evaluate(rootField+'.scrollWidth<='+rootField+'.clientWidth+2'))
+      }
+      await editPath(longRoot+'\nsecond')
+      await until(pathSave+'.disabled && '+rootField+'.getAttribute("aria-invalid")==="true" && !!'+rootField+'.closest("label").querySelector("[role=alert]")','multiline blocked')
+      await editPath(pathValue)
+      await until(rootField+'.getAttribute("aria-invalid")!=="true"','restored')
+      await resize(1340)
+      console.log('PASS SINGLE PATH',language,theme)
       const card = 'Array.from(document.querySelectorAll("main h2")).find(h=>h.innerText.trim()===' + JSON.stringify(zh ? "性能历史保存" : "Performance history saving") + ')?.closest("[data-slot=card]")'
       const savePid = report(await state(),'strata.pulse').pid
       const ctrl = async () => {
