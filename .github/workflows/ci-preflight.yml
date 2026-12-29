@@ -1,0 +1,98 @@
+name: Plan 100 Preflight CI
+
+on:
+  push:
+    branches: [codex/u05-100-preflight-c]
+
+permissions: {}
+
+concurrency:
+  group: pr100-preflight-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux workspace checks (100 preflight)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the exact GitHub candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "9ada0336ee5ca2fb55c4f64c6b1713a790a34128"
+          CHANGED="$(git diff --name-only HEAD^1 HEAD)"
+          printf 'Changed vs 9ada0336:\n%s\n' "$CHANGED"
+          test "$CHANGED" = ".github/workflows/ci-preflight.yml"
+      - name: Install the pinned toolchain
+        shell: bash
+        run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Verify the workspace with -Dwarnings
+        shell: bash
+        env:
+          RUSTFLAGS: "-Dwarnings"
+        run: |
+          set -euo pipefail
+          bash .github/scripts/check-workspace.sh
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          cargo test --locked -p winstrata-dev --test isolation_gate
+
+  windows:
+    name: Windows workspace checks (100 preflight)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the exact GitHub candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "9ada0336ee5ca2fb55c4f64c6b1713a790a34128"
+          CHANGED="$(git diff --name-only HEAD^1 HEAD)"
+          printf 'Changed vs 9ada0336:\n%s\n' "$CHANGED"
+          test "$CHANGED" = ".github/workflows/ci-preflight.yml"
+      - name: Resolve the approved Node.js release
+        shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Resolve the repository Rust toolchain
+        shell: pwsh
+        run: cargo --version
+      - name: Run Node policy and UI tests
+        shell: pwsh
+        run: |
+          node --test --test-isolation=none .github/scripts/merge-policy.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test the workspace on Windows with -Dwarnings
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-Dwarnings"
+        run: |
+          cargo test --locked --workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p winstrata-dev --test isolation_gate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  workspace:
+    name: Workspace checks (100 preflight)
+    needs: [linux, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both platform jobs to succeed
+        shell: bash
+        env:
+          LINUX_RESULT: ${{ needs.linux.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: |
+          printf 'Linux %s, Windows %s\n' "$LINUX_RESULT" "$WINDOWS_RESULT"
+          [[ "$LINUX_RESULT" == success && "$WINDOWS_RESULT" == success ]]
