@@ -178,22 +178,32 @@ fn real_shared_dll_hardlink_reverse_lookup_single_accounting_delete_and_recreate
     assert_ne!(app_a, app_b);
 
     // 越权路径绝不探测或入库。
-    let denied = core
-        .record_shared_file_relation(&SharedFileRelationInput {
-            app_id: app_a.clone(),
-            file_path: outside_dll,
-            verb: REL_USES_SHARED_FILE.into(),
-            actual_bytes: Some(4096),
-            runtime_hint: None,
-            observed_at_ns: 1_200_000,
-            action_count: 1,
-            source: "strata.dependency".into(),
-            confidence: "observed".into(),
-            evidence: "outside-probe".into(),
-            override_identity: None,
-        })
-        .unwrap_err();
-    assert_eq!(denied.code(), "permission_denied");
+    let mut denied_paths = vec![outside_dll.clone(), dir.chosen_b().join("same-prefix.dll")];
+    denied_paths.push(common_dir.join("..").join("Common").join("secret.dll"));
+    #[cfg(unix)]
+    {
+        let escaped = common_dir.join("redirect.dll");
+        std::os::unix::fs::symlink(&outside_dll, &escaped).unwrap();
+        denied_paths.push(escaped);
+    }
+    for file_path in denied_paths {
+        let denied = core
+            .record_shared_file_relation(&SharedFileRelationInput {
+                app_id: app_a.clone(),
+                file_path,
+                verb: REL_USES_SHARED_FILE.into(),
+                actual_bytes: Some(4096),
+                runtime_hint: None,
+                observed_at_ns: 1_200_000,
+                action_count: 1,
+                source: "strata.dependency".into(),
+                confidence: "observed".into(),
+                evidence: "outside-probe".into(),
+                override_identity: None,
+            })
+            .unwrap_err();
+        assert_eq!(denied.code(), "permission_denied");
+    }
 
     // AppA 加载主路径，AppB 加载硬链接别名；底层必须合并为同一份 shared-file + 两条独立 relation-fact。
     let (file_id_a, rf_a) = core
