@@ -1,0 +1,85 @@
+name: WinStrata isolated validation
+on:
+  push:
+    branches: [codex/u04-096-controller-times]
+permissions: {}
+jobs:
+  official_gui_windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3, 4]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check both parents and the exact protected merge tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" 84555c12720269fa0267dc9dfc3c158d5ef70679
+          git checkout --quiet --detach 84555c12720269fa0267dc9dfc3c158d5ef70679
+          test "$(git rev-parse HEAD^1)" = "c03f73e36be91db7e99b15503f9b78e3645b4504"
+          test "$(git rev-parse HEAD^2)" = "227854f61c3330315b5ce0419678bcfc18914df7"
+          test "$(git rev-parse HEAD^{tree})" = "6fb8e8323978a52bc8d182d563a77780682a4350"
+          git show -s --format='%H %T %P'
+      - shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Run isolated regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="-Dwarnings"
+          cargo build --locked --workspace
+          echo "$GITHUB_SHA"
+          cat > "$RUNNER_TEMP/ws-times.ps1" <<'PS'
+          $ErrorActionPreference = "Stop"
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          $old = ''
+          $last = 0
+          $count = 0
+          $ticker = 0
+          while ($watch.Elapsed.TotalMinutes -lt 6 -and !(Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP 'ws-times-finished'))) {
+            $rows = @()
+            foreach ($p in [Diagnostics.Process]::GetProcessesByName('msedgewebview2')) {
+              try {
+                $rows += ('{0},{1},{2},{3},{4}' -f $p.Id,[int]$p.TotalProcessorTime.TotalMilliseconds,[int]($p.WorkingSet64/1000000),$p.Threads.Count,$p.StartTime.ToUniversalTime().ToString('HH:mm:ss.fff'))
+              } catch [InvalidOperationException] {} catch [ComponentModel.Win32Exception] {} finally { $p.Dispose() }
+            }
+            $now = $watch.ElapsedMilliseconds
+            $state = ($rows | Sort-Object) -join '|'
+            if ($now - $last -ge 900 -or $count -ne $rows.Count) {
+              Write-Host ("WV_TIMES {0} {1} {2} {3}" -f [DateTime]::UtcNow.ToString('HH:mm:ss.fff'),$now,($now-$ticker),$state)
+              $last = $now
+            }
+            $count = $rows.Count
+            $ticker = $now
+            Start-Sleep -Milliseconds 250
+          }
+          PS
+          pwsh -NonInteractive -NoProfile -File "$RUNNER_TEMP/ws-times.ps1" &
+          tracker=$!
+          failed=0
+          for n in 1 2 3 4 5 6; do
+            echo "OFFICIAL_START $n"
+            opts=()
+            if [ "$n" -gt 1 ]; then
+              opts=(windows_ -- --nocapture)
+            fi
+            if ! cargo test --locked -p winstrata-desktop --test official_gui "${opts[@]}"; then
+              failed=1
+              echo "OFFICIAL_FAILED $n"
+              pwsh -NoProfile -Command 'Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id, CPU, StartTime, WorkingSet64, Responding' || true
+            fi
+            echo "OFFICIAL_END $n"
+          done
+          touch "$RUNNER_TEMP/ws-times-finished"
+          wait "$tracker"
+          test "$failed" -eq 0
