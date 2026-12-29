@@ -981,6 +981,84 @@ fn external_pcapng_tools_read_risk_tagged_capture_segment() {
     }
 }
 
+#[test]
+fn pending_metric_pages_preserve_10043_measurements_and_same_time_order() {
+    use super::MetricPosition;
+    let tmp = Temp::new();
+    let user = tmp.user();
+    let mut store = Hybrid::create(&user, 1_048_576).unwrap();
+    let name = "pulse.memory.total.bytes";
+    let input: Vec<Point> = (0..10_043i64)
+        .map(|i| Point {
+            unix_ns: 1_735_000_000_000_000_000 + (i / 6) * 200_000_000,
+            value: (i / 3) % 7 - 3,
+        })
+        .collect();
+    let mut stored = Vec::new();
+    let mut waiting = Vec::new();
+    let mut expected = Vec::new();
+    for (i, &p) in input.iter().enumerate() {
+        let pending = i % 2 != 0;
+        if pending { waiting.push(p) } else { stored.push(p) }
+        expected.push((p.unix_ns, p.value, pending));
+    }
+    expected.sort_unstable();
+    waiting.sort_unstable_by_key(|p| (p.unix_ns, p.value));
+    let tail: Vec<_> = waiting.iter().copied().enumerate()
+        .map(|(i, p)| MetricPosition::pending(p, i + 1)).collect();
+    // 先写后半段，再写前半段，核对跨提交按键排序。
+    for pts in stored.chunks(2000).rev() {
+        let mut batch = Batch::new();
+        batch.append_metrics(id(name), pts.to_vec()).unwrap();
+        store.commit(batch).unwrap();
+    }
+    let saved = store.commits();
+    let range = (i64::MIN, i64::MAX);
+    let collect = |reverse: bool| {
+        let mut rows = Vec::new();
+        let mut edge = None;
+        let mut pages = 0usize;
+        loop {
+            let at = edge.map(|bound| {
+                tail.partition_point(|p| if reverse { *p < bound } else { *p <= bound })
+            }).unwrap_or(if reverse { tail.len() } else { 0 });
+            let slice = if reverse {
+                tail[..at].iter().rev().take(51).copied().collect()
+            } else {
+                tail[at..].iter().take(51).copied().collect()
+            };
+            let (points, more) = store.metric_window(name, range, 50, edge, reverse, slice).unwrap();
+            assert!(points.windows(2).all(|w| w[0] < w[1]));
+            assert!(points.len() <= 50 && !points.is_empty());
+            edge = if reverse { points.first() } else { points.last() }.copied();
+            let items = points.iter().map(|p| (p.point().unix_ns, p.point().value, p.is_pending()));
+            if reverse { rows.extend(items.rev()) } else { rows.extend(items) }
+            pages += 1;
+            assert!(rows.len() <= input.len());
+            if !more { break; }
+            assert_eq!(points.len(), 50);
+        }
+        assert_eq!(pages, 201);
+        if reverse { rows.reverse(); }
+        rows
+    };
+    assert_eq!(collect(false), expected);
+    assert_eq!(collect(true), expected);
+    assert_eq!(store.commits(), saved);
+    let missing = "pulse.memory.used.bytes";
+    let (only, more) = store.metric_window(missing, range, 2, None, false, tail[..3].to_vec()).unwrap();
+    assert!(more);
+    assert_eq!(only, tail[..2]);
+    let mut finish = Batch::new();
+    finish.append_metrics(id(name), waiting).unwrap();
+    store.commit(finish).unwrap();
+    let reopened = Hybrid::open(&user).unwrap();
+    let all = reopened.metrics(&id(name), range.0, range.1).unwrap();
+    assert_eq!(all.len(), 10_043);
+    assert_eq!(all.iter().map(|p| (p.unix_ns, p.value)).collect::<Vec<_>>(),
+        expected.into_iter().map(|(t,v,_)| (t,v)).collect::<Vec<_>>());
+}
+
 fn metric_batch(value: i64) -> Batch {
     let mut batch = Batch::new();
     batch
@@ -1236,6 +1314,90 @@ fn plugin_workspace_rejects_inherited_directory_permissions() {
     let error = crate::plugin_workspace(&state).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     assert!(!workspace.join("data").exists());
+}
+
+#[test]
+fn buffered_metrics_survive_a_failed_preflight_and_keep_the_directory_binding() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    assert!(!writer.protected().unwrap());
+    let mut slot = Some(metric_batch(1));
+    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 1);
+    assert!(slot.is_none());
+
+    let metrics = temp.0.join("user/data/metrics");
+    let original = temp.0.join("user/data/old-metrics");
+    fs::rename(&metrics, &original).unwrap();
+    user.child(std::ffi::OsStr::new("data"), false, true)
+        .unwrap()
+        .child(std::ffi::OsStr::new("metrics"), true, true)
+        .unwrap();
+    slot = Some(metric_batch(2));
+    for _ in 0..2 {
+        let result = writer.commit_buffered(&mut slot, || panic!("wrong target"));
+        assert_eq!(result.unwrap_err().to_string(), "metric workspace directory changed");
+        assert!(slot.is_some());
+        assert_eq!(fs::read_dir(&metrics).unwrap().count(), 0);
+    }
+    fs::remove_dir(&metrics).unwrap();
+    fs::rename(&original, &metrics).unwrap();
+    assert_eq!(writer.commit_buffered(&mut slot, || Ok(())).unwrap(), 2);
+    assert!(slot.is_none());
+    assert_eq!(metric_values(&Hybrid::open(&user).unwrap()), [1, 2]);
+}
+
+#[test]
+fn buffered_metrics_never_replay_after_a_failed_compatibility_save() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let state = temp.0.join("user/plugins/state/strata.pulse");
+    fs::create_dir_all(&state).unwrap();
+    let mut writer = super::PluginMetricWriter::new(&state);
+    let mut slot = Some(metric_batch(1));
+    let mut reached = false;
+    let failure = writer.commit_buffered(&mut slot, || {
+        reached = true;
+        Err(std::io::Error::other("compatibility write failed"))
+    });
+    assert_eq!(failure.unwrap_err().to_string(), "compatibility write failed");
+    assert!(reached && slot.is_none());
+    assert!(writer.commit_buffered(&mut slot, || panic!("duplicate")).is_err());
+    slot = Some(Batch::new());
+    let mut repaired = false;
+    let commit = writer.commit_buffered(&mut slot, || {
+        repaired = true;
+        Ok(())
+    }).unwrap();
+    assert!(repaired && slot.is_none());
+    let store = Hybrid::open(&user).unwrap();
+    assert_eq!(commit, 1);
+    assert_eq!(store.commits(), 1);
+    assert_eq!(metric_values(&store), [1]);
+}
+
+#[test]
+fn buffered_journal_failure_marks_the_batch_uncertain_before_publishing() {
+    let temp = Temp::new();
+    let user = temp.user();
+    let mut store = Hybrid::open(&user).unwrap();
+    let guard = super::writer_lock(&user).unwrap();
+    let journal = store.category_path(INDEXES).join(super::JOURNAL);
+    let kept = journal.with_extension("kept");
+    fs::rename(&journal, &kept).unwrap();
+    fs::create_dir(&journal).unwrap();
+    let pending = store.prepare(metric_batch(1)).unwrap();
+    let mut started = false;
+    let failure = store.commit_prepared(pending, || started = true);
+    assert!(failure.is_err() && started);
+    assert_eq!(store.commits(), 0);
+    fs::remove_dir(&journal).unwrap();
+    fs::rename(&kept, &journal).unwrap();
+    drop(guard);
+    drop(store);
+    assert!(metric_values(&Hybrid::open(&user).unwrap()).is_empty());
 }
 
 #[test]

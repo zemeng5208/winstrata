@@ -27,6 +27,7 @@ enum Request {
         limit: usize,
     },
     Pulse {
+        pending_pid: Option<u32>,
         series: String,
         #[serde(default, deserialize_with = "nanos")]
         min_unix_ns: Option<i64>,
@@ -35,6 +36,7 @@ enum Request {
         limit: usize,
     },
     PulsePage {
+        pending_pid: Option<u32>,
         snapshot: String,
         step: HistoryStep,
     },
@@ -94,12 +96,23 @@ fn pulse_page(page: winstrata_core::PulseHistoryPage) -> Value {
     let points: Vec<_> = page
         .points
         .iter()
-        .map(|p| json!({"unix_ns":p.unix_ns.to_string(),"value":p.value.to_string()}))
+        .enumerate()
+        .map(|(index, p)| {
+            let mut value = json!({"unix_ns":p.unix_ns.to_string(),"value":p.value.to_string()});
+            if page.pending_count.is_some() {
+                value["pending"] = json!(page.pending[index]);
+            }
+            value
+        })
         .collect();
-    json!({
+    let mut result = json!({
         "series": page.series, "snapshot": page.snapshot, "commit": page.commit.to_string(),
         "previous": page.previous, "next": page.next, "points": points
-    })
+    });
+    if let Some(count) = page.pending_count {
+        result["tail"] = json!({"count":count, "gap":page.gap, "blocked":page.blocked});
+    }
+    result
 }
 
 fn event_page(events: HistoryEvents) -> io::Result<Value> {
@@ -137,13 +150,14 @@ impl Request {
                 min_unix_ns,
                 max_unix_ns,
                 limit,
+                ..
             } => {
                 return valid_id(series)
                     && (1..=50).contains(limit)
                     && min_unix_ns.zip(*max_unix_ns).is_none_or(|(a, b)| a <= b);
             }
             Self::Page { snapshot, step }
-            | Self::PulsePage { snapshot, step }
+            | Self::PulsePage { snapshot, step, .. }
             | Self::Gaps { snapshot, step }
                 if valid_step(step) =>
             {
@@ -157,7 +171,8 @@ impl Request {
         snapshot.len() == 32 && snapshot.bytes().all(|b| b.is_ascii_hexdigit())
     }
 
-    fn run(self, core: &mut Core) -> io::Result<Value> {
+    fn run(self, core: &mut Core, host: Option<&mut winstrata_core::PluginHost>) -> io::Result<Value> {
+        let missing = || io::Error::new(ErrorKind::InvalidInput, "Pulse view expired");
         let reply = match self {
             Self::Open {
                 text,
@@ -177,14 +192,19 @@ impl Request {
                 };
                 serde_json::to_value(core.open_history(query)?)?
             }
-            Self::Pulse {
-                series,
-                min_unix_ns,
-                max_unix_ns,
-                limit,
-            } => pulse_page(core.open_pulse_history(&series, min_unix_ns, max_unix_ns, limit)?),
-            Self::PulsePage { snapshot, step } => {
-                pulse_page(core.pulse_history_page(&snapshot, step)?)
+            Self::Pulse { pending_pid, series, min_unix_ns, max_unix_ns, limit } => {
+                pulse_page(match pending_pid {
+                    Some(pid) => core.open_monitored_pulse_history(
+                        host.ok_or_else(missing)?, pid, &series, min_unix_ns, max_unix_ns, limit,
+                    )?,
+                    None => core.open_pulse_history(&series, min_unix_ns, max_unix_ns, limit)?,
+                })
+            }
+            Self::PulsePage { pending_pid, snapshot, step } => {
+                pulse_page(match pending_pid {
+                    Some(pid) => core.monitored_pulse_history_page(host.ok_or_else(missing)?, pid, &snapshot, step)?,
+                    None => core.pulse_history_page(&snapshot, step)?,
+                })
             }
             Self::Page { snapshot, step } => {
                 serde_json::to_value(core.history_page(&snapshot, step)?)?
@@ -208,13 +228,23 @@ impl Request {
                 event_page(core.history_events(&snapshot, &id, step)?)?
             }
             Self::Gaps { snapshot, step } => event_page(core.history_gaps(&snapshot, step)?)?,
-            Self::Close { snapshot } => json!({"closed": core.close_history(&snapshot)}),
+            Self::Close { snapshot } => {
+                let closed = match host {
+                    Some(host) => core.release_pulse_view(host, &snapshot),
+                    None => core.close_history(&snapshot),
+                };
+                json!({"closed": closed})
+            }
         };
         Ok(reply)
     }
 }
 
-pub(super) fn respond(slot: Option<&mut Core>, body: &[u8]) -> Option<Value> {
+pub(super) fn respond(
+    slot: Option<&mut Core>,
+    host: Option<&mut winstrata_core::PluginHost>,
+    body: &[u8],
+) -> Option<Value> {
     let Command { command, request } = serde_json::from_slice(body).ok()?;
     if command != "history-v1" || !request.valid() {
         return None;
@@ -233,7 +263,7 @@ pub(super) fn respond(slot: Option<&mut Core>, body: &[u8]) -> Option<Value> {
             Ok(_) => {}
         }
     }
-    Some(match request.run(core) {
+    Some(match request.run(core, host) {
         Ok(result) => json!({"ok": true, "result": result}),
         Err(err) => failed(match err.kind() {
             ErrorKind::PermissionDenied if core.protection().is_ok_and(|p| p.locked) => "locked",

@@ -493,6 +493,76 @@ fn sparse_sensor_history_matches_live_sources_and_reopened_points() {
     }
 }
 
+#[test]
+fn trusted_history_interval_uses_real_points_checks_the_pid_and_survives_restart() {
+    let scratch = Scratch::new();
+    for dir in ["locator", "data", "scope"] {
+        fs::create_dir(scratch.0.join(dir)).unwrap();
+    }
+    let mut core = Core::open_at(&scratch.0.join("locator"), None).unwrap();
+    core.choose_location(&scratch.0.join("data"), Some("en"), false).unwrap();
+    core.opt_in(&["strata.pulse".into()]).unwrap();
+    let scope = winstrata_core::CollectionScope {
+        roots: vec![scratch.0.join("scope")],
+        ..Default::default()
+    };
+    core.set_collection_scope(scope.clone()).unwrap();
+    core.build_baseline().unwrap();
+    let dir = scratch.0.join("data").join(core.current_user()).join("plugins");
+    let file = dir.join("pulse-interval.json");
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.attach_bus(EventBus::new(Limits::standard()).unwrap());
+    host.set_collection_scope(scope.clone()).unwrap();
+    host.enable("strata.pulse").unwrap();
+    let pid = host.report("strata.pulse").unwrap().pid.unwrap();
+    assert!(host.pulse_history_buffer(0, true).is_err());
+    assert!(host.set_pulse_history_interval(0, "0", 60).is_err());
+    assert!(host.call("strata.pulse", "pulse.observe", "buffer-v1/save").is_err());
+    assert!(host.call("strata.pulse", "pulse.observe", "buffer-v1/period/60").is_err());
+    wait_until(Duration::from_secs(8), || live_samples(&mut host) >= 10);
+    let initial = host.pulse_history_buffer(pid, false).unwrap();
+    assert_eq!(initial["status"]["seconds"], 300);
+    assert_eq!(initial["revision"], "0");
+    assert!(initial["status"]["frames"].as_u64().unwrap() >= 10);
+    assert!(initial["status"]["points"].as_u64().unwrap() >= 10);
+    assert!(initial["status"]["since"].is_string());
+    assert!(totals(&mut core).is_empty());
+    assert!(!file.exists());
+    assert!(host.set_pulse_history_interval(pid, "0", 61).is_err());
+    assert!(host.set_pulse_history_interval(pid, "1", 60).is_err());
+    let same = host.set_pulse_history_interval(pid, "0", 300).unwrap();
+    assert_eq!(same["revision"], "0");
+    assert!(totals(&mut core).is_empty());
+    assert!(!file.exists());
+    let saved = host.pulse_history_buffer(pid, true).unwrap();
+    assert_eq!(saved["status"]["frames"], 0);
+    assert!(saved["status"]["commit"].is_string());
+    let first = totals(&mut core);
+    assert_eq!(first.len() as u64, saved["status"]["confirmed"].as_str().unwrap().parse::<u64>().unwrap());
+    wait_until(Duration::from_secs(8), || live_samples(&mut host) > first.len() as u64);
+    let changed = host.set_pulse_history_interval(pid, "0", 60).unwrap();
+    assert_eq!(changed["status"]["seconds"], 60);
+    assert_eq!(changed["configured"], 60);
+    assert_eq!(changed["revision"], "1");
+    assert!(totals(&mut core).starts_with(&first));
+    assert!(totals(&mut core).len() > first.len());
+    let persisted = fs::read(&file).unwrap();
+    assert!(host.set_pulse_history_interval(pid, "0", 300).is_err());
+    assert_eq!(fs::read(&file).unwrap(), persisted);
+    host.stop("strata.pulse").unwrap();
+    drop(host);
+    let mut host = core.open_plugins(collector()).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    let second = host.start("strata.pulse").unwrap().pid.unwrap();
+    let reopened = host.pulse_history_buffer(second, false).unwrap();
+    assert_eq!(reopened["status"]["seconds"], 60);
+    assert_eq!(reopened["revision"], "1");
+    host.stop("strata.pulse").unwrap();
+    fs::write(&file, br#"{"version":2,"revision":3,"seconds":60}"#).unwrap();
+    assert!(host.start("strata.pulse").is_err());
+    assert_eq!(fs::read(&file).unwrap(), br#"{"version":2,"revision":3,"seconds":60}"#);
+}
+
 fn protected_session(scratch: &Scratch) -> (Core, PluginHost, PathBuf) {
     for dir in ["locator", "data", "scope"] {
         fs::create_dir(scratch.0.join(dir)).unwrap();
