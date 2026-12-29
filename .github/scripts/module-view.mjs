@@ -300,7 +300,12 @@ try {
       const zh = language === 'zh-CN'
       const show=async idx=>{
         const el='document.querySelectorAll("main [role=tab]")['+idx+']'
-        await evaluate('(()=>{const t='+el+';t.scrollIntoView({block:"center"});t.focus();t.click()})()')
+        await evaluate(el+'.scrollIntoView({block:"center",inline:"center",behavior:"instant"})')
+        const pos=await evaluate('(()=>{const r='+el+'.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()')
+        assert(pos.x>0&&pos.y>0)
+        await call('Input.dispatchMouseEvent',{type:'mouseMoved',...pos})
+        await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...pos})
+        await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...pos})
         await until(el+'.getAttribute("aria-selected")==="true"','selected tab '+idx)
       }
       const layoutFailures=[]

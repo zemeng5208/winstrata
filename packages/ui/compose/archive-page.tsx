@@ -458,7 +458,7 @@ function AppArchiveWorkspace({ zh }: { zh: boolean }) {
                   </Button>
                 </div>
 
-                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                <div className='grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'>
                   <div className='grid gap-1.5 min-w-0'>
                     <Label htmlFor='archive-app-confidence'>{zh ? '身份置信度' : 'Identity confidence'}</Label>
                     <Select value={appConfidence} disabled={busy} onValueChange={setAppConfidence}>
