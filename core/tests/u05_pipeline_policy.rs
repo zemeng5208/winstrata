@@ -206,6 +206,31 @@ fn pulse_default_and_exact_redelivery_compare_borrowed_fields() {
 }
 
 #[test]
+fn custom_json_limit_counts_escaped_utf8_exactly() {
+    let mut items: Vec<_> = (1..=16)
+        .map(|seq| {
+            let mut event = sample_fact("strata.trace", seq, "file.cache_write", PathBuf::new());
+            event.diff_preview = Some("中文 \\".to_owned());
+            event
+        })
+        .collect();
+    let limit = 12 * 1024;
+    let mut free = limit - serde_json::to_vec(&items).unwrap().len();
+    for event in &mut items {
+        let part = free.min(768);
+        event.diff_preview.as_mut().unwrap().push_str(&"a".repeat(part));
+        free -= part;
+    }
+    assert_eq!(serde_json::to_vec(&items).unwrap().len(), limit);
+    validate_preview_sample(&PreviewSample::Custom { items: items.clone() }).unwrap();
+    items[0].diff_preview.as_mut().unwrap().push('x');
+    assert_eq!(serde_json::to_vec(&items).unwrap().len(), limit + 1);
+    let error = validate_preview_sample(&PreviewSample::Custom { items }).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    assert!(error.to_string().contains("12 KiB"));
+}
+
+#[test]
 fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() {
     let dir = TestDir::new("dedup");
     let official = official_default_version();
@@ -245,9 +270,27 @@ fn dedup_detects_key_conflicts_preserves_distinct_sequences_and_bounds_memory() 
     let repeated: Vec<PreviewFactInput> = (1..=25)
         .map(|seq| sample_fact("strata.trace", seq, "file.cache_write", path.clone()))
         .collect();
+    // Keep all 25 full temporary paths in the direct pipeline test. The
+    // independent custom payload has a fixed byte limit on every host.
+    let full_size = evaluate_pipeline_bounded(&official, &scope, "custom", &repeated, 25).unwrap();
+    assert_eq!(full_size.result.accounting.aggregated_input, 25);
+    assert_eq!(full_size.result.accounting.duplicate_delivery, 0);
+    let raw: u64 = repeated.iter().map(|v| serde_json::to_vec(v).unwrap().len() as u64 + 1).sum();
+    assert_eq!(full_size.result.accounting.raw_bytes, raw);
+    assert_eq!(full_size.result.accounting.after_filter_bytes, raw);
+    let fixed = PathBuf::from(if cfg!(windows) { r"C:\u05" } else { "/u05" });
+    let short_scope = CollectionScope {
+        roots: vec![fixed.clone()],
+        ..CollectionScope::default()
+    };
+    let mut repeated = repeated;
+    for event in &mut repeated {
+        event.path = fixed.join("cache").join("a").to_string_lossy().into_owned();
+    }
+    assert!(serde_json::to_vec(&repeated).unwrap().len() <= 12 * 1024);
     let rep_eval = evaluate_pipeline(
         &official,
-        &scope,
+        &short_scope,
         &PreviewSample::Custom { items: repeated },
     )
     .unwrap();

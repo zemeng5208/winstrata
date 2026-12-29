@@ -271,9 +271,7 @@ pub fn validate_preview_sample(sample: &PreviewSample) -> io::Result<()> {
             for item in items {
                 validate_fact(item)?;
             }
-            let encoded = serde_json::to_vec(items)
-                .map_err(|_| invalid_input("custom preview items could not be encoded"))?;
-            if encoded.len() > MAX_CUSTOM_JSON_BYTES {
+            if encoded_bytes(items)? > MAX_CUSTOM_JSON_BYTES as u64 {
                 return Err(invalid_input(
                     "custom preview items exceed 12 KiB serialized limit",
                 ));
@@ -362,7 +360,8 @@ pub fn evaluate_pipeline_bounded(
 
     for fact in items {
         accounting.total_input = accounting.total_input.saturating_add(1);
-        let raw_len = encoded_fact_bytes(fact);
+        // Each stage includes one line terminator per JSON record.
+        let raw_len = encoded_bytes(fact)?.saturating_add(1);
         accounting.raw_bytes = accounting.raw_bytes.saturating_add(raw_len);
 
         // 步骤 1：前置保护（CollectionScope + protect），任何规则或 critical 不可复活
@@ -686,37 +685,26 @@ fn bump_hit(
     *hits.entry(key).or_insert(0) += 1;
 }
 
-fn encoded_fact_bytes(fact: &PreviewFactInput) -> u64 {
-    // 确定性估算单条原始事实 JSON 字节长度，避免 10,043 批重复堆分配。
-    let mut len = 180u64;
-    len = len.saturating_add(fact.device.len() as u64);
-    len = len.saturating_add(fact.provider.len() as u64);
-    len = len.saturating_add(fact.epoch.len() as u64);
-    len = len.saturating_add(fact.event.len() as u64);
-    len = len.saturating_add(fact.path.len() as u64);
-    len = len.saturating_add(fact.process.len() as u64);
-    len = len.saturating_add(fact.app.len() as u64);
-    len = len.saturating_add(fact.protocol.len() as u64);
-    len = len.saturating_add(fact.ip.len() as u64);
-    len = len.saturating_add(fact.port.len() as u64);
-    len = len.saturating_add(fact.iface.len() as u64);
-    len = len.saturating_add(fact.result.len() as u64);
-    if let Some(s) = &fact.diff_preview {
-        len = len.saturating_add(s.len() as u64 + 16);
+// Count the same compact UTF-8 JSON the preview would emit. A counter keeps
+// escaped values out of temporary buffers and never writes to the workspace.
+#[derive(Default)]
+struct ByteCount(u64);
+
+impl io::Write for ByteCount {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len() as u64);
+        Ok(bytes.len())
     }
-    if let Some(s) = &fact.full_text {
-        len = len.saturating_add(s.len() as u64 + 14);
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
-    if let Some(s) = &fact.sensitive_args {
-        len = len.saturating_add(s.len() as u64 + 18);
-    }
-    if let Some(s) = &fact.attribution {
-        len = len.saturating_add(s.len() as u64 + 15);
-    }
-    if let Some(s) = &fact.completeness {
-        len = len.saturating_add(s.len() as u64 + 16);
-    }
-    len
+}
+
+fn encoded_bytes(value: &(impl Serialize + ?Sized)) -> io::Result<u64> {
+    let mut count = ByteCount::default();
+    serde_json::to_writer(&mut count, value).map_err(io::Error::other)?;
+    Ok(count.0)
 }
 
 fn truncate_utf8(text: &str, max_bytes: usize) -> String {
