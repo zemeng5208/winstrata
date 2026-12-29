@@ -994,6 +994,7 @@
 - [096 主线](https://github.com/zemeng5208/winstrata/actions/runs/52428817294/job/162182895004) · 2026-12-29 01:56 UTC。首次控制器请求在 01:55:58.471 成功返回。窗口线程存活，01:56:08.019 仍未收到回调，同一断言失败。第二个控制器成功挂载。该次排除，原期限复测全部 27 项，另用进程计时对照冷、热启动。后续合并等待复核。
 - [未改动的作业](https://github.com/zemeng5208/winstrata/actions/runs/52428817294/job/162184328859)在 5.543 秒挂载，412 和 217 毫秒释放，27 项全过并完成 25 插件轮询。[另四台 Windows 机器](https://github.com/zemeng5208/winstrata/actions/runs/52429349468)全部 24 次成功挂载。首次用时 5.089 至 6.902 秒，后续 20 次为 252 至 555 毫秒。未再复现冷启动超时，其原因仍未知。同轮另有 [ERR-237](#err-237) 退出失败。
 - 2026-12-29 · PR #107 精确候选 `fe160186` · [52440161563 Host 1 Iter 1](https://github.com/zemeng5208/winstrata/actions/runs/52440161563/job/162220978948)：冷启动挂载耗时 `12.32 s`（超过 `official_gui.rs:1029` 的 `10 s` 上限；`03:22:16.467` 发起环境创建、`03:22:17.296` 控制器请求返回 `0x0`、`03:22:27.149` 断言 panic、`03:22:28.787` 迟到回调到达）。因 panic 测试线程缺少 `Drop` 守卫，泄漏的僵尸 `msedgewebview2` 进程树连带污染同进程后续测试（`official_gui.rs:1781`）。保留 `10 s` 断言不变，已补测试线程 RAII `Drop` 守卫防跨用例污染；首次挂载延迟原因仍未知。
+- 2026-12-29 · `19e4ebf6` · [一小时首轮](https://github.com/zemeng5208/winstrata/actions/runs/52473872530/job/162331775601)在 07:36:27.195 UTC 未通过 10 秒断言。回调晚约 185 毫秒，守卫随后用 703 毫秒回收浏览器，下一项通过。[独立冷启动](https://github.com/zemeng5208/winstrata/actions/runs/52474536475/job/162333956697)再次超时，暴露 [ERR-246](#err-246)。没有预热、延长时限或将失败计入通过。
 
 <a id="err-237"></a>
 
@@ -1008,6 +1009,7 @@
 - 2026-12-29 · PR #107 精确候选 `fe160186` · [52440161563](https://github.com/zemeng5208/winstrata/actions/runs/52440161563)（4 台 Windows 宿主 × 16 轮；Host 2 与 Host 4 均 16/16 通过，4 宿主 `temporary_profile_*` 均 3/3 通过）复现 2 例超 `2.275 s` 退出：[Host 1 Iter 2](https://github.com/zemeng5208/winstrata/actions/runs/52440161563/job/162220978948)（`browser released=false after 2.2716911s`，`msedgewebview2` PID `6012` 总耗时约 `4.6 s`）与 [Host 3 Iter 13](https://github.com/zemeng5208/winstrata/actions/runs/52440161563/job/162220979051)（`browser released=false after 2.2829464s`，PID `3600` 总耗时约 `6.2 s`）。两例均保留各自临时目录并在 `official_gui.rs:1135` 失败。
 - 2026-12-29 · 8 宿主 256 次退出隔离诊断 [52442542138](https://github.com/zemeng5208/winstrata/actions/runs/52442542138)（`codex/pr097-err237-diag` `bf40cc26` Attempt 1 + Attempt 2，8/8 PASS，`temporary_profile_*` 3/3 与探针自检均通过）观测到 `0/256 > 2.275 s`，`min=187 ms`、`p50=316 ms`、`p90=556 ms`、`p95=667 ms`、`p99=1,602 ms`、`max=2,037 ms`。实锤排除 H2（255/256 全程 `bridge_workers=0`，含全部 4 例 `1.60–2.04 s` 长尾）与 STA 消息泵饥饿（`msg_count=1..3`，251/256 `dispatched_count=0`）。4 例长尾（`2,037 ms`、`1,912 ms`、`1,602 ms`、`1,597 ms`）在未执行 `CoUninitialize()` / `drop(bridge)` 下复现相同的两阶段 `WV_TIMES` 指纹（全 5 进程 0 ms CPU 静止 `>1 s` → 子进程齐退 → 主进程延迟 `0.1–1.23 s` 自退），强支持 Edge/WebView2 两阶段关闭长尾（H3）。因本轮 `0/256` 越过 `2.275 s`，诚实注明尚未在 `>2.275 s` 区间直接证伪 H1。
 - 2026-12-29 · 所有者 AG-24 批准（[OWNER_CONFIRMATIONS.md](../OWNER_CONFIRMATIONS.md#section-4)）：将 `apps/desktop/src/host.rs` 中已验证浏览器 `PROCESS_SYNCHRONIZE` 句柄的退出等待上限独立设为严格有界 `10 s`，同时保留 `PROFILE_RETRIES_MS`（`2.275 s`）目录删除重试、`file_identity` 归属核验与 fail-closed 保留目录（绝不强杀）。待新候选 CI 与 4 宿主复验闭环。
+- 2026-12-29 · [`0b0730cf` 四台 Windows 宿主](https://github.com/zemeng5208/winstrata/actions/runs/52447649720)的 128 次退出全部通过。中位数 271.066 毫秒，P95 为 663.493 毫秒，最大 1,388.807 毫秒。挂载前的退出单独跟踪 [ERR-246](#err-246)。
 
 <a id="err-239"></a>
 
@@ -1060,3 +1062,14 @@
 - 取消结果不计通过。保持原超时、同一棵树和完整中文字体核验及隐私检查复测，不拿其他平台的结果替代。
 - [服务原样复验](https://github.com/zemeng5208/winstrata/actions/runs/52428850616/job/162196953492)已通过字体和隐私检查。[未提交历史界面](https://github.com/zemeng5208/winstrata/actions/runs/52431349417/job/162191358982)在 fec42b2f 上也因 Azure Ubuntu 镜像同一包自 02:13:48 起尚未传完，于 02:27:42 UTC 取消。该次排除，按同一作业复验。
 - [待存界面原样复测](https://github.com/zemeng5208/winstrata/actions/runs/52431349417/job/162198824042)通过字体检查和 Linux 36 组语言、主题与宽度组合。后续独立诊断在原作业预算内使用 HTTPS 镜像，按机器的已签名 apt 索引核对同一 Ubuntu 字体包。
+
+<a id="err-246"></a>
+
+## ERR-246
+
+- [全局登记](../ERRORS.md#err-246) · 097 · #107 · 2026-12-29 07:45 UTC · [52474536475](https://github.com/zemeng5208/winstrata/actions/runs/52474536475)
+- [作业 162333956697](https://github.com/zemeng5208/winstrata/actions/runs/52474536475/job/162333956697) · Windows Server 2022，合并候选 `19e4ebf6`。在全新机器运行原生窗口套件，首个窗口 10 秒内没有挂载（ERR-236），清理守卫在创建控制器时请求退出。07:45:08.014 回调返回 `0x80004004`，07:45:10.370 目录清理报告共享错误 32。下一个实时轮询测试通过。原作业仍计为失败。
+- 控制器尚未交回浏览器进程句柄，父窗口已销毁。仅靠目录重试无法确认进程退出。试验先隐藏待退出窗口，接回迟到控制器后直接关闭，不导航。回调与已确认进程退出共用 10 秒上限，原 2,275 毫秒目录重试与每次身份核对不变，无法确认时保留目录。待冷启动、中途退出、正常退出及主线复核。首次挂载延迟原因仍未知。
+- 在 [两台原版宿主](https://github.com/zemeng5208/winstrata/actions/runs/52476922622)创建目录后 55 毫秒请求关闭，均复现退出后残留。[保留原启动顺序](https://github.com/zemeng5208/winstrata/actions/runs/52476389548)和[提前创建环境](https://github.com/zemeng5208/winstrata/actions/runs/52476870894)各用 8 台干净 Windows Server 2022 虚拟机。每组 48 次常规退出和 64 次定时关闭全部通过，后者均有 58 次在挂载前请求关闭，6 次在挂载后。两组各 6 次冷启动中位数为 4.862 和 5.416 秒，样本不足以证明提前创建有益，保留原顺序。
+- 保留原启动顺序的实现已补回调未归还时拒删的单测。单独的 Windows 窗口测试复用清理守卫，在 0、55、120 毫秒请求退出并逐次检查目录集合。仍待实际合并候选与主线验证。
+- [两台 Windows 宿主的独立回归](https://github.com/zemeng5208/winstrata/actions/runs/52477785528)分别先跑新窗口测试和在原有 27 项 GUI 测试后运行，均通过。两台机器的 4 项临时目录单测均通过。提交版测试另输出每次关闭的实测时间。
