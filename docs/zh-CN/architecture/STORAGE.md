@@ -47,3 +47,11 @@ Core 把阶梯保存在 `<user>/storage-alerts.json`，与 `core.json` 并列。
 [磁盘与存储预览](PLUGINS.md#disk-preview)读取 Core 在已授权用户锚点上的纯只读 `storage_policy::preview`（仅调用 `prepare(user)`：`load`、`measure` 与 `read_policy`）。绝不写入 `storage-alerts.json`，绝不消费或删除 `decline.json`，绝不触发清理，且严格省略 `proposal_id`、提案路径、日志文件名和 `os_err`。
 
 093 已将 `strata.storage` 纳入 `MONITORS` 与 `monitor_candidate`，手动启用和重载独立于预览。`/storage` 页面挂载共享预览严格按需由按钮触发（挂载零自动请求、不含 `enable` 或 `grant` 调用，未选择存储位置前不创建 `plugins/` 目录）。删除确认与告警阶梯继续完全留在 Core。
+
+<a id="capture-policy-oi024"></a>
+
+## 100 · 采集策略边界与严守 OI-024
+
+计划 100（U05-A；见[采集策略](FILTER.md#capture-policy)）仅将用户采集策略保存在按用户隔离的受保护控制文件 `<user>/capture-policy.json`（`<= 64 KiB`、`MAX_VERSIONS = 16`、`MAX_RULES = 64`），由 `Core::active` 与 `core/src/files.rs` 锚定（Windows 受保护 DACL、重解析点校验与有界 `retry_control`；Linux `0o600`、`O_NOFOLLOW` 与单硬链接校验）。既有工作区缺失该文件时的只读 `get`/`preview` 以及空工作区或锁库调用均零文件创建、零 `plugins/` 创建；预览字节核算仅调用 `hybrid::compress_batch_block`，绝不污染全局 `STAT_*` 压缩统计。
+
+计划 100 不改动 `Hybrid` 二进制格式、不重建用户库，且严格遵守 [OI-024](../records/OPEN_ITEMS.md#oi-024)：**不做** 24 小时有损精简、**不做**自动过期删除，也不改动 1 GB 抓包 / 2 GB 日志告警阶梯与 Core 两阶段 `confirm_storage` 删除门禁。基于时间的有损分层继续留待所有者决议后的 U06 阶段。

@@ -122,6 +122,25 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 内部协议定义于 `protocols/src/persistence_view.rs`（`ServiceSample`、`ServiceFact`、`StartupSample`、`StartupFact`、`PersistenceRow`、`PersistencePage` 全部启用 `#[serde(deny_unknown_fields)]`）。鉴于 Windows 实机 500–800 条服务/启动项约 80–130 KiB 超出 64 KiB `MAX_SCOPE` 通道，[宿主](PLUGINS.md#shared-persistence)通过 `plugins/activity_transfer.rs`（`wire::Transfer`，单帧 `<= 1,024 B`，总上限 `MAX_TRANSFER = 384 × 1,023 = 392,832 B`）分块投递：从 Services/Startup 经 `activity-v1/{take,next,clear}` 拉取，向 Security 经 `persistence-v1/{services/<chunk>,startup/<chunk>,build,page/<json>,next,forget,clear}` 投递（24 行单页 `<= 32` 帧），向 Dependency 经 `services-v1/<chunk>` 与 `startup-v1/<chunk>` 投递。宿主 `invoke_payload` 拦截公开 `PluginHost::call` 的全部上述内部前缀。无外部 SDK 或存储格式变更。
 
+<a id="policy-v1"></a>
+
+## 100 · 采集与保存策略命令（`policy-v1`）
+
+认证桌面 `POST /command` 新增顶层 `{"command":"policy-v1","request":{...}}`（顶层与所有请求变体均启用 `#[serde(deny_unknown_fields)]`）。HTTP 状态码映射：缺 Cookie 返回 `403 {"error":"forbidden"}`；请求体 `> 16 KiB` 返回 `413 {"error":"too_large"}`；非法 JSON、未知字段或未知 `action` 返回 `400 {"error":"invalid_record"}`；其余合法请求返回 `200`，成功为 `{"ok":true,"result":{...}}`，业务拒绝为 `{"ok":false,"code":"unavailable"|"locked"|"revision_conflict"|"unsupported_version"|"invalid_input"|"not_found"|"permission_denied", ...}`（`revision_conflict` 必带 `"current_revision": u64`）。
+
+冻结的 8 个 `action` 契约如下：
+
+1. `get`：`{"action":"get"}` → `{schema_version, revision, persisted, active_version_id, last_healthy_version_id, official_default_id: "official-default", versions}`（只读；文件缺失时返回 `revision: 0, persisted: false` 且不写盘）。
+2. `preview`：`{"action":"preview","draft":PolicyDraft|null,"sample":{"kind":"preset","preset":"standard_10043"|"small_mix"}|{"kind":"custom","items":[PreviewFactInput]}}`（`custom` 严格限 `1..=32` 条、无控制字符且序列化 `items <= 12 KiB`）→ `{policy_version_id, sample_kind, realtime_visible, history_persisted_records, max_buffer_kib, worst_flush_ordinary_sec, worst_flush_metric_sec, rule_hits: [{rule_id, action, mode, count, reason}], conflict_keys: [string], accounting: {total_input, protected_dropped, duplicate_delivery, key_conflicts, excluded, live_only, aggregated_input, aggregated_buckets, distinct_changes, lost, dedup_evicted, dedup_bounded, raw_bytes, after_filter_bytes, after_aggregate_bytes, compressed_bytes}}`。纯内存执行，仅调用 `hybrid::compress_batch_block`（零污染 `STAT_*`、零落盘）。
+3. `save`：`{"action":"save","expected_revision":u64,"draft":{"name":string,"rules":[PolicyRule],"sources":[SourcePolicy]},"activate":bool}` → 最新 `PolicyStore`。
+4. `activate`：`{"action":"activate","expected_revision":u64,"version_id":string}` → 最新 `PolicyStore`。
+5. `restore_official`：`{"action":"restore_official","expected_revision":u64}` → 最新 `PolicyStore`（`active_version_id: "official-default"`，保留历史版本）。
+6. `rollback`：`{"action":"rollback","expected_revision":u64}` → 最新 `PolicyStore`（无上一健康版本返回 `not_found`）。
+7. `export_portable`：`{"action":"export_portable","version_id":string|null}` → `{schema_version: 1, version_id, redacted: true, portable_json}`（剥离用户、工作区、本机绝对路径、密钥、授权与监测数据）。
+8. `import_portable`：`{"action":"import_portable","portable_json":string(<=12 KiB),"apply":bool,"expected_revision":u64|null}`（`apply: true` 必传 `expected_revision`）→ `{applied, diff: {rules_added, rules_changed, rules_removed, sources_changed, scope_warnings: [string], protected_overrides_rejected}, store: PolicyStore|null}`。
+
+`policy-v1` 全程不触碰 `PluginHost`、不启用任何插件，且在空工作区零文件创建、零 `plugins/` 创建。详见[采集策略](FILTER.md#capture-policy)。无外部 SDK、跨平台接口或 `Hybrid` 二进制格式变化。
+
 ## 验证与依赖
 
 在工作区根目录用固定的 Rust 和 Node.js 执行 `cargo test --locked -p winstrata-protocols`。Rust 观测器启动真实 Node 子进程，双方通过 JSON 往返核对其实际 PID。确定性回放覆盖 PID 复用、时钟回退与来源重启。Windows 专用测试读取一条真实 System 日志，再按记录编号独立查询，核对序列化后的提供方和时间戳。测试使用临时设备别名，日志不输出事件正文或用户身份。[互操作测试](../../../protocols/tests/interop.rs) · [Windows 来源测试](../../../protocols/tests/windows_event.rs)
@@ -161,7 +180,7 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 - `tray-hide`（**精确 1 键**：`command`）：`{ "command": "tray-hide" }`。要求 `!close_pending && cfg!(windows)` 且存在未确认的隐藏代际；成功返回 **HTTP 200** `{"epoch":"<十进制 u64>"}`，否则返回 **HTTP 403** `{"error":"forbidden"}`。
 - `tray-ready`（**精确 2 键**：`command`、`epoch`）：`{ "command": "tray-ready", "epoch": "<规范十进制 u64>" }`。要求 `!close_pending && cfg!(windows)` 且与当前未确认隐藏代际精确匹配；标记隐藏页可按策略释放并置位 `delay_dirty`（**HTTP 200** `{"ok":true}`），否则返回 **HTTP 403** `{"error":"forbidden"}`。
 - `set-tray-release`（**精确 2 键**：`command`、`delaySecs`）：`{ "command": "set-tray-release", "delaySecs": "immediate" | 0 | 60 | 300 | 900 | 1800 }`。非法 `delaySecs` 返回 **HTTP 400** `{"error":"invalid_record"}`；非 Windows 宿主（`!cfg!(windows)`）、未认证、缺键或多余键返回 **HTTP 403** `{"error":"forbidden"}`。Windows 端同步落盘 `preferences.tray_release_secs` / `preferences.tray_release_immediate` 至 `gui.json`，更新共享 `TrayLifecycle.delay_secs` 并置位 `delay_dirty` 使隐藏中的窗口热重设延迟。
-- `set-ui-resume`（不含 `pluginFilter` 时**精确 3 键**，含 `pluginFilter` 时**精确 4 键**）：`{ "command": "set-ui-resume", "route": "<OFFICIAL_ROUTES>", "sidebarCollapsed": bool, "pluginFilter"?: "all" | "implemented" | "planned" | "opted_in" }`。严格保存在进程内存（永不落盘）。`route` 须命中静态白名单 `OFFICIAL_ROUTES`（对应 `packages/ui/compose/entry.tsx` 的 19 条官方静态路由：`/`、`/analytics`、`/history`、`/history/pulse`、`/plugins`、`/activity`、`/activity/shared`、`/activity/dependencies`、`/activity/security`、`/telemetry`、`/network`、`/disks`、`/service`、`/self-usage`、`/settings`、`/scripts`、`/filters`、`/tags`、`/storage`），拒绝查询串、动态路径、搜索词、口令或快照令牌。
+- `set-ui-resume`（不含 `pluginFilter` 时**精确 3 键**，含 `pluginFilter` 时**精确 4 键**）：`{ "command": "set-ui-resume", "route": "<OFFICIAL_ROUTES>", "sidebarCollapsed": bool, "pluginFilter"?: "all" | "implemented" | "planned" | "opted_in" }`。严格保存在进程内存（永不落盘）。`route` 须命中静态白名单 `OFFICIAL_ROUTES`（对应 `packages/ui/compose/entry.tsx` 的 20 条官方静态路由：`/`、`/analytics`、`/history`、`/history/pulse`、`/plugins`、`/activity`、`/activity/shared`、`/activity/dependencies`、`/activity/security`、`/telemetry`、`/network`、`/disks`、`/service`、`/self-usage`、`/settings`、`/settings/capture-policy`、`/scripts`、`/filters`、`/tags`、`/storage`），拒绝查询串、动态路径、搜索词、口令或快照令牌。
 - **锁态清空与错误码映射**：当触发显式 `vault-lock`、`choose-location`、存储非 `Ready`，或在 `Shared::check_monitor()`、`GET /state`、`set-ui-resume` 中检测到空闲超时触发的**自动锁库**（`!core.protection().is_ok_and(|p| !p.locked)`）时，宿主立即清空 `ui_resume = None` 并在 `GET /state` 返回 `"uiResume": null`。锁定期间、存储未就绪、未认证或缺少/携带多余键调用 `set-ui-resume` 返回 **HTTP 403** `{"error":"forbidden"}`；非法路由、非布尔 `sidebarCollapsed` 或非法 `pluginFilter` 返回 **HTTP 400** `{"error":"invalid_record"}`。
 
 原生插件消息帧、外部 SDK 与 Core 存储格式均无变更。详见[前端托盘释放与重开恢复规范](FRONTEND.md#tray-release)。

@@ -33,3 +33,35 @@
 ## 本计划之外
 
 计划 029、030 和 038 不在本计划内。标记持久化、删除和快照比较仍留在那些计划。磁盘、网络和存储预算仍是 [OI-051](../records/OPEN_ITEMS.md#oi-051)。头 `bc009ea2ee3481ae8a9fea295c246380249cd32a` 上的 Windows Server 2022 工作区作业通过了过滤测试。这关闭该头上的 [OI-052](../records/OPEN_ITEMS.md#oi-052)。后续 [061 Windows 11 客户端](../records/CLIENT_061.md)在官方页面实测了实时过滤规则和计数器。验收边界见 [OI-053](../records/OPEN_ITEMS.md#oi-053)。[E2E-04](../roadmap/ACCEPTANCE.md#e2e-04)、[E2E-05](../roadmap/ACCEPTANCE.md#e2e-05)、[E2E-07](../roadmap/ACCEPTANCE.md#e2e-07) 和 [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08) 仍待完成。
+
+<a id="capture-policy"></a>
+
+## 100 · 版本化采集策略与纯内存分流流水线
+
+U05-A（计划 100；见 [UPGRADE 分流流水线](../roadmap/UPGRADE.md#pipeline)）新增 Core 的版本化采集与保存策略存储（`core/src/capture_policy.rs`）和确定性 6 步纯内存分流流水线（`core/src/pipeline.rs`）。不改动既有 `strata.filter`（`filter-apply`、`batches/*.wfb`、`stats.json`），不写中间批次副本，不触碰 `PluginHost`，且不自动启用任何插件。
+
+### 受保护控制文件（`capture-policy.json`）
+
+- **存储与系统级保护**：通过 `Core::active` 锚定当前用户私有目录，复用 `core/src/files.rs`（`read_json`、`encode_json`、`write_encoded`，以及 Windows `prepare_control`/`retry_control` 受保护 DACL 与重解析点校验；Linux `0o600`、`O_NOFOLLOW` 与单硬链接校验）。
+- **硬性上限**：磁盘序列化大小 `<= 64 KiB`（`MAX_JSON_BYTES`）；`MAX_VERSIONS = 16`（满时淘汰最旧且既非当前活跃、非 `last_healthy`、亦非 `official-default` 的版本）；单版本 `MAX_RULES = 64`，单规则 `id <= 48 B`、`pattern <= 240 B`、版本 `name <= 64 B`，禁止控制字符。
+- **兼容、保险库与并发门禁**：
+  - 既有工作区尚无 `capture-policy.json` 时，`get`/`preview` 只读返回官方默认（`policy_id: "official-default"`、`revision: 0`、`persisted: false`），不写盘。
+  - 空工作区或未就绪状态（`StorageState != Ready`）返回 `unavailable`，零文件创建、零 `plugins/` 创建。
+  - 遇到未知 `schema_version != 1` 返回 `unsupported_version` 并拒绝覆盖。
+  - 保险库锁定时（`protection().locked == true`），Core 全部策略读写与预览入口统一返回 `vault::locked_error()`（`locked`）。
+  - 官方默认 v1 将安装、进程起止、启动项、注册表、安全与服务变更默认归入 `Summary`，将缓存、高频写入、重复查询与网络流归入 `Aggregate`（10 秒对齐整分钟窗；普通 5 分钟 / 4 MiB、性能指标 30 分钟），硬编码前置丢弃 `actor_self` 与未标记 `packet.raw`，并排除 `strata.rescue`。
+  - 全部 5 个写动作（`save`、`activate`、`restore_official`、`rollback`、`import_portable(apply: true)`）强制校验 `expected_revision: u64`；不匹配时返回 `revision_conflict` 并附带 `current_revision`。
+- **脱敏便携导入导出**：`export_portable` 剥离 `user`、工作区、本机绝对路径、密钥、授权与监测数据（`redacted: true`）；`import_portable` 限制 `portable_json <= 12 KiB`，先返回差异预览（`rules_added`、`rules_changed`、`rules_removed`、`sources_changed`、`scope_warnings` 与 `protected_overrides_rejected`，自动剥离并计数针对 `strata.rescue`/`packet.raw`/`actor_self` 的覆盖企图），仅在显式 `apply: true` 且 `expected_revision` 匹配时保存为新版本。
+
+### 确定性 6 步纯内存分流流水线（`core/src/pipeline.rs`）
+
+1. **`CollectionScope` + `protect` 前置保护**：丢弃 `actor_self == true` 与未标记 `raw_packet == true && !risk_tagged`（计入 `protected_dropped`，未标记原始包落盘估算恒为 `0`），同时显式放行外部进程对 WinStrata 路径的修改（`actor_self == false` 且在 `CollectionScope` 内）。任何用户或导入规则均不可复活前置拒绝项。
+2. **有界去重与确定性指纹**：按 `(device, provider, epoch, sequence)` 建键，上限 `MAX_DEDUP_ENTRIES = 65_536`；超限淘汰时显式递增 `dedup_evicted` 并置 `dedup_bounded = true`。同键记录按固定字段顺序计算 64 位 FNV-1a 规范指纹：指纹一致计 `duplicate_delivery`，指纹不一致计 `key_conflicts` 并记录至多 8 项 `conflict_keys` 且不覆盖首条记录；不同序号的真实重复动作绝不误并。
+3. **8 字段索引匹配**：覆盖 `process`、`app`、`path`、`event`、`protocol`、`ip`、`port` 与 `iface`；`Exclude` 优先，同字段 `Include` 取或，跨字段 `Include` 取且；路径规则复用 `crate::scope::under_root`（组件级比对，防 `C:\Cache` 误命中 `C:\Cache2`）。
+4. **优先级 + 稳定 ID 路由与最小字段边界**：产出唯一路由（`LiveOnly`、`Summary`、`Aggregate`、`Detail` 或 `Exclude`）及 `matched_rule_id`/`reason`。`Summary`/`Detail` 剥离 `full_text` 与 `sensitive_args` 并将 `diff_preview` 限制在 `<= 256 B`；`critical == true` 绝不自动放行全文、敏感参数或未标记原始包。`LiveOnly` 绝不落盘。
+5. **10 秒对齐整分钟窗聚合**：按非空桶汇总 `count`、`sum`、`min`、`max`、`first` 与 `last`，空窗不产出。
+6. **零污染压缩核算**：`compressed_bytes` 严格且仅调用 `crate::hybrid::compress_batch_block`（严禁调用 `compress_record`，保证全局 `STAT_*` 计数零污染），独立报告 `raw_bytes`、`after_filter_bytes`、`after_aggregate_bytes` 与 `compressed_bytes`，全程零落盘、零临时文件、零错误日志、零 `Hybrid` 提交。
+
+### 确定性 `standard_10043` 验算与官方界面边界
+
+内置 `standard_10043` 纯内存演示批次在内存中确定性构造（当 `scope.roots` 为空时安全回退至确定性虚拟路径，不触碰磁盘）10,000 次缓存写（10,000 个递增序号）+ 2 次同 ID 同指纹重投 + 40 次命中排除写 + 1 条 `startup.changed`（`total_input: 10043`），精确断言 `aggregated_input: 10000`、`duplicate_delivery: 2`、`excluded: 40`、`distinct_changes: 1`、`lost: 0` 与 `key_conflicts: 0`。U05-A 严守 [OI-024](../records/OPEN_ITEMS.md#oi-024)（不做 24 小时有损精简，不做自动过期删除）。详见 [`policy-v1`](PROTOCOLS.md#policy-v1) 与[官方采集策略界面](FRONTEND.md#capture-policy)（`/settings/capture-policy` 及 `/filters` 只读入口链接，两页均零 `"enable"`/`"grant"` 字面量）。双端托管 CI 与真实桌面验证待集成后执行。

@@ -47,3 +47,11 @@ The evidence is in the [engineering record](../records/STATUS.md).
 [Disk preview](PLUGINS.md#disk-preview) reads Core's pure read-only `storage_policy::preview` over the authorized user anchor (`prepare(user)` only: `load`, `measure` and `read_policy`). It never writes `storage-alerts.json`, never consumes or deletes `decline.json`, never triggers cleanup, and omits `proposal_id`, proposal paths, log filenames and `os_err`.
 
 093 includes `strata.storage` in `MONITORS` and `monitor_candidate`. Explicit enablement and reload are separate from preview. Mounting the shared preview on `/storage` stays strictly on-demand (zero automatic requests on mount, no `enable` or `grant` calls, and no `plugins/` directory creation before a storage location is chosen). Deletion confirmation and alert ladders remain exclusively in Core.
+
+<a id="capture-policy-oi024"></a>
+
+## 100 · Capture policy boundary and OI-024 preservation
+
+Plan 100 (U05-A; [Capture policy](FILTER.md#capture-policy)) persists user capture policies only in the protected per-user control file `<user>/capture-policy.json` (`<= 64 KiB`, `MAX_VERSIONS = 16`, `MAX_RULES = 64`), anchored via `Core::active` and `core/src/files.rs` (Windows protected DACL, reparse-point check, and bounded `retry_control`; Linux `0o600`, `O_NOFOLLOW`, and single hard link). Read-only `get`/`preview` on workspaces without `capture-policy.json` and calls on empty or locked workspaces create zero files and zero `plugins/` directories; preview byte accounting calls only `hybrid::compress_batch_block` so global `STAT_*` telemetry is never polluted.
+
+Plan 100 makes no `Hybrid` binary format change, does not rebuild user databases, and strictly upholds [OI-024](../records/OPEN_ITEMS.md#oi-024): it performs **no** 24-hour lossy compaction, **no** automatic expiration deletion, and **no** modification to the 1 GB capture / 2 GB log warning ladders or Core's two-phase `confirm_storage` deletion gate. Lossy time-based tiering remains deferred to U06 pending owner approval.

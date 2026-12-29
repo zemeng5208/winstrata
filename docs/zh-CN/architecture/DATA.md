@@ -85,6 +85,8 @@ Core 保留不可省略的基础过滤：排除 WinStrata 自身普通监视产�
 
 StrataFilter 提供 GUI 及 Python/TS/JS 策略编辑，通过 StrataScript 运行。支持进程、软件、路径、事件、协议、IP、端口、网卡等包含/排除，去重、聚合、非关键指标采样、批量写入周期、缓冲、压缩及归档策略；显示过滤量、节省写入量和开销。脚本按批处理而非每事件启动解释器；失败回落基础机制并记录，不能绕过基础安全、数据完整性或风险包留存政策。未启用插件，基础保护仍生效。计划 028 在[过滤插件](FILTER.md)实现该行为。过滤进程没有运行时，基础抑制仍然生效。E2E-04、E2E-05、E2E-07 和 E2E-08 仍待完成。
 
+计划 100（U05-A）在 Core 新增版本化采集策略（`capture-policy.json`，`<= 64 KiB`、`MAX_VERSIONS = 16`、`MAX_RULES = 64`）与确定性 6 步纯内存分流流水线（见[过滤插件](FILTER.md#capture-policy)与 [`policy-v1`](PROTOCOLS.md#policy-v1)）。前置 `protect` 在用户规则之前运行，显式放行外部修改 WinStrata 路径并拦截 `actor_self` 与未标记原始包；按 `(device, provider, epoch, sequence)` 有界去重（`MAX_DEDUP_ENTRIES = 65_536`）并以确定性 64 位 FNV-1a 指纹区分同内容重投与 `key_conflicts`；`critical` 绝不放行 `full_text`、`sensitive_args` 或未标记原始包；`live_only` 绝不落盘；预览压缩估算仅调用 `hybrid::compress_batch_block`，零污染全局 `STAT_*` 计数且零落盘。既有 `Hybrid` 二进制格式不变，保险库锁定时统一经 `vault::locked_error()` 拒绝读写与预览，且严守 [OI-024](../records/OPEN_ITEMS.md#oi-024)（不做 24 小时有损精简、不做自动过期删除；见[存储插件](STORAGE.md#capture-policy-oi024)）。
+
 ### 8.4 I/O、硬件与资源保护
 
 - 不持续无意义轮询、反复扫描、全盘哈希、重复读取或同步刷盘；事件驱动、增量索引、批量和顺序写入、有界内存缓冲、压缩、减少写入放大，兼顾异常断电数据完整性。

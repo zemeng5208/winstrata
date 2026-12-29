@@ -115,6 +115,8 @@
 
 **U07 · [计划 099](STATUS.md#pr-099)（U07-A）与 U07-B（顺延）。** U07 拆分为两项最小可验证增量。**计划 099（U07-A）**（[托盘释放设计](../architecture/FRONTEND.md#tray-release)、[协议契约](../architecture/PROTOCOLS.md#tray-release)）实现托盘隐藏即停绘（`put_IsVisible(0)` + `html[data-window-hidden='true']`）、两阶段隐藏页就绪确认（`tray-hide` / `tray-ready`、`canReleaseHiddenPage()`、`data-tray-hold={!!choice || changed || busy}`、`edited` 保守保留至路由切换）、六档可配置非阻塞 WebView2 释放（`'immediate'`、`60`、`300` 默认、`900`、`1800`、`0` 保留内存，支持隐藏期热更新、`restore_from_tray` 代际递增拦截过期回调、`set-tray-release` 非 Windows `!cfg!(windows)` 门控、沿用 PR 088 `file_identity` 与非重解析点目录清理且后台采集零中断）以及重开先鉴权再恢复白名单静态路由（手动与自动空闲锁库均立即清空纯内存 `uiResume`）。隔离托管试验已在 `52479726900`、`52482887615` 与 `52483128891` 通过，但以下计划 099 验收项仍**待计划 098 合并变基后的合并候选 CI、客户端实测与合并后主干复验**（交接负责人：仓库所有者 `zemeng5208`；验证环境：GitHub 托管 `windows-2022`、`ubuntu-24.04` 及 Windows 10/11 x64 客户端）：（1）在合并候选上完成完整 `WinStrata CI`（`Linux workspace checks`、`Windows workspace checks`、`isolation_gate`、`merge-policy`）及双端 `packages/ui/dist/*` SHA-256 一致性核验；（2）在 Windows 10/11 x64 客户端实测托盘隐藏→延迟/立即释放→后台采集不中断→重开先鉴权恢复与自动空闲锁库清空 `uiResume`；（3）合并后主干 `main` 复验。**U07-B（顺延）** 涵盖按需插件休眠与唤醒首条事件零丢失、每插件有限次指数退避故障隔离与官方安全回退（`recovery/<id>`），以及受全局硬上限约束的每插件 CPU/内存/I/O/队列/恢复策略预算（关联 [OI-047](#oi-047)、[OI-051](#oi-051) 与 [OI-067](#oi-067)），留待计划 099 落地后独立冻结并按[验收矩阵](../roadmap/UPGRADE.md#delivery)实施验收；本阶段不做未经实测的进程合并，亦不触碰 `strata.rescue`、[OI-024](#oi-024) 或 [OI-025](#oi-025)。
 
+**U05 · 计划 100（U05-A）。** U05 首个切片交付 Core 版本化采集策略（`capture-policy.json`）、6 步纯内存分流流水线（`standard_10043` 验算）、认证桌面命令 `policy-v1` 及官方 `/settings/capture-policy` 界面（见[采集策略](../architecture/FILTER.md#capture-policy)），并严守 [OI-024](#oi-024)（不做 24 小时有损精简、不做自动过期删除）。双端（Windows/Linux）托管 CI、真实桌面验证、25 插件回归及后续 U05-C（应用档案与共享 DLL）切片仍待完成。
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -455,8 +457,8 @@
 
 - 关联需求: [AS-003](STATUS.md) 和 [未决事项](../roadmap/PLAN.md#section-19) 中的容量一行
 - 来源 PR: 计划 000 和 012。保留天数可以存储。清理属于计划 030。
-- 当前状态: 待决定
-- 未完成原因: 单位、已保存日志的记账、默认清理选择和过期授权尚未确认
+- 当前状态: 待决定（计划 100 / U05-A 严守 OI-024，不做 24 小时有损精简且不做自动过期删除）
+- 未完成原因: 单位、已保存日志的记账、默认清理选择和过期授权尚未确认。计划 100（见[存储策略边界](../architecture/STORAGE.md#capture-policy-oi024)）仅持久化受保护控制文件 `capture-policy.json`（`<= 64 KiB`），`policy-v1` 预览零落盘且零污染 `STAT_*`，将 24 小时有损分层留待所有者决议后的 U06，不改动 `storage-alerts.json` 与 `confirm_storage`；计划 100 托管 CI 与真实桌面验证待执行。
 - 负责 PR: 030
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 计划 030 的清理流程
@@ -1036,13 +1038,13 @@
 ## OI-053
 
 - 关联需求: [REQ-13.02](../roadmap/REQUIREMENTS.md) 和 [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07)
-- 来源 PR: 计划 028
-- 当前状态: Windows 11 已测实时规则与计数
-- 未完成原因: 054 仅核对空闲页。061 较早版本使用实际运行的插件在正式页面保存规则并查询 `show`，本次会话的 `kept`、`avoided` 和 `overhead` 均显示为 0。页面发送 `filter-apply`，未发送插件启用或权限授予命令。基线 4 项过滤用例另行覆盖回退。[ERR-098](ERRORS.md#err-098) 修复后仍需在最终候选复测规则流程。
-- 负责 PR: 028
+- 来源 PR: 计划 028（计划 100 / U05-A 补充 `/settings/capture-policy` 与 `/filters` 只读入口）
+- 当前状态: Windows 11 已测实时规则与计数；计划 100 托管 CI 与真实桌面验证待执行
+- 未完成原因: 054 仅核对空闲页。061 较早版本使用实际运行的插件在正式页面保存规则并查询 `show`，本次会话的 `kept`、`avoided` 和 `overhead` 均显示为 0。页面发送 `filter-apply`，未发送插件启用或权限授予命令。基线 4 项过滤用例另行覆盖回退。[ERR-098](ERRORS.md#err-098) 修复后仍需在最终候选复测规则流程。计划 100（见[采集策略](../architecture/FILTER.md#capture-policy)与[前端规范](../architecture/FRONTEND.md#capture-policy)）新增版本化 `capture-policy.json`、6 步纯内存分流（`standard_10043`）、`policy-v1`、`/settings/capture-policy` 与 `/filters` 只读入口链接（零 `"enable"`/`"grant"`），且保持既有 `filter-apply` 不变；`/filters` 与 `/settings/capture-policy` 的双端托管 CI 与真实 Windows 桌面验证均待执行。
+- 负责 PR: 028（及计划 100 / U05-A 负责采集策略流程）
 - 交接负责人: 仓库所有者 zemeng5208
-- 验证环境: Windows，已选择存储，`winstrata-strata-filter` 位于运行时旁边并且已经运行，以及官方过滤页
-- 验收标准: 保存一条包含或排除规则，显示 kept、avoided 和 overhead，并确认页面不发送 `enable`、也不授予权限
+- 验证环境: Windows，已选择存储，`winstrata-strata-filter` 位于运行时旁边并且已经运行，以及官方 `/filters` 与 `/settings/capture-policy` 页面
+- 验收标准: 保存一条包含或排除规则，显示 kept、avoided 和 overhead，完整走通 `/settings/capture-policy`（`policy-v1` 版本管理、`standard_10043` 试算、冲突/回退与脱敏导入导出），并确认两页均不发送 `enable`、也不授予权限
 - 关闭条件: 该 Windows 页面运行被记录。Linux 测试不是这次关闭。空闲桥响应不是这次关闭。不由 [OI-052](#oi-052) 关闭。
 
 <a id="oi-054"></a>

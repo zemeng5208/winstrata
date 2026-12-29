@@ -33,3 +33,35 @@ The official page composes the existing shadcn-admin [Button](../../packages/ui/
 ## Outside this plan
 
 Plans 029, 030, and 038 are outside this plan. Tag persistence, deletion, and snapshot comparison stay there. Disk, network, and storage budgets stay [OI-051](../records/OPEN_ITEMS.md#oi-051). The Windows Server 2022 workspace job on `bc009ea2ee3481ae8a9fea295c246380249cd32a` passed the filter tests. That closes [OI-052](../records/OPEN_ITEMS.md#oi-052) for that head. The [061 Windows 11 client](../records/CLIENT_061.md) later exercised a live filter rule and counters on the official page. See [OI-053](../records/OPEN_ITEMS.md#oi-053) for the acceptance boundary. [E2E-04](../roadmap/ACCEPTANCE.md#e2e-04), [E2E-05](../roadmap/ACCEPTANCE.md#e2e-05), [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07), and [E2E-08](../roadmap/ACCEPTANCE.md#e2e-08) stay open.
+
+<a id="capture-policy"></a>
+
+## 100 · Versioned capture policy and in-memory routing pipeline
+
+U05-A (Plan 100; [UPGRADE pipeline](../roadmap/UPGRADE.md#pipeline)) adds Core's versioned capture and persistence policy store (`core/src/capture_policy.rs`) and deterministic 6-step pure in-memory routing pipeline (`core/src/pipeline.rs`). It leaves `strata.filter` (`filter-apply`, `batches/*.wfb`, `stats.json`) intact, never writes intermediate batch files, never touches `PluginHost`, and never enables any plugin.
+
+### Protected control file (`capture-policy.json`)
+
+- **Storage and OS protection**: Anchored to the active user's private directory via `Core::active` and `core/src/files.rs` (`read_json`, `encode_json`, `write_encoded` plus Windows `prepare_control`/`retry_control` protected DACL and reparse-point checks; Linux `0o600`, `O_NOFOLLOW`, and single-hard-link checks).
+- **Hard ceilings**: Serialized file size `<= 64 KiB` (`MAX_JSON_BYTES`); `MAX_VERSIONS = 16` (when full, evicts the oldest version that is neither active, `last_healthy`, nor `official-default`); `MAX_RULES = 64` per version with `id <= 48 B`, `pattern <= 240 B`, version `name <= 64 B`, and zero control characters.
+- **Compatibility, vault and concurrency gates**:
+  - Existing workspaces without `capture-policy.json` return the read-only official default (`policy_id: "official-default"`, `revision: 0`, `persisted: false`) on `get`/`preview` without writing to disk.
+  - Empty or unready workspaces (`StorageState != Ready`) return `unavailable` with zero files and zero `plugins/` created.
+  - Unknown `schema_version != 1` returns `unsupported_version` and refuses overwrite.
+  - When the vault is locked (`protection().locked == true`), every Core policy read, write, and preview returns `vault::locked_error()` (`locked`).
+  - Official default v1 routes installs, process start/exit, startup, registry, security, and service changes to `Summary`, routes caches, high-frequency writes, repeated queries, and network flows to `Aggregate` (10 s clock-aligned minute windows; ordinary 5 min / 4 MiB, metric 30 min), enforces baseline `actor_self` and untagged `packet.raw` drops, and excludes `strata.rescue`.
+  - All 5 mutating actions (`save`, `activate`, `restore_official`, `rollback`, `import_portable(apply: true)`) require `expected_revision: u64`; mismatch returns `revision_conflict` carrying `current_revision`.
+- **Portable redacted transfer**: `export_portable` strips `user`, workspace, local absolute paths, keys, authorizations, and monitoring data (`redacted: true`). `import_portable` caps `portable_json <= 12 KiB`, returns a dry-run diff (`rules_added`, `rules_changed`, `rules_removed`, `sources_changed`, `scope_warnings`, `protected_overrides_rejected` stripping any `strata.rescue`/`packet.raw`/`actor_self` overrides), and persists a new version only when `apply: true` with a matching `expected_revision`.
+
+### Deterministic 6-step pure in-memory pipeline (`core/src/pipeline.rs`)
+
+1. **`CollectionScope` + `protect` baseline**: Drops `actor_self == true` and untagged `raw_packet == true && !risk_tagged` (`protected_dropped`; persisted untagged raw-packet estimate stays `0`), while explicitly allowing external-process modifications to WinStrata paths (`actor_self == false` inside `CollectionScope`). No user or imported rule may revive a baseline-dropped item.
+2. **Bounded deduplication and deterministic fingerprint**: Keys on `(device, provider, epoch, sequence)` with `MAX_DEDUP_ENTRIES = 65_536`; eviction increments `dedup_evicted` and sets `dedup_bounded = true`. Same-key records are compared via a fixed-field-order 64-bit FNV-1a canonical fingerprint: identical fingerprints increment `duplicate_delivery`, mismatched fingerprints increment `key_conflicts` and record up to 8 `conflict_keys` without overwriting the first record. Repeated real actions with distinct sequences are never collapsed.
+3. **8-field indexed matching**: Evaluates `process`, `app`, `path`, `event`, `protocol`, `ip`, `port`, and `iface`. `Exclude` wins, same-field `Include` ORs, cross-field `Include` ANDs, and path rules reuse `crate::scope::under_root` (component boundary match preventing `C:\Cache` from hitting `C:\Cache2`).
+4. **Priority + stable-ID routing and minimal field boundary**: Emits one route (`LiveOnly`, `Summary`, `Aggregate`, `Detail`, or `Exclude`) with `matched_rule_id` and `reason`. `Summary`/`Detail` strip `full_text` and `sensitive_args` and bound `diff_preview <= 256 B`; `critical == true` never auto-allows full text, sensitive arguments, or untagged raw packets. `LiveOnly` items never touch disk.
+5. **10-second clock-aligned minute-window aggregation**: Computes `count`, `sum`, `min`, `max`, `first`, and `last` per non-empty bucket; empty windows emit nothing.
+6. **Zero-pollution compression accounting**: Calls strictly and solely `crate::hybrid::compress_batch_block` (never `compress_record`, guaranteeing zero mutation of global `STAT_*` counters) to report `raw_bytes`, `after_filter_bytes`, `after_aggregate_bytes`, and `compressed_bytes` independently, with zero disk writes, zero temp files, zero error logs, and zero `Hybrid` commits.
+
+### Deterministic `standard_10043` verification and UI boundary
+
+The built-in `standard_10043` in-memory preset generates (falling back to deterministic virtual paths when `scope.roots` is empty, touching no disk) 10,000 cache writes (10,000 distinct sequences) + 2 identical-ID identical-fingerprint redeliveries + 40 excluded writes + 1 `startup.changed` (`total_input: 10043`), asserting `aggregated_input: 10000`, `duplicate_delivery: 2`, `excluded: 40`, `distinct_changes: 1`, `lost: 0`, and `key_conflicts: 0`. U05-A strictly respects [OI-024](../records/OPEN_ITEMS.md#oi-024) (no 24-hour lossy compaction and no automatic expiration deletion). See [policy-v1](PROTOCOLS.md#policy-v1) and [official Capture Policy UI](FRONTEND.md#capture-policy) (`/settings/capture-policy` and read-only link on `/filters`, both free of `"enable"` and `"grant"`). Hosted Windows/Linux CI and real desktop verification remain pending integration.

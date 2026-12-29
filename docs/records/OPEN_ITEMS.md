@@ -115,6 +115,8 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 **U07 · [Plan 099](STATUS.md#pr-099) (U07-A) & U07-B (deferred).** U07 is split into two minimal increments. **Plan 099 (U07-A)** ([tray release design](../architecture/FRONTEND.md#tray-release), [wire contracts](../architecture/PROTOCOLS.md#tray-release)) implements immediate tray hide suspension (`put_IsVisible(0)` + `html[data-window-hidden='true']`), two-phase hidden-page confirmation (`tray-hide` / `tray-ready`, `canReleaseHiddenPage()`, `data-tray-hold={!!choice || changed || busy}`, conservative `edited` retention until route change), six-step configurable non-blocking WebView2 release (`'immediate'`, `60`, `300` default, `900`, `1800`, `0` keep-in-memory, hot delay updates while hidden, `restore_from_tray` generation bump against stale attach callbacks, `!cfg!(windows)` gate on `set-tray-release`, PR 088 `file_identity`/non-reparse-point profile cleanup without interrupting background collection) and authenticated reopen restoring allowlisted static routes (clearing in-memory `uiResume` on both manual and automatic idle vault lock). Isolated hosted trials passed on `52479726900`, `52482887615` and `52483128891`, while the following Plan 099 acceptance items remain **open and pending final merge-candidate CI, client runs and post-merge `main` verification** (handoff owner: repository owner `zemeng5208`; verification environment: GitHub-hosted `windows-2022`, `ubuntu-24.04`, and Windows 10/11 x64 clients): (1) full `WinStrata CI` (`Linux workspace checks`, `Windows workspace checks`, `isolation_gate`, `merge-policy`) and dual-OS `packages/ui/dist/*` SHA-256 parity on the rebased merge candidate after Plan 098 merges, (2) Windows 10/11 x64 client verification of tray hide → delayed/immediate release → uninterrupted background collection → authenticated reopen and automatic idle-lock `uiResume` clearing, and (3) post-merge `main` re-verification. **U07-B (deferred)** keeps on-demand plugin sleep/wake without losing the first triggering event, per-plugin bounded exponential-backoff fault isolation with official safe fallback (`recovery/<id>`), and per-plugin CPU/memory/I/O/queue/recovery budgets under global hard ceilings (linking [OI-047](#oi-047), [OI-051](#oi-051) and [OI-067](#oi-067)) open until Plan 099 lands; unmeasured process consolidation, `strata.rescue`, [OI-024](#oi-024) and [OI-025](#oi-025) remain untouched.
 
+**U05 · Plan 100 (U05-A).** First U05 slice delivers Core's versioned capture policy (`capture-policy.json`), 6-step pure in-memory routing pipeline (`standard_10043` verification), authenticated `policy-v1` desktop bridge, and official `/settings/capture-policy` UI ([Capture policy](../architecture/FILTER.md#capture-policy)), while strictly upholding [OI-024](#oi-024) (zero 24-hour lossy compaction and zero automatic expiration deletion). Hosted Windows/Linux CI, real Windows desktop verification, 25-plugin regression, and follow-on U05-C (app profiles & shared DLL) slices remain open.
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -455,8 +457,8 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 
 - Related requirement: [AS-003](STATUS.md) and the capacity row in [open decisions](../roadmap/PLAN.md#section-19)
 - Source PR: plans 000 and 012. Retention days can be stored. Cleanup is plan 030.
-- Current state: pending decision
-- Reason it is incomplete: units, saved-log accounting, the default cleanup selection, and expiration authorization are not confirmed
+- Current state: pending decision (Plan 100 / U05-A strictly respects OI-024 with zero 24-hour lossy compaction and zero automatic expiration deletion)
+- Reason it is incomplete: units, saved-log accounting, the default cleanup selection, and expiration authorization are not confirmed. Plan 100 ([Storage boundary](../architecture/STORAGE.md#capture-policy-oi024)) persists only `capture-policy.json` (`<= 64 KiB`), performs zero disk writes and zero `STAT_*` mutation during `policy-v1` previews, leaves lossy 24-hour tiering to U06 pending owner approval, and does not alter `storage-alerts.json` or `confirm_storage`; hosted CI and real desktop verification for Plan 100 remain pending.
 - Responsible PR: 030
 - Handoff owner: repository owner zemeng5208
 - Verification environment: the plan 030 cleanup flow
@@ -1036,13 +1038,13 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 ## OI-053
 
 - Related requirement: [REQ-13.02](../roadmap/REQUIREMENTS.md) and [E2E-07](../roadmap/ACCEPTANCE.md#e2e-07)
-- Source PR: plan 028
-- Current state: Windows 11 live rule and counters exercised
-- Reason it is incomplete: Plan 054 checked only the idle page. In the earlier 061 build the official page saved a rule and queried `show`. The displayed `kept`, `avoided` and `overhead` were all zero for that session. The page sent `filter-apply` and did not issue a plugin enable or permission grant. The four baseline filter tests covered fallback separately. Repeat the rule workflow on the final candidate after [ERR-098](ERRORS.md#err-098).
-- Responsible PR: 028
+- Source PR: plan 028 (extended by Plan 100 / U05-A for `/settings/capture-policy` and `/filters` link)
+- Current state: Windows 11 live rule and counters exercised; Plan 100 hosted CI and real desktop verification pending
+- Reason it is incomplete: Plan 054 checked only the idle page. In the earlier 061 build the official page saved a rule and queried `show`. The displayed `kept`, `avoided` and `overhead` were all zero for that session. The page sent `filter-apply` and did not issue a plugin enable or permission grant. The four baseline filter tests covered fallback separately. Repeat the rule workflow on the final candidate after [ERR-098](ERRORS.md#err-098). Plan 100 ([Capture policy](../architecture/FILTER.md#capture-policy), [Frontend](../architecture/FRONTEND.md#capture-policy)) adds versioned `capture-policy.json`, 6-step pure in-memory routing (`standard_10043`), `policy-v1`, `/settings/capture-policy`, and a read-only link on `/filters` without `"enable"` or `"grant"`, while leaving `filter-apply` intact; hosted Windows/Linux CI and real Windows desktop verification of both `/filters` and `/settings/capture-policy` remain pending.
+- Responsible PR: 028 (and Plan 100 / U05-A for the capture-policy flow)
 - Handoff owner: repository owner zemeng5208
-- Verification environment: Windows, with storage selected, `winstrata-strata-filter` beside the runtime and already running, and the official filter page
-- Acceptance criteria: save an include or exclude rule, show kept, avoided, and overhead, and confirm the page does not send `enable` or grant a permission
+- Verification environment: Windows, with storage selected, `winstrata-strata-filter` beside the runtime and already running, and the official `/filters` and `/settings/capture-policy` pages
+- Acceptance criteria: save an include or exclude rule, show kept, avoided, and overhead, exercise `/settings/capture-policy` (`policy-v1` versions, `standard_10043` preview, conflict/rollback, portable export/import), and confirm neither page sends `enable` or grants a permission
 - Close conditions: that Windows page run is recorded. A Linux test is not this close. The idle bridge response is not this close. Not closed by [OI-052](#oi-052).
 
 <a id="oi-054"></a>
