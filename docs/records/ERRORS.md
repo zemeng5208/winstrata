@@ -213,6 +213,17 @@ ADR-001 still uses STATUS.md as the engineering record for progress and decision
 | ERR-233 | Two Windows write requests lack completion events | [Desktop](modules/desktop.md#err-233)<a id="err-233"></a> |
 | ERR-234 | The first cross-consumer Services and Startup request failed on Windows | [Desktop](modules/desktop.md#err-234)<a id="err-234"></a> |
 | ERR-235 | Navigation could mount a new page twice, requesting two network samples | [Desktop](modules/desktop.md#err-235)<a id="err-235"></a> |
+| ERR-236 | WebView2 attached after the existing ten-second limit | [Desktop](modules/desktop.md#err-236)<a id="err-236"></a> |
+| ERR-237 | WebView2 process outlived the original profile cleanup budget | [Desktop](modules/desktop.md#err-237)<a id="err-237"></a> |
+| ERR-238 | Test-only ErrorKind import failed a strict Pulse build | [core](modules/core.md#err-238)<a id="err-238"></a> |
+| ERR-239 | The Ubuntu market check did not find the browser page | [Desktop](modules/desktop.md#err-239)<a id="err-239"></a> |
+| ERR-240 | A network scope update restarted the Pulse process | [Desktop](modules/desktop.md#err-240)<a id="err-240"></a> |
+| ERR-241 | The one-hour observation lost sight of a monitored process | [Desktop](modules/desktop.md#err-241)<a id="err-241"></a> |
+| ERR-242 | Comparing two moving pages hid the first measurement after retry | [Desktop](modules/desktop.md#err-242)<a id="err-242"></a> |
+| ERR-243 | The next official window inherited the previous attachment flag | [Desktop](modules/desktop.md#err-243)<a id="err-243"></a> |
+| ERR-244 | Ubuntu services privacy verification was interrupted during font setup | [Desktop](modules/desktop.md#err-244)<a id="err-244"></a> |
+| ERR-245 | Pulse reported an older commit after a compatibility file failure | [core](modules/core.md#err-245)<a id="err-245"></a> |
+| ERR-246 | Closing during WebView2 startup left an owned profile in use | [Desktop](modules/desktop.md#err-246)<a id="err-246"></a> |
 | ERR-037 | Resolved on merged main | [This file](#err-037) |
 | ERR-038 | Resolved in the 033 host acceptance test | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | Fixed and retested on Windows 11 | [Shared storage](modules/core.md#err-039) |

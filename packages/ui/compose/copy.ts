@@ -139,6 +139,7 @@ export type Copy = {
   pluginsSwitch: string
   pluginFileBusy: string
   samplerNote: string
+  processSamplerNote: string
   samplerCount: string
   samplerPause: string
   samplerResume: string
@@ -530,6 +531,7 @@ const en: Copy = {
   pluginsSwitch: 'Switch a plugin on or off here. While live, changes take effect immediately. Otherwise selected plugins start the next time you choose Live.',
   pluginFileBusy: 'The settings file is in use. Wait for it to become available, check the current selection, then try the switch again.',
   samplerNote: 'Live only. Only the number of successful samples and source status are shown. Pausing this plugin leaves the others running.',
+  processSamplerNote: 'Live view only. The count includes successful process list scans. On Windows, thread and module details are read when requested. Pausing here leaves other plugins running.',
   samplerCount: 'Samples',
   samplerPause: 'Pause this plugin',
   samplerResume: 'Resume this plugin',
@@ -921,6 +923,7 @@ const zh: Copy = {
   pluginsSwitch: '勾选即可启用，取消勾选即可停用。实时监控期间立即生效，停止时会在下次监控时生效。',
   pluginFileBusy: '设置文件正被占用。请等文件解除占用，核对当前选择后再试一次。',
   samplerNote: '仅实时查看成功采样次数和来源状态。暂停此插件时，其他插件继续运行。',
+  processSamplerNote: '仅实时查看。成功次数包含进程列表检查。Windows 按需读取线程和模块详情。暂停此插件不影响其他插件。',
   samplerCount: '采样次数',
   samplerPause: '暂停此插件',
   samplerResume: '恢复此插件',

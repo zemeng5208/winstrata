@@ -63,6 +63,8 @@ struct WindowData {
     last_appearance: u8,
     controller: *mut c_void,
     attached: bool,
+    // 创建控制器途中退出时保留不可见父窗口，直到原请求交回控制器或等待到期。
+    draining_attach: bool,
 }
 
 static CURRENT_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -195,6 +197,7 @@ pub fn run_window_with_appearance(
         last_appearance: initial_appearance,
         controller: null_mut(),
         attached: false,
+        draining_attach: false,
     });
     let class_name = wide("WinStrataOfficialGui");
     let title = wide("WinStrata");
@@ -208,6 +211,7 @@ pub fn run_window_with_appearance(
             ..std::mem::zeroed()
         };
         RegisterClassW(&class);
+        let owner = Box::into_raw(data);
         let hwnd = CreateWindowExW(
             0,
             class_name.as_ptr(),
@@ -220,7 +224,7 @@ pub fn run_window_with_appearance(
             null_mut(),
             null_mut(),
             null_mut(),
-            Box::into_raw(data).cast(),
+            owner.cast(),
         );
         if hwnd.is_null() {
             return;
@@ -244,6 +248,13 @@ pub fn run_window_with_appearance(
             DispatchMessageW(&message);
         }
         CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).ok();
+        // 启动中主动退出时，先在原 STA 中排空回调。正常销毁路径已解除 userdata。
+        if GetWindowLongPtrW(hwnd, GWLP_USERDATA) == owner as isize && (*owner).draining_attach {
+            drop(_profile);
+            if GetWindowLongPtrW(hwnd, GWLP_USERDATA) == owner as isize {
+                DestroyWindow(hwnd);
+            }
+        }
     }
 }
 
@@ -294,6 +305,13 @@ unsafe extern "system" fn window_proc(
         return 0;
     }
     let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
+    if matches!(message, WM_TIMER | WM_CLOSE | TRAY_MESSAGE)
+        && !data.is_null()
+        // SAFETY: 仅在所属 STA 内短暂读取仍绑定的窗口状态，不跨 Win32 调用。
+        && unsafe { (*data).draining_attach }
+    {
+        return 0;
+    }
     match message {
         WM_NCCALCSIZE => {
             if wparam != 0 {
@@ -372,8 +390,7 @@ unsafe extern "system" fn window_proc(
                     0
                 }
                 "exit" => {
-                    stop_session(&origin, &token);
-                    unsafe { DestroyWindow(hwnd) };
+                    finish_window(hwnd, &origin, &token);
                     0
                 }
                 _ => 0,
@@ -406,9 +423,8 @@ unsafe extern "system" fn window_proc(
                 HIDE => hide_to_tray(hwnd),
                 QUIT => {
                     if let Some((origin, token)) = quit {
-                        stop_session(&origin, &token);
+                        finish_window(hwnd, &origin, &token);
                     }
-                    unsafe { DestroyWindow(hwnd) };
                 }
                 MINIMIZE => {
                     unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
@@ -444,9 +460,10 @@ unsafe extern "system" fn window_proc(
             0
         }
         WM_DESTROY => {
-            CURRENT_HWND
-                .compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire)
-                .ok();
+            if CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                reset_snapshot();
+            }
+            let draining_attach = !data.is_null() && unsafe { (*data).draining_attach };
             folder::cancel(hwnd);
             remove_tray(hwnd);
             if !data.is_null() {
@@ -458,7 +475,9 @@ unsafe extern "system" fn window_proc(
                 }
                 drop(boxed);
             }
-            unsafe { PostQuitMessage(0) };
+            if !draining_attach {
+                unsafe { PostQuitMessage(0) };
+            }
             0
         }
         WM_PAINT => {
@@ -517,6 +536,41 @@ fn request_close(origin: &str) -> String {
         "exit".to_owned()
     } else {
         "ask".to_owned()
+    }
+}
+
+// 只在确定退出后执行。父窗口仍有效时注销视图，停止页面轮询。
+// 让浏览器退出与后台尾批提交重叠，等待上限和目录所有权检查保持不变。
+fn finish_window(hwnd: HWND, origin: &str, token: &str) {
+    if CURRENT_HWND.compare_exchange(hwnd as isize, 0, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return;
+    }
+    reset_snapshot();
+    // SAFETY: 仅在所属 STA 的窗口过程内调用。先取走唯一的引用，避免 Close 触发
+    // 嵌套消息时重复释放。WM_DESTROY 仍负责非正常销毁路径和其余窗口数据。
+    let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowData;
+    if !data.is_null() {
+        let controller = unsafe { std::ptr::replace(&raw mut (*data).controller, null_mut()) };
+        if controller.is_null() {
+            // 不销毁正在异步创建控制器的父窗口，否则回调只返回 E_ABORT，
+            // 无法再通过本次 WebView 的浏览器句柄确认退出。
+            unsafe {
+                (*data).draining_attach = true;
+                ShowWindow(hwnd, SW_HIDE);
+            }
+        } else {
+            unsafe { release_controller(controller) };
+        }
+    }
+    stop_session(origin, token);
+    // SAFETY: Close 可能泵送窗口消息。仅销毁仍与原状态关联的父窗口。
+    if !data.is_null() && unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == data as isize {
+        if unsafe { (*data).draining_attach } {
+            // 退出主消息循环后再分派关闭回调，避免在当前窗口过程内嵌套等待。
+            unsafe { PostQuitMessage(0) };
+        } else {
+            unsafe { DestroyWindow(hwnd) };
+        }
     }
 }
 
@@ -626,8 +680,10 @@ unsafe fn browser_process(view: *mut c_void) -> Option<OwnedHandle> {
     (!handle.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
 }
 
-// 保持 ERR-099 的总等待上限。进程退出和剩余缓存句柄共用这一段时间。
+// 目录删除重试保持 ERR-099 的 2,275 ms 有界退避；已验证浏览器进程退出等待独立使用严格有界 10 s。
 const PROFILE_RETRIES_MS: [u64; 8] = [25, 50, 100, 200, 400, 500, 500, 500];
+const BROWSER_EXIT_WAIT: Duration = Duration::from_secs(10);
+const BROWSER_WAIT_SLICE_MS: u32 = 250;
 
 // 只清理本次成功新建并持有句柄的 WebView2 临时目录。不要遍历或接管以往的目录。
 struct WebViewProfile {
@@ -671,22 +727,43 @@ impl WebViewProfile {
             MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT,
         };
 
-        let Some(browser) = self.browser.get() else { return Ok(()) };
         let started = std::time::Instant::now();
-        let handle = browser.as_raw_handle();
         loop {
-            let remaining = budget.saturating_sub(started.elapsed());
-            // SAFETY: 当前线程的主循环已退出，控制器已经关闭，STA 尚未释放。
-            // 进程句柄保持有效。逐条分派剩余消息，每次都核对同一截止时间。
-            let result = unsafe {
-                MsgWaitForMultipleObjectsEx(1, &handle, remaining.as_millis() as u32, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+            // 只有本目录与环境/控制器回调持有该 Arc。回调未交回前只泵消息，
+            // 不能把缺少句柄当成浏览器已经退出。两个阶段共用同一截止时间。
+            let (count, handle) = if let Some(browser) = self.browser.get() {
+                (1, browser.as_raw_handle())
+            } else if Arc::strong_count(&self.browser) > 1 {
+                (0, null_mut())
+            } else {
+                return Ok(());
             };
-            if result == WAIT_OBJECT_0 { return Ok(()); }
-            if result == WAIT_TIMEOUT || started.elapsed() >= budget {
-                return Err(std::io::ErrorKind::TimedOut.into());
+            let remaining = budget.saturating_sub(started.elapsed());
+            let wait_ms = if remaining.is_zero() {
+                0
+            } else {
+                let slice = remaining.as_millis().min(u128::from(BROWSER_WAIT_SLICE_MS)) as u32;
+                slice.max(1)
+            };
+            // SAFETY: 主循环已退出，STA 尚未释放。无句柄时只等待消息。
+            // 有句柄时由 OnceLock 持有。每次分派后都核对同一截止时间。
+            let handles = if count == 0 { std::ptr::null() } else { &handle };
+            let result = unsafe {
+                MsgWaitForMultipleObjectsEx(count, handles, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+            };
+            if count == 1 && result == WAIT_OBJECT_0 {
+                return Ok(());
             }
-            if result != WAIT_OBJECT_0 + 1 { return Err(std::io::Error::last_os_error()); }
-            // SAFETY: 只有在取到消息后才读取 MSG。窗口销毁时已解除 userdata。
+            if result == WAIT_TIMEOUT {
+                if started.elapsed() >= budget {
+                    return Err(std::io::ErrorKind::TimedOut.into());
+                }
+                continue;
+            }
+            if result != WAIT_OBJECT_0 + count {
+                return Err(std::io::Error::last_os_error());
+            }
+            // SAFETY: 仅在取到消息后读取 MSG，退出中的窗口会忽略新的用户操作。
             let mut message = unsafe { std::mem::zeroed() };
             if unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
                 unsafe {
@@ -694,23 +771,33 @@ impl WebViewProfile {
                     DispatchMessageW(&message);
                 }
             }
+            if started.elapsed() >= budget {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
         }
     }
 
     fn remove_owned(&self) -> std::io::Result<()> {
+        self.remove_owned_with(BROWSER_EXIT_WAIT)
+    }
+
+    fn remove_owned_with(&self, browser_wait: Duration) -> std::io::Result<()> {
         use winstrata_core::file_identity;
 
-        let budget = Duration::from_millis(PROFILE_RETRIES_MS.iter().sum());
-        let started = std::time::Instant::now();
-        let released = self.wait_for_browser(budget);
+        #[cfg(debug_assertions)]
+        let wait_started = std::time::Instant::now();
+        let released = self.wait_for_browser(browser_wait);
         #[cfg(debug_assertions)]
         if self.browser.get().is_some() {
-            let _ = writeln!(std::io::stderr(), "WebView2 browser released={} after {:?}", released.is_ok(), started.elapsed());
+            let _ = writeln!(std::io::stderr(), "WebView2 browser released={} after {:?}", released.is_ok(), wait_started.elapsed());
         }
         released?;
 
-        // 加载器受限或打不开进程句柄时仍保留原来的有界重试。每次都重新核对身份。
+        // 加载器受限、打不开进程句柄或浏览器刚退出仍有短暂缓存句柄未释放时，
+        // 独立保留 2,275 ms 有界目录删除重试。每次都重新核对身份。
         let identity = file_identity(&self.owner)?.0;
+        let retry_budget = Duration::from_millis(PROFILE_RETRIES_MS.iter().sum());
+        let retry_started = std::time::Instant::now();
         let mut delays = PROFILE_RETRIES_MS.into_iter();
         loop {
             let current = match Self::open_directory(&self.path) {
@@ -727,7 +814,7 @@ impl WebViewProfile {
                     // A cache child can disappear during traversal. Only the root
                     // identity check above can establish that our profile is gone.
                     let Some(delay) = delays.next() else { return Err(error) };
-                    let remaining = budget.saturating_sub(started.elapsed());
+                    let remaining = retry_budget.saturating_sub(retry_started.elapsed());
                     if remaining.is_zero() { return Err(error); }
                     std::thread::sleep(Duration::from_millis(delay).min(remaining));
                 }
@@ -1335,6 +1422,9 @@ unsafe extern "system" fn invoke_controller(this: *mut Handler, result: i32, con
     }
     let handler = unsafe { &*this };
     if CURRENT_HWND.load(Ordering::Acquire) != handler.hwnd as isize {
+        // SAFETY: 回调传入的控制器在 Invoke 返回前有效。取得本次浏览器的
+        // 等待句柄后立即关闭，绝不导航、显示或更新已退出窗口的快照。
+        unsafe { close_unattached_controller(controller, &handler.browser) };
         return 0;
     }
     #[cfg(debug_assertions)]
@@ -1404,15 +1494,45 @@ unsafe fn controller_put_bounds(controller: *mut c_void, bounds: RECT) {
     unsafe { put_bounds(controller, bounds) };
 }
 
+unsafe fn close_unattached_controller(controller: *mut c_void, browser: &OnceLock<OwnedHandle>) {
+    type Ref = unsafe extern "system" fn(*mut c_void) -> u32;
+    type GetWebView = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
+    // SAFETY: 沿用已核验的 WebView2 1.0.2903.40 接口槽位。只释放自己取得的引用。
+    unsafe {
+        let table = *(controller as *const *const usize);
+        let add_ref: Ref = std::mem::transmute(*table.add(1));
+        let get_webview: GetWebView = std::mem::transmute(*table.add(25));
+        add_ref(controller);
+        let mut view = null_mut();
+        if get_webview(controller, &mut view) >= 0 && !view.is_null() {
+            if let Some(process) = browser_process(view) {
+                let _ = browser.set(process);
+            }
+            let release: Ref = std::mem::transmute(*(*(view as *const *const usize)).add(2));
+            release(view);
+        }
+        release_controller(controller);
+    }
+}
+
 unsafe fn release_controller(controller: *mut c_void) {
     type Close = unsafe extern "system" fn(*mut c_void) -> i32;
     type Release = unsafe extern "system" fn(*mut c_void) -> u32;
     let vtbl = unsafe { *(controller as *const *const usize) };
+    type PutVisible = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+    // SAFETY: 与挂载时相同的 ICoreWebView2Controller，先停止显示，
+    // 再发出 Close 并配对释放本窗口的引用。隐藏失败也必须继续关闭。
+    let put_visible: PutVisible = unsafe { std::mem::transmute(*vtbl.add(4)) };
     let close: Close = unsafe { std::mem::transmute(*vtbl.add(24)) };
     let release: Release = unsafe { std::mem::transmute(*vtbl.add(2)) };
-    unsafe {
-        close(controller);
+    let (hidden, closed) = unsafe {
+        let hidden = put_visible(controller, 0);
+        let closed = close(controller);
         release(controller);
+        (hidden, closed)
+    };
+    if hidden < 0 || closed < 0 {
+        let _ = writeln!(std::io::stderr(), "WebView2 shutdown returned ({hidden:#x}, {closed:#x})");
     }
 }
 
@@ -1432,6 +1552,11 @@ fn temporary_profile_keeps_live_browser_data_and_cleans_after_exit() {
     use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
     use windows_sys::Win32::UI::WindowsAndMessaging::{PM_REMOVE, PeekMessageW, WM_APP};
 
+    let retry_budget = Duration::from_millis(PROFILE_RETRIES_MS.iter().sum());
+    assert_eq!(BROWSER_EXIT_WAIT, Duration::from_secs(10));
+    assert_eq!(retry_budget, Duration::from_millis(2_275));
+    assert_ne!(BROWSER_EXIT_WAIT, retry_budget);
+
     let profile = WebViewProfile::create().unwrap();
     let path = profile.path.clone();
     let marker = path.join("owned");
@@ -1448,10 +1573,33 @@ fn temporary_profile_keeps_live_browser_data_and_cleans_after_exit() {
     let mut take_marker = || unsafe { PeekMessageW(&mut message, null_mut(), MARK, MARK, PM_REMOVE) };
     assert_eq!(take_marker(), 0);
     assert_ne!(unsafe { PostMessageW(null_mut(), MARK, 0, 0) }, 0);
-    assert_eq!(profile.remove_owned().unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    assert_eq!(
+        profile
+            .remove_owned_with(Duration::from_millis(300))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::TimedOut
+    );
     assert_eq!(take_marker(), 0);
     assert_eq!(std::fs::read(marker).unwrap(), b"active");
     assert_ne!(unsafe { SetEvent(event) }, 0);
+    drop(profile);
+    assert!(!path.exists());
+}
+
+#[test]
+fn temporary_profile_waits_for_unfinished_controller_without_deleting_the_directory() {
+    let profile = WebViewProfile::create().unwrap();
+    let path = profile.path.clone();
+    let pending = Arc::clone(&profile.browser);
+    let marker = path.join("active");
+    std::fs::write(&marker, b"open").unwrap();
+    assert_eq!(
+        profile.remove_owned_with(Duration::from_millis(50)).unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    assert_eq!(std::fs::read(marker).unwrap(), b"open");
+    drop(pending);
     drop(profile);
     assert!(!path.exists());
 }

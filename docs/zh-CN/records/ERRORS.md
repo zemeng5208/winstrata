@@ -213,6 +213,17 @@ ADR-001 仍然用 STATUS.md 记录进度和决策。该决定不代替本登记�
 | ERR-233 | Windows 文件计量有两次写请求缺少完成事件 | [桌面](modules/desktop.md#err-233)<a id="err-233"></a> |
 | ERR-234 | Windows 跨消费者首次读取服务及启动项失败 | [桌面](modules/desktop.md#err-234)<a id="err-234"></a> |
 | ERR-235 | 切换页面可能重复挂载，导致网络采样发出两次 | [桌面](modules/desktop.md#err-235)<a id="err-235"></a> |
+| ERR-236 | WebView2 超过原有十秒上限才附加 | [桌面](modules/desktop.md#err-236)<a id="err-236"></a> |
+| ERR-237 | WebView2 进程在原清理期限内未退出 | [桌面](modules/desktop.md#err-237)<a id="err-237"></a> |
+| ERR-238 | Pulse 仅测试使用的 ErrorKind 导入阻塞严格构建 | [core](modules/core.md#err-238)<a id="err-238"></a> |
+| ERR-239 | Ubuntu 市场检查未找到浏览器页面 | [桌面](modules/desktop.md#err-239)<a id="err-239"></a> |
+| ERR-240 | 更改网卡范围导致 Pulse 被重启 | [桌面](modules/desktop.md#err-240)<a id="err-240"></a> |
+| ERR-241 | 一小时测量中未能找到全部监视进程 | [桌面](modules/desktop.md#err-241)<a id="err-241"></a> |
+| ERR-242 | 重试时比较两个滚动页漏查首条测量 | [桌面](modules/desktop.md#err-242)<a id="err-242"></a> |
+| ERR-243 | 新窗口沿用了上一个窗口的挂载标记 | [桌面](modules/desktop.md#err-243)<a id="err-243"></a> |
+| ERR-244 | Ubuntu 服务隐私验证在安装字体时中断 | [桌面](modules/desktop.md#err-244)<a id="err-244"></a> |
+| ERR-245 | 兼容文件更新失败后性能页可能显示上一批的提交号 | [core](modules/core.md#err-245)<a id="err-245"></a> |
+| ERR-246 | WebView2 创建途中退出时临时目录仍被占用 | [桌面](modules/desktop.md#err-246)<a id="err-246"></a> |
 | ERR-037 | 已在合并后的 main 验证并解决 | [本文件](#err-037) |
 | ERR-038 | 033 宿主验收断言已修复 | [StrataTrust](modules/strata-trust.md#err-038) |
 | ERR-039 | 已修复，Windows 11 复测通过 | [共享存储](modules/core.md#err-039) |

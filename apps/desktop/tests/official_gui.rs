@@ -965,12 +965,18 @@ fn tray_tip_shows_pending_storage_categories_and_keeps_files() {
 static WINDOW_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(windows)]
+#[path = "support/window_thread.rs"]
+mod window_thread;
+#[cfg(windows)]
+use window_thread::WindowThreadGuard;
+
+#[cfg(windows)]
 #[test]
 fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     use winstrata_desktop::{
         close_current_window, current_window_visible, last_window_snapshot, loader_present,
-        resize_current_window, restore_current_window, run_window,
+        resize_current_window, restore_current_window,
     };
 
     assert!(loader_present(), "WebView2Loader.dll was not discovered");
@@ -1011,12 +1017,7 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     let existing = profiles();
     let log = storage.join(&user).join("logs/desktop-startup.log");
     assert!(!log.exists());
-    let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
-    let token = bridge.token().to_owned();
-    let action = bridge.action();
-    let thread = std::thread::spawn(move || {
-        run_window(&url, &token, action);
-    });
+    let thread = WindowThreadGuard::spawn(&bridge);
 
     let started = std::time::Instant::now();
     let deadline = started + std::time::Duration::from_secs(10);
@@ -1131,6 +1132,7 @@ fn windows_official_window_attaches_webview2_resizes_hides_to_tray_and_quits() {
     assert!(set_exit.contains("200"), "{set_exit}");
     assert!(close_current_window());
     thread.join().unwrap();
+    assert_eq!(last_window_snapshot(), (false, "WinStrata".to_owned()));
     assert!(!added[0].try_exists().unwrap(), "WebView2 profile still present after exit");
     drop(bridge);
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 1);
@@ -1640,7 +1642,6 @@ fn reload_plugin_rejects_rescue_and_malformed_requests() {
 fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     use winstrata_desktop::{
         close_current_window, current_window_visible, last_window_snapshot, loader_present,
-        run_window,
     };
 
     let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1750,12 +1751,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     };
     let existing = profiles();
     let log = storage.join(&user).join("logs/desktop-startup.log");
-    let url = format!("http://{}/?token={}", bridge.address(), bridge.token());
-    let token = bridge.token().to_owned();
-    let action = bridge.action();
-    let thread = std::thread::spawn(move || {
-        run_window(&url, &token, action);
-    });
+    let thread = WindowThreadGuard::spawn(&bridge);
 
     let started = std::time::Instant::now();
     let deadline = started + std::time::Duration::from_secs(10);
@@ -1834,6 +1830,7 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
     );
     assert!(close_current_window());
     thread.join().unwrap();
+    assert_eq!(last_window_snapshot(), (false, "WinStrata".to_owned()));
     let profile_cleaned = !added[0].try_exists().unwrap();
     drop(bridge);
     let _ = std::fs::remove_dir_all(&root);
