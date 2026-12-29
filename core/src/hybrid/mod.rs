@@ -321,6 +321,14 @@ impl Batch {
         Ok(())
     }
 
+    /// 只借用调用方自己尚未提交的指标。不取得工作区或历史读取权限。
+    pub fn metric_chunks<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a [Point]> + Clone {
+        self.ops.iter().filter_map(move |op| match op {
+            Op::Metric { series, points } if series.as_str() == name => Some(points.as_slice()),
+            _ => None,
+        })
+    }
+
     pub fn append_metrics(&mut self, series: Id, points: Vec<Point>) -> io::Result<()> {
         if points.is_empty() || points.len() > MAX_POINTS {
             return Err(input("metric batch must contain 1 to 8192 points"));
@@ -480,6 +488,16 @@ struct Pending {
     category: u8,
     payload: Vec<u8>,
     capture_link: Option<u16>,
+}
+
+impl Pending {
+    fn metric(series: &Id, points: &[Point]) -> io::Result<Self> {
+        Ok(Self {
+            category: METRICS,
+            payload: encode_metric(series, points)?,
+            capture_link: None,
+        })
+    }
 }
 
 struct Buf {
@@ -659,6 +677,15 @@ impl Hybrid {
 
     fn commit_while_maintaining(&mut self, batch: Batch) -> io::Result<u64> {
         let pending = self.prepare(batch)?;
+        self.commit_prepared(pending, || {})
+    }
+
+    // 日志追加开始后，调用者不能根据返回错误推断未提交。
+    fn commit_prepared(
+        &mut self,
+        pending: Vec<Pending>,
+        before_journal: impl FnOnce(),
+    ) -> io::Result<u64> {
         if pending.is_empty() {
             return Ok(self.index.commit);
         }
@@ -724,6 +751,7 @@ impl Hybrid {
                 }
             }
             // 日志目录项在创建时已持久化。追加并同步成功后即提交，不能再回滚已发布的分段。
+            before_journal();
             append_journal(&self.dirs[INDEXES as usize], &framed)
         })() {
             rollback(&self.dirs, &written);
@@ -1283,11 +1311,7 @@ impl Hybrid {
                     });
                 }
                 Op::Metric { series, points } => {
-                    pending.push(Pending {
-                        category: METRICS,
-                        payload: encode_metric(&series, &points)?,
-                        capture_link: None,
-                    });
+                    pending.push(Pending::metric(&series, &points)?);
                 }
                 Op::Capture(capture) => {
                     let tag = capture

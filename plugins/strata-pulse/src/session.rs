@@ -5,30 +5,33 @@
 
 #![forbid(unsafe_code)]
 
+mod history;
+use history::{Action, Pending};
+
+#[cfg(all(test, target_os = "linux"))]
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use winstrata_core::{Batch, PluginMetricWriter, Point};
-use winstrata_protocols::Id;
+use winstrata_core::PluginMetricWriter;
+#[cfg(test)]
+use winstrata_core::Batch;
+#[cfg(all(test, target_os = "linux"))]
+use crate::sample::update_peaks;
 
 use crate::archive::Archive;
 use crate::platform::Sampler;
 use crate::sample::{
     CPU_TEMPERATURE, CPU_USAGE, GPU_USAGE, GPU_VRAM_TOTAL, GPU_VRAM_USED, MEMORY_TOTAL,
-    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status, update_peaks,
+    MEMORY_USED, Reading, SENSOR_TEMPERATURE, Sample, Status,
 };
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
-// 过渡期继续支持读取私有文件的旧版本，实时摘要不等待批次。
-const BATCH_SAMPLES: usize = 8;
-const MAX_WAIT: Duration = Duration::from_secs(2);
-
 struct Shared {
     protected: OnceLock<Mutex<Archive>>,
     samples: AtomicU64,
@@ -116,7 +119,8 @@ impl LiveReadings {
 
 enum Command {
     Begin(mpsc::SyncSender<Option<String>>),
-    Pause(mpsc::SyncSender<()>),
+    Buffer(Action, mpsc::SyncSender<Option<String>>),
+    Pause(mpsc::SyncSender<bool>),
     Resume,
     Stop,
 }
@@ -124,14 +128,15 @@ enum Command {
 pub struct Session {
     commands: mpsc::Sender<Command>,
     shared: Arc<Shared>,
-    thread: Option<JoinHandle<()>>,
+    thread: Option<JoinHandle<io::Result<()>>>,
     state: PathBuf,
 }
 
 impl Session {
-    pub fn start(state: &Path) -> io::Result<Self> {
+    pub fn start(state: &Path, period: u32) -> io::Result<Self> {
         let protected = OnceLock::new();
-        let mode = match PluginMetricWriter::new(state).protected() {
+        let writer = PluginMetricWriter::new(state);
+        let mode = match writer.protected() {
             Ok(false) => "pending",
             result => {
                 protected.get_or_init(Mutex::default);
@@ -155,7 +160,7 @@ impl Session {
         let directory = state.to_path_buf();
         let thread = thread::Builder::new()
             .name("ws-pulse".to_owned())
-            .spawn(move || sample_loop(worker, directory, receiver))
+            .spawn(move || sample_loop(worker, directory, receiver, writer, period))
             .map_err(|error| io::Error::other(error.to_string()))?;
         Ok(Self {
             commands,
@@ -169,7 +174,7 @@ impl Session {
         // 在宿主的 3 秒请求期限之前返回。仅在采集线程处理完尾批后确认暂停。
         let (ack, received) = mpsc::sync_channel(0);
         self.commands.send(Command::Pause(ack)).is_ok()
-            && received.recv_timeout(Duration::from_millis(2600)).is_ok()
+            && received.recv_timeout(Duration::from_millis(2600)).unwrap_or(false)
     }
 
     pub fn resume(&self) {
@@ -195,6 +200,16 @@ impl Session {
             Ok(live) => live.encode(Some(mode)).unwrap_or_else(|| "too_wide".into()),
             Err(_) => "unavailable".into(),
         }
+    }
+
+    pub fn buffer(&self, command: &str) -> Option<String> {
+        if self.shared.protected.get().is_some() {
+            return None;
+        }
+        let op = Action::parse(command)?;
+        let (ack, received) = mpsc::sync_channel(0);
+        self.commands.send(Command::Buffer(op, ack)).ok()?;
+        received.recv_timeout(Duration::from_millis(2600)).ok()?
     }
 
     pub fn archive(&self, command: &str) -> Option<String> {
@@ -231,7 +246,7 @@ impl Session {
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
-                .map_err(|_| io::Error::other("pulse sampler thread panicked"))?;
+                .map_err(|_| io::Error::other("pulse sampler thread panicked"))??;
         }
         fs::write(self.state.join("released"), b"joined")?;
         Ok(())
@@ -247,10 +262,16 @@ impl Drop for Session {
     }
 }
 
-fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Command>) {
+fn sample_loop(
+    shared: Arc<Shared>,
+    state: PathBuf,
+    receiver: mpsc::Receiver<Command>,
+    writer: PluginMetricWriter,
+    period: u32,
+) -> io::Result<()> {
     let mut sampler = Sampler::new();
     let mut peaks = None;
-    let mut pending = Pending::default();
+    let mut pending = Pending::new(writer, period);
     let mut had_error = state.join("sample-error.txt").exists();
     let mut command = None;
     let mut due = Instant::now();
@@ -268,11 +289,18 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
                 &mut had_error,
             );
         }
-        if draining || pending.due(started) {
-            pending.publish(&state, &mut peaks, &shared);
-        }
+        let saved = !(draining || pending.due(started))
+            || pending.publish(&state, &mut peaks, &shared);
         match command.take() {
-            Some(Command::Stop) => return,
+            Some(Command::Stop) if saved => return Ok(()),
+            Some(Command::Stop) => return Err(io::Error::other("pulse history could not be saved")),
+            Some(Command::Buffer(op, ack)) => {
+                let _ = ack.send(pending.command(op, &state, &mut peaks, &shared));
+                if Instant::now() < due {
+                    command = wait_command(&receiver, due.saturating_duration_since(Instant::now()));
+                    continue;
+                }
+            }
             Some(Command::Begin(ack)) => {
                 if let Some(lock) = shared.protected.get() {
                     let mut archive = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -288,12 +316,15 @@ fn sample_loop(shared: Arc<Shared>, state: PathBuf, receiver: mpsc::Receiver<Com
                 command = wait_command(&receiver, due.saturating_duration_since(Instant::now()));
                 continue;
             }
+            Some(Command::Pause(ack)) if !saved => {
+                let _ = ack.send(false);
+            }
             Some(Command::Pause(ack)) => {
-                pending.writer = None;
+                pending.release_cursor();
                 // 暂停前的帧和慢速读数不能在恢复时重新显示。计数和已提交历史独立保留。
                 *shared.readings.lock().unwrap_or_else(|e| e.into_inner()) = LiveReadings::default();
                 // 超时请求不能让仍显示运行中的采集器永久挂起。
-                if ack.send(()).is_ok() {
+                if ack.send(true).is_ok() {
                     command = Some(receiver.recv().unwrap_or(Command::Stop));
                     continue;
                 }
@@ -330,8 +361,9 @@ fn accept_frame(
     had_error: &mut bool,
 ) {
     if sample.unix_ns < 0 {
-        let _ = write_error(state, &io::Error::other("clock is not available"));
-        *had_error = true;
+        if !*had_error {
+            *had_error = write_error(state, &io::Error::other("clock is not available")).is_ok();
+        }
         return;
     }
     let count = |status| {
@@ -359,6 +391,11 @@ fn accept_frame(
             .unwrap_or_else(|e| e.into_inner())
             .push(&sample, started);
     } else {
+        if pending.starts_window() && let Ok(mut mode) = shared.storage.lock()
+            && *mode == "saved"
+        {
+            *mode = "pending";
+        }
         pending.push(ordinal, sample);
     }
     if *had_error {
@@ -372,128 +409,6 @@ fn wait_command(receiver: &mpsc::Receiver<Command>, delay: Duration) -> Option<C
         Err(mpsc::RecvTimeoutError::Timeout) => None,
         Err(mpsc::RecvTimeoutError::Disconnected) => Some(Command::Stop),
     }
-}
-
-#[derive(Default)]
-struct Pending {
-    writer: Option<PluginMetricWriter>,
-    first: Option<Instant>,
-    samples: Vec<(u64, Sample)>,
-}
-
-impl Pending {
-    fn push(&mut self, ordinal: u64, sample: Sample) {
-        self.first.get_or_insert_with(Instant::now);
-        self.samples.push((ordinal, sample));
-    }
-
-    fn due(&self, now: Instant) -> bool {
-        self.samples.len() >= BATCH_SAMPLES
-            || self
-                .first
-                .is_some_and(|t| now.duration_since(t) >= MAX_WAIT)
-    }
-
-    fn publish(
-        &mut self,
-        state: &Path,
-        peaks: &mut Option<BTreeMap<String, i64>>,
-        shared: &Shared,
-    ) {
-        if self.samples.is_empty() {
-            return;
-        }
-        let result = self.flush(state, peaks);
-        if let Ok(mut mode) = shared.storage.lock() {
-            *mode = match result {
-                Ok(()) if matches!(*mode, "failed" | "gap") => "gap",
-                Ok(()) => "saved",
-                Err(error)
-                    if error.kind() == ErrorKind::PermissionDenied
-                        && error.to_string() == "storage is locked" =>
-                {
-                    shared.protected.get_or_init(Mutex::default);
-                    "live_only"
-                }
-                Err(_) => "failed",
-            };
-        }
-    }
-
-    fn flush(&mut self, state: &Path, peaks: &mut Option<BTreeMap<String, i64>>) -> io::Result<()> {
-        let Some(&(ordinal, _)) = self.samples.last() else {
-            return Ok(());
-        };
-        let writer = self
-            .writer
-            .get_or_insert_with(|| PluginMetricWriter::new(state));
-        let samples = &self.samples;
-        let result = metric_batch(samples).and_then(|batch| {
-            writer.commit_with_history(batch, || {
-                let peaks = peaks.get_or_insert_with(|| load_peaks(state));
-                save_history(state, samples, peaks, ordinal)
-            })
-        });
-        // 保险库拒绝或写入失败后不积压、不转存，也不重复提交结果不明的指标。
-        self.samples.clear();
-        self.first = None;
-        if result.is_err() {
-            *peaks = None;
-        }
-        result.map(|_| ())
-    }
-}
-
-fn save_history(
-    state: &Path,
-    samples: &[(u64, Sample)],
-    peaks: &mut BTreeMap<String, i64>,
-    ordinal: u64,
-) -> io::Result<()> {
-    let mut next_peaks = peaks.clone();
-    for (_, sample) in samples {
-        update_peaks(&mut next_peaks, &sample.readings);
-    }
-    write_atomic(state, "samples", ordinal.to_string().as_bytes())?;
-    // 仅在峰值实际变化时重写 peaks.json，避免每批无谓写盘；历史真值仅存于压缩 Hybrid 分段。
-    if next_peaks != *peaks {
-        let peaks_text = serde_json::to_vec(&next_peaks)
-            .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
-        write_atomic(state, "peaks.json", &peaks_text)?;
-    }
-    *peaks = next_peaks;
-    Ok(())
-}
-
-fn metric_batch(samples: &[(u64, Sample)]) -> io::Result<Batch> {
-    let mut series = BTreeMap::<&str, Vec<Point>>::new();
-    for (_, sample) in samples {
-        for reading in &sample.readings {
-            if reading.status == Status::Measured
-                && let Some(value) = reading.value
-            {
-                series.entry(reading.id).or_default().push(Point {
-                    unix_ns: sample.unix_ns,
-                    value,
-                });
-            }
-        }
-    }
-    let mut batch = Batch::new();
-    for (name, mut points) in series {
-        let id = Id::new(format!("pulse.{name}"))
-            .map_err(|_| io::Error::new(ErrorKind::InvalidData, "invalid metric ID"))?;
-        points.sort_by_key(|point| point.unix_ns);
-        batch.append_metrics(id, points)?;
-    }
-    Ok(batch)
-}
-
-fn load_peaks(state: &Path) -> BTreeMap<String, i64> {
-    let Ok(text) = fs::read_to_string(state.join("peaks.json")) else {
-        return BTreeMap::new();
-    };
-    serde_json::from_str(&text).unwrap_or_default()
 }
 
 fn write_error(state: &Path, error: &io::Error) -> io::Result<()> {
@@ -614,102 +529,13 @@ mod tests {
     }
 
     #[test]
-    fn batch_wait_starts_at_the_first_reading_and_history_keeps_per_frame_peaks() {
-        use crate::sample::{Processes, Reading};
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("ws-pulse-batch-{}-{nonce}", std::process::id()));
-        let locator = root.join("locator");
-        let data = root.join("data");
-        fs::create_dir_all(&locator).unwrap();
-        fs::create_dir(&data).unwrap();
-        let mut core = Core::open_at(&locator, None).unwrap();
-        core.select_directory(&data).unwrap();
-        let state = data
-            .join(core.current_user())
-            .join("plugins/state/strata.pulse");
-        fs::create_dir_all(&state).unwrap();
-        let original = core.open_hybrid().unwrap().commits();
-        let mut pending = Pending::default();
-        let mut peaks = None;
-        let mut first = None;
-        for (index, (time, value)) in [(100, 2), (90, 3), (100, 1)].into_iter().enumerate() {
-            pending.push(
-                index as u64 + 1,
-                Sample {
-                    unix_ns: time,
-                    readings: vec![
-                        Reading::measured("x", value, "units", "test"),
-                        Reading::baseline("missing", "units", "test"),
-                    ],
-                    processes: Processes::failed(),
-                },
-            );
-            first.get_or_insert(pending.first.unwrap());
-            assert_eq!(pending.first, first);
-        }
-        assert!(!pending.due(first.unwrap() + MAX_WAIT - Duration::from_millis(1)));
-        assert!(pending.due(first.unwrap() + MAX_WAIT));
-        pending.flush(&state, &mut peaks).unwrap();
-        pending.flush(&state, &mut peaks).unwrap();
-        assert!(pending.first.is_none());
-        let store = core.open_hybrid().unwrap();
-        assert_eq!(store.commits(), original + 1);
-        let points = store
-            .metrics(&Id::new("pulse.x").unwrap(), 0, i64::MAX)
-            .unwrap();
-        assert_eq!(
-            points
-                .iter()
-                .map(|p| (p.unix_ns, p.value))
-                .collect::<Vec<_>>(),
-            [(90, 3), (100, 1), (100, 2)]
-        );
-        assert!(
-            store
-                .metrics(&Id::new("pulse.missing").unwrap(), 0, i64::MAX)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(!state.join("history.jsonl").exists());
-        assert!(!state.join("latest.json").exists());
-        assert_eq!(load_peaks(&state).get("pulse.x").copied(), Some(3));
-        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "3");
-        // 无峰值变化时再次 flush 不重写 peaks.json。
-        let peaks_before = fs::metadata(state.join("peaks.json")).unwrap().modified().ok();
-        pending.push(
-            4,
-            Sample {
-                unix_ns: 110,
-                readings: vec![Reading::measured("x", 2, "units", "test")],
-                processes: Processes::failed(),
-            },
-        );
-        pending.flush(&state, &mut peaks).unwrap();
-        assert_eq!(
-            fs::metadata(state.join("peaks.json")).unwrap().modified().ok(),
-            peaks_before
-        );
-        assert_eq!(fs::read_to_string(state.join("samples")).unwrap(), "4");
-        assert!(!state.join("history.jsonl").exists());
-        assert!(!state.join("latest.json").exists());
-        drop(pending);
-        drop(store);
-        drop(core);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn metrics_commit_rejects_a_directory_outside_plugin_state() {
         let path =
             std::env::temp_dir().join(format!("winstrata-pulse-reject-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir(&path).unwrap();
         let error = Core::commit_plugin_metrics(&path, Batch::new()).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         let _ = fs::remove_dir_all(&path);
     }
 }
