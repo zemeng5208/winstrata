@@ -395,6 +395,19 @@ impl Hybrid {
 pub(crate) struct MetricPosition(i64, i64, u32, u64, usize);
 
 impl MetricPosition {
+    // 文件帧至少包含头部，不可能从 u64::MAX 开始。同时间同值的内存点排在磁盘点之后。
+    pub(crate) fn pending(point: super::Point, position: usize) -> Self {
+        Self(point.unix_ns, point.value, u32::MAX, u64::MAX, position)
+    }
+
+    pub(crate) fn is_pending(self) -> bool {
+        self.2 == u32::MAX && self.3 == u64::MAX
+    }
+
+    pub(crate) fn tail_edge(self) -> (i64, i64, usize) {
+        (self.0, self.1, if self.is_pending() { self.4 } else { 0 })
+    }
+
     fn ordered(self, backwards: bool) -> Self {
         if backwards {
             Self(!self.0, !self.1, !self.2, !self.3, !self.4)
@@ -419,16 +432,27 @@ impl Hybrid {
         limit: usize,
         bound: Option<MetricPosition>,
         backwards: bool,
+        pending: Vec<MetricPosition>,
     ) -> io::Result<(Vec<MetricPosition>, bool)> {
         self.user_gate()?;
-        let Some(spans) = self.index.metrics.get(series) else {
-            return Ok((Vec::new(), false));
-        };
+        let spans = self.index.metrics.get(series).map(Vec::as_slice).unwrap_or_default();
         let edge = bound.map(|p| p.ordered(backwards));
         let cap = limit.min(4096);
         let mut current = None;
         // 多保留一个点判断是否还有下一页。乱序批次只按跨度排除，不能按文件顺序提前退出。
+        if pending.len() > cap + 1 {
+            return Err(invalid("pending page exceeds the page limit"));
+        }
         let mut best = BinaryHeap::<MetricPosition>::new();
+        for p in pending {
+            let pos = p.ordered(backwards);
+            if !p.is_pending() || !(range.0..=range.1).contains(&p.0)
+                || edge.is_some_and(|limit| pos <= limit)
+            {
+                return Err(invalid("invalid pending point"));
+            }
+            best.push(pos);
+        }
         for n in 0..spans.len() {
             let span = &spans[if backwards { spans.len() - n - 1 } else { n }];
             if span.end < range.0 || span.start > range.1 {

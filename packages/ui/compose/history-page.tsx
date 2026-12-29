@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '../vendor/shadcn-admin/src/components/ui/table'
-import { normalizeUiStyle, postCommand } from './api'
+import { normalizeUiStyle, postCommand, runningPhase } from './api'
 import { copyFor, resolveLanguage } from './copy'
 import { blank, eventTime, openRequest } from './history-query'
 import type { Detail, Edges, EventPage, ObjectPage, PulsePage, Step } from './history-query'
@@ -51,16 +51,20 @@ export function HistoryPage({ pulse = false }: { pulse?: boolean } = {}) {
   const zh = resolveLanguage(state.language, state.systemLocale) === 'zh-CN'
   const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
   const ready = state.storage === 'ready' && state.protection?.locked === false
+  const plugin = pulse ? state.plugins.find((item) => item.id === 'strata.pulse') : undefined
+  const livePid = pulse && ready && !state.protection?.encrypted && !state.paused && state.run === 'live' &&
+    state.onboarding.optedIn.includes('strata.pulse') && state.onboarding.scope.roots.length > 0 &&
+    runningPhase(plugin) === 'running' ? plugin?.pid ?? undefined : undefined
   // 授权、目录或运行模式变化会卸载旧视图，同时清除结果、查询词和未完成的请求。
   const identity = JSON.stringify([state.user, state.selectedRoot, state.onboarding.scope,
-    state.run, state.protection?.encrypted, state.protection?.autoLockSecs])
+    state.run, state.protection?.encrypted, state.protection?.autoLockSecs, livePid])
   return (
     <section className='flex flex-col gap-3 min-w-0'>
       <div className='ws-page-head glass ws-card-glass' data-kind={card.kind}>
         <div className='min-w-0'>
           <h1 className='text-lg font-bold tracking-tight'>{pulse ? (zh ? '性能历史' : 'Performance history') : (zh ? '历史检索' : 'Saved history')}</h1>
           <p className='text-xs text-muted-foreground mt-0.5'>
-            {pulse ? (zh ? '按本地时间查看 Pulse 已保存的实测值。' : 'Browse saved Pulse measurements in local time.') :
+            {pulse ? (zh ? '按本地时间查看 Pulse 实测值与检索时的保存状态。' : 'Browse Pulse measurements in local time and see their save status at search time.') :
               zh ? '查看本地已保存的对象、事件与采集缺口。检索不会切换采集模式。' : 'Explore saved objects, events and gaps on this device. Monitoring continues in its current mode.'}
           </p>
         </div>
@@ -75,7 +79,7 @@ export function HistoryPage({ pulse = false }: { pulse?: boolean } = {}) {
         </Button>
         {pulse && <Link to='/telemetry' className='text-sm underline'>{zh ? '采样与保存' : 'Sampling and saving'}</Link>}
       </div>
-      {ready ? <HistoryBrowser key={identity + String(pulse)} zh={zh} pulse={pulse} /> : (
+      {ready ? <HistoryBrowser key={identity + String(pulse)} zh={zh} pulse={pulse} livePid={livePid} /> : (
         <Alert><AlertDescription><Link to='/settings' className='underline'>
           {state.protection?.locked ? copy.unlockFirst : zh ? '请在设置中选择可用的存储目录。' : 'Select an available storage folder in Settings.'}
         </Link></AlertDescription></Alert>
@@ -84,7 +88,9 @@ export function HistoryPage({ pulse = false }: { pulse?: boolean } = {}) {
   )
 }
 
-function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
+function HistoryBrowser({ zh, pulse, livePid }: { zh: boolean; pulse: boolean; livePid?: number }) {
+  const [includePending, setIncludePending] = useState(true)
+  const pendingPid = includePending ? livePid : undefined
   const state = useHost()
   const refresh = useRefreshState()
   const card = cardSurface(state.theme, normalizeUiStyle(state.uiStyle))
@@ -174,7 +180,7 @@ function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
     if (typeof request === 'string') return setError(request)
     if (pulse) {
       const { min_unix_ns, max_unix_ns, limit } = request
-      void read<PulsePage>({ action: 'pulse', series, min_unix_ns, max_unix_ns, limit }, (value) => {
+      void read<PulsePage>({ action: 'pulse', series, min_unix_ns, max_unix_ns, limit, pending_pid: pendingPid }, (value) => {
         session.current.snapshot = value.snapshot
         setMetrics(value)
       })
@@ -208,7 +214,7 @@ function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
   }
   const events = gaps ?? detail?.history
   function move(step: Step) {
-    if (metrics) void read<PulsePage>({ action: 'pulse_page', snapshot, step }, setMetrics)
+    if (metrics) void read<PulsePage>({ action: 'pulse_page', snapshot, step, pending_pid: pendingPid }, setMetrics)
     else if (gaps) void read<EventPage>({ action: 'gaps', snapshot, step }, setGaps)
     else if (detail) {
       void read<EventPage>({ action: 'events', snapshot, step, id: detail.profile.id },
@@ -249,10 +255,32 @@ function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
                   {matches || metrics ? (zh ? '刷新结果' : 'Refresh results') : (zh ? '检索' : 'Search')}
                 </Button>
                 <Button size='sm' type='button' variant='outline' disabled={busy}
-                  onClick={() => { reset(); setFilters(blank); setSeries('memory.used.bytes') }}>
+                  onClick={() => { reset(); setFilters(blank); setSeries('memory.used.bytes'); setIncludePending(true) }}>
                   {zh ? '清空' : 'Clear'}
                 </Button>
               </div>
+              {pulse && (livePid ? (
+                <div role='group' aria-label={zh ? '保存状态' : 'Save status'} className='flex flex-wrap items-center gap-2'>
+                  {[true, false].map((pending) => (
+                    <Button key={String(pending)} type='button' size='sm' disabled={busy}
+                      variant={includePending === pending ? 'default' : 'outline'}
+                      aria-pressed={includePending === pending}
+                      onClick={() => {
+                        if (includePending !== pending) { reset(); setIncludePending(pending) }
+                      }}>
+                      {pending ? (zh ? '含待保存' : 'Include pending') : (zh ? '仅已保存' : 'Saved only')}
+                    </Button>
+                  ))}
+                  <span className='text-xs text-muted-foreground'>
+                    {zh ? '检索不会触发保存。' : 'Searching does not trigger a save.'}
+                  </span>
+                </div>
+              ) : (
+                <p className='text-xs text-muted-foreground'>
+                  {zh ? '当前仅显示已保存数据。未加密工作区开启 Pulse 实时监视后可查看待保存读数。'
+                    : 'Showing saved data. Pending readings are available during live Pulse monitoring in an unencrypted workspace.'}
+                </p>
+              ))}
               <div className={pulse ? 'grid grid-cols-1 gap-3 lg:grid-cols-2' : 'grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4'}>
                 {!pulse && <>
                   <div className='min-w-0 grid gap-2'>
@@ -280,8 +308,8 @@ function HistoryBrowser({ zh, pulse }: { zh: boolean; pulse: boolean }) {
                 </div>
               </div>
               <p className='text-xs text-muted-foreground'>
-                {pulse ? (zh ? '默认显示最新一页。留空不限时间，包含结束分钟。点“刷新结果”查看新提交。'
-                  : 'Opens on the latest page. Leave times blank for all dates. The last minute is included. Refresh results to see new commits.') : zh ? '留空检索全部可见对象。时间按本地时区，包含结束分钟。时间只限制事件与缺口，保留没有匹配事件的对象。' :
+                {pulse ? (zh ? '默认显示最新一页。留空不限时间，包含结束分钟。翻页保持检索时的状态，点“刷新结果”查看变化。'
+                  : 'Opens on the latest page. Leave times blank for all dates. The last minute is included. Pages keep the original save status. Refresh results to see changes.') : zh ? '留空检索全部可见对象。时间按本地时区，包含结束分钟。时间只限制事件与缺口，保留没有匹配事件的对象。' :
                   'Leave fields blank to browse all visible objects. Local times include the last minute. The range limits events and gaps only. Objects with no matching events stay visible.'}
               </p>
             </form>
@@ -370,6 +398,7 @@ function PulseList({ page, zh, busy, move }: {
       <div className='flex flex-wrap justify-between items-center gap-2'>
         <p role='status' className='text-sm text-muted-foreground'>
           {zh ? '提交' : 'Commit'} {page.commit} · {zh ? '本页' : 'On this page'} {points.length}
+          {page.tail && <> · {zh ? '范围内待保存' : 'Pending in range'} {page.tail.count}</>}
           {peak && <> · {zh ? '本页峰值' : 'Page peak'} {pulseValue(name, peak.value)}</>}
         </p>
         <PageActions edges={page} move={move} busy={busy} zh={zh} />
@@ -379,11 +408,20 @@ function PulseList({ page, zh, busy, move }: {
           <CardTitle>{label}</CardTitle>
           <CardDescription className='break-all'>{page.series}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className='flex flex-col gap-3'>
+          {(page.tail?.gap || page.tail?.blocked) && (
+            <Alert>
+              <AlertDescription>
+                {page.tail.gap && (zh ? '当前监视期间存在缺口或保存结果不明。' : 'This monitoring session has gaps or unconfirmed writes. ')}
+                {page.tail.blocked && (zh ? '最近一次保存未全部完成。' : 'The last save was incomplete. ')}
+                <Link className='underline' to='/telemetry'>{zh ? '查看状态与重试' : 'Check status and retry'}</Link>
+              </AlertDescription>
+            </Alert>
+          )}
           {!points.length ? (
             <p role='status' className='text-sm'>
-              {zh ? '此时段没有保存该指标的实测值。可扩大时间范围或选择其他指标。'
-                : 'No saved measurements for this metric in the selected range. Widen the range or choose another metric.'}
+              {zh ? '当前范围内没有符合条件的实测值。可扩大时间范围或选择其他指标。'
+                : 'No matching measurements in this range. Widen the range or choose another metric.'}
               {' '}<Link className='underline' to='/telemetry'>{zh ? '检查采样与保存' : 'Check sampling and saving'}</Link>
             </p>
           ) : (
@@ -393,13 +431,18 @@ function PulseList({ page, zh, busy, move }: {
                 <TableHead>{zh ? '实测值' : 'Measurement'}</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {points.map(({ unix_ns, value }, index) => (
+                {points.map(({ unix_ns, value, pending }, index) => (
                   <TableRow key={unix_ns + '-' + index}>
                     <TableCell className='whitespace-normal break-all'>
                       <HistoryTime ns={unix_ns} zh={zh} />
                     </TableCell>
                     <TableCell className='whitespace-normal break-all'>
                       <p className='ws-num'>{pulseValue(name, value)}</p>
+                      {page.tail && (
+                        <Badge variant={pending ? 'secondary' : 'outline'}>
+                          {pending ? (zh ? '待保存' : 'Pending') : (zh ? '已保存' : 'Saved')}
+                        </Badge>
+                      )}
                       {pulseUnit(name) && <p className='text-xs text-muted-foreground'>
                         {zh ? '原值' : 'Raw'} {value} {pulseUnit(name)}
                       </p>}

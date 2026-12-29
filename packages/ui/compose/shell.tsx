@@ -2887,9 +2887,14 @@ export function SettingsPage() {
             {state.theme ? copy.themeDefaultNotice : copy.themeUnset}
           </p>
         </div>
-        <Button size='sm' variant='outline' asChild>
-          <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
-        </Button>
+        <div className='flex min-w-0 flex-wrap gap-2'>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/telemetry'>{activeLang === 'zh-CN' ? '采集与保存' : 'Collection and saving'}</Link>
+          </Button>
+          <Button size='sm' variant='outline' asChild>
+            <Link to='/self-usage'><Activity />{copy.selfUsage}</Link>
+          </Button>
+        </div>
       </div>
 
       <Card className={card.className} data-kind={card.kind}>
