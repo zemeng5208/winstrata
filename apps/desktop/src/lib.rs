@@ -6,6 +6,7 @@
 mod bridge;
 mod history;
 mod observe;
+mod plugin_lifecycle;
 mod prefs;
 mod processes;
 mod session;

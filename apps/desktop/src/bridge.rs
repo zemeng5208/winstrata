@@ -1722,6 +1722,14 @@ fn command_response(
             let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
             return write_status(stream, 200, "application/json", &bytes);
         }
+        "lifecycle-v1" => {
+            let Shared { core, monitor, .. } = &mut *guard;
+            let host = monitor.as_mut().map(|m| m.host.as_mut());
+            let (status, reply) = crate::plugin_lifecycle::respond(core.as_mut(), host, body);
+            drop(guard);
+            let bytes = serde_json::to_vec(&reply).map_err(io::Error::other)?;
+            return write_status(stream, status, "application/json", &bytes);
+        }
         "index-search" => {
             let query_text = command
                 .get("query")

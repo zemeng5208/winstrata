@@ -123,6 +123,7 @@ import {
   wholeNumber,
 } from './api'
 import { OverviewBentoCockpit } from './bento-widgets'
+import { PluginLifecyclePanel } from './plugin-lifecycle-panel'
 import type { CpuTrend } from './pulse-series'
 import { copyFor, resolveLanguage, type Copy, type Language } from './copy'
 import { ALL_MOMENTS_LOADERS, InkSwitch, MomentsLoader, SignalReturn } from './moments'
@@ -2575,6 +2576,13 @@ export function PluginsPage() {
           <AlertDescription>{reloadStatus.text}</AlertDescription>
         </Alert>
       ) : null}
+
+      <PluginLifecyclePanel
+        copy={copy}
+        cardClassName={card.className}
+        cardKind={card.kind}
+        onChanged={refresh}
+      />
 
       <Alert>
         <ShieldAlert className='size-4' />

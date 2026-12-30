@@ -170,6 +170,28 @@ export type Copy = {
   pluginReloadInProcess: string
   pluginsActive: string
   pluginsOff: string
+  lifecycleTitle: string
+  lifecycleBody: string
+  lifecycleInactive: string
+  lifecycleColPlugin: string
+  lifecycleColState: string
+  lifecycleColUsage: string
+  lifecycleColBudget: string
+  lifecycleColActions: string
+  lifecycleSleep: string
+  lifecycleWake: string
+  lifecycleResetFault: string
+  lifecycleEditBudget: string
+  lifecycleSaveBudget: string
+  lifecycleClearBudget: string
+  lifecycleBuffered: string
+  lifecycleBudgetPaused: string
+  lifecycleBudgetWarn: string
+  lifecycleAutoSleepLabel: string
+  lifecycleAutoSleepOff: string
+  lifecycleUpdated: string
+  lifecycleActionFailed: string
+  lifecycleInvalidBudget: string
   rescue: string
   rescueBody: string
   rescueWarning: string
@@ -562,6 +584,28 @@ const en: Copy = {
   pluginReloadInProcess: 'in-process',
   pluginsActive: 'Enabled',
   pluginsOff: 'Off',
+  lifecycleTitle: 'Lifecycle & Per-Plugin Budgets',
+  lifecycleBody: 'On-demand sleep keeps event subscriptions buffered. Auto-sleep defaults off until explicitly configured; budgets pause only the offending plugin.',
+  lifecycleInactive: 'Start live monitoring to inspect plugin lifecycle states and edit per-plugin budgets.',
+  lifecycleColPlugin: 'Plugin',
+  lifecycleColState: 'Lifecycle',
+  lifecycleColUsage: 'Measured',
+  lifecycleColBudget: 'Budget',
+  lifecycleColActions: 'Actions',
+  lifecycleSleep: 'Sleep',
+  lifecycleWake: 'Wake',
+  lifecycleResetFault: 'Reset fault',
+  lifecycleEditBudget: 'Budget',
+  lifecycleSaveBudget: 'Save budget',
+  lifecycleClearBudget: 'Clear budget',
+  lifecycleBuffered: 'buffered',
+  lifecycleBudgetPaused: 'budget paused',
+  lifecycleBudgetWarn: 'budget warn',
+  lifecycleAutoSleepLabel: 'Auto-sleep idle (s, blank = off)',
+  lifecycleAutoSleepOff: 'auto-sleep off',
+  lifecycleUpdated: 'Plugin lifecycle settings updated.',
+  lifecycleActionFailed: 'Lifecycle action failed',
+  lifecycleInvalidBudget: 'Invalid budget value',
   rescue: 'StrataRescue',
   rescueBody: 'Rescue stays excluded from batch enablement and remains off unless explicitly chosen.',
   rescueWarning: 'StrataRescue is restricted and managed separately on the trusted host.',
@@ -954,6 +998,28 @@ const zh: Copy = {
   pluginReloadInProcess: '进程内',
   pluginsActive: '已启用',
   pluginsOff: '未启用',
+  lifecycleTitle: '插件休眠、故障隔离与单插件预算',
+  lifecycleBody: '按需休眠会保留事件总线订阅且不漏首条事件。自动休眠默认关闭，仅在显式填写空闲秒数后启用；单插件超限仅暂停该插件。',
+  lifecycleInactive: '启动实时监控后即可查看插件生命周期状态并配置单插件资源预算。',
+  lifecycleColPlugin: '插件',
+  lifecycleColState: '生命周期',
+  lifecycleColUsage: '实测用量',
+  lifecycleColBudget: '预算',
+  lifecycleColActions: '操作',
+  lifecycleSleep: '休眠',
+  lifecycleWake: '唤醒',
+  lifecycleResetFault: '重置故障',
+  lifecycleEditBudget: '预算',
+  lifecycleSaveBudget: '保存预算',
+  lifecycleClearBudget: '清除预算',
+  lifecycleBuffered: '缓存事件',
+  lifecycleBudgetPaused: '预算暂停',
+  lifecycleBudgetWarn: '预算告警',
+  lifecycleAutoSleepLabel: '自动休眠空闲秒数（留空关闭）',
+  lifecycleAutoSleepOff: '自动休眠关闭',
+  lifecycleUpdated: '已更新插件生命周期设置。',
+  lifecycleActionFailed: '生命周期操作失败',
+  lifecycleInvalidBudget: '预算参数无效',
   rescue: 'StrataRescue（救援通道）',
   rescueBody: '救援模块不参与批量启用，除非在此单独开启否则始终保持关闭。',
   rescueWarning: 'StrataRescue 属于高敏受限通道，必须在受信任宿主中单独授权。',
