@@ -59,7 +59,7 @@ fn build_stub_runtime(out_dir: &Path) -> PathBuf {
     let bin = out_dir.join(exe_name);
     fs::write(
         &src,
-        r#"
+        r##"
 use std::io::{self, Read, Write};
 use std::process;
 
@@ -146,7 +146,7 @@ fn main() {
         }
     }
 }
-"#,
+"##,
     )
     .unwrap();
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
