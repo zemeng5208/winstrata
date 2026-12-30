@@ -150,3 +150,7 @@ Glasswork 的 `NOTICE`（`824058026d7338161460df1fda278d593e7a1682d9601c3780167c
 ### 093 · 插件详情
 
 沿用本登记中的内置插件页、选项卡、Checkbox、Badge、Button、Alert、RefreshCw 与三套主题。复用 `packages/ui/compose/shell.tsx`、`api.ts`、`copy.ts` 绑定范围提示、重载和结果。上游版本、许可与资源不变。
+
+### 102 · 插件生命周期与预算面板
+
+`packages/ui/compose/plugin-lifecycle-panel.tsx` 与 `plugin-lifecycle-query.ts` 直接复用已登记的 `shadcn-admin` `Card`、`Badge`、`Button`、`Alert`、`Input`、`Label`、`Table` 组件及 `cardSurface`，挂载在既有 `/plugins` 页面内。零新增路由、零内联 `style=`、零上游依赖/许可/资源变更；不触碰 `TrayReleaseControl`。

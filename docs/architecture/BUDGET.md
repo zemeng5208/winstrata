@@ -53,3 +53,13 @@ If another session holds the exclusive workspace lock, the new window shows a lo
 ## 090 · Current limits in a preview
 
 [Resource preview](PLUGINS.md#resource-preview) runs the existing decision function against a snapshot of the current limits, pause state and loss marker. Host CPU, RSS and queues drive the estimate. The system memory ratio is for display only. A separate preview baseline keeps the first regular CPU evaluation independent. No change to limits, scheduling, report sequence, loss markers or stored data.
+
+<a id="u07b-plugin-budgets"></a>
+
+## 102 · U07-B per-plugin resource budgets
+
+`core/src/plugins/budget_policy.rs` (`#![forbid(unsafe_code)]`, zero background threads) persists optional per-plugin limits in protected control file `plugin-budgets.json` (`<= 64 KiB`, `schema_version: 1`, reusing `files::write_json`). Unknown schema versions fail closed with `unsupported_version` without overwriting the file.
+
+- **Schema**: `PluginBudget { cpu_ppm, mem_kib, io_bytes_per_sec, queue_limit, max_retries, sleep_idle_secs }`. Every limit stays at or below the Plan 026 ceilings (`1_000_000` ppm, `4_194_304` KiB, `65_536` queue) plus bounded `io_bytes_per_sec <= 10 GiB/s`, `max_retries` in `1..=20`, and `sleep_idle_secs` in `1..=86_400` (default `None` = auto-sleep disabled). `strata.rescue` is excluded (`rescue_excluded`).
+- **Single-PID counters**: `core/src/resources.rs` adds `ProcessResources::for_pid(pid)` using existing pinned `windows-sys = "=0.61.2"` (`OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`) on Windows and a pure std `/proc/<pid>/{status,stat,io}` read-only reserve on Linux. Unavailable counters stay strictly `None` (never fabricated as `0`).
+- **Tiered degradation (scoped per plugin)**: Reaching `>= 80%` enters `Warn` (counts warnings only). Exceeding `100%` enters `Pause`, pausing **only that plugin's** `emit()` and publishing one `GapReason::Lost` attributed to that plugin's `provider` without setting global `budget_paused` or disturbing healthy siblings. Sustained breaches (`>= 3`) escalate to `Sleep` only when `sleep_idle_secs` is explicitly configured and the plugin is idle.

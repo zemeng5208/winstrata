@@ -143,3 +143,9 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 在已认证的 `POST /command` 中，`pulse-buffer-status` 和 `pulse-buffer-save` 仅接受 `command`、`pid`。`pulse-buffer-interval` 另要求 `seconds`（60、300、1800）和规范十进制字符串 `revision`。只允许当前已授权、运行中的 Pulse 以及匹配的未加密工作区、用户和范围。状态返回配置、修订、实际周期、待存数、已确认帧数、实测提交号和异常计数。只读刷新不触发显式保存，不延长保险库空闲时限。旧修订冲突后须刷新。 桥接层拒绝超过 16 KiB 的请求体并返回完整 413 错误。结束发送后只处理已到达的数据，最多丢弃 64 KiB，不等待更多输入或执行命令。
 
 `history-v1` 的 `pulse`、`pulse_page` 可携带同一 `pending_pid`。省略时结果兼容原有已保存查询。合并查询增加逐点 `pending` 和 `tail` 的范围计数、缺口与受阻提示。时间、值和提交号仍为十进制字符串。宿主在调用前后复核权限和进程。内部 `buffer-v1` 通过同一 `pulse.observe` 连接传递计数、保存、周期与冻结切片。桌面页最多 50 点，内部每片至多 18 点、1,024 字节，额外读取一点判断是否还有下一页。过期或进程不符时重新查询。
+
+<a id="lifecycle-v1"></a>
+
+## 102 · `lifecycle-v1`
+
+已认证的桌面会话通过 `POST /command` 发送 `{"command":"lifecycle-v1","request":{"action":...}}`（`deny_unknown_fields`）。支持动作：`status`、`sleep`、`wake`、`reset_fault`、`set_budget` 与 `clear_budget`。响应保持顶层 `phase` 兼容值（`"stopped"` / `"faulted"`），并增量附加 `lifecycle`、`budget`、`budgetEvaluation` 及可空单 PID `usage` 子对象。`strata.rescue`、锁库、未认证与未知字段返回 HTTP `403`；超上限限额、非法 ID 及进程内插件休眠返回 HTTP `400`；活跃/忙插件返回 HTTP `409`。

@@ -150,3 +150,7 @@ Plan 059 keeps the pinned component sources and licenses. In `packages/ui/build.
 ### 093 · Plugin details
 
 Reuse the registered built-in plugin page, tiles, Checkbox, Badge, Button, Alert, RefreshCw and all three themes. Scope guidance, reload and feedback use `packages/ui/compose/shell.tsx`, `api.ts` and `copy.ts`. No change to upstream versions, licenses or assets.
+
+### 102 · Plugin lifecycle and budget panel
+
+`packages/ui/compose/plugin-lifecycle-panel.tsx` and `plugin-lifecycle-query.ts` reuse the registered `shadcn-admin` `Card`, `Badge`, `Button`, `Alert`, `Input`, `Label`, and `Table` components and `cardSurface` inside the existing `/plugins` page. No new route, inline `style=`, upstream dependency, license, or asset change. `TrayReleaseControl` is untouched.

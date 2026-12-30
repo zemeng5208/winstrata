@@ -53,3 +53,13 @@ Linux 编写主机没有运行 Windows 测试。后续 Windows Server 2022 结�
 ## 090 · 按当前限额预估
 
 [资源诊断预览](PLUGINS.md#resource-preview)在当前限额、暂停状态和丢失标记的副本上复用原决定函数。宿主 CPU、驻留内存和队列参与预估。整机内存使用率只供对照。预览单独记录 CPU 基线，正式评估仍可独立建立首个基线。预览不变更限额、调度、报告编号、丢失标记或持久数据。
+
+<a id="u07b-plugin-budgets"></a>
+
+## 102 · U07-B 每插件资源预算与分级降级
+
+`core/src/plugins/budget_policy.rs`（`#![forbid(unsafe_code)]`，零后台线程）通过受保护控制文件 `plugin-budgets.json`（`<= 64 KiB`，`schema_version: 1`，复用 `files::write_json`）持久化可选单插件限额；遇到未知版本直接返回 `unsupported_version` 且零覆写。
+
+- **字段与硬上限**：`PluginBudget { cpu_ppm, mem_kib, io_bytes_per_sec, queue_limit, max_retries, sleep_idle_secs }`。各项严格不超过计划 026 天花板（`1_000_000` ppm、`4_194_304` KiB、`65_536` 队列），并约束 `io_bytes_per_sec <= 10 GiB/s`、`max_retries` ∈ `1..=20`、`sleep_idle_secs` ∈ `1..=86_400`（默认 `None`，自动休眠关闭）。严格排除 `strata.rescue`（`rescue_excluded`）。
+- **单 PID 计数器**：`core/src/resources.rs` 新增 `ProcessResources::for_pid(pid)`，Windows 复用既有 `windows-sys = "=0.61.2"` 的 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`，Linux 补纯 std `/proc/<pid>/{status,stat,io}` 只读储备；不可用严格返回 `None`，绝不伪造 `0`。
+- **单插件分级降级**：达阈值 `80%` 进入 `Warn`（仅累加告警计数）；超过 `100%` 进入 `Pause`（仅暂停该插件 `emit()` 并以该插件 `provider` 发一次 `GapReason::Lost`，不触发全局 `budget_paused`，不连坐兄弟插件）；连续超限 `>= 3` 次且显式配置了 `sleep_idle_secs` 时尝试转入休眠，不暗降采样精度。

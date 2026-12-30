@@ -1353,3 +1353,17 @@ For [079](STATUS.md#pr-079) the U01 developer must include [ERR-147 and ERR-148]
 - Verification environment: Isolated hosted Windows x64 workspaces with Linux compatibility checks. Use authorized standard-user Windows 10/11 test clients for client acceptance.
 - Acceptance criteria: Apply, query and roll back in the GUI. Reconcile 10,000 cache writes, two redeliveries, 40 exclusions, one distinct change, zero losses and bytes per stage. Load one DLL from two applications, verify single accounting, reverse lookup, revocation and reopen. Measure with all 25 plugins active and verify cleanup.
 - Close conditions: Retain reproducible source counts, load evidence, authorization and restart results. Fix and retest defects, then update both acceptance records.
+
+<a id="oi-070"></a>
+
+## OI-070
+
+- Related requirement: [U07-B](../roadmap/UPGRADE.md#plugins) · links [OI-047](#oi-047), [OI-051](#oi-051), [OI-067](#oi-067), [OI-068](#oi-068)
+- Source PR: [102](STATUS.md#pr-102) · Prep branch (`prep/102-u07b-lifecycle-budget`, pending owner review & merge)
+- Current state: Open. Core sleep/wake, backoff fault isolation, per-plugin `plugin-budgets.json`, `ProcessResources::for_pid`, `lifecycle-v1` bridge, and `/plugins` panel are implemented on prep branch with conservative defaults (`sleep_idle_secs: null`, `5` retries `1s→16s` capped at `60s`, compatible `phase` + incremental `lifecycle` object). Same-permission read-only plugin process merging is deferred to a separate measured PR.
+- Reason it is incomplete: Default auto-sleep enablement and real-client long-run verification (zero missed events under sustained load, real Windows 10/11 client `OpenProcess` counters, and merged-process benchmarking) have not yet been executed on owner hardware.
+- Responsible PR: Plan 102 (prep/pending merge) and follow-up U07/U11 client acceptance PRs
+- Handoff owner: zemeng5208
+- Verification environment: Windows 10/11 x64 standard user, isolated workspace, plus dual-target hosted preflight CI (`ubuntu-24.04` + `windows-2022`).
+- Acceptance criteria: Confirm 3 conservative defaults with owner, pass dual-target preflight CI (including `u07b_lifecycle_budget`, `plugin_lifecycle_gui`, `isolation_gate`, `first-use`, `dist` parity), and verify sleep/wake/quarantine/budget controls in live GUI on client hardware.
+- Close conditions: Owner confirms defaults, Plan 102 merges after sequence 099–101, and real client soak confirms zero missed first events, zero sibling interference, and clean permission/vault-lock clearing.

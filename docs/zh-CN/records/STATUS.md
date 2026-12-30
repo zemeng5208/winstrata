@@ -3179,3 +3179,13 @@ Debian 13 x64、Rust 1.100.0，工作区锁定依赖后调试及发布构建通�
 与 #50 的 `4a449f2` 组合预检通过 MSVC 全目标检查、Linux 工作区构建和 181 项回归。两个便携程序同时运行时，移除一方的测试库不会影响另一方。替换程序后 StrataTrust 识别变化，重开宿主保留信任历史并丢弃临时依赖图。Linux 的 StrataTrace 不支持文件事件归因。Chromium 中英文各 12 个页面、三种主题、窗口交接、加密重启、自动锁定、清理确认和四个监测进程的退出均通过。真实客户端验收仍按 [OI-066](OPEN_ITEMS.md#oi-066) 跟进。
 
 草稿 `a2674e1` 的 [Linux 检查](https://github.com/zemeng5208/winstrata/actions/runs/48950782621/job/150557214877)通过 273 项。Windows Server 的依赖测试均通过，随后健康插件测试遇到[临时目录重名](modules/strata-health.md#err-090)。修复仅涉及测试目录分配与释放。Linux 预占目录复测通过 32 项，组合预检另通过 5 项健康测试。运行时代码、启动测量、权限和断言均未更改。最终双平台结果见 [#51 检查](https://github.com/zemeng5208/winstrata/pull/51/checks)。
+
+<a id="pr-102"></a>
+
+## 计划 102 · U07-B 按需休眠/唤醒与单插件预算（预整理，待合入）
+
+状态：**基于 `origin/main` `3dcb2f05200d94005e16f54e7a6f489456d3cd11` 在本地分支 `prep/102-u07b-lifecycle-budget` 预整理完成；未推送 PR、未合入主线。** 实施前已按 [AG-65](../standards/PLATFORM_ISOLATION.md) 主动复读修订 `3dcb2f05200d94005e16f54e7a6f489456d3cd11`。
+
+- **范围**：新增 `core/src/plugins/{lifecycle,budget_policy}.rs`、`core/tests/u07b_lifecycle_budget.rs`、单 PID `ProcessResources::for_pid`（`core/src/resources.rs`）、`apps/desktop/src/plugin_lifecycle.rs`（`lifecycle-v1`）、`apps/desktop/tests/plugin_lifecycle_gui.rs` 及 `packages/ui/compose/plugin-lifecycle-{panel.tsx,query.ts}`（挂载于既有 `/plugins` 页面，不碰 `TrayReleaseControl`、路由及 099/100/101 避让文件）。零新增 crate、零新增 npm 包、零后台线程、零运行时 `docs/`。
+- **待主人确认的 3 项保守默认值**：(1) `sleep_idle_secs: None`（自动休眠默认关闭，仅支持手动 `sleep`/`wake` 与显式配置启用），退避默认 `max_attempts = 5`、`1s → 2s → 4s → 8s → 16s`、封顶 `60s`、`stable_window = 60s`；(2) 对外 `PluginReport.phase` 保持兼容（`"stopped"` / `"faulted"`），增量附加 `lifecycle` 子对象；(3) 同权限只读插件合并单进程留待后续独立实测 PR。
+- **待验跟踪**：[OI-070](OPEN_ITEMS.md#oi-070)（链接 `OI-047`、`OI-051`、`OI-067`、`OI-068`）。双端预检 CI 结果将在 `codex/pr102-preflight-ci` 完成后记录。`docs/roadmap/PLAN.md` 102 行留待变基合并阶段写入以避免冲突。

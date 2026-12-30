@@ -197,3 +197,13 @@
 - `core/src/plugins/mod.rs::invoke_payload` 对公开 `PluginHost::call` 显式拦截并返回 `permission_denied`：`strata.services` 与 `strata.startup` 的 `activity-v1/`（与 `strata.process` 对齐）、`strata.security` 的 `persistence-v1/` 以及 `strata.dependency` 的 `services-v1/` 与 `startup-v1/`，与公开入口严格 JSON 反序列化构成纵深防御。
 - `ActivitySessions::selection_changed`、`PluginHost::invalidate_activity` 与 `reap_activity_providers()` 同步纳入 `strata.services` 与 `strata.startup`（并调用 `release_idle_persistence()`）。
 - `Queue` 将 `services_generation` 与 `startup_generation` 独立于纯进程 `graph_generation`：`Queue::cancel(Some(id))` 针对 `strata.services` 仅失效引用 `services: Some(_)` 的 `View::Persistence`/`View::Graph` 组，针对 `strata.startup` 仅失效引用 `startup: Some(_)` 的组，绝不误伤 Process、Apps、Pulse、Resources、Disk、独立 Security 或纯 Process+Dependency 依赖图。全局锁定或范围变更仍清空全部待交付组。详见[桌面协议](PROTOCOLS.md#shared-persistence)、[服务](SERVICES.md#shared-persistence)、[启动项](STARTUP.md#shared-persistence)、[安全](SECURITY_PLUGIN.md#shared-persistence)与[依赖](DEPENDENCY.md#shared-persistence)。
+
+<a id="u07b-lifecycle"></a>
+
+## 102 · U07-B 按需休眠/唤醒与指数退避故障隔离
+
+`core/src/plugins/lifecycle.rs`（`#![forbid(unsafe_code)]`，零后台线程）在 `PluginHost` 上新增两项确定性机制：
+
+- **休眠/唤醒不漏首条事件**：停止空闲子进程之前，`PluginHost::sleep_plugin` 将 `live.subscriptions`（含 `EventBus` 有界队列与序号游标）整批移入 `dormant`；休眠期间 `EventBus` 持续接收缓冲事件（溢出自动记 `GapReason::Lost`，严禁静默丢弃）。`wake_plugin` / `wake_pending` / `poll` / `call` 先复核授权、保险库锁定态与 `event.subscribe`，经既有 `start_mode` 启动子进程并原样归还订阅集合，零退订/重订窗口。硬拒绝 `strata.rescue`（`rescue_excluded`）、排除进程内三项 `strata.registry`/`strata.env`/`strata.trace`（`in_process_unsupported`），有活跃任务或待写缓冲返回 `busy`。`disable`、`uninstall`、`revoke(event.subscribe)`、范围变更与锁库立即清空休眠缓存。自动休眠默认关闭（`sleep_idle_secs: null`）。
+- **指数退避故障隔离**：`FaultState` 仅使用调用方注入的 `Instant`（默认 `max_attempts = 5`，`1s → 2s → 4s → 8s → 16s`，单步封顶 `60s`，稳定窗口 `60s`）。达上限时，内置插件进入 `RecoveryPending` 并仅调用一次既有 `recover(id)`（恢复后再崩直接进入 `Quarantined`）；第三方插件直接进入 `Quarantined`，禁止静默自愈或扩权。隔离时记录 `GapReason::Lost` 缺口与有界 `history/<id>.jsonl` 审计，绝不波及兄弟插件或重启 `EventBus`。`reset_fault(id)` 仅在显式调用时清零故障状态，绝不授予新增权限。
+- **兼容性汇报**：对外 `PluginReport.phase` 保持既有取值（`"stopped"` / `"faulted"`），生命周期详情通过 `PluginHost::lifecycle_status` / `lifecycle_snapshot` 与桌面 `lifecycle-v1` 增量返回。同权限只读插件合并单进程不包含在 U07-B，留待后续独立实测 PR。
