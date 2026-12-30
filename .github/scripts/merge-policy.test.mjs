@@ -38,7 +38,7 @@ const input = {
 
 test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
   assert.deepEqual(repoPlan.slice(0, 4), ['000', '001', '002', '003']);
-  assert.equal(repoPlan.length, 99);
+  assert.equal(repoPlan.length, 100);
   const at = (id) => repoPlan.indexOf(id);
   assert.deepEqual(repoPlan.slice(at('013'), at('013') + 4), ['013', '052', '051', '014']);
   const from014 = repoPlan.slice(at('014'));
@@ -95,6 +95,7 @@ test('real roadmap has ordered plan IDs and detects duplicate IDs', () => {
     '096',
     '097',
     '098',
+    '099',
   ]);
   assert.throws(() => roadmapOrder('| <a id="pr-002"></a>002 |\n| <a id="pr-002"></a>002 |'));
 });
@@ -292,7 +293,7 @@ test('policy reads an added plan from the test merge and rejects a damaged roadm
   const diskOrder = roadmapOrder(disk);
   const row052 = disk.match(/^\| <a id="pr-052"><\/a>052 \|.*$/m);
   assert.ok(row052);
-  const added = disk.replace(row052[0], `${row052[0]}\n| <a id="pr-099"></a>099 | fixture | 052 | Fixture. |`);
+  const added = disk.replace(row052[0], `${row052[0]}\n| <a id="pr-999"></a>999 | fixture | 052 | Fixture. |`);
   const dropped = disk.split('\n').filter((line) => !line.includes('id="pr-014"')).join('\n');
   const duplicated = disk.replace(row052[0], `${row052[0]}\n${row052[0]}`);
   const merged = diskOrder.slice(0, diskOrder.indexOf('052')).map(accepted);
@@ -394,11 +395,11 @@ test('policy reads an added plan from the test merge and rejects a damaged roadm
     assert.equal(repeated.state, 'failure');
     assert.match(repeated.description, /missing or duplicated/);
     const predecessor = await run('add', {
-      title: 'PR 099: Later plan',
-      head: { ref: 'pr/099-later-plan', sha },
+      title: 'PR 999: Later plan',
+      head: { ref: 'pr/999-later-plan', sha },
     });
     assert.equal(predecessor.state, 'failure');
-    assert.match(predecessor.description, /052 must merge before plan 099/);
+    assert.match(predecessor.description, /052 must merge before plan 999/);
   } finally {
     github.close();
     await rm(directory, { recursive: true, force: true });

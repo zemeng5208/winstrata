@@ -4,6 +4,35 @@
 
 STATUS.md is the progress and decision record. It is not the open-item register or the error register. Those records are required by [AG-62](../../AGENTS.md#ag-62) and [AG-63](../../AGENTS.md#ag-63).
 
+<a id="pr-099"></a>
+
+## 2026-12-30 · 099 · U07 tray hide suspension, auto-release of WebView2, and authenticated reopen
+
+Based on [098 main](#post-098) `3dcb2f05200d94005e16f54e7a6f489456d3cd11` (branch `pr/099-tray-release`). Actively read [PLATFORM_ISOLATION.md](../standards/PLATFORM_ISOLATION.md) at revision `8e8ded34a641314143ef8230113ad31faf7b7834` before rebasing and integration. Preserves all Plan 098 changes (including `c38af7c` `reject_oversize` bounded 413 handling and shared `Textarea` path wrapping) and adds the pure Plan 099 (U07-A) desktop lifecycle and UI slice with freshly rebuilt `packages/ui/dist/*` (`1,479,448` bytes).
+
+### Scope and design summary
+
+- **Windows tray hide suspension & non-blocking WebView2 release** ([FRONTEND.md](../architecture/FRONTEND.md#tray-release), [PROTOCOLS.md](../architecture/PROTOCOLS.md#tray-release)): hiding to tray immediately calls `ICoreWebView2Controller::put_IsVisible(0)`, marks the hide epoch in `TrayLifecycle`, sets `<html data-window-hidden="true">` (suspending offscreen animations, transitions, `liquidGlass()`/`rAF`, and heavy glass filters under strict `style-src 'self'`), and releases WebView2 only after two-phase hidden-page confirmation (`tray-hide` / `tray-ready`, gated by `!edited && canReleaseHiddenPage()`, with `data-tray-hold={!!choice || changed || busy}` on `PulseBuffer`, `data-tray-hold="true"` on Overview dashboard customization, and conservative `edited` retention until route change).
+- **Six-step delay & safety hardening**: `gui.json` v1 adds mutually exclusive `tray_release_secs` (`{0, 60, 300, 900, 1800}`, default `300`) and `tray_release_immediate: bool`, exposed as `'immediate' | 60 | 300 | 900 | 1800 | 0` via `TrayReleaseControl` on `/settings` and `/self-usage`. `apps/desktop/src/host.rs` (`restore_from_tray`) increments `webview_generation` before retiring an unfinished `active_profile` on `reopen_after_cleanup` to block stale attach callbacks; `apps/desktop/src/bridge.rs` gates `set-tray-release`, `tray-hide`, and `tray-ready` with `!cfg!(windows)` (HTTP 403 on non-Windows); `apps/desktop/src/prefs.rs` tests reject the ambiguous `{ tray_release_secs: 300, tray_release_immediate: true }` combination and invalid values including `u32::MAX`.
+- **Authenticated reopen & lock clearing**: reopening uses in-process authenticated navigation (`GET /?token=...`, never logged or persisted) with a fresh `WebViewProfile` and restores allowlisted static routes (`OFFICIAL_ROUTES`, 19 routes), `sidebarCollapsed`, and `pluginFilter` once after verifying unlocked/`Ready`/post-onboarding `GET /state`; manual and automatic idle vault locks immediately clear in-memory `uiResume`.
+
+### Isolated trials, preflight CI, and remaining merge-candidate checks
+
+- [Isolated Windows tray + Linux assets trial (`4e4c9c7c`)](https://github.com/zemeng5208/winstrata/actions/runs/52479726900): `tray_windows` and `assets_linux` **PASS** (covering the `restore_from_tray` generation increment, `!cfg!(windows)` gate, and `prefs.rs` mutual-exclusion test).
+- [Isolated UI choice hold trial (`43541c71`)](https://github.com/zemeng5208/winstrata/actions/runs/52482887615): `assets_linux` **PASS** (superseded by `07857e26`).
+- [Latest isolated Windows tray + Linux assets trial (`07857e26`)](https://github.com/zemeng5208/winstrata/actions/runs/52483128891): `tray_windows` and `assets_linux` **PASS** (adding `data-tray-hold={!!choice || changed || busy}`).
+- [Dual-OS preflight CI (`52496057130` on prep slice `9ecaee94`)](https://github.com/zemeng5208/winstrata/actions/runs/52496057130): 3/3 **PASS** with `RUSTFLAGS="-Dwarnings"` (Linux `474/0/0` incl. `official_gui` `28/28` + `isolation_gate` `3/3`; Windows `526/0/0` incl. `official_gui` `33/33` + `webview_close` `1/1` + `isolation_gate` `3/3`; 8/8 `packages/ui/dist/*` SHA-256 parity).
+- **Local checks on rebased `pr/099-tray-release`**: `node packages/ui/build.mjs` rebuilt `packages/ui/dist/{shell.css,shell.js,stamp.json}` (`1,479,448` bytes, 88/88 `stamp.json` SHA-256 verified); `node --test --test-isolation=none .github/scripts/merge-policy.test.mjs` **9/9 PASS**; `node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**; `git diff --check` clean.
+- **Pending before acceptance**: formal PR 099 merge-candidate `WinStrata CI` (`Linux workspace checks`, `Windows workspace checks`, `isolation_gate`, dual-OS `dist` parity, `merge-policy`), Windows 10/11 client verification, and post-merge `main` re-verification remain **open** ([OPEN_ITEMS.md](OPEN_ITEMS.md#e2e-11)).
+
+<a id="post-098"></a>
+
+## 2026-12-29 · 098 merge and main verification
+
+[#108](https://github.com/zemeng5208/winstrata/pull/108) · head `8e8ded34a641314143ef8230113ad31faf7b7834` ([owner gate approval](https://github.com/zemeng5208/winstrata/pull/108#issuecomment-8189345626), pre-merge [`winstrata/merge-policy` `52545319919`](https://github.com/zemeng5208/winstrata/actions/runs/52545319919)) merged normally into `main` **`3dcb2f05200d94005e16f54e7a6f489456d3cd11`** (parents `6ebe8078dc108e0bb4ca90f669727f6e5200d5c0` and `8e8ded34a641314143ef8230113ad31faf7b7834`, tree `94c6d3c87c38ecdeafe4345f18bf9ecf8fc8b0f6`) at `2026-12-29T14:50:41Z`.
+
+- Post-merge `main` checks: [`WinStrata CI` `52545517417`](https://github.com/zemeng5208/winstrata/actions/runs/52545517417) passed 3/3 (Linux `466/0/0`, Windows `510/0/0`, including `isolation_gate.rs`), and `WinStrata merge policy` ([`52545517526`](https://github.com/zemeng5208/winstrata/actions/runs/52545517526) / [`52545553772`](https://github.com/zemeng5208/winstrata/actions/runs/52545553772)) passed.
+
 <a id="pr-098"></a>
 
 ## 2026-12-29 · 098 · Batched performance history and pending reads

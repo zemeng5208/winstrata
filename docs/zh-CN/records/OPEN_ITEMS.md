@@ -114,6 +114,8 @@
 
 [077](STATUS.md#pr-077) 在托管机验证按次开启加密保存、旧私有文件逐字节保留、停写、加密分页和重开。后续 U03 开发者继续负责 [E2E-08](#e2e-08) 与 [E2E-10](#e2e-10)。[短时轮流提交](modules/core.md#err-129)和[两平台 7 个时点的进程强退](https://github.com/zemeng5208/winstrata/actions/runs/49528848404)已验证。仍未覆盖 Windows 10/11 客户端、实体传感器、长期混合写者、持续掉线时退出、断电与未插桩客户端强退、密钥轮换和旧版本原地升级回退。用隔离的客户端副本核对确认点数与内容、无重复、缺口、锁定与撤权、旧文件字节和无明文旁路，按[升级实测要求](../roadmap/UPGRADE.md)补齐长测后再申请验收。
 
+**U07 · [计划 099](STATUS.md#pr-099)（U07-A）与 U07-B（顺延）。** U07 拆分为两项最小可验证增量。**计划 099（U07-A）**（[托盘释放设计](../architecture/FRONTEND.md#tray-release)、[协议契约](../architecture/PROTOCOLS.md#tray-release)）实现托盘隐藏即停绘（`put_IsVisible(0)` + `html[data-window-hidden='true']`）、两阶段隐藏页就绪确认（`tray-hide` / `tray-ready`、`canReleaseHiddenPage()`、`data-tray-hold={!!choice || changed || busy}`、`edited` 保守保留至路由切换）、六档可配置非阻塞 WebView2 释放（`'immediate'`、`60`、`300` 默认、`900`、`1800`、`0` 保留内存，支持隐藏期热更新、`restore_from_tray` 代际递增拦截过期回调、`set-tray-release` 非 Windows `!cfg!(windows)` 门控、沿用 PR 088 `file_identity` 与非重解析点目录清理且后台采集零中断）以及重开先鉴权再恢复白名单静态路由（手动与自动空闲锁库均立即清空纯内存 `uiResume`）。隔离托管试验已在 `52479726900`、`52482887615`、`52483128891` 及双端预检 `52496057130` 通过，但以下计划 099 验收项仍**待合并候选 CI、客户端实测与合并后主干复验**（交接负责人：仓库所有者 `zemeng5208`；验证环境：GitHub 托管 `windows-2022`、`ubuntu-24.04` 及 Windows 10/11 x64 客户端）：（1）在合并候选上完成完整 `WinStrata CI`（`Linux workspace checks`、`Windows workspace checks`、`isolation_gate`、`merge-policy`）及双端 `packages/ui/dist/*` SHA-256 一致性核验；（2）在 Windows 10/11 x64 客户端实测托盘隐藏→延迟/立即释放→后台采集不中断→重开先鉴权恢复与自动空闲锁库清空 `uiResume`；（3）合并后主干 `main` 复验。**U07-B（顺延）** 涵盖按需插件休眠与唤醒首条事件零丢失、每插件有限次指数退避故障隔离与官方安全回退（`recovery/<id>`），以及受全局硬上限约束的每插件 CPU/内存/I/O/队列/恢复策略预算（关联 [OI-047](#oi-047)、[OI-051](#oi-051) 与 [OI-067](#oi-067)），留待计划 099 落地后独立冻结并按[验收矩阵](../roadmap/UPGRADE.md#delivery)实施验收；本阶段不做未经实测的进程合并，亦不触碰 `strata.rescue`、[OI-024](#oi-024) 或 [OI-025](#oi-025)。
+
 <a id="oi-001"></a>
 
 ## OI-001
@@ -775,7 +777,7 @@
 - 关联需求: [E2E-11](../roadmap/ACCEPTANCE.md#e2e-11)
 - 来源 PR: 计划 004 测量了三个组件。UI Moments 是 [OI-009](#oi-009)。
 - 当前状态: 未完成
-- 未完成原因: Windows 11 较早版本实测中英文 12 个页面、三套主题、窄窗、窗口边缘、托盘恢复及实时控制。修复 [ERR-098](ERRORS.md#err-098) 后，本地最终版本切换至历史，写入 `11 history`，七个实例全部退出。[ERR-099](ERRORS.md#err-099) 的最终实测见[客户端记录](CLIENT_061.md)。完整的操作连续性、布局持久性与性能仍需验证。 [088](STATUS.md#pr-088) 复测独立临时目录、托盘恢复和退出，见 [ERR-174](modules/desktop.md#err-174)。普通账户客户端全流程仍开放。
+- 未完成原因: Windows 11 较早版本实测中英文 12 个页面、三套主题、窄窗、窗口边缘、托盘恢复及实时控制。修复 [ERR-098](ERRORS.md#err-098) 后，本地最终版本切换至历史，写入 `11 history`，七个实例全部退出。[ERR-099](ERRORS.md#err-099) 的最终实测见[客户端记录](CLIENT_061.md)。完整的操作连续性、布局持久性与性能仍需验证。 [088](STATUS.md#pr-088) 复测独立临时目录、托盘恢复和退出，见 [ERR-174](modules/desktop.md#err-174)。[计划 099](STATUS.md#pr-099)（U07-A）真实 Windows WebView2 托盘隐藏停绘、六档延迟/立即释放 WebView2、自动空闲锁库清空 `uiResume`、重开先鉴权恢复及双端 `dist` 哈希一致性待合并候选 CI、客户端实测与合并后主干复验。普通账户客户端全流程仍开放。
 - 负责 PR: 016, 042
 - 交接负责人: 仓库所有者 zemeng5208
 - 验证环境: 真实的 Windows WebView2
