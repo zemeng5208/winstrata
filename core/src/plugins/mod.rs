@@ -1934,8 +1934,14 @@ impl PluginHost {
                 "plugin has active sessions or pending writes",
             ));
         }
-        if !self.live.contains_key(id) {
+        let Some(live_pid) = self.live.get(id).map(Live::pid) else {
             return Err(PluginError::new("not_running", "plugin is not running"));
+        };
+        if id == PULSE_PLUGIN && self.pulse_buffer_busy(live_pid) {
+            return Err(PluginError::new(
+                "busy",
+                "strata.pulse has pending or unconfirmed buffered points",
+            ));
         }
         let (subscriptions, sequence, view_only) = {
             let live = self.live.get_mut(id).expect("checked running");
@@ -2293,6 +2299,9 @@ impl PluginHost {
     }
 
     fn plugin_busy_for_sleep(&self, id: &str) -> bool {
+        if self.activity_readers.has_active_reader(id) {
+            return true;
+        }
         if id == trust::PLUGIN && self.trust_job.is_some() {
             return true;
         }

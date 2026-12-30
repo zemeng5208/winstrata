@@ -416,6 +416,21 @@ impl Readers {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).cancel(None);
     }
 
+    /// True if any active reader group currently references `id`.
+    pub(in crate::plugins) fn has_active_reader(&self, id: &str) -> bool {
+        let Ok(queue) = self.0.lock() else {
+            return true;
+        };
+        queue.groups.iter().any(|g| {
+            g.view.consumer() == id
+                || (matches!(g.view, View::Resources(_)) && matches!(id, PULSE_PLUGIN | budget::PLUGIN))
+                || (matches!(g.view, View::Disk) && id == PULSE_PLUGIN)
+                || (id == super::PROCESS_PLUGIN && g.view.uses_process())
+                || (id == SERVICES_PLUGIN && g.view.uses_services())
+                || (id == STARTUP_PLUGIN && g.view.uses_startup())
+        })
+    }
+
     pub(in crate::plugins) fn graph_generation(&self) -> Result<u64, PluginError> {
         let queue = self.0.lock().map_err(|_| denied())?;
         if queue.closed { return Err(denied()); }

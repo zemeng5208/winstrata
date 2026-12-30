@@ -258,15 +258,44 @@ pub struct PluginLifecycleStatus {
     pub sleeping: bool,
     pub buffered_events: usize,
     pub buffered_gaps: usize,
+    #[serde(default, with = "decimal_i64")]
     pub slept_unix_ns: Option<i64>,
     pub slept_reason: Option<String>,
     pub fault_attempts: u32,
     pub max_attempts: u32,
     pub next_retry_ms: Option<u64>,
     pub last_code: Option<String>,
+    #[serde(default, with = "decimal_i64")]
     pub first_fault_ns: Option<i64>,
     pub recovery_attempted: bool,
     pub is_builtin: bool,
+}
+
+mod decimal_i64 {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub(super) fn serialize<S: Serializer>(
+        value: &Option<i64>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(v) => serializer.serialize_str(&v.to_string()),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<i64>, D::Error> {
+        let Some(raw) = Option::<String>::deserialize(deserializer)? else {
+            return Ok(None);
+        };
+        let parsed = raw.parse::<i64>().map_err(Error::custom)?;
+        if parsed.to_string() != raw {
+            return Err(Error::custom("expected canonical decimal i64 string"));
+        }
+        Ok(Some(parsed))
+    }
 }
 
 /// Check whether `id` is structurally allowed to sleep.
@@ -379,5 +408,30 @@ mod tests {
         assert_eq!(check_sleep_eligible("strata.env", false), Err("in_process_unsupported"));
         assert_eq!(check_sleep_eligible("strata.trace", false), Err("in_process_unsupported"));
         assert_eq!(check_sleep_eligible("strata.health", false), Ok(()));
+    }
+
+    #[test]
+    fn lifecycle_status_serializes_nanos_as_canonical_decimal_strings() {
+        let status = PluginLifecycleStatus {
+            id: "fixture.alpha".to_owned(),
+            state: "sleeping".to_owned(),
+            sleeping: true,
+            buffered_events: 1,
+            buffered_gaps: 0,
+            slept_unix_ns: Some(i64::MAX),
+            slept_reason: Some("manual".to_owned()),
+            fault_attempts: 1,
+            max_attempts: 5,
+            next_retry_ms: Some(1000),
+            last_code: Some("exit=1".to_owned()),
+            first_fault_ns: Some(9_007_199_254_740_993),
+            recovery_attempted: false,
+            is_builtin: false,
+        };
+        let encoded = serde_json::to_value(&status).unwrap();
+        assert_eq!(encoded["sleptUnixNs"], serde_json::json!(i64::MAX.to_string()));
+        assert_eq!(encoded["firstFaultNs"], serde_json::json!("9007199254740993"));
+        let decoded: PluginLifecycleStatus = serde_json::from_value(encoded).unwrap();
+        assert_eq!(decoded, status);
     }
 }

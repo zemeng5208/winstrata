@@ -94,11 +94,11 @@ fn plugin_row(host: &PluginHost, report: winstrata_core::PluginReport) -> Value 
     let live_pid_usage = report.pid.map(|pid| {
         let res = ProcessResources::for_pid(pid);
         json!({
-            "cpuUs": res.cpu_us,
+            "cpuUs": res.cpu_us.map(|v| v.to_string()),
             "rssKiB": res.rss_kib,
             "peakRssKiB": res.peak_rss_kib,
-            "readBytes": res.read_bytes,
-            "writeBytes": res.write_bytes,
+            "readBytes": res.read_bytes.map(|v| v.to_string()),
+            "writeBytes": res.write_bytes.map(|v| v.to_string()),
         })
     });
     json!({
@@ -166,6 +166,20 @@ pub(super) fn respond(
         Ok(_) => {}
     }
 
+    let is_mutation = !matches!(request, Request::Status);
+    if is_mutation && !core.onboarding().is_ok_and(|record| record.complete) {
+        return (403, json!({"ok": false, "code": "forbidden"}));
+    }
+
+    if let Some(plugin) = request.target_plugin() {
+        if !valid_plugin_id(plugin) {
+            return map_error("invalid_input");
+        }
+        if plugin == RESCUE_PLUGIN {
+            return map_error("rescue_excluded");
+        }
+    }
+
     let Some(host) = host_slot else {
         return match request {
             Request::Status => (
@@ -178,58 +192,37 @@ pub(super) fn respond(
 
     match request {
         Request::Status => (200, status_payload(host)),
-        Request::Sleep { plugin } => {
-            if !valid_plugin_id(&plugin) || plugin == RESCUE_PLUGIN {
-                return map_error("rescue_excluded");
+        Request::Sleep { plugin } => match host.sleep_plugin(&plugin) {
+            Ok(lifecycle) => {
+                let phase = host
+                    .report(&plugin)
+                    .map(|r| r.phase)
+                    .unwrap_or_else(|_| "stopped".to_owned());
+                (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
             }
-            match host.sleep_plugin(&plugin) {
-                Ok(lifecycle) => {
-                    let phase = host
-                        .report(&plugin)
-                        .map(|r| r.phase)
-                        .unwrap_or_else(|_| "stopped".to_owned());
-                    (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
-                }
-                Err(error) => map_error(error.code()),
+            Err(error) => map_error(error.code()),
+        },
+        Request::Wake { plugin } => match host.wake_plugin(&plugin) {
+            Ok(lifecycle) => {
+                let phase = host
+                    .report(&plugin)
+                    .map(|r| r.phase)
+                    .unwrap_or_else(|_| "running".to_owned());
+                (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
             }
-        }
-        Request::Wake { plugin } => {
-            if !valid_plugin_id(&plugin) || plugin == RESCUE_PLUGIN {
-                return map_error("rescue_excluded");
+            Err(error) => map_error(error.code()),
+        },
+        Request::ResetFault { plugin } => match host.reset_fault(&plugin) {
+            Ok(lifecycle) => {
+                let phase = host
+                    .report(&plugin)
+                    .map(|r| r.phase)
+                    .unwrap_or_else(|_| "stopped".to_owned());
+                (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
             }
-            match host.wake_plugin(&plugin) {
-                Ok(lifecycle) => {
-                    let phase = host
-                        .report(&plugin)
-                        .map(|r| r.phase)
-                        .unwrap_or_else(|_| "running".to_owned());
-                    (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
-                }
-                Err(error) => map_error(error.code()),
-            }
-        }
-        Request::ResetFault { plugin } => {
-            if !valid_plugin_id(&plugin) || plugin == RESCUE_PLUGIN {
-                return map_error("rescue_excluded");
-            }
-            match host.reset_fault(&plugin) {
-                Ok(lifecycle) => {
-                    let phase = host
-                        .report(&plugin)
-                        .map(|r| r.phase)
-                        .unwrap_or_else(|_| "stopped".to_owned());
-                    (200, json!({"ok": true, "phase": phase, "lifecycle": lifecycle}))
-                }
-                Err(error) => map_error(error.code()),
-            }
-        }
+            Err(error) => map_error(error.code()),
+        },
         Request::SetBudget { plugin, budget } => {
-            if !valid_plugin_id(&plugin) {
-                return map_error("invalid_input");
-            }
-            if plugin == RESCUE_PLUGIN {
-                return map_error("rescue_excluded");
-            }
             let cfg: PluginBudget = budget.into();
             if let Err(error) = cfg.validate() {
                 return map_error(error.code());
@@ -239,17 +232,22 @@ pub(super) fn respond(
                 Err(error) => map_error(error.code()),
             }
         }
-        Request::ClearBudget { plugin } => {
-            if !valid_plugin_id(&plugin) {
-                return map_error("invalid_input");
-            }
-            if plugin == RESCUE_PLUGIN {
-                return map_error("rescue_excluded");
-            }
-            match host.clear_plugin_budget(&plugin) {
-                Ok(()) => (200, json!({"ok": true, "plugin": plugin})),
-                Err(error) => map_error(error.code()),
-            }
+        Request::ClearBudget { plugin } => match host.clear_plugin_budget(&plugin) {
+            Ok(()) => (200, json!({"ok": true, "plugin": plugin})),
+            Err(error) => map_error(error.code()),
+        },
+    }
+}
+
+impl Request {
+    fn target_plugin(&self) -> Option<&str> {
+        match self {
+            Self::Status => None,
+            Self::Sleep { plugin }
+            | Self::Wake { plugin }
+            | Self::ResetFault { plugin }
+            | Self::SetBudget { plugin, .. }
+            | Self::ClearBudget { plugin } => Some(plugin.as_str()),
         }
     }
 }

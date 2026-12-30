@@ -148,4 +148,4 @@ Windows 的共享查询由宿主先发送内部 `prepare` 和核验过的有序�
 
 ## 102 · `lifecycle-v1`
 
-已认证的桌面会话通过 `POST /command` 发送 `{"command":"lifecycle-v1","request":{"action":...}}`（`deny_unknown_fields`）。支持动作：`status`、`sleep`、`wake`、`reset_fault`、`set_budget` 与 `clear_budget`。响应保持顶层 `phase` 兼容值（`"stopped"` / `"faulted"`），并增量附加 `lifecycle`、`budget`、`budgetEvaluation` 及可空单 PID `usage` 子对象。`strata.rescue`、锁库、未认证与未知字段返回 HTTP `403`；超上限限额、非法 ID 及进程内插件休眠返回 HTTP `400`；活跃/忙插件返回 HTTP `409`。
+已认证的桌面会话通过 `POST /command` 发送 `{"command":"lifecycle-v1","request":{"action":...}}`（`deny_unknown_fields`）。支持动作：`status`、`sleep`、`wake`、`reset_fault`、`set_budget` 与 `clear_budget`；所有写操作均要求已完成初始引导（否则返回 `403`）。响应保持顶层 `phase` 兼容值（`"stopped"` / `"faulted"`），并增量附加 `lifecycle`、`budget`、`budgetEvaluation` 及可空单 PID `usage` 子对象。64 位时间戳与大计数器（`sleptUnixNs`、`firstFaultNs`、`cpuUs`、`readBytes`、`writeBytes`）均以规范十进制字符串序列化，避免 IEEE-754 精度丢失。`strata.rescue`、锁库、未完成引导、未认证与未知字段返回 HTTP `403`；非法插件 ID（`invalid_input`）、超上限限额及进程内插件休眠返回 HTTP `400`；活跃/忙插件（含活跃 `activity_readers` 或未加密 `strata.pulse` 待存缓冲）返回 HTTP `409`。

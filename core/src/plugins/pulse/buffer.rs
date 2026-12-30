@@ -135,6 +135,23 @@ impl PluginHost {
         Status::parse(&text)
     }
 
+    /// Return true when an unencrypted `strata.pulse` instance has pending, uncertain,
+    /// or blocked buffered frames/points (fail-closed if status read fails).
+    pub(in crate::plugins) fn pulse_buffer_busy(&mut self, pid: u32) -> bool {
+        if self.check_history_access(pid).is_err() {
+            return false;
+        }
+        match self.read_buffer(pid, "status") {
+            Ok(s) => {
+                s.frames > 0
+                    || s.points > 0
+                    || s.uncertain_frames != "0"
+                    || s.issue != "none"
+            }
+            Err(_) => true,
+        }
+    }
+
     /// 仅向当前的可信会话返回有界计数。状态请求本身不触发保存，也不刷新保险库空闲时间。
     pub fn pulse_history_buffer(&mut self, pid: u32, save: bool) -> Result<Value, PluginError> {
         let status = self.read_buffer(pid, if save { "save" } else { "status" })?;

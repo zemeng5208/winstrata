@@ -29,13 +29,13 @@ export type PluginLifecycleInfo = {
   sleeping: boolean
   bufferedEvents: number
   bufferedGaps: number
-  sleptUnixNs: number | null
+  sleptUnixNs: string | null
   sleptReason: string | null
   faultAttempts: number
   maxAttempts: number
   nextRetryMs: number | null
   lastCode: string | null
-  firstFaultNs: number | null
+  firstFaultNs: string | null
   recoveryAttempted: boolean
   isBuiltin: boolean
 }
@@ -48,11 +48,11 @@ export type PluginBudgetUsage = {
 }
 
 export type PluginLiveUsage = {
-  cpuUs: number | null
+  cpuUs: string | null
   rssKiB: number | null
   peakRssKiB: number | null
-  readBytes: number | null
-  writeBytes: number | null
+  readBytes: string | null
+  writeBytes: string | null
 }
 
 export type PluginLifecycleRow = {
@@ -157,4 +157,15 @@ export function lifecycleBadgeVariant(
 export function formatCounter(value: number | null | undefined, suffix = ''): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return `${value.toLocaleString()}${suffix}`
+}
+
+/** Format a canonical decimal integer string (e.g. i64 nanoseconds or u64 counters) without IEEE-754 loss. */
+export function formatDecimalString(raw: string | null | undefined, suffix = ''): string {
+  if (raw == null || raw === '') return '—'
+  if (!/^(?:0|-?[1-9]\d*)$/.test(raw)) return '—'
+  try {
+    return `${BigInt(raw).toLocaleString()}${suffix}`
+  } catch {
+    return '—'
+  }
 }

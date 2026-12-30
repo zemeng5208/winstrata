@@ -105,6 +105,22 @@ fn main() {
                     r#"{{"version":{{"major":1,"minor":0}},"op":"reply","ok":true,"pid":{pid},"plugin_version":{{"major":1,"minor":0,"patch":0}}}}"#
                 ));
             }
+            "invoke" => {
+                let has_pending = !state_dir.is_empty()
+                    && req.contains("buffer-v1/status")
+                    && std::path::Path::new(&state_dir).join("pulse-pending").exists();
+                if has_pending {
+                    let detail = r#"{"seconds":300,"frames":1,"points":2,"bytes":64,"since":"100","confirmed":"0","commit":null,"issue":"none","uncertainSince":null,"uncertainFrames":"0","uncertainPoints":"0","missedSince":null,"missedFrames":"0","missedPoints":"0"}"#;
+                    let escaped = detail.replace('"', "\\\"");
+                    let _ = write_frame(&mut stdout, &format!(
+                        r#"{{"version":{{"major":1,"minor":0}},"op":"reply","ok":true,"pid":{pid},"detail":"{escaped}"}}"#
+                    ));
+                } else {
+                    let _ = write_frame(&mut stdout, &format!(
+                        r#"{{"version":{{"major":1,"minor":0}},"op":"reply","ok":true,"pid":{pid},"detail":"ok"}}"#
+                    ));
+                }
+            }
             "emit" => {
                 let _ = write_frame(&mut stdout, &format!(
                     r#"{{"version":{{"major":1,"minor":0}},"op":"reply","ok":true,"pid":{pid}}}"#
@@ -443,4 +459,61 @@ fn per_plugin_budget_persists_pauses_only_offender_and_checks_pid_counters() {
     assert_eq!(absent.rss_kib, None);
     assert_eq!(absent.cpu_us, None);
     assert_eq!(absent.read_bytes, None);
+}
+
+#[test]
+fn sleep_rejects_active_activity_reader_and_unencrypted_pulse_buffer() {
+    let scratch = Scratch::new("busy");
+    let stub = build_stub_runtime(&scratch.0.join("bin"));
+    copy_beside(&stub, "winstrata-strata-process");
+    copy_beside(&stub, "winstrata-strata-apps");
+    copy_beside(&stub, "winstrata-strata-pulse");
+    let mut core = open_core(&scratch);
+    core.opt_in(&[
+        "strata.process".to_owned(),
+        "strata.apps".to_owned(),
+        "strata.pulse".to_owned(),
+    ])
+    .unwrap();
+    let scope = CollectionScope {
+        roots: vec![scratch.0.join("scope")],
+        watch_processes: true,
+        ..Default::default()
+    };
+    core.set_collection_scope(scope.clone()).unwrap();
+    for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+        core.skip_onboarding(step).unwrap();
+    }
+    let user = core.current_user().to_owned();
+    let mut host = core.open_plugins(&stub).unwrap();
+    host.set_collection_scope(scope).unwrap();
+    let bus = EventBus::new(Limits::standard()).unwrap();
+    host.attach_bus(bus);
+
+    // Register an active activity reader referencing strata.process and verify sleep returns busy.
+    host.enable("strata.process").unwrap();
+    host.enable("strata.apps").unwrap();
+    let proc_pid = host.report("strata.process").unwrap().pid.unwrap();
+    let apps_pid = host.report("strata.apps").unwrap().pid.unwrap();
+    let reader = host
+        .activity_requests()
+        .register(proc_pid, apps_pid)
+        .unwrap();
+    assert_eq!(host.sleep_plugin("strata.process").unwrap_err().code(), "busy");
+    drop(reader);
+    assert!(host.sleep_plugin("strata.process").unwrap().sleeping);
+
+    // Verify unencrypted strata.pulse with pending buffered points refuses sleep with busy.
+    host.enable("strata.pulse").unwrap();
+    let pulse_state = scratch
+        .0
+        .join("workspace")
+        .join(user)
+        .join("plugins")
+        .join("state")
+        .join("strata.pulse");
+    assert!(pulse_state.is_dir(), "expected pulse state dir at {}", pulse_state.display());
+    fs::write(pulse_state.join("pulse-pending"), b"1").unwrap();
+    assert_eq!(host.sleep_plugin("strata.pulse").unwrap_err().code(), "busy");
+    fs::remove_file(pulse_state.join("pulse-pending")).unwrap();
 }

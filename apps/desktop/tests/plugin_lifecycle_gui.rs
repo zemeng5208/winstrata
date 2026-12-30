@@ -118,8 +118,10 @@ fn lifecycle_v1_rejects_unauth_unknown_fields_and_rescue() {
     assert_eq!(parsed["ok"], true);
     assert!(parsed["plugins"].is_array());
 
-    // Mutating requests without an active monitor host are denied (403).
+    // Mutating requests before onboarding completes are denied (403).
     for req in [
+        json!({"action": "sleep", "plugin": "strata.health"}),
+        json!({"action": "sleep", "plugin": "BAD_ID"}),
         json!({"action": "sleep", "plugin": "strata.rescue"}),
         json!({"action": "wake", "plugin": "strata.rescue"}),
         json!({"action": "reset_fault", "plugin": "strata.health"}),
@@ -135,6 +137,48 @@ fn lifecycle_v1_rejects_unauth_unknown_fields_and_rescue() {
             &json!({"command": "lifecycle-v1", "request": req}),
         );
         assert_eq!(status, 403, "expected 403 for {req}");
+    }
+}
+
+#[test]
+fn lifecycle_v1_returns_400_for_invalid_id_and_403_for_rescue_after_onboarding() {
+    let fixture = Fixture::new();
+    {
+        let mut core = Core::open_at(&fixture.0.join("state"), None).unwrap();
+        core.choose_location(&fixture.0.join("data"), Some("en"), false)
+            .unwrap();
+        core.skip_onboarding("plugins").unwrap();
+        core.set_collection_scope(winstrata_core::CollectionScope {
+            roots: vec![fixture.0.join("data")],
+            ..Default::default()
+        })
+        .unwrap();
+        for step in ["retention", "boot", "encryption", "mcp", "baseline"] {
+            core.skip_onboarding(step).unwrap();
+        }
+    }
+    let bridge = fixture.bridge();
+    let token = bridge.token().to_owned();
+
+    // Invalid IDs return 400 invalid_input (never misclassified as rescue_excluded).
+    for action in ["sleep", "wake", "reset_fault", "clear_budget"] {
+        let (status, body) = post(
+            &bridge,
+            Some(&token),
+            &json!({"command": "lifecycle-v1", "request": {"action": action, "plugin": "BAD..ID"}}),
+        );
+        assert_eq!(status, 400, "{action}: {body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["code"], "invalid_input");
+    }
+    // strata.rescue returns 403 rescue_excluded.
+    for action in ["sleep", "wake", "reset_fault", "clear_budget"] {
+        let (status, body) = post(
+            &bridge,
+            Some(&token),
+            &json!({"command": "lifecycle-v1", "request": {"action": action, "plugin": "strata.rescue"}}),
+        );
+        assert_eq!(status, 403, "{action}: {body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["code"], "rescue_excluded");
     }
 }
 

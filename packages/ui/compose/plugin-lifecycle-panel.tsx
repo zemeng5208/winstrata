@@ -26,6 +26,7 @@ import {
   type PluginLifecycleRow,
   emptyBudgetForm,
   formatCounter,
+  formatDecimalString,
   lifecycleBadgeVariant,
   validateBudgetForm,
 } from './plugin-lifecycle-query'
@@ -204,6 +205,7 @@ export function PluginLifecyclePanel({ copy, cardClassName, cardKind, onChanged 
                       </TableCell>
                       <TableCell className='ws-mono text-[11px]'>
                         <div>RSS: {formatCounter(row.usage?.rssKiB, ' KiB')}</div>
+                        <div>CPU: {formatDecimalString(row.usage?.cpuUs, ' µs')}</div>
                         <div>IO: {formatCounter(row.budgetEvaluation.usage.ioBytesPerSec, ' B/s')}</div>
                       </TableCell>
                       <TableCell className='ws-mono text-[11px]'>
