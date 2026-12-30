@@ -1,0 +1,131 @@
+name: WinStrata PR 102 preflight CI (v2)
+
+on:
+  push:
+    branches: [codex/pr102-preflight-ci-2]
+
+permissions: {}
+
+concurrency:
+  group: pr102-preflight-ci-2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux workspace checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the exact GitHub candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "ec16b016490cde6bfa4846019722e0f00b1b90da"
+          changed="$(git diff --name-only ec16b016490cde6bfa4846019722e0f00b1b90da HEAD)"
+          test "$changed" = ".github/workflows/ci-preflight.yml"
+      - name: Install the pinned toolchain
+        shell: bash
+        run: bash .github/scripts/install-ci-toolchain.sh
+      - name: Rebuild UI dist and run first-use tests on Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          node packages/ui/build.mjs
+          sha256sum packages/ui/dist/*
+      - name: Upload freshly rebuilt UI dist artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist-linux
+          path: packages/ui/dist
+          if-no-files-found: ignore
+      - name: Verify the workspace with -Dwarnings
+        shell: bash
+        env:
+          RUSTFLAGS: -Dwarnings
+        run: |
+          set -euo pipefail
+          bash .github/scripts/check-workspace.sh
+      - name: Verify Plan 102 targeted suites on Linux
+        shell: bash
+        env:
+          RUSTFLAGS: -Dwarnings
+        run: |
+          set -euo pipefail
+          cargo test --locked -p winstrata-core --test u07b_lifecycle_budget
+          cargo test --locked -p winstrata-desktop --test plugin_lifecycle_gui
+          cargo test --locked -p winstrata-dev --test isolation_gate
+      - name: Check committed UI dist parity on Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- packages/ui/dist
+
+  windows:
+    name: Windows workspace checks
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the exact GitHub candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init --quiet
+          git fetch --depth=2 --no-tags "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'HEAD mismatch' }
+          if ((git rev-parse 'HEAD^') -ne 'ec16b016490cde6bfa4846019722e0f00b1b90da') { throw 'HEAD^ mismatch' }
+          $changed = (git diff --name-only ec16b016490cde6bfa4846019722e0f00b1b90da HEAD) -join "`n"
+          if ($changed -ne '.github/workflows/ci-preflight.yml') { throw "Unexpected diff: $changed" }
+      - name: Resolve the approved Node.js release
+        shell: pwsh
+        run: .\.github\scripts\install-windows-node.ps1
+      - name: Resolve the repository Rust toolchain
+        shell: pwsh
+        run: cargo --version
+      - name: Test the workspace on Windows with -Dwarnings
+        shell: pwsh
+        env:
+          RUSTFLAGS: -Dwarnings
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked --workspace
+      - name: Verify Plan 102 targeted suites on Windows
+        shell: pwsh
+        env:
+          RUSTFLAGS: -Dwarnings
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked -p winstrata-core --test u07b_lifecycle_budget
+          cargo test --locked -p winstrata-desktop --test plugin_lifecycle_gui
+          cargo test --locked -p winstrata-dev --test isolation_gate
+      - name: Verify UI tests, merge policy, and dist parity on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --test --test-isolation=none .github/scripts/merge-policy.test.mjs
+          node --test --test-isolation=none packages/ui/tests/first-use.test.mjs
+          node packages/ui/build.mjs
+          Get-FileHash packages/ui/dist/* -Algorithm SHA256 | ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) }
+          git diff --exit-code -- packages/ui/dist
+
+  workspace:
+    name: Workspace checks
+    needs: [linux, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both platform jobs to succeed
+        shell: bash
+        env:
+          LINUX_RESULT: ${{ needs.linux.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: |
+          printf 'Linux %s, Windows %s\n' "$LINUX_RESULT" "$WINDOWS_RESULT"
+          [[ "$LINUX_RESULT" == success && "$WINDOWS_RESULT" == success ]]
