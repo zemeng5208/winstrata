@@ -67,11 +67,12 @@ pub use onboarding::{ModeMarker, Onboarding};
 #[doc(hidden)]
 pub use plugins::ScriptChild;
 pub use plugins::{
-    ActivityProcess, ActivityProgram, ActivityRequest, ActivityRequests, DependencyPrograms,
-    DependencyStatus, DiskMetricState, DiskPreview, DiskPulseSummary, DiskStorageSummary,
-    DiskSummary, LanguageRequirement, OFFICIAL, OfficialPlugin, PluginError, PluginHost,
-    PluginReport, PulseArchiveStatus, PulseFrame, ResourcePreview, SecurityReading, SharedActivity,
-    pulse_frame, pulse_readings,
+    ActivityProcess, ActivityProgram, ActivityRequest, ActivityRequests, BudgetEvaluation,
+    BudgetLevel, BudgetUsage, DependencyPrograms, DependencyStatus, DiskMetricState, DiskPreview,
+    DiskPulseSummary, DiskStorageSummary, DiskSummary, FaultPhase, FaultPolicy,
+    LanguageRequirement, OFFICIAL, OfficialPlugin, PluginBudget, PluginError, PluginHost,
+    PluginLifecycleStatus, PluginReport, PulseArchiveStatus, PulseFrame, ResourcePreview,
+    SecurityReading, SharedActivity, pulse_frame, pulse_readings,
 };
 pub use process::{
     MODULE_LOADED, MODULE_UNLOADED, PROCESS_EXITED, PROCESS_PROVIDER, PROCESS_SERVICE,

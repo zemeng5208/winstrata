@@ -15,12 +15,14 @@
 mod activity;
 mod apps;
 mod budget;
+mod budget_policy;
 mod dependency;
 mod disk;
 mod env;
 mod filter;
 mod health;
 mod language;
+mod lifecycle;
 mod mcp;
 mod rescue;
 mod net;
@@ -70,6 +72,8 @@ pub use activity::{
     ResourcePreview, SharedActivity,
 };
 pub(crate) use activity::ActivitySessions;
+pub use budget_policy::{BudgetEvaluation, BudgetLevel, BudgetUsage, PluginBudget};
+pub use lifecycle::{FaultPhase, FaultPolicy, PluginLifecycleStatus};
 pub use security::SecurityReading;
 pub use language::LanguageRequirement;
 pub use pulse::{PulseArchiveStatus, PulseFrame, pulse_frame, pulse_readings};
@@ -457,6 +461,9 @@ pub struct PluginHost {
     rescue_sequence: u64,
     entries: Vec<Installed>,
     live: HashMap<String, Live>,
+    dormant: HashMap<String, lifecycle::DormantPlugin>,
+    faults: HashMap<String, lifecycle::FaultState>,
+    budget_policy: budget_policy::PluginBudgetState,
     bus: Option<EventBus>,
     scheduler: Option<SchedulerHandle>,
     budget_paused: bool,
@@ -489,6 +496,7 @@ pub struct PluginHost {
 
 impl Drop for PluginHost {
     fn drop(&mut self) {
+        self.dormant.clear();
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             if let Some(live) = self.live.remove(&id) {
@@ -526,6 +534,7 @@ impl PluginHost {
         }
         // 目录已经由调用方固定。再按路径打开会与现有共享模式冲突，Windows 返回占用错误。
         let epoch = crate::platform::fresh_id()?;
+        let budget_policy = budget_policy::PluginBudgetState::load(&dir)?;
         let mut host = Self {
             root: dir,
             runtime,
@@ -554,6 +563,9 @@ impl PluginHost {
             rescue_sequence: 0,
             entries: Vec::new(),
             live: HashMap::new(),
+            dormant: HashMap::new(),
+            faults: HashMap::new(),
+            budget_policy,
             bus: None,
             scheduler: None,
             budget_paused: false,
@@ -676,6 +688,7 @@ impl PluginHost {
             false
         };
         if !self.trust_storage.host_restricted || scope != self.collection_scope {
+            self.dormant.clear();
             self.activity_readers.clear();
             self.forget_dependencies()?;
             self.forget_persistence()?;
@@ -1213,6 +1226,7 @@ impl PluginHost {
             return self.report(id);
         }
         if !self.entry(id)?.enabled {
+            self.dormant.remove(id);
             return Err(PluginError::new("disabled", "plugin is disabled"));
         }
         if self.starting.iter().any(|item| item == id) {
@@ -1305,6 +1319,8 @@ impl PluginHost {
             return self.disable_trace();
         }
         self.absent(id)?;
+        self.dormant.remove(id);
+        self.budget_policy.clear_runtime(id);
         if self.live.contains_key(id) {
             self.finish_process(id, "disable", "ready")?;
         }
@@ -1509,6 +1525,7 @@ impl PluginHost {
         }
         self.save()?;
         if permission == Permission::EventSubscribe {
+            self.dormant.remove(id);
             self.drop_subscriptions(id);
         }
         if (matches!(permission, Permission::HistoryRead | Permission::PluginCall)
@@ -1599,6 +1616,9 @@ impl PluginHost {
         if self.live.contains_key(id) {
             self.finish_process(id, "stop", "ready")?;
         }
+        self.dormant.remove(id);
+        self.faults.remove(id);
+        self.budget_policy.remove_uninstalled(&self.root, id)?;
         self.remove_tree("packages", id)?;
         self.remove_tree("recovery", id)?;
         self.remove_tree("state", id)?;
@@ -1656,6 +1676,9 @@ impl PluginHost {
     ) -> Result<String, PluginError> {
         if capability == "filter.apply" {
             return self.filter_call(id, payload);
+        }
+        if self.dormant.contains_key(id) {
+            self.wake_plugin(id)?;
         }
         self.running(id)?;
         let provider = self.resolve_provider(id, capability)?;
@@ -1765,6 +1788,12 @@ impl PluginHost {
 
     pub fn emit(&mut self, id: &str, event_type: &str) -> Result<Event, PluginError> {
         self.running(id)?;
+        if self.budget_policy.is_paused(id) {
+            return Err(PluginError::new(
+                "budget_paused",
+                "per-plugin resource budget has paused publication",
+            ));
+        }
         if self.budget_paused {
             return Err(PluginError::new(
                 "budget_paused",
@@ -1809,6 +1838,9 @@ impl PluginHost {
     }
 
     pub fn poll(&mut self, id: &str) -> Result<Vec<std::sync::Arc<Event>>, PluginError> {
+        if self.dormant.contains_key(id) {
+            self.wake_plugin(id)?;
+        }
         self.running(id)?;
         self.require_grant(id, Permission::EventSubscribe)?;
         let live = self.live.get(id).expect("running plugin");
@@ -1879,6 +1911,429 @@ impl PluginHost {
             .unwrap_or(0)
     }
 
+    /// Put an enabled, idle child-process plugin to sleep without dropping its
+    /// `EventBus` subscriptions or buffered events.
+    pub fn sleep_plugin(&mut self, id: &str) -> Result<PluginLifecycleStatus, PluginError> {
+        self.absent(id)?;
+        if self.dormant.contains_key(id) {
+            return self.lifecycle_status(id);
+        }
+        let manifest = self.manifest_file(id)?;
+        if let Err(code) = lifecycle::check_sleep_eligible(id, manifest.rescue) {
+            return Err(PluginError::new(
+                code,
+                "plugin is excluded from on-demand sleep",
+            ));
+        }
+        if !self.entry(id)?.enabled {
+            return Err(PluginError::new("disabled", "plugin is disabled"));
+        }
+        if self.plugin_busy_for_sleep(id) {
+            return Err(PluginError::new(
+                "busy",
+                "plugin has active sessions or pending writes",
+            ));
+        }
+        if !self.live.contains_key(id) {
+            return Err(PluginError::new("not_running", "plugin is not running"));
+        }
+        let (subscriptions, sequence, view_only) = {
+            let live = self.live.get_mut(id).expect("checked running");
+            (
+                std::mem::take(&mut live.subscriptions),
+                live.sequence,
+                live.view_only,
+            )
+        };
+        self.dormant.insert(
+            id.to_owned(),
+            lifecycle::DormantPlugin {
+                subscriptions,
+                sequence,
+                view_only,
+                slept_unix_ns: unix_ns(),
+                reason: "manual".to_owned(),
+            },
+        );
+        if let Some(live) = self.take_process(id) {
+            Self::stop_live(live, "stop");
+        }
+        self.release_environment(id);
+        self.audit(id, "sleep", "ok", "sleeping")?;
+        self.lifecycle_status(id)
+    }
+
+    /// Wake a sleeping plugin, re-checking authorization/vault/scope and returning
+    /// its retained `EventBus` subscriptions without an unsubscribe gap.
+    pub fn wake_plugin(&mut self, id: &str) -> Result<PluginLifecycleStatus, PluginError> {
+        self.absent(id)?;
+        let Some(view_only) = self.dormant.get(id).map(|d| d.view_only) else {
+            return self.lifecycle_status(id);
+        };
+        if self.trust_storage.host_restricted && self.trust_storage.seal.is_some() {
+            self.dormant.remove(id);
+            return Err(PluginError::new("locked", "vault is locked"));
+        }
+        let enabled = self.entry(id)?.enabled;
+        if !enabled {
+            self.dormant.remove(id);
+            return Err(PluginError::new("disabled", "plugin is disabled"));
+        }
+        let manifest = self.manifest_file(id)?;
+        if manifest.rescue {
+            self.dormant.remove(id);
+            return Err(PluginError::new(
+                "rescue_excluded",
+                "strata.rescue cannot use on-demand wake",
+            ));
+        }
+        match self.start_mode(id, view_only) {
+            Ok(_) => {
+                self.audit(id, "wake", "ok", "running")?;
+                self.lifecycle_status(id)
+            }
+            Err(error) => {
+                self.dormant.remove(id);
+                let _ = self.audit(id, "wake", "error", error.code());
+                Err(error)
+            }
+        }
+    }
+
+    /// Wake every dormant plugin whose retained `EventBus` queue has pending events or gaps.
+    pub fn wake_pending(&mut self) -> Result<Vec<String>, PluginError> {
+        let mut pending: Vec<String> = self
+            .dormant
+            .iter()
+            .filter(|(_, dormant)| dormant.has_pending())
+            .map(|(id, _)| id.clone())
+            .collect();
+        pending.sort();
+        let mut woken = Vec::new();
+        for id in pending {
+            if self.wake_plugin(&id).is_ok() {
+                woken.push(id);
+            }
+        }
+        Ok(woken)
+    }
+
+    /// Immediately discard all dormant subscriptions (e.g. on vault lock or shutdown).
+    pub fn clear_dormant(&mut self) {
+        self.dormant.clear();
+    }
+
+    /// Record a plugin crash/fault against the deterministic exponential-backoff state machine.
+    pub fn record_plugin_fault(
+        &mut self,
+        id: &str,
+        code: &str,
+        now: std::time::Instant,
+    ) -> Result<PluginLifecycleStatus, PluginError> {
+        self.absent(id)?;
+        let is_builtin = self.entry(id)?.kind == PluginKind::Builtin;
+        let policy = lifecycle::FaultPolicy::with_max_attempts(
+            self.budget_policy.get(id).and_then(|b| b.max_retries),
+        );
+        if let Some(live) = self.take_process(id) {
+            Self::stop_live(live, "fault");
+            self.release_environment(id);
+        }
+        self.dormant.remove(id);
+        self.entry_mut(id)?.availability = "faulted".to_owned();
+        self.save()?;
+        let phase = self
+            .faults
+            .entry(id.to_owned())
+            .or_default()
+            .record_fault(now, unix_ns(), code, is_builtin, policy);
+        if phase == lifecycle::FaultPhase::Quarantined {
+            let _ = self.publish_plugin_loss(id);
+        }
+        self.audit(id, "fault_isolated", "ok", phase.as_str())?;
+        self.lifecycle_status(id)
+    }
+
+    /// Advance fault retry, single-shot built-in recovery, or healthy stable-window reset.
+    pub fn poll_fault_recovery(
+        &mut self,
+        id: &str,
+        now: std::time::Instant,
+    ) -> Result<PluginLifecycleStatus, PluginError> {
+        self.absent(id)?;
+        let policy = lifecycle::FaultPolicy::with_max_attempts(
+            self.budget_policy.get(id).and_then(|b| b.max_retries),
+        );
+        if self.live.contains_key(id) {
+            if let Some(state) = self.faults.get_mut(id) {
+                state.note_running(now);
+                if state.record_healthy_tick(now, policy) {
+                    let _ = self.audit(id, "fault_recovered", "ok", "healthy");
+                }
+            }
+            return self.lifecycle_status(id);
+        }
+        let action = match self.faults.get(id) {
+            Some(state) if state.retry_ready(now) => 1,
+            Some(state)
+                if state.phase == lifecycle::FaultPhase::RecoveryPending
+                    && !state.recovery_attempted =>
+            {
+                2
+            }
+            _ => 0,
+        };
+        if action == 1 {
+            if let Err(error) = self.start(id) {
+                let _ = self.audit(id, "fault_retry", "error", error.code());
+            } else if let Some(state) = self.faults.get_mut(id) {
+                state.note_running(now);
+            }
+        } else if action == 2 {
+            self.faults
+                .entry(id.to_owned())
+                .or_default()
+                .mark_recovery_attempted(now);
+            if let Err(error) = self.recover(id) {
+                self.faults
+                    .entry(id.to_owned())
+                    .or_default()
+                    .mark_recovery_failed(error.code());
+                let _ = self.publish_plugin_loss(id);
+                let _ = self.audit(id, "fault_quarantined", "error", error.code());
+            } else {
+                let _ = self.audit(id, "fault_recovery_attempt", "ok", "restored");
+            }
+        }
+        self.lifecycle_status(id)
+    }
+
+    /// Manually clear fault isolation / quarantine without granting any new permissions.
+    pub fn reset_fault(&mut self, id: &str) -> Result<PluginLifecycleStatus, PluginError> {
+        self.absent(id)?;
+        self.faults.remove(id);
+        self.budget_policy.clear_runtime(id);
+        if self.entry(id)?.availability == "faulted" {
+            self.entry_mut(id)?.availability = "ready".to_owned();
+            self.save()?;
+        }
+        self.audit(id, "reset_fault", "ok", "healthy")?;
+        self.lifecycle_status(id)
+    }
+
+    /// Read-only lifecycle snapshot for a single plugin (official catalog or third-party).
+    pub fn lifecycle_status(&self, id: &str) -> Result<PluginLifecycleStatus, PluginError> {
+        let is_builtin = match self.entry(id) {
+            Ok(entry) => entry.kind == PluginKind::Builtin,
+            Err(_) if official(id).is_some() => true,
+            Err(error) => return Err(error),
+        };
+        let policy = lifecycle::FaultPolicy::with_max_attempts(
+            self.budget_policy.get(id).and_then(|b| b.max_retries),
+        );
+        let dormant = self.dormant.get(id);
+        let (buffered_events, buffered_gaps) = dormant.map_or((0, 0), |d| d.backlog());
+        let fault = self.faults.get(id);
+        let now = std::time::Instant::now();
+        let state = if dormant.is_some() {
+            "sleeping".to_owned()
+        } else if let Some(fault) = fault {
+            fault.phase.as_str().to_owned()
+        } else {
+            "healthy".to_owned()
+        };
+        Ok(PluginLifecycleStatus {
+            id: id.to_owned(),
+            state,
+            sleeping: dormant.is_some(),
+            buffered_events,
+            buffered_gaps,
+            slept_unix_ns: dormant.map(|d| d.slept_unix_ns),
+            slept_reason: dormant.map(|d| d.reason.clone()),
+            fault_attempts: fault.map_or(0, |f| f.attempts),
+            max_attempts: policy.max_attempts,
+            next_retry_ms: fault.and_then(|f| f.next_retry_ms(now)),
+            last_code: fault.and_then(|f| f.last_code.clone()),
+            first_fault_ns: fault.and_then(|f| f.first_fault_ns),
+            recovery_attempted: fault.is_some_and(|f| f.recovery_attempted),
+            is_builtin,
+        })
+    }
+
+    /// Read-only lifecycle snapshot for all official and installed third-party plugins.
+    pub fn lifecycle_snapshot(&self) -> Vec<PluginLifecycleStatus> {
+        let mut out = Vec::with_capacity(OFFICIAL.len() + self.entries.len());
+        for plugin in OFFICIAL {
+            if let Ok(status) = self.lifecycle_status(plugin.id) {
+                out.push(status);
+            }
+        }
+        let mut extra: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|entry| official(entry.id.as_str()).is_none())
+            .map(|entry| entry.id.clone())
+            .collect();
+        extra.sort();
+        for id in extra {
+            if let Ok(status) = self.lifecycle_status(&id) {
+                out.push(status);
+            }
+        }
+        out
+    }
+
+    /// Persist a validated per-plugin budget into `plugin-budgets.json`.
+    pub fn set_plugin_budget(
+        &mut self,
+        id: &str,
+        budget: PluginBudget,
+    ) -> Result<(), PluginError> {
+        self.absent(id)?;
+        let is_rescue = self.manifest_file(id).is_ok_and(|m| m.rescue);
+        if is_rescue {
+            return Err(PluginError::new(
+                "rescue_excluded",
+                "strata.rescue cannot be configured with per-plugin budgets",
+            ));
+        }
+        self.budget_policy.set(&self.root, id, budget)?;
+        self.audit(id, "budget_set", "ok", "saved")
+    }
+
+    /// Clear a plugin's persisted budget and lift any per-plugin pause.
+    pub fn clear_plugin_budget(&mut self, id: &str) -> Result<(), PluginError> {
+        self.absent(id)?;
+        self.budget_policy.clear(&self.root, id)?;
+        self.audit(id, "budget_clear", "ok", "cleared")
+    }
+
+    /// Read the persisted budget for `id`, if configured.
+    pub fn plugin_budget(&self, id: &str) -> Option<PluginBudget> {
+        self.budget_policy.get(id).cloned()
+    }
+
+    /// Sample real per-PID resource usage for `id` (never fabricating `0` when absent)
+    /// and apply tiered degradation scoped strictly to `id`.
+    pub fn evaluate_plugin_budget(&mut self, id: &str) -> Result<BudgetEvaluation, PluginError> {
+        self.absent(id)?;
+        let now = std::time::Instant::now();
+        let queue_depth = if let Some(live) = self.live.get(id) {
+            Some(count_u64(
+                live.subscriptions
+                    .iter()
+                    .map(|sub| sub.backlog().0)
+                    .sum::<usize>(),
+            ))
+        } else {
+            self.dormant.get(id).map(|d| count_u64(d.backlog().0))
+        };
+        let (cpu_ppm, rss_kib, io_bytes_per_sec) = match self.live.get(id).map(Live::pid) {
+            Some(pid) => {
+                let res = crate::resources::ProcessResources::for_pid(pid);
+                let cpu = self.budget_policy.sample_cpu_ppm(
+                    id,
+                    crate::resources::pid_cpu_ticks(pid),
+                    now,
+                );
+                let io = self
+                    .budget_policy
+                    .sample_io_rate(id, res.read_bytes, res.write_bytes, now);
+                (cpu, res.rss_kib, io)
+            }
+            None => (None, None, None),
+        };
+        let usage = BudgetUsage {
+            cpu_ppm,
+            rss_kib,
+            io_bytes_per_sec,
+            queue_depth,
+        };
+        self.evaluate_plugin_budget_with_usage(id, usage, now)
+    }
+
+    /// Deterministic budget evaluation against caller-supplied usage measurements.
+    pub fn evaluate_plugin_budget_with_usage(
+        &mut self,
+        id: &str,
+        usage: BudgetUsage,
+        _now: std::time::Instant,
+    ) -> Result<BudgetEvaluation, PluginError> {
+        self.absent(id)?;
+        let (evaluation, emit_gap) = self.budget_policy.evaluate(id, usage);
+        if emit_gap {
+            let _ = self.publish_plugin_loss(id);
+            let _ = self.audit(
+                id,
+                "budget_degrade",
+                "ok",
+                evaluation.reason.as_deref().unwrap_or("limit"),
+            );
+        }
+        if evaluation.level == BudgetLevel::Sleep
+            && self.live.contains_key(id)
+            && !self.plugin_busy_for_sleep(id)
+        {
+            let _ = self.sleep_plugin(id);
+        }
+        Ok(evaluation)
+    }
+
+    /// Read-only budget summary for a single plugin without mutating baselines.
+    pub fn budget_evaluation_snapshot(&self, id: &str) -> BudgetEvaluation {
+        BudgetEvaluation {
+            id: id.to_owned(),
+            level: self.budget_policy.last_level(id),
+            reason: self.budget_policy.last_reason(id),
+            warn_count: self.budget_policy.warn_count(id),
+            paused: self.budget_policy.is_paused(id),
+            usage: self.budget_policy.last_usage(id),
+            budget: self.budget_policy.get(id).cloned(),
+        }
+    }
+
+    fn plugin_busy_for_sleep(&self, id: &str) -> bool {
+        if id == trust::PLUGIN && self.trust_job.is_some() {
+            return true;
+        }
+        if id == dependency::PLUGIN && self.dependency_sample.is_some() {
+            return true;
+        }
+        if id == PULSE_PLUGIN && self.pulse_archive_status().is_some_and(|s| s.active) {
+            return true;
+        }
+        if self.live.get(id).is_some_and(|live| {
+            live.progress
+                .as_ref()
+                .is_some_and(|p| p.lock().unwrap_or_else(|e| e.into_inner()).active)
+        }) {
+            return true;
+        }
+        self.owns_apps_caller(id)
+            || self.owns_update_caller(id)
+            || self.owns_security_caller(id)
+            || self.owns_snapshot_caller(id)
+            || self.owns_rules_caller(id)
+            || self.owns_timeline_caller(id)
+            || self.owns_mcp_caller(id)
+            || self.owns_rescue_caller(id)
+            || (id == SERVICES_PLUGIN
+                && (self.dependency_uses_services() || self.persistence_uses_services()))
+            || (id == STARTUP_PLUGIN
+                && (self.dependency_uses_startup() || self.persistence_uses_startup()))
+    }
+
+    fn publish_plugin_loss(&mut self, id: &str) -> Result<(), PluginError> {
+        let Some(bus) = self.bus.clone() else {
+            return Ok(());
+        };
+        let sequence = self.budget_policy.next_loss_sequence(id)?;
+        let event = budget_policy::plugin_loss_event(&self.epoch, id, sequence)?;
+        bus.publish(event)
+            .map_err(|error| PluginError::new(error.error.code(), error.error.detail()))?;
+        Ok(())
+    }
+
     fn start_unlocked(&mut self, id: &str, view_only: bool) -> Result<(), PluginError> {
         if self.live.len() >= MAX_RUNNING {
             return Err(PluginError::new(
@@ -1909,6 +2364,19 @@ impl PluginHost {
                 live.finish();
                 let availability = if code == 3 { "unavailable" } else { "faulted" };
                 self.entry_mut(id)?.availability = availability.to_owned();
+                if code != 3 {
+                    let is_builtin = self.entry(id).is_ok_and(|e| e.kind == PluginKind::Builtin);
+                    let policy = lifecycle::FaultPolicy::with_max_attempts(
+                        self.budget_policy.get(id).and_then(|b| b.max_retries),
+                    );
+                    self.faults.entry(id.to_owned()).or_default().record_fault(
+                        std::time::Instant::now(),
+                        unix_ns(),
+                        &format!("exit={code}"),
+                        is_builtin,
+                        policy,
+                    );
+                }
                 self.save()?;
                 return Err(if code == 3 {
                     PluginError::new("unavailable", "plugin declined to start")
@@ -1933,7 +2401,17 @@ impl PluginHost {
         }
         self.invalidate_activity(id);
         self.live.insert(id.to_owned(), live);
-        if let Err(error) = self.subscribe(id) {
+        if let Some(dormant) = self.dormant.remove(id) {
+            if self.granted(id, Permission::EventSubscribe) {
+                if let Some(live) = self.live.get_mut(id) {
+                    live.sequence = dormant.sequence;
+                    live.subscriptions = dormant.subscriptions;
+                }
+            } else {
+                // Permission was revoked before wake completed; drop buffered queues.
+                drop(dormant);
+            }
+        } else if let Err(error) = self.subscribe(id) {
             self.finish_process(id, "stop", "ready")?;
             return Err(error);
         }
