@@ -501,17 +501,44 @@ pub(super) fn plugin_loss_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn temp_anchor(name: &str) -> (std::path::PathBuf, Anchor) {
-        let dir = std::env::temp_dir().join(format!(
-            "ws-budget-policy-{}-{}-{}",
-            name,
-            std::process::id(),
-            unix_ns()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let anchor = Anchor::open(&dir).unwrap();
-        (dir, anchor)
+    struct TempAnchor {
+        path: PathBuf,
+        anchor: Option<Anchor>,
+    }
+
+    impl TempAnchor {
+        fn new(name: &str) -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let parent = std::env::temp_dir();
+            let base = Anchor::open(&parent).unwrap();
+            let dir_name = format!(
+                "ws-budget-policy-{name}-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            // Match production PluginHost private-directory semantics (private = true releases
+            // the read-only leaf guard on Windows so atomic replace works without os error 32).
+            let anchor = base.child(OsStr::new(&dir_name), true, true).unwrap();
+            Self {
+                path: parent.join(dir_name),
+                anchor: Some(anchor),
+            }
+        }
+
+        fn anchor(&self) -> &Anchor {
+            self.anchor.as_ref().expect("anchor still open")
+        }
+    }
+
+    impl Drop for TempAnchor {
+        fn drop(&mut self) {
+            self.anchor.take();
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
     }
 
     #[test]
@@ -547,22 +574,25 @@ mod tests {
 
     #[test]
     fn unknown_schema_version_fails_without_overwriting_file() {
-        let (dir, anchor) = temp_anchor("schema");
-        let raw = r#"{"schema_version":99,"budgets":{}}"#;
-        std::fs::write(dir.join(BUDGET_FILE), raw).unwrap();
-        let err = PluginBudgetState::load(&anchor).err().unwrap();
+        let temp = TempAnchor::new("schema");
+        let payload = serde_json::json!({"schema_version": 99, "budgets": {}});
+        files::write_json(temp.anchor(), BUDGET_FILE, &payload).unwrap();
+        let before = std::fs::read_to_string(temp.path.join(BUDGET_FILE)).unwrap();
+        let err = PluginBudgetState::load(temp.anchor()).err().unwrap();
         assert_eq!(err.code(), "unsupported_version");
-        assert_eq!(std::fs::read_to_string(dir.join(BUDGET_FILE)).unwrap(), raw);
-        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(
+            std::fs::read_to_string(temp.path.join(BUDGET_FILE)).unwrap(),
+            before
+        );
     }
 
     #[test]
     fn tiered_warn_pause_and_sibling_isolation() {
-        let (dir, anchor) = temp_anchor("tiers");
+        let temp = TempAnchor::new("tiers");
         let mut state = PluginBudgetState::default();
         state
             .set(
-                &anchor,
+                temp.anchor(),
                 "fixture.alpha",
                 PluginBudget {
                     mem_kib: Some(1000),
@@ -616,21 +646,20 @@ mod tests {
         assert_eq!(eval3.usage.cpu_ppm, None);
         assert!(!eval3.paused);
         assert!(!gap3);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn rescue_budget_is_rejected_and_sleep_escalation_requires_explicit_config() {
-        let (dir, anchor) = temp_anchor("rescue");
+        let temp = TempAnchor::new("rescue");
         let mut state = PluginBudgetState::default();
         let err = state
-            .set(&anchor, "strata.rescue", PluginBudget::default())
+            .set(temp.anchor(), "strata.rescue", PluginBudget::default())
             .unwrap_err();
         assert_eq!(err.code(), "rescue_excluded");
 
         state
             .set(
-                &anchor,
+                temp.anchor(),
                 "fixture.alpha",
                 PluginBudget {
                     queue_limit: Some(10),
@@ -646,6 +675,5 @@ mod tests {
         assert_eq!(state.evaluate("fixture.alpha", high).0.level, BudgetLevel::Pause);
         assert_eq!(state.evaluate("fixture.alpha", high).0.level, BudgetLevel::Pause);
         assert_eq!(state.evaluate("fixture.alpha", high).0.level, BudgetLevel::Sleep);
-        let _ = std::fs::remove_dir_all(dir);
     }
 }
