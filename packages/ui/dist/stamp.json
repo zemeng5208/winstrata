@@ -18,7 +18,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "c8ad2f135245d0fbf0140bdf86d0875a4a53a7abca097e96938a7fbe830503f0"
+      "sha256": "ffb5dee9dc5f889dbaf0c937d2edbc0cdb8ff884902186eb63e79d14b32626c4"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -81,6 +81,14 @@
       "sha256": "b4f55ea7755998fc5ff175e765dda6fc49e2a146171df4b8800437ade22da342"
     },
     {
+      "path": "compose/plugin-lifecycle-panel.tsx",
+      "sha256": "ff7d5dce9c7dac5a682f786712ad5e2e0e448c65fe2c8c68efcd1bb4a8001b01"
+    },
+    {
+      "path": "compose/plugin-lifecycle-query.ts",
+      "sha256": "6cb74613402053b10cd961873609e2ec0aea199359bf5e363290514694af6b66"
+    },
+    {
       "path": "compose/pulse-series.ts",
       "sha256": "badabe7bb9310da88c4aa84ed70b3b1442b6ce6c03af91ae7ee27e0b13d6d5ae"
     },
@@ -106,7 +114,7 @@
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "9530fea29fcfa62a86793e36c9d330db70f383ab351ef70afc68de9c0ccd9440"
+      "sha256": "42444729a4db7cce072a18c5bef60b279a11af14d5c4cce6fbc264885cab5fec"
     },
     {
       "path": "compose/slots.tsx",
