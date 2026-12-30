@@ -4,8 +4,8 @@ use std::path::Path;
 
 use winstrata_core::OFFICIAL;
 use winstrata_desktop::{
-    Bridge, ClosePreference, Language, Preferences, Theme, format_tray_tip, observe_at,
-    uninstall_official_gui,
+    ALLOWED_TRAY_RELEASE_SECS, Bridge, ClosePreference, DEFAULT_TRAY_RELEASE_SECS, Language,
+    OFFICIAL_ROUTES, Preferences, Theme, format_tray_tip, observe_at, uninstall_official_gui,
 };
 use winstrata_service::{Endpoint, Service};
 
@@ -1851,4 +1851,929 @@ fn windows_webview2_live_polling_bounds_cache_writes_and_host_reads() {
         read_delta < 2 * 1024 * 1024,
         "host steady-state ReadTransferCount delta was {read_delta} bytes over 5s (>= 2 MiB)"
     );
+}
+
+#[test]
+fn tray_release_preference_and_bridge_command_validation() {
+    use serde_json::json;
+
+    let root = scratch("tray-release-bridge");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    std::fs::create_dir_all(&locator).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets.clone(), locator.clone(), None).unwrap();
+
+    let initial = json_body(&http(&bridge, "GET", "/state", None, true));
+    let tray = initial["trayRelease"].as_object().expect("trayRelease object");
+    assert_eq!(tray.len(), 6, "{initial}");
+    assert_eq!(tray["delaySecs"], json!(DEFAULT_TRAY_RELEASE_SECS));
+    assert_eq!(tray["configured"], json!(false));
+    assert_eq!(tray["supported"], json!(cfg!(windows)));
+    assert_eq!(
+        tray["webviewState"],
+        json!(if cfg!(windows) { "unavailable" } else { "unsupported" })
+    );
+    assert_eq!(tray["releaseCount"], json!(0));
+    assert!(tray["lastReleasedUnixMs"].is_null());
+    assert!(initial["uiResume"].is_null());
+
+    // 未认证、缺失键与多余键均返回 403。
+    assert!(
+        http(
+            &bridge,
+            "POST",
+            "/command",
+            Some(r#"{"command":"set-tray-release","delaySecs":60}"#),
+            false,
+        )
+        .starts_with("HTTP/1.1 403")
+    );
+    for forbidden in [
+        r#"{"command":"tray-hide"}"#,
+        r#"{"command":"tray-ready","epoch":"0"}"#,
+        r#"{"command":"tray-ready","epoch":"1","extra":0}"#,
+        r#"{"command":"set-tray-release"}"#,
+        r#"{"command":"set-tray-release","delaySecs":60,"extra":true}"#,
+        r#"{"command":"enable"}"#,
+        r#"{"command":"grant"}"#,
+        r#"{"command":"rescue"}"#,
+    ] {
+        let reply = http(&bridge, "POST", "/command", Some(forbidden), true);
+        assert!(reply.starts_with("HTTP/1.1 403"), "{forbidden}: {reply}");
+    }
+
+    // 非白名单档位或非法类型返回 400。
+    for invalid in [
+        json!({"command":"set-tray-release","delaySecs":1}),
+        json!({"command":"set-tray-release","delaySecs":30}),
+        json!({"command":"set-tray-release","delaySecs":120}),
+        json!({"command":"set-tray-release","delaySecs":3600}),
+        json!({"command":"set-tray-release","delaySecs":-1}),
+        json!({"command":"set-tray-release","delaySecs":"300"}),
+        json!({"command":"set-tray-release","delaySecs":"now"}),
+        json!({"command":"set-tray-release","delaySecs":u32::MAX}),
+        json!({"command":"set-tray-release","delaySecs":null}),
+        json!({"command":"set-tray-release","delaySecs":4294967296_u64}),
+    ] {
+        let reply = http(&bridge, "POST", "/command", Some(&invalid.to_string()), true);
+        assert!(reply.starts_with("HTTP/1.1 400"), "{invalid}: {reply}");
+    }
+
+    for delay in ALLOWED_TRAY_RELEASE_SECS {
+        let body = json!({"command":"set-tray-release","delaySecs":delay}).to_string();
+        let reply = http(&bridge, "POST", "/command", Some(&body), true);
+        if !cfg!(windows) {
+            assert!(reply.starts_with("HTTP/1.1 403"), "{delay}: {reply}");
+            assert_eq!(bridge.tray_lifecycle().delay_secs(), DEFAULT_TRAY_RELEASE_SECS);
+            continue;
+        }
+        assert!(reply.starts_with("HTTP/1.1 200"), "{delay}: {reply}");
+        let stored = Preferences::load(&preferences).unwrap();
+        assert_eq!(stored.tray_release_secs, Some(delay));
+        assert_eq!(bridge.tray_lifecycle().delay_secs(), delay);
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        assert_eq!(state["trayRelease"]["delaySecs"], json!(delay));
+        assert_eq!(state["trayRelease"]["configured"], json!(true));
+    }
+
+    let now = r#"{"command":"set-tray-release","delaySecs":"immediate"}"#;
+    if cfg!(windows) {
+        assert!(http(&bridge, "POST", "/command", Some(now), true).starts_with("HTTP/1.1 200"));
+        let prefs = Preferences::load(&preferences).unwrap();
+        assert!(prefs.tray_release_immediate && prefs.tray_release_secs.is_none());
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        assert_eq!(state["trayRelease"]["delaySecs"], "immediate");
+        let path = preferences.join("gui.json");
+        let stamp = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert!(http(&bridge, "POST", "/command", Some(now), true).starts_with("HTTP/1.1 200"));
+        assert_eq!(std::fs::metadata(path).unwrap().modified().unwrap(), stamp);
+    } else {
+        assert!(http(&bridge, "POST", "/command", Some(now), true).starts_with("HTTP/1.1 403"));
+        let prefs = Preferences::load(&preferences).unwrap();
+        assert!(!prefs.tray_release_immediate && prefs.tray_release_secs.is_none());
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        assert_eq!(state["trayRelease"]["configured"], false);
+        assert_eq!(state["trayRelease"]["delaySecs"], DEFAULT_TRAY_RELEASE_SECS);
+    }
+
+    // lastReleasedUnixMs 严格编码为规范十进制字符串。
+    bridge.tray_lifecycle().record_release(1_798_275_000_123);
+    let after_release = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after_release["trayRelease"]["releaseCount"], json!(1));
+    let stamped = after_release["trayRelease"]["lastReleasedUnixMs"]
+        .as_str()
+        .expect("decimal string");
+    assert_eq!(stamped, "1798275000123");
+    assert!(stamped.bytes().all(|b| b.is_ascii_digit()) && !stamped.starts_with('0'));
+
+    assert!(!locator.join("WinStrata").join("plugins").exists());
+    assert!(!locator.join("WinStrata").join("location.json").exists());
+    drop(bridge);
+
+    // 旧版无 tray_release_secs 字段的 gui.json 仍能兼容加载并生效默认 300s。
+    let legacy_prefs = root.join("legacy-prefs");
+    std::fs::create_dir_all(&legacy_prefs).unwrap();
+    std::fs::write(
+        legacy_prefs.join("gui.json"),
+        br#"{"version":1,"theme":"black-acrylic","language":"zh-CN","close":"tray"}"#,
+    )
+    .unwrap();
+    let legacy_bridge = Bridge::start(legacy_prefs, assets, locator, None).unwrap();
+    let legacy_state = json_body(&http(&legacy_bridge, "GET", "/state", None, true));
+    assert_eq!(legacy_state["trayRelease"]["delaySecs"], json!(300));
+    assert_eq!(legacy_state["trayRelease"]["configured"], json!(false));
+    drop(legacy_bridge);
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ui_resume_enforces_route_whitelist_memory_only_and_clears_on_manual_and_auto_lock() {
+    use serde_json::json;
+
+    let root = scratch("ui-resume-lock");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("state");
+    let storage = root.join("data");
+    let watched = root.join("watched");
+    for dir in [&locator, &storage, &watched] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets, locator.clone(), None).unwrap();
+
+    // 存储未就绪前拒绝写入 uiResume，且不在 locator 下创建文件。
+    let before_ready = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(r#"{"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false}"#),
+        true,
+    );
+    assert!(before_ready.starts_with("HTTP/1.1 403"), "{before_ready}");
+    assert!(std::fs::read_dir(&locator).unwrap().next().is_none());
+
+    let send = |body: serde_json::Value, code: &str| {
+        let reply = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(reply.starts_with(code), "{body}: {reply}");
+    };
+    send(json!({"command":"choose-location","root":&storage,"language":"en"}), "HTTP/1.1 200");
+    send(json!({"command":"skip-onboarding","step":"plugins"}), "HTTP/1.1 200");
+    send(json!({"command":"set-scope","roots":[&watched]}), "HTTP/1.1 200");
+    send(json!({"command":"confirm-retention","days":30}), "HTTP/1.1 200");
+    send(json!({"command":"set-boot","startAtLogin":false}), "HTTP/1.1 200");
+    send(
+        json!({"command":"enable-encryption","password":"auto-lock-resume-key","autoLockSeconds":2}),
+        "HTTP/1.1 200",
+    );
+    send(json!({"command":"set-mcp","enabled":false}), "HTTP/1.1 200");
+    send(json!({"command":"build-baseline"}), "HTTP/1.1 200");
+
+    // 未认证、缺键或多余键返回 403。
+    assert!(
+        http(
+            &bridge,
+            "POST",
+            "/command",
+            Some(r#"{"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false}"#),
+            false,
+        )
+        .starts_with("HTTP/1.1 403")
+    );
+    for forbidden in [
+        json!({"command":"set-ui-resume","route":"/telemetry"}),
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false,"extra":1}),
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false,"pluginFilter":"all","extra":1}),
+    ] {
+        send(forbidden, "HTTP/1.1 403");
+    }
+
+    // 非白名单路径、查询串、片段、动态路径或非法筛选值返回 400。
+    for invalid in [
+        json!({"command":"set-ui-resume","route":"/telemetry?q=secret","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"/history#top","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"/unknown","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"/plugins/123","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"telemetry","sidebarCollapsed":false}),
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":"yes"}),
+        json!({"command":"set-ui-resume","route":"/plugins","sidebarCollapsed":false,"pluginFilter":"opted"}),
+        json!({"command":"set-ui-resume","route":"/plugins","sidebarCollapsed":false,"pluginFilter":null}),
+    ] {
+        send(invalid, "HTTP/1.1 400");
+    }
+
+    // 19 条官方静态路由全部放行；缺省 pluginFilter 归一化为 "all"。
+    for route in OFFICIAL_ROUTES {
+        send(
+            json!({"command":"set-ui-resume","route":route,"sidebarCollapsed":false}),
+            "HTTP/1.1 200",
+        );
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        assert_eq!(
+            state["uiResume"],
+            json!({"route":route,"sidebarCollapsed":false,"pluginFilter":"all"})
+        );
+    }
+
+    for filter in ["all", "implemented", "planned", "opted_in"] {
+        send(
+            json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":true,"pluginFilter":filter}),
+            "HTTP/1.1 200",
+        );
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        assert_eq!(
+            state["uiResume"],
+            json!({"route":"/telemetry","sidebarCollapsed":true,"pluginFilter":filter})
+        );
+    }
+
+    // 纯内存态验证：即便持久化其他偏好，gui.json 也绝不写入 uiResume 或路由/筛选。
+    send(json!({"command":"set-close","close":"exit"}), "HTTP/1.1 200");
+    let raw_prefs = std::fs::read_to_string(preferences.join("gui.json")).unwrap();
+    assert!(!raw_prefs.contains("uiResume"), "{raw_prefs}");
+    assert!(!raw_prefs.contains("ui_resume"), "{raw_prefs}");
+    assert!(!raw_prefs.contains("/telemetry"), "{raw_prefs}");
+    assert!(!raw_prefs.contains("opted_in"), "{raw_prefs}");
+
+    // 手动 vault-lock 立即清空 uiResume，锁态拒写 403，解锁后不回显。
+    send(json!({"command":"vault-lock"}), "HTTP/1.1 200");
+    let locked_state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(locked_state["protection"]["locked"], json!(true));
+    assert!(locked_state["uiResume"].is_null());
+    send(
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false}),
+        "HTTP/1.1 403",
+    );
+    send(
+        json!({"command":"vault-unlock","password":"auto-lock-resume-key"}),
+        "HTTP/1.1 200",
+    );
+    let unlocked_state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(unlocked_state["protection"]["locked"], json!(false));
+    assert!(unlocked_state["uiResume"].is_null());
+
+    // 自动空闲锁库（autoLockSeconds=2，不调用 vault-lock）同样立即清空 uiResume 且解锁不回显。
+    send(
+        json!({"command":"set-ui-resume","route":"/history","sidebarCollapsed":true,"pluginFilter":"planned"}),
+        "HTTP/1.1 200",
+    );
+    let before_idle = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(before_idle["uiResume"]["route"], json!("/history"));
+    std::thread::sleep(std::time::Duration::from_millis(2400));
+    send(
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":false}),
+        "HTTP/1.1 403",
+    );
+    let auto_locked = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(auto_locked["protection"]["locked"], json!(true));
+    assert!(auto_locked["uiResume"].is_null());
+    send(
+        json!({"command":"vault-unlock","password":"auto-lock-resume-key"}),
+        "HTTP/1.1 200",
+    );
+    let after_auto_unlock = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(after_auto_unlock["protection"]["locked"], json!(false));
+    assert!(after_auto_unlock["uiResume"].is_null());
+
+    // choose-location 同样立即清空内存中的 uiResume。
+    send(
+        json!({"command":"set-ui-resume","route":"/settings","sidebarCollapsed":false}),
+        "HTTP/1.1 200",
+    );
+    let _ = http(
+        &bridge,
+        "POST",
+        "/command",
+        Some(&json!({"command":"choose-location","root":root.join("other-root")}).to_string()),
+        true,
+    );
+    let after_choose = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert!(after_choose["uiResume"].is_null());
+
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn official_routes_match_entry_tsx_and_ui_has_no_privilege_literals() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let entry = std::fs::read_to_string(root.join("packages/ui/compose/entry.tsx")).unwrap();
+    let mut declared = std::collections::BTreeSet::new();
+    for line in entry.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("path: '")
+            && let Some(route) = rest.split('\'').next()
+        {
+            declared.insert(route.to_owned());
+        }
+    }
+    let expected: std::collections::BTreeSet<String> =
+        OFFICIAL_ROUTES.iter().map(|r| (*r).to_owned()).collect();
+    assert_eq!(declared, expected, "OFFICIAL_ROUTES must match entry.tsx");
+
+    for file in [
+        "packages/ui/compose/shell.tsx",
+        "packages/ui/compose/telemetry-page.tsx",
+        "packages/ui/compose/api.ts",
+        "packages/ui/compose/copy.ts",
+        "packages/ui/compose/types.ts",
+    ] {
+        let content = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(!content.contains("\"enable\""), "{file} contains \"enable\"");
+        assert!(!content.contains("\"grant\""), "{file} contains \"grant\"");
+        assert!(!content.contains("'grant'"), "{file} contains 'grant'");
+    }
+}
+
+#[cfg(windows)]
+fn runtime_and_pulse_present() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(parent) = exe.parent() else {
+        return false;
+    };
+    let mut dir = parent.to_path_buf();
+    if dir.file_name().and_then(|name| name.to_str()) == Some("deps") {
+        dir.pop();
+    }
+    dir.join("winstrata-runtime.exe").is_file()
+        && dir.join("winstrata-strata-pulse.exe").is_file()
+}
+
+#[cfg(windows)]
+fn send_early_timer() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetWindowThreadProcessId, PostMessageW, WM_TIMER,
+    };
+    let class = "WinStrataOfficialGui\0".encode_utf16().collect::<Vec<_>>();
+    let mut hwnd = std::ptr::null_mut();
+    loop {
+        // SAFETY: 仅向本测试的同进程窗口投递无指针的定时消息。
+        hwnd = unsafe { FindWindowExW(std::ptr::null_mut(), hwnd, class.as_ptr(), std::ptr::null()) };
+        assert!(!hwnd.is_null());
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == std::process::id() {
+            assert_ne!(unsafe { PostMessageW(hwnd, WM_TIMER, 2, 0) }, 0);
+            return;
+        }
+    }
+}
+
+#[cfg(windows)]
+fn current_test_window_title() -> String {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetWindowTextW, GetWindowThreadProcessId,
+    };
+
+    let class = "WinStrataOfficialGui\0".encode_utf16().collect::<Vec<_>>();
+    let mut hwnd = std::ptr::null_mut();
+    loop {
+        hwnd = unsafe { FindWindowExW(std::ptr::null_mut(), hwnd, class.as_ptr(), std::ptr::null()) };
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == std::process::id() {
+            let mut buf = [0u16; 256];
+            let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+            return if len > 0 {
+                String::from_utf16_lossy(&buf[..len as usize])
+            } else {
+                String::new()
+            };
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_tray_reopen_during_creation_keeps_only_one_profile() {
+    use std::time::{Duration, Instant};
+    use winstrata_desktop::{
+        close_current_window, current_window_visible, last_window_snapshot, restore_current_window,
+    };
+
+    let _window_guard = WINDOW_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = scratch("tray-pending");
+    let prefs = root.join("prefs");
+    std::fs::create_dir_all(root.join("state")).unwrap();
+    let mut preferences = Preferences::default();
+    preferences.close = Some(ClosePreference::Tray);
+    preferences.save(&prefs).unwrap();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(prefs, assets, root.join("state"), None).unwrap();
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir()).unwrap()
+            .map(Result::unwrap)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let before = profiles();
+    let thread = WindowThreadGuard::spawn(&bridge);
+    let started = Instant::now();
+    while profiles() == before {
+        assert!(!thread.is_finished() && started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let first = profiles();
+    assert_eq!(first.difference(&before).count(), 1);
+    assert!(!last_window_snapshot().0, "exercise an unfinished attachment");
+    assert!(close_current_window());
+    let hidden = Instant::now();
+    while current_window_visible() != Some(false) {
+        assert!(hidden.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(restore_current_window());
+    let restored = Instant::now();
+    while !last_window_snapshot().0 {
+        assert!(restored.elapsed() < Duration::from_secs(10), "restore did not attach");
+        assert!(profiles().difference(&before).count() <= 1, "overlapping profiles");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let current = profiles();
+    assert_eq!(current.difference(&before).count(), 1);
+    assert!(first.difference(&before).all(|p| !current.contains(p)), "stale controller");
+    assert_eq!(current_window_visible(), Some(true));
+    let state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(state["trayRelease"]["webviewState"], "attached");
+    assert_eq!(state["trayRelease"]["releaseCount"], 0);
+    assert!(http(
+        &bridge, "POST", "/command", Some(r#"{"command":"set-close","close":"exit"}"#), true,
+    ).starts_with("HTTP/1.1 200"));
+    assert!(close_current_window());
+    thread.join().unwrap();
+    assert_eq!(profiles(), before);
+    drop(bridge);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_tray_release_preserves_background_pulse_and_reopens_cleanly() {
+    use serde_json::json;
+    use std::collections::BTreeSet;
+    use std::time::{Duration, Instant};
+    use winstrata_desktop::{
+        WEBVIEW_STATE_RELEASED, WEBVIEW_STATE_RELEASING, close_current_window,
+        current_tray_webview_state, current_window_visible, last_window_snapshot, loader_present,
+        restore_current_window,
+    };
+
+    let _window_guard = WINDOW_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    assert!(loader_present(), "WebView2Loader.dll was not discovered");
+
+    let root = scratch("win-tray-release");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("locator");
+    let storage = root.join("storage");
+    let scope = root.join("scope");
+    for dir in [&locator, &storage, &scope] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences.clone(), assets, locator, None).unwrap();
+    let send = |body: serde_json::Value, code: &str| {
+        let reply = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(reply.starts_with(code), "{body}: {reply}");
+    };
+    send(json!({"command":"choose-location","root":&storage,"language":"en"}), "HTTP/1.1 200");
+    send(json!({"command":"opt-in","ids":["strata.pulse"]}), "HTTP/1.1 200");
+    send(json!({"command":"set-scope","roots":[&scope]}), "HTTP/1.1 200");
+    send(json!({"command":"confirm-retention","days":30}), "HTTP/1.1 200");
+    send(json!({"command":"set-boot","startAtLogin":false}), "HTTP/1.1 200");
+    send(
+        json!({"command":"enable-encryption","password":"tray-release-096","autoLockSeconds":0}),
+        "HTTP/1.1 200",
+    );
+    send(json!({"command":"set-mcp","enabled":false}), "HTTP/1.1 200");
+    send(json!({"command":"build-baseline"}), "HTTP/1.1 200");
+    send(json!({"command":"start-live"}), "HTTP/1.1 200");
+    send(json!({"command":"set-close","close":"tray"}), "HTTP/1.1 200");
+
+    let state_before = json_body(&http(&bridge, "GET", "/state", None, true));
+    let user = state_before["user"].as_str().unwrap().to_owned();
+    let log = storage.join(&user).join("logs/desktop-startup.log");
+
+    // 当构建树含 winstrata-runtime 与 winstrata-strata-pulse 时，验证后台采集同 PID 零中断。
+    let pid_before = if runtime_and_pulse_present() {
+        let pulse = state_before["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "strata.pulse")
+            .expect("strata.pulse view");
+        assert_eq!(pulse["phase"], "running", "{pulse}");
+        let pid = pulse["pid"].as_u64().expect("strata.pulse pid");
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            let sample = json_body(&http(
+                &bridge,
+                "POST",
+                "/command",
+                Some(r#"{"command":"pulse-query"}"#),
+                true,
+            ));
+            if sample["ok"] == true && sample["sourcePid"] == json!(pid) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{sample}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Some(pid)
+    } else {
+        None
+    };
+
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<BTreeSet<_>>()
+    };
+    let baseline_profiles = profiles();
+
+    let thread = WindowThreadGuard::spawn(&bridge);
+
+    let wait_attached = |bridge: &Bridge| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let state = json_body(&http(bridge, "GET", "/state", None, true));
+            if last_window_snapshot().0 && state["trayRelease"]["webviewState"] == "attached" {
+                return state;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "WebView2 did not reach attached state: {state}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let wait_visible = |expected: bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if current_window_visible() == Some(expected) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(current_window_visible(), Some(expected));
+    };
+
+    let _ = wait_attached(&bridge);
+    let added_1: Vec<_> = profiles().difference(&baseline_profiles).cloned().collect();
+    assert_eq!(added_1.len(), 1, "expected one initial profile: {added_1:?}");
+    let profile_1 = added_1[0].clone();
+
+    let log_deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(&log)
+            && text.lines().count() == 1
+        {
+            break;
+        }
+        assert!(Instant::now() < log_deadline, "startup log was not written");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    send(
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":true,"pluginFilter":"opted_in"}),
+        "HTTP/1.1 200",
+    );
+
+    // 隐藏到托盘：验证立即进入 hidden_paused，并测试隐藏期热改 delaySecs（300 -> 0 -> 60）。
+    assert!(close_current_window());
+    wait_visible(false);
+    let hidden_state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(hidden_state["trayRelease"]["webviewState"], "hidden_paused");
+    assert_eq!(hidden_state["trayRelease"]["releaseCount"], json!(0));
+    assert!(hidden_state["trayRelease"]["lastReleasedUnixMs"].is_null());
+
+    send(json!({"command":"set-tray-release","delaySecs":0}), "HTTP/1.1 200");
+    std::thread::sleep(Duration::from_millis(350));
+    send_early_timer();
+    std::thread::sleep(Duration::from_millis(150));
+    let cancelled_state = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(cancelled_state["trayRelease"]["webviewState"], "hidden_paused");
+    assert_eq!(cancelled_state["trayRelease"]["releaseCount"], json!(0));
+
+    send(json!({"command":"set-tray-release","delaySecs":60}), "HTTP/1.1 200");
+    std::thread::sleep(Duration::from_millis(300));
+
+    // 触发托盘延迟释放并等待 profile_1 清理完毕，同时断言 strata.pulse 同 PID 零中断。
+    send_early_timer();
+    assert_eq!(json_body(&http(&bridge, "GET", "/state", None, true))["trayRelease"]["releaseCount"], json!(0));
+    send(json!({"command":"set-tray-release","delaySecs":"immediate"}), "HTTP/1.1 200");
+    let release_deadline = Instant::now() + Duration::from_secs(10);
+    let released_state = loop {
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        if state["trayRelease"]["webviewState"] == "released"
+            && state["trayRelease"]["releaseCount"] == json!(1)
+        {
+            break state;
+        }
+        assert!(
+            Instant::now() < release_deadline,
+            "tray release did not finish: {state}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let last_ms = released_state["trayRelease"]["lastReleasedUnixMs"]
+        .as_str()
+        .expect("lastReleasedUnixMs string");
+    assert!(last_ms.parse::<u64>().is_ok_and(|ms| ms > 0), "{last_ms}");
+    assert!(
+        !profile_1.try_exists().unwrap(),
+        "profile_1 must be cleaned after tray release"
+    );
+
+    if let Some(expected_pid) = pid_before {
+        let pulse = released_state["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "strata.pulse")
+            .expect("strata.pulse during release");
+        assert_eq!(pulse["phase"], "running");
+        assert_eq!(pulse["pid"], json!(expected_pid));
+        let fresh = json_body(&http(
+            &bridge,
+            "POST",
+            "/command",
+            Some(r#"{"command":"pulse-query"}"#),
+            true,
+        ));
+        assert_eq!(fresh["enabled"], json!(true), "{fresh}");
+        assert_eq!(fresh["ok"], json!(true), "{fresh}");
+        assert_eq!(fresh["sourcePid"], json!(expected_pid), "{fresh}");
+    }
+
+    // 托盘恢复重开：新目录 profile_2 != profile_1、startup log 仍 1 行、不泄漏 token。
+    assert!(restore_current_window());
+    wait_visible(true);
+    let reopened = wait_attached(&bridge);
+    let added_2: Vec<_> = profiles().difference(&baseline_profiles).cloned().collect();
+    assert_eq!(added_2.len(), 1, "expected one fresh profile on reopen: {added_2:?}");
+    let profile_2 = added_2[0].clone();
+    assert_ne!(profile_2, profile_1);
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
+    if let Some(expected_pid) = pid_before {
+        let pulse = reopened["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "strata.pulse")
+            .expect("strata.pulse after reopen");
+        assert_eq!(pulse["pid"], json!(expected_pid));
+    }
+    let title = current_test_window_title();
+    assert!(!title.contains(bridge.token()), "window title leaked token");
+    assert!(
+        !last_window_snapshot().1.contains(bridge.token()),
+        "tray tip leaked token"
+    );
+    let saved_prefs = std::fs::read_to_string(preferences.join("gui.json")).unwrap();
+    assert!(!saved_prefs.contains(bridge.token()), "gui.json leaked token");
+
+    // RELEASING 期间快速重开竞态：新目录挂载成功，旧目录继续安全回收且无双重释放。
+    assert!(close_current_window());
+    wait_visible(false);
+    // 已选择立即释放，等待正式页面确认，不人工触发释放。
+    let race_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < race_deadline {
+        let st = current_tray_webview_state();
+        if st == WEBVIEW_STATE_RELEASING || st == WEBVIEW_STATE_RELEASED {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(restore_current_window());
+    wait_visible(true);
+    let _ = wait_attached(&bridge);
+    let clean_deadline = Instant::now() + Duration::from_secs(6);
+    loop {
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        let old_gone = !profile_2.try_exists().unwrap();
+        if old_gone && state["trayRelease"]["releaseCount"].as_u64().unwrap_or(0) >= 2 {
+            break;
+        }
+        assert!(
+            Instant::now() < clean_deadline,
+            "old profile_2 not retired after fast reopen: old_gone={old_gone} state={state}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let added_3: Vec<_> = profiles().difference(&baseline_profiles).cloned().collect();
+    assert_eq!(added_3.len(), 1, "expected single active profile_3: {added_3:?}");
+    assert_ne!(added_3[0], profile_2);
+    assert_ne!(added_3[0], profile_1);
+
+    // 释放期间手动 vault-lock 负面验证：清空 uiResume，重开后锁态生效且解锁不回显。
+    send(
+        json!({"command":"set-ui-resume","route":"/history","sidebarCollapsed":false,"pluginFilter":"all"}),
+        "HTTP/1.1 200",
+    );
+    assert!(close_current_window());
+    wait_visible(false);
+    // 已选择立即释放，等待正式页面确认，不人工触发释放。
+    let rel_lock_deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        if state["trayRelease"]["webviewState"] == "released" {
+            break;
+        }
+        assert!(Instant::now() < rel_lock_deadline, "{state}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    send(json!({"command":"vault-lock"}), "HTTP/1.1 200");
+    let locked = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(locked["protection"]["locked"], json!(true));
+    assert!(locked["uiResume"].is_null());
+    send(
+        json!({"command":"set-ui-resume","route":"/history","sidebarCollapsed":false}),
+        "HTTP/1.1 403",
+    );
+    assert!(restore_current_window());
+    wait_visible(true);
+    let reopened_locked = wait_attached(&bridge);
+    assert_eq!(reopened_locked["protection"]["locked"], json!(true));
+    assert!(reopened_locked["uiResume"].is_null());
+    send(json!({"command":"self-usage"}), "HTTP/1.1 403");
+    send(
+        json!({"command":"vault-unlock","password":"tray-release-096"}),
+        "HTTP/1.1 200",
+    );
+    let reopened_unlocked = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(reopened_unlocked["protection"]["locked"], json!(false));
+    assert!(reopened_unlocked["uiResume"].is_null());
+
+    // 切回 exit 正常退出：全部临时目录彻底清理，startup log 仍 1 行。
+    send(json!({"command":"set-close","close":"exit"}), "HTTP/1.1 200");
+    assert!(close_current_window());
+    thread.join().unwrap();
+    let leftovers: Vec<_> = profiles().difference(&baseline_profiles).cloned().collect();
+    assert!(leftovers.is_empty(), "leftover profiles after exit: {leftovers:?}");
+    drop(bridge);
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_tray_release_auto_idle_lock_clears_ui_resume_without_vault_lock() {
+    use serde_json::json;
+    use std::collections::BTreeSet;
+    use std::time::{Duration, Instant};
+    use winstrata_desktop::{
+        close_current_window, current_window_visible, last_window_snapshot, loader_present,
+        restore_current_window,
+    };
+
+    let _window_guard = WINDOW_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    assert!(loader_present(), "WebView2Loader.dll was not discovered");
+
+    let root = scratch("win-tray-autolock");
+    let _ = std::fs::remove_dir_all(&root);
+    let preferences = root.join("prefs");
+    let locator = root.join("locator");
+    let storage = root.join("storage");
+    let scope = root.join("scope");
+    for dir in [&locator, &storage, &scope] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/ui/dist");
+    let bridge = Bridge::start(preferences, assets, locator, None).unwrap();
+    let send = |body: serde_json::Value, code: &str| {
+        let reply = http(&bridge, "POST", "/command", Some(&body.to_string()), true);
+        assert!(reply.starts_with(code), "{body}: {reply}");
+    };
+    send(json!({"command":"choose-location","root":&storage,"language":"en"}), "HTTP/1.1 200");
+    send(json!({"command":"skip-onboarding","step":"plugins"}), "HTTP/1.1 200");
+    send(json!({"command":"set-scope","roots":[&scope]}), "HTTP/1.1 200");
+    send(json!({"command":"confirm-retention","days":30}), "HTTP/1.1 200");
+    send(json!({"command":"set-boot","startAtLogin":false}), "HTTP/1.1 200");
+    send(
+        json!({"command":"enable-encryption","password":"tray-autolock-096","autoLockSeconds":4}),
+        "HTTP/1.1 200",
+    );
+    send(json!({"command":"set-mcp","enabled":false}), "HTTP/1.1 200");
+    send(json!({"command":"build-baseline"}), "HTTP/1.1 200");
+    send(json!({"command":"set-close","close":"tray"}), "HTTP/1.1 200");
+    send(json!({"command":"set-tray-release","delaySecs":60}), "HTTP/1.1 200");
+
+    let profiles = || {
+        let prefix = format!("winstrata-official-gui-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect::<BTreeSet<_>>()
+    };
+    let baseline_profiles = profiles();
+
+    let thread = WindowThreadGuard::spawn(&bridge);
+
+    let wait_attached = |bridge: &Bridge| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let state = json_body(&http(bridge, "GET", "/state", None, true));
+            if last_window_snapshot().0 && state["trayRelease"]["webviewState"] == "attached" {
+                return state;
+            }
+            assert!(Instant::now() < deadline, "did not attach: {state}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let wait_visible = |expected: bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if current_window_visible() == Some(expected) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(current_window_visible(), Some(expected));
+    };
+
+    let _ = wait_attached(&bridge);
+    // 重新解锁以重置空闲计时起点，避免 WebView2 首次冷启动耗时波动导致提前锁库。
+    send(
+        json!({"command":"vault-unlock","password":"tray-autolock-096"}),
+        "HTTP/1.1 200",
+    );
+    send(
+        json!({"command":"set-ui-resume","route":"/telemetry","sidebarCollapsed":true,"pluginFilter":"implemented"}),
+        "HTTP/1.1 200",
+    );
+    let before = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(before["uiResume"]["route"], json!("/telemetry"));
+
+    assert!(close_current_window());
+    wait_visible(false);
+    send(json!({"command":"set-tray-release","delaySecs":"immediate"}), "HTTP/1.1 200");
+    let release_deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        if state["trayRelease"]["webviewState"] == "released" {
+            break;
+        }
+        assert!(Instant::now() < release_deadline, "{state}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // 隐藏释放期间等待自动空闲锁库触发（不调用 vault-lock），断言 uiResume 立即清空。
+    let autolock_deadline = Instant::now() + Duration::from_secs(8);
+    let auto_locked = loop {
+        let state = json_body(&http(&bridge, "GET", "/state", None, true));
+        if state["protection"]["locked"] == json!(true) {
+            break state;
+        }
+        assert!(
+            Instant::now() < autolock_deadline,
+            "vault did not auto-lock while released in tray: {state}"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    assert_eq!(auto_locked["protection"]["locked"], json!(true));
+    assert!(auto_locked["uiResume"].is_null());
+
+    assert!(restore_current_window());
+    wait_visible(true);
+    let reopened = wait_attached(&bridge);
+    assert_eq!(reopened["protection"]["locked"], json!(true));
+    assert!(reopened["uiResume"].is_null());
+
+    send(
+        json!({"command":"vault-unlock","password":"tray-autolock-096"}),
+        "HTTP/1.1 200",
+    );
+    let unlocked = json_body(&http(&bridge, "GET", "/state", None, true));
+    assert_eq!(unlocked["protection"]["locked"], json!(false));
+    assert!(unlocked["uiResume"].is_null());
+
+    send(json!({"command":"set-close","close":"exit"}), "HTTP/1.1 200");
+    assert!(close_current_window());
+    thread.join().unwrap();
+    let leftovers: Vec<_> = profiles().difference(&baseline_profiles).cloned().collect();
+    assert!(leftovers.is_empty(), "leftover profiles after exit: {leftovers:?}");
+    drop(bridge);
+    let _ = std::fs::remove_dir_all(&root);
 }

@@ -4,6 +4,35 @@
 
 STATUS.md 是进度和决策记录。它不是未验收事项登记，也不是错误登记。那两份记录由 [AG-62](../AGENTS.md#ag-62) 和 [AG-63](../AGENTS.md#ag-63) 要求。
 
+<a id="pr-099"></a>
+
+## 2026-12-30 · 099 · U07 托盘隐藏停绘、自动释放 WebView2 与重开先鉴权恢复
+
+基于 [098 主线](#post-098) `3dcb2f05200d94005e16f54e7a6f489456d3cd11`（分支 `pr/099-tray-release`）。变基整合前已按 AG-65 主动阅读[平台隔离规范](../standards/PLATFORM_ISOLATION.md)修订 `8e8ded34a641314143ef8230113ad31faf7b7834`。完整保留计划 098 全部改动（含 `c38af7c` `reject_oversize` 有界 413 响应与共享 `Textarea` 路径折行），叠加纯计划 099（U07-A）桌面生命周期与界面切片，并已通过 `node packages/ui/build.mjs` 重建 `packages/ui/dist/*`（`1,479,448` 字节）。
+
+### 改动与安全边界
+
+- **Windows 托盘隐藏停绘与非阻塞释放 WebView2**（[FRONTEND.md](../architecture/FRONTEND.md#tray-release)、[PROTOCOLS.md](../architecture/PROTOCOLS.md#tray-release)）：隐藏至托盘时立即调用 `ICoreWebView2Controller::put_IsVisible(0)`、在 `TrayLifecycle` 登记隐藏代际、同步 `<html data-window-hidden="true">`（在严格 `style-src 'self'` 下暂停离屏动画/过渡/`liquidGlass()`/`rAF` 并关闭高开销玻璃滤镜），并仅在两阶段隐藏页就绪确认（`tray-hide` / `tray-ready`，受 `!edited && canReleaseHiddenPage()` 门控，`PulseBuffer` 标 `data-tray-hold={!!choice || changed || busy}`、总览自定义卡片标 `data-tray-hold="true"`，`edited` 保守保留至路由切换）通过后才按策略释放 WebView2。
+- **六档延迟与后端加固**：`gui.json` v1 新增互斥字段 `tray_release_secs`（`{0, 60, 300, 900, 1800}`，默认 `300`）与 `tray_release_immediate: bool`，在 `/settings` 与 `/self-usage` 的 `TrayReleaseControl` 呈现 `'immediate' | 60 | 300 | 900 | 1800 | 0` 六档选项。`apps/desktop/src/host.rs`（`restore_from_tray`）在 `reopen_after_cleanup` 退役未完成 `active_profile` 前先递增 `webview_generation` 屏蔽过期挂载回调；`apps/desktop/src/bridge.rs` 对 `set-tray-release`、`tray-hide`、`tray-ready` 统一施加 `!cfg!(windows)` 门控（非 Windows 返回 HTTP 403）；`apps/desktop/src/prefs.rs` 单测覆盖 `{ tray_release_secs: 300, tray_release_immediate: true }` 互斥拒绝及含 `u32::MAX` 在内的非法值拒绝。
+- **重开先鉴权与锁库清空**：托盘重开以全新 `WebViewProfile` 和进程内存认证导航（`GET /?token=...`，不入日志不落盘）换取新会话 Cookie，首帧先经 `GET /state` 核验未锁定、存储 `Ready` 与已完成引导后再一次性恢复白名单静态路由（`OFFICIAL_ROUTES` 19 条）、`sidebarCollapsed` 与 `pluginFilter`；手动与自动空闲锁库均立即清空纯内存 `uiResume`。
+
+### 隔离试验、预检 CI 与待执行合并候选核验
+
+- [隔离 Windows 托盘 + Linux 资产试验（`4e4c9c7c`）](https://github.com/zemeng5208/winstrata/actions/runs/52479726900)：`tray_windows` 与 `assets_linux` **PASS**（已包含 `restore_from_tray` 代际递增、`!cfg!(windows)` 门控与 `prefs.rs` 互斥单测）。
+- [隔离前端周期选择保持试验（`43541c71`）](https://github.com/zemeng5208/winstrata/actions/runs/52482887615)：`assets_linux` **PASS**（已被 `07857e26` 覆盖）。
+- [最新隔离 Windows 托盘 + Linux 资产试验（`07857e26`）](https://github.com/zemeng5208/winstrata/actions/runs/52483128891)：`tray_windows` 与 `assets_linux` **PASS**（叠加 `data-tray-hold={!!choice || changed || busy}`）。
+- [双端全工作区预检 CI（`52496057130`，预整理切片 `9ecaee94`）](https://github.com/zemeng5208/winstrata/actions/runs/52496057130)：`RUSTFLAGS="-Dwarnings"` 下 **3/3 PASS**（Linux `474/0/0` 含 `official_gui` `28/28` + `isolation_gate` `3/3`；Windows `526/0/0` 含 `official_gui` `33/33` + `webview_close` `1/1` + `isolation_gate` `3/3`；双端 `packages/ui/dist/*` 8/8 SHA-256 逐字节一致）。
+- **变基后 `pr/099-tray-release` 本机核验**：`node packages/ui/build.mjs` 重建 `packages/ui/dist/{shell.css,shell.js,stamp.json}`（`1,479,448` 字节，`stamp.json` 88/88 SHA-256 零失配）；`node --test --test-isolation=none .github/scripts/merge-policy.test.mjs` **9/9 PASS**；`node --test --test-isolation=none packages/ui/tests/first-use.test.mjs` **27/27 PASS**；`git diff --check` 无告警。
+- **待执行验收项**：正式 PR 099 合并候选 `WinStrata CI`（`Linux workspace checks`、`Windows workspace checks`、`isolation_gate`、双端 `dist` 哈希一致性与 `merge-policy`）、Windows 10/11 客户端实测及合并后主干 `main` 复验仍**开放待执行**（见[未验收事项](OPEN_ITEMS.md#e2e-11)）。
+
+<a id="post-098"></a>
+
+## 2026-12-29 · 098 合并与主线复核
+
+[#108](https://github.com/zemeng5208/winstrata/pull/108) 头提交 `8e8ded34a641314143ef8230113ad31faf7b7834`（[所有者门禁批准](https://github.com/zemeng5208/winstrata/pull/108#issuecomment-8189345626)，合并前 [`winstrata/merge-policy` `52545319919`](https://github.com/zemeng5208/winstrata/actions/runs/52545319919)）已于 `2026-12-29T14:50:41Z` 普通合并至 `main` **`3dcb2f05200d94005e16f54e7a6f489456d3cd11`**（双父提交 `6ebe8078dc108e0bb4ca90f669727f6e5200d5c0` 与 `8e8ded34a641314143ef8230113ad31faf7b7834`，树对象 `94c6d3c87c38ecdeafe4345f18bf9ecf8fc8b0f6`）。
+
+- 合并后 `main` 检查：[`WinStrata CI` `52545517417`](https://github.com/zemeng5208/winstrata/actions/runs/52545517417) 3/3 通过（Linux `466/0/0`、Windows `510/0/0`，含 `isolation_gate.rs`），`WinStrata merge policy`（[`52545517526`](https://github.com/zemeng5208/winstrata/actions/runs/52545517526) / [`52545553772`](https://github.com/zemeng5208/winstrata/actions/runs/52545553772)）均通过。
+
 <a id="pr-098"></a>
 
 ## 2026-12-29 · 098 · 分批保存性能历史和查询待存读数

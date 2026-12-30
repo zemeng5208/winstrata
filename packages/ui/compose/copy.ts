@@ -1197,3 +1197,86 @@ export function resolveLanguage(
 export function copyFor(language: Language | null | undefined, systemLocale?: string | null): Copy {
   return resolveLanguage(language, systemLocale) === 'zh-CN' ? zh : en
 }
+
+export type TrayReleaseCopy = {
+  title: string
+  description: string
+  backgroundNotice: string
+  unsupportedNotice: string
+  delayLabel: string
+  defaultBadge: string
+  stateLabel: string
+  releaseCountLabel: string
+  lastReleasedLabel: string
+  neverReleased: string
+  openSettings: string
+  delays: Record<'immediate' | 0 | 60 | 300 | 900 | 1800, string>
+  states: Record<'attached' | 'hidden_paused' | 'releasing' | 'released' | 'unavailable' | 'unsupported', string>
+}
+
+const trayReleaseEn: TrayReleaseCopy = {
+  title: 'Auto-release UI memory when hidden to tray',
+  description: 'Hiding pauses rendering. The window releases memory after 5 minutes by default. Edited pages stay open until you leave them. Finish any pending confirmations first.',
+  backgroundNotice: 'Background monitoring and collection continue uninterrupted while the window is hidden or released.',
+  unsupportedNotice: 'Automatic release is available on Windows only. This setting is read-only here.',
+  delayLabel: 'Release delay',
+  defaultBadge: 'Default: 5 min',
+  stateLabel: 'WebView2 status',
+  releaseCountLabel: 'Session releases',
+  lastReleasedLabel: 'Last released',
+  neverReleased: 'Not released yet',
+  openSettings: 'Open Settings',
+  delays: {
+    immediate: 'Immediately',
+    0: 'Keep in memory',
+    60: '1 min',
+    300: '5 min',
+    900: '15 min',
+    1800: '30 min',
+  },
+  states: {
+    attached: 'Running',
+    hidden_paused: 'Hidden (Paused)',
+    releasing: 'Releasing',
+    released: 'Released',
+    unavailable: 'Unavailable',
+    unsupported: 'Unsupported',
+  },
+}
+
+const trayReleaseZh: TrayReleaseCopy = {
+  title: '隐藏到托盘后自动释放界面内存',
+  description: '收进托盘就停止绘制，默认 5 分钟后释放界面内存。有待确认操作时会保留页面。编辑过的页面会保留到你切换页面，请先保存。',
+  backgroundNotice: '后台监控采集不受窗口释放影响，重新打开托盘窗口时会先校验锁定与权限状态再恢复页面。',
+  unsupportedNotice: '自动释放界面内存仅适用于 Windows，在此平台上只能查看设置。',
+  delayLabel: '自动释放延迟',
+  defaultBadge: '默认 5 分钟',
+  stateLabel: '当前 WebView2 状态',
+  releaseCountLabel: '本次会话释放次数',
+  lastReleasedLabel: '上次释放时间',
+  neverReleased: '尚未释放',
+  openSettings: '前往设置',
+  delays: {
+    immediate: '立即释放',
+    0: '保留在内存中',
+    60: '1 分钟',
+    300: '5 分钟',
+    900: '15 分钟',
+    1800: '30 分钟',
+  },
+  states: {
+    attached: '运行中',
+    hidden_paused: '隐藏暂停',
+    releasing: '释放中',
+    released: '已释放',
+    unavailable: '不可用',
+    unsupported: '不支持',
+  },
+}
+
+export function trayReleaseCopyFor(
+  language: Language | null | undefined,
+  systemLocale?: string | null,
+): TrayReleaseCopy {
+  return resolveLanguage(language, systemLocale) === 'zh-CN' ? trayReleaseZh : trayReleaseEn
+}
