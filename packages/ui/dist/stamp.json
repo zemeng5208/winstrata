@@ -10,7 +10,7 @@
     },
     {
       "path": "compose/api.ts",
-      "sha256": "e3b9e8bd7445a0505fbfff6f2039efeca0aa0e7a44f7d9015cb126b79c9c107c"
+      "sha256": "fb96d1944fcc1362feec93e6ba6be7f872e04dec3efad4d7c3a8f3564b5c61b1"
     },
     {
       "path": "compose/bento-widgets.tsx",
@@ -18,7 +18,7 @@
     },
     {
       "path": "compose/copy.ts",
-      "sha256": "c8ad2f135245d0fbf0140bdf86d0875a4a53a7abca097e96938a7fbe830503f0"
+      "sha256": "a8ef580a17fa3c0f47bc1104c751869dfe0fe7890869f428797e35e0bebf104c"
     },
     {
       "path": "compose/data-viz.tsx",
@@ -102,11 +102,11 @@
     },
     {
       "path": "compose/shell.css",
-      "sha256": "d8c1a1c91349b311c8db0a38065872d0ea0fc24ed0a58a71320e3579970b5fda"
+      "sha256": "980a02f96bb8163760bdcb1779d0c63e2eceb7a662f6aedfec8981347e2ab7e1"
     },
     {
       "path": "compose/shell.tsx",
-      "sha256": "9530fea29fcfa62a86793e36c9d330db70f383ab351ef70afc68de9c0ccd9440"
+      "sha256": "34675695fa54437b3c03f6d5ad8e79571baddf4e3b0f55ea0fb91ab7f34ba857"
     },
     {
       "path": "compose/slots.tsx",
@@ -122,11 +122,11 @@
     },
     {
       "path": "compose/telemetry-page.tsx",
-      "sha256": "4b960ac82da04ff2560db8fd5cc961d0c593a561ef94f9efa4b8571f05f34d84"
+      "sha256": "1ca2ec8649ba87496544ae56748e4c194e847d8cba91e878d16030016ae47054"
     },
     {
       "path": "compose/types.ts",
-      "sha256": "b94a29d60d9be3e51d4a9bfcb90014899f786b6cf21c67b91f8d513c91efcc8a"
+      "sha256": "986c8e59252b5ffecb2f51e140d52bbe9b52e5ee2d8b1e88b01408dc913a3994"
     },
     {
       "path": "vendor/amicro/card-hover.tsx",

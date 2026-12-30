@@ -16,8 +16,12 @@ impl WindowThreadGuard {
         let url = format!("http://{address}/?token={token}");
         let window_token = token.clone();
         let action = bridge.action();
+        let appearance = bridge.appearance();
+        let tray = bridge.tray_lifecycle();
         let thread = std::thread::spawn(move || {
-            winstrata_desktop::run_window(&url, &window_token, action);
+            winstrata_desktop::run_window_with_lifecycle(
+                &url, &window_token, action, Some(appearance), Some(tray),
+            );
         });
         Self {
             thread: Some(thread),
